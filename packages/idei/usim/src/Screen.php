@@ -188,9 +188,24 @@ abstract class Screen
      */
     public static bool $showInMenu = true;
 
+    /**
+     * Optional menu sort order for auto-discovered menus (lower numbers appear first; null = default order).
+     */
+    public static ?int $menuOrder = null;
+
+    /**
+     * Optional explicit menu icon (SVG registry name or emoji) overriding language file defaults.
+     */
+    public static ?string $menuIcon = null;
+
     public static function shouldShowInMenu(): bool
     {
         return static::$showInMenu;
+    }
+
+    public static function getMenuOrder(): ?int
+    {
+        return static::$menuOrder;
     }
 
     /**
@@ -556,11 +571,15 @@ abstract class Screen
     }
 
     /**
-     * Get the menu icon for this screen.
-     * Override this in child classes to customize.
+     * Get the menu icon for this screen (SVG registry name or emoji).
+     * Checks `static::$menuIcon` first, then falls back to `screens.<slug>.icon`.
      */
     public static function getMenuIcon(): ?string
     {
+        if (static::$menuIcon !== null && trim(static::$menuIcon) !== '') {
+            return trim(static::$menuIcon);
+        }
+
         return t('screens.' . static::getScreenSlug() . '.icon');
     }
 

@@ -14,6 +14,8 @@ class Right extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
+    public static bool $showInMenu = false;
+
     protected Textarea $textarea_output;
 
     protected function buildBaseUI(Container $container, ...$params): void

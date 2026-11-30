@@ -440,6 +440,60 @@ return [
     ],
 
     /*
+    |--------------------------------------------------------------------------
+    | Navigation Auto-Discovery & Folder Groups
+    |--------------------------------------------------------------------------
+    |
+    | Controla cómo `AutoDiscoveredMenuProvider` y `MenuBuilder::autoDiscover()`
+    | descubren Screens accesibles para el usuario actual y agrupan carpetas en
+    | menús dropdown / grupos del `left_panel`.
+    |
+    | - `discovery_mode`: 'auto' (todas las carpetas salvo exclude_folders) o
+    |   'only' (whitelist: solo las carpetas declaradas en `groups`).
+    | - `groups`: clave = carpeta relativa (ej. 'Catalog', 'Admin', 'Demo').
+    |   Admite `label` (clave i18n resuelta en runtime o texto literal), `icon`
+    |   (nombre de SVG del registro o emoji), `order`, `enabled`, `flatten`,
+    |   `collapse_single`, e `items_order` (orden explícito de screens).
+    | - `screens`: clave = FQCN::class o ruta relativa (ej. 'Demo/ButtonDemo').
+    |   Admite `order`, `icon` (SVG o emoji), `label`, `visible`, `modal`, `group`.
+    |
+    */
+    'navigation' => [
+        'discovery_mode' => 'auto',
+        'collapse_single_item' => false,
+        'max_depth' => 1,
+        'default_screen_icon' => 'file',
+        'default_group_icon' => 'folder',
+        'exclude_folders' => ['Auth', 'Device', 'Testing', 'Concerns', 'Modals'],
+        'exclude_screens' => [
+            'Menu',
+            'MenuStub',
+            'HomeStub',
+            'SidebarMenu',
+            'SidebarSubmenuPanel',
+            'StatusBar',
+            'ConfirmDialog',
+        ],
+        'exclude_suffixes' => ['Dialog', 'Modal', 'Inspector', 'Stub'],
+        'groups' => [
+            'Admin' => [
+                'label' => 'screens.menu.groups.admin',
+                'icon' => 'shield',
+                'order' => 80,
+            ],
+        ],
+        'screens' => [
+            Home::class => [
+                'order' => 0,
+                'icon' => 'home',
+            ],
+            Registered::class => [
+                'visible' => false,
+            ],
+        ],
+    ],
+
+    /*
      |--------------------------------------------------------------------------
      | Headless Mode
      |--------------------------------------------------------------------------

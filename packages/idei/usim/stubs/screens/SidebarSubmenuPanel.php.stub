@@ -42,16 +42,15 @@ class SidebarSubmenuPanel extends Screen
 
     protected string $state_group = '';
 
+    protected string $state_group_key = '';
+
     protected NewLabel $lbl_panel_title;
 
     protected NavTree $submenu_tree;
 
     protected function buildBaseUI(Container $container, ...$params): void
     {
-        $group = isset($params['group']) && \is_string($params['group']) ? trim($params['group']) : '';
-        if ($group !== '') {
-            $this->state_group = $group;
-        }
+        $this->captureGroupParams($params);
 
         $container
             ->plain()
@@ -109,10 +108,7 @@ class SidebarSubmenuPanel extends Screen
 
     protected function postLoadUI(mixed ...$params): void
     {
-        $group = isset($params['group']) && \is_string($params['group']) ? trim($params['group']) : '';
-        if ($group !== '') {
-            $this->state_group = $group;
-        }
+        $this->captureGroupParams($params);
 
         $this->lbl_panel_title->text($this->state_group);
         $this->populateSubmenuTree();
@@ -158,16 +154,20 @@ class SidebarSubmenuPanel extends Screen
         $groupItems = [];
 
         foreach ($sourceNav->getItems() as $item) {
-            if (
-                isset($item['submenu'])
-                && \is_array($item['submenu'])
-                && ($item['label'] ?? null) === $this->state_group
-            ) {
+            if (! $this->matchesActiveGroup($item)) {
+                continue;
+            }
+
+            if (isset($item['label']) && \is_string($item['label']) && $item['label'] !== '') {
+                $this->lbl_panel_title->text($item['label']);
+            }
+
+            if (isset($item['submenu']) && \is_array($item['submenu'])) {
                 /** @var list<array<string, mixed>> $submenu */
                 $submenu = array_values(array_filter($item['submenu'], '\is_array'));
                 $groupItems = $submenu;
-                break;
             }
+            break;
         }
 
         $this->submenu_tree->setItems($groupItems);
@@ -176,5 +176,41 @@ class SidebarSubmenuPanel extends Screen
         if (\is_string($currentScreen) && $currentScreen !== '') {
             $this->submenu_tree->activeScreen($currentScreen);
         }
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $params
+     */
+    private function captureGroupParams(array $params): void
+    {
+        $rawGroup = isset($params['group']) && \is_string($params['group']) ? trim($params['group']) : '';
+        $rawKey = isset($params['group_key']) && \is_string($params['group_key']) ? trim($params['group_key']) : '';
+
+        if ($rawGroup !== '') {
+            $this->state_group = $rawGroup;
+            $this->state_group_key = $rawKey;
+
+            return;
+        }
+
+        if ($rawKey !== '') {
+            $this->state_group_key = $rawKey;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function matchesActiveGroup(array $item): bool
+    {
+        if (! isset($item['submenu']) || ! \is_array($item['submenu'])) {
+            return false;
+        }
+
+        if ($this->state_group_key !== '' && ($item['key'] ?? null) === $this->state_group_key) {
+            return true;
+        }
+
+        return $this->state_group !== '' && ($item['label'] ?? null) === $this->state_group;
     }
 }

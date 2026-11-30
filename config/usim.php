@@ -475,6 +475,81 @@ return [
     ],
 
     /*
+    |--------------------------------------------------------------------------
+    | Navigation Auto-Discovery & Folder Groups
+    |--------------------------------------------------------------------------
+    |
+    | Configuración del autodescubrimiento de pantallas y grupos por carpeta.
+    | Los grupos solo se muestran si el usuario tiene permiso para al menos
+    | una Screen dentro de ellos.
+    |
+    */
+    'navigation' => [
+        'discovery_mode' => 'auto',
+        'collapse_single_item' => false,
+        'max_depth' => 1,
+        'default_screen_icon' => 'file',
+        'default_group_icon' => 'folder',
+        'exclude_folders' => ['Auth', 'Device', 'Testing', 'Concerns', 'Modals'],
+        'exclude_screens' => [
+            'Menu',
+            'MenuStub',
+            'HomeStub',
+            'SidebarMenu',
+            'SidebarSubmenuPanel',
+            'StatusBar',
+            'ConfirmDialog',
+        ],
+        'exclude_suffixes' => ['Dialog', 'Modal', 'Inspector', 'Stub'],
+        'groups' => [
+            'Catalog' => [
+                'label' => 'screens.menu.groups.catalog',
+                'icon' => 'layout-grid',
+                'order' => 20,
+            ],
+            'Admin' => [
+                'label' => 'screens.menu.groups.admin',
+                'icon' => 'shield',
+                'order' => 80,
+            ],
+            'Demo' => [
+                'label' => 'screens.menu.items.demos',
+                'icon' => '🎮',
+                'order' => 90,
+            ],
+        ],
+        'screens' => [
+            Home::class => [
+                'order' => 0,
+                'icon' => 'home',
+            ],
+            \App\UI\Screens\About::class => [
+                'order' => 999,
+                'icon' => 'info',
+                'modal' => true,
+            ],
+            Registered::class => [
+                'visible' => false,
+            ],
+            \App\UI\Screens\HolaContexto::class => [
+                'visible' => false,
+            ],
+            \App\UI\Screens\Prueba::class => [
+                'visible' => false,
+            ],
+            \App\UI\Screens\Demo\AddressForm::class => [
+                'visible' => false,
+            ],
+            \App\UI\Screens\Demo\DemoUi::class => [
+                'visible' => false,
+            ],
+            \App\UI\Screens\Demo\HelloWorld::class => [
+                'visible' => false,
+            ],
+        ],
+    ],
+
+    /*
      |--------------------------------------------------------------------------
      | Headless Mode
      |--------------------------------------------------------------------------

@@ -55,7 +55,8 @@ php artisan usim:crud Catalog/ProductManager \
 2. **Persistencia desacoplada:** Crea `ProductRepositoryInterface` y `JsonProductRepository` (`storage/app/usim/products.json`) junto con `ProductService`.
 3. **Imagen `1:1` + Uploader integrados:** En el panel central genera `cnt_media_image` con `img_image` (`192px × 192px`, mostrando la foto guardada en `uploads/images` o el **placeholder cuadrado `1:1` de USIM**) alineado junto a `upl_image` (`Uploader` `1:1` con recorte automático integrado para subir o reemplazar la foto al guardar).
 4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService`) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
-5. Ya puedes navegar a `/catalog/category-manager`, `/catalog/tag-manager` y `/catalog/product-manager`.
+5. **Menú automático por carpeta:** Si `MainMenu` usa `$menu->autoDiscover()` (configuración por defecto desde v2.26.0), el grupo dropdown **`Catalog`** aparece automáticamente en la Activity Bar (`left_panel`) y en `MenuDropdown` para todo usuario con permiso sobre al menos una de estas pantallas; podés personalizar su etiqueta i18n, ícono SVG/emoji y orden en `config/usim.php['navigation']` (ver [NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)).
+6. Ya puedes navegar a `/catalog/category-manager`, `/catalog/tag-manager` y `/catalog/product-manager`.
 
 > **Tip de Inyección de Dependencias:** Registra los bindings en `AppServiceProvider::register()` para poder intercambiar `Json*Repository` por `Session*Repository`, `Memory*Repository` o `Eloquent*Repository` sin tocar ningún `Service` ni `Screen`:
 > ```php

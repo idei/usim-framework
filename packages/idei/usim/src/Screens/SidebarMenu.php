@@ -331,8 +331,11 @@ class SidebarMenu extends Screen
      */
     public function onOpenMenuGroup(array $params): void
     {
+        $groupKey = $this->stringParamOrDefault($params, 'group_key', '');
         $groupLabel = $this->stringParamOrDefault($params, 'group_label', '');
-        if ($groupLabel === '') {
+        $groupIdentifier = $groupKey !== '' ? $groupKey : $groupLabel;
+
+        if ($groupIdentifier === '') {
             return;
         }
 
@@ -342,7 +345,7 @@ class SidebarMenu extends Screen
         $activeLeftScreen = $layout?->getActiveScreen('left_panel');
         $isSameGroupOpen = ! $leftPanelCollapsed
             && $activeLeftScreen === $submenuPanelClass
-            && $this->state_active_group === $groupLabel;
+            && ($this->state_active_group === $groupIdentifier || ($groupLabel !== '' && $this->state_active_group === $groupLabel));
 
         if ($isSameGroupOpen) {
             $this->state_active_group = '';
@@ -352,13 +355,16 @@ class SidebarMenu extends Screen
             return;
         }
 
-        $this->state_active_group = $groupLabel;
-        $this->main_menu->activeGroup($groupLabel);
+        $this->state_active_group = $groupIdentifier;
+        $this->main_menu->activeGroup($groupIdentifier);
 
         $this->showInto(
             $submenuPanelClass,
             slot: 'left_panel',
-            params: ['group' => $groupLabel],
+            params: [
+                'group' => $groupLabel !== '' ? $groupLabel : $groupKey,
+                'group_key' => $groupKey,
+            ],
             updateBrowserUrl: false,
             force: true
         );

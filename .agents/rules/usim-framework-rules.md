@@ -267,7 +267,8 @@ Cuando en este repo se hable de "Screen", debes interpretarlo siempre con este s
 - Los handlers se resuelven por convencion: `action` en snake_case -> metodo `onPascalCase(...)` con resolución e hidratación de parámetros tipados por nombre, `UIRequest`, o `array $params`.
 - La autorizacion y acceso pertenecen a la `Screen` (`authorize`, `checkAccess`) y no al frontend.
 - La ruta de una `Screen` se deriva por convencion del namespace/clase (`getRoutePath`), salvo personalizaciones explicitas.
-- La metadata de navegacion tambien pertenece a la `Screen`: `getMenuLabel()`, `getMenuIcon()` y `getRoutePath()`.
+- La metadata de navegacion tambien pertenece a la `Screen`: `getMenuLabel()`, `getMenuIcon()` (SVG o emoji; opcionalmente vía `public static ?string $menuIcon`), `public static ?int $menuOrder`, `public static bool $showInMenu` / `shouldShowInMenu()` y `getRoutePath()`.
+- Los menús usan autodescubrimiento por carpeta orientado a permisos (`MenuBuilder::autoDiscover()` + `config/usim.php['navigation']`): cada carpeta genera automáticamente un dropdown/`left_panel` solo si el usuario tiene acceso al menos a una `Screen` dentro de ella. No hardcodear listas de pantallas de una carpeta en `MainMenu` ni en `Menu.php` (usar `config/usim.php['navigation']`, `shouldShowInMenu()` y `MenuBuilder::extendGroup()` para acciones custom). Ver `packages/idei/usim/docs/NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md`.
 - USIM no registra una ruta Laravel individual por cada `Screen`; usa una ruta catch-all y un loader API que traducen `URL <-> clase PHP` por convencion.
 
 Implicancias para tus respuestas y cambios:
@@ -362,7 +363,7 @@ Cuando se cree una Screen, considerar:
 1. Clase Screen con `buildBaseUI()`, `authorize()`, handlers (`on*` methods).
 2. Propiedades persistidas (`store_*` si el estado debe sobrevivir entre requests).
 3. **Solo si explícitamente lo solicito**: Archivo de traducciones en `lang/{locale}/screen/{categoria}/{nombre}.php`.
-4. Entrada en menu si aplica (actualizar `app/UI/Screens/Menu.php`).
+4. Navegación automática: las screens navegables aparecen automáticamente vía `$menu->autoDiscover()` (agrupadas por carpeta según permisos). Solo configurar `config/usim.php['navigation']` (etiqueta i18n, ícono SVG/emoji, orden, `modal: true`, `flatten`) o `public static bool $showInMenu = false;` si se requiere personalizar o excluirla.
 5. Tests Pest siguiendo `tests/SCREEN_TESTING_GUIDE.md` y `tests/prompt.md`.
 
 **Nota importante sobre i18n**: Por defecto, crea la clase Screen sin archivos de traducción. Solo genera archivos i18n (`lang/en/screen/...` y `lang/es/screen/...`) si el usuario explícitamente lo solicita o dice "con i18n" o "con traducciones". Cuando no se pida i18n, usa strings literales en español o en el idioma que tenga sentido en el contexto.
@@ -433,7 +434,7 @@ Debes hacer esto:
     - respetar el orden actual: registry -> renderer -> shared helpers -> componentes
 6. **Integrar en app/demo si hace falta mostrarlo**
     - crear o actualizar demo screen en `app/UI/Screens/Demo/`
-    - agregar entrada en `app/UI/Screens/Menu.php` solo si el usuario quiere exponerla navegablemente
+    - las screens bajo `app/UI/Screens/Demo/` aparecen automáticamente en el grupo `Demo` vía `$menu->autoDiscover()` (marcar `public static bool $showInMenu = false;` si es un sub-screen auxiliar que no debe listarse)
 7. **Validar y publicar**
     - `node --check` al archivo JS tocado y, si cambias base, también a `ui-renderer.js`
     - `php artisan vendor:publish --tag=usim-assets --force`
@@ -472,7 +473,7 @@ En este caso debes tocar backend y frontend del paquete.
 #### Integración en la app consumidora
 
 1. crear demo screen real en `app/UI/Screens/Demo/` para probar el componente desde una screen backend-driven
-2. agregar entrada en `app/UI/Screens/Menu.php` si sirve para exploración manual
+2. si debe figurar en el menú `Demo`, basta con ubicarla en `app/UI/Screens/Demo/` (el autodescubrimiento la incorpora automáticamente; opcionalmente ajustar orden/ícono en `config/usim.php['navigation']` o `$menuOrder`/`$menuIcon`)
 3. si el componente necesita datos o comportamiento de dominio, resolverlos desde la screen o servicios PHP, no desde JS ad hoc
 
 #### Testing mínimo esperado

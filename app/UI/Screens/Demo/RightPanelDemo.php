@@ -15,6 +15,7 @@ use Idei\Usim\Screen;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Interactive Demo for the Workbench Right Panel (`right_panel` slot) and StatusBar events.
@@ -22,6 +23,11 @@ use Idei\Usim\ValueObjects\Spacing;
 class RightPanelDemo extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
+
+    public static function shouldShowInMenu(): bool
+    {
+        return Auth::check();
+    }
 
     protected NewLabel $lbl_selected_summary;
 

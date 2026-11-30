@@ -91,8 +91,13 @@ class MenuDropdown extends UIComponent implements MenuTargetInterface
         array $params = [],
         ?string $icon = null,
         array $submenu = [],
-        bool $visible = true
+        bool $visible = true,
+        ?string $key = null
     ): self {
+        if (! $visible) {
+            return $this;
+        }
+
         $item = [
             'label' => $label,
             'action' => $action,
@@ -101,8 +106,8 @@ class MenuDropdown extends UIComponent implements MenuTargetInterface
             'submenu' => $submenu,
         ];
 
-        if (! $visible) {
-            return $this;
+        if ($key !== null && $key !== '') {
+            $item['key'] = $key;
         }
 
         $this->items[] = $item;

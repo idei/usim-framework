@@ -153,7 +153,7 @@ class UsimNavTreeComponent extends UIComponent {
                 const isLeftPanelCollapsed = Boolean(leftPane?.classList.contains('is-collapsed'));
 
                 this.sendEventToBackend('click', this.config.on_group_click, {
-                    group_key: pathKey,
+                    group_key: (typeof item.key === 'string' && item.key.trim() !== '') ? item.key.trim() : pathKey,
                     group_label: item.label || '',
                     group_icon: item.icon || '',
                     left_panel_collapsed: isLeftPanelCollapsed,
@@ -277,7 +277,9 @@ class UsimNavTreeComponent extends UIComponent {
         if (typeof activeGroup !== 'string' || activeGroup.trim() === '') {
             return false;
         }
-        return activeGroup === item.label || activeGroup === pathKey;
+        return activeGroup === item.label
+            || activeGroup === pathKey
+            || (typeof item.key === 'string' && activeGroup === item.key);
     }
 
     _isItemActive(item) {

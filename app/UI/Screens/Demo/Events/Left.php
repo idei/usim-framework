@@ -16,6 +16,8 @@ class Left extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
+    public static bool $showInMenu = false;
+
     protected Input $input_text;
 
     protected function buildBaseUI(Container $container, ...$params): void

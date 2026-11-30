@@ -277,16 +277,16 @@ A `Screen` can declaratively project its own containers/components (inline, `inc
 
 ---
 
-## 6. Decoupled Navigation: `MenuBuilder`, `MenuTargetInterface` & `NavTree`
+## 6. Decoupled Navigation: `MenuBuilder`, Auto-Discovery, `MenuTargetInterface` & `NavTree`
 
-Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement `MenuProviderInterface` and remain **presentation-agnostic**.
+Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement `MenuProviderInterface` and remain **presentation-agnostic**. From v2.26.0+, `MainMenu` (and its `usim:install` stub) composes `$menu->autoDiscover()` backed by `Idei\Usim\Navigation\AutoDiscoveredMenuProvider` and `config('usim.navigation')` (`UsimConfig::$navigation`), automatically creating permission-aware folder dropdowns/groups (`Catalog`, `Admin`, `Demo`, etc.) whenever the active user can access at least one Screen in the folder. Custom non-Screen actions inside discovered groups attach declaratively via `$menu->extendGroup('<slug>', ...)` (as in `DemosMenuProvider`), `screenShow()` enforces `checkAccess()` automatically, and empty submenus are pruned automatically. See [NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md](./NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md).
 
 `MenuBuilder` supports two render targets via `Idei\Usim\Navigation\Contracts\MenuTargetInterface`:
 
 | Target Component | Builder Methods | Presentation |
 |---|---|---|
 | `MenuDropdown` (`type: 'menudropdown'`) | `populate(MenuDropdown)`, `render(?string $id): MenuDropdown` | Dropdown button / floating popover. Supports `->floating(true)` and positions `'bottom-left'`, `'bottom-right'`, `'top-left'`, `'top-right'`, `'right-top'`, `'right-bottom'`. Floating popovers portal to `document.body` with `position: fixed` so they never clip inside `Split` panes (`contain: paint`). |
-| `NavTree` (`type: 'navtree'`) | `populateNavTree(NavTree)`, `renderNavTree(?string $id): NavTree` | Vertical sidebar navigation without dropdowns. Submenus render recursively to arbitrary depth as **inline collapsible accordions** (`->accordion(true)`), with active route/screen highlight (`->activeScreen(...)`), `getItems()` / `setItems()`, and **Activity Bar** mode (`->compact(true)`, `->onGroupClick('open_menu_group')`, `->activeGroup(...)`) that delegates top-level group clicks to the backend to open them inside `left_panel`. |
+| `NavTree` (`type: 'navtree'`) | `populateNavTree(NavTree)`, `renderNavTree(?string $id): NavTree` | Vertical sidebar navigation without dropdowns. Submenus render recursively to arbitrary depth as **inline collapsible accordions** (`->accordion(true)`), with active route/screen highlight (`->activeScreen(...)`), `getItems()` / `setItems()`, stable `key` support (`group_key`), and **Activity Bar** mode (`->compact(true)`, `->onGroupClick('open_menu_group')`, `->activeGroup(...)`) that delegates top-level group clicks to the backend to open them inside `left_panel`. |
 
 ---
 
@@ -325,7 +325,7 @@ Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement 
 7. **NEVER instantiate a layout for `$layout = null` screens** and never force shell screen event notifications in `UsimEventDispatcher` when a standalone screen (`$layout = null`) is active.
 8. **NEVER clear `status_bar_container` directly from a Screen:** always project into `status_bar` (`status_bar_center`), `status_bar_left`, or `status_bar_right` so `StatusBar`'s permanent `unit_menu` and dev `btn_reset` remain intact and `lbl_status_message` hides/restores automatically.
 9. **ALWAYS use `UIChangesCollector::patchComponent()`** when emitting incremental property deltas on components that may already have a full payload in the same request (e.g. `Split` collapse/size diffs or `lbl_status_message` visibility during initial render).
-10. **ALWAYS gate Workbench-panel-dependent menu items** (e.g. `RightPanelDemo`, `SlotProjectionDemo`) with `when: Auth::check()` in `DemosMenuProvider` when `guest_layout` uses `MainLayout`.
+10. **ALWAYS gate Workbench-panel-dependent screens on the `Screen` itself** (e.g. `RightPanelDemo::shouldShowInMenu()` / `SlotProjectionDemo::shouldShowInMenu()` returning `Auth::check()` when `guest_layout` uses `MainLayout`), and NEVER hardcode lists of folder screens in `MainMenu` or `DemosMenuProvider` — use `$menu->autoDiscover()`, `config/usim.php['navigation']`, and `$menu->extendGroup(...)` (see `NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md`).
 11. **ALWAYS sync published assets** after modifying files under `packages/idei/usim/resources/assets/`:
    ```bash
    php artisan vendor:publish --tag=usim-assets --force

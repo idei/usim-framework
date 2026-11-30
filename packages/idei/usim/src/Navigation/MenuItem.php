@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Gate;
 
 class MenuItem
 {
+    protected ?string $key = null;
+
     protected ?string $icon = null;
 
     protected ?string $url = null;
@@ -22,6 +24,8 @@ class MenuItem
     protected ?string $screenClass = null;
 
     protected bool $isSeparator = false;
+
+    protected bool $isSubmenuContainer = false;
 
     /** @var list<MenuItem> */
     protected array $children = [];
@@ -59,6 +63,30 @@ class MenuItem
     public function getLabel(): ?string
     {
         return $this->label;
+    }
+
+    public function key(?string $key): self
+    {
+        $this->key = ($key !== null && trim($key) !== '') ? trim($key) : null;
+
+        return $this;
+    }
+
+    public function getKey(): ?string
+    {
+        return $this->key;
+    }
+
+    public function asSubmenuContainer(bool $isContainer = true): self
+    {
+        $this->isSubmenuContainer = $isContainer;
+
+        return $this;
+    }
+
+    public function isSubmenuContainer(): bool
+    {
+        return $this->isSubmenuContainer;
     }
 
     public function icon(?string $icon): self
@@ -216,34 +244,26 @@ class MenuItem
             return ['type' => 'separator'];
         }
 
-        $label = $this->label;
-        $icon = $this->icon;
-        $url = $this->url;
-
-        // Auto-resolve metadata from screen class if needed
-        if ($this->screenClass !== null) {
-            $label = $label ?? $this->screenClass::getMenuLabel();
-            $icon = $icon ?? $this->screenClass::getMenuIcon();
-            $url = $url ?? $this->screenClass::getRoutePath();
+        $visibleChildren = $this->resolveVisibleChildren();
+        if ($this->isSubmenuContainer && $visibleChildren === []) {
+            return null;
         }
 
-        $visibleChildren = [];
-        foreach ($this->children as $child) {
-            $childArray = $child->toArray();
-            if ($childArray !== null) {
-                $visibleChildren[] = $childArray;
-            }
-        }
+        [$label, $icon, $url] = $this->resolveDisplayMetadata();
 
         $data = [
-            'label' => $label ?? '',
+            'label' => $label,
             'icon' => $icon,
             'url' => $url,
             'action' => $this->action,
             'params' => $this->params,
         ];
 
-        if (! empty($visibleChildren)) {
+        if ($this->key !== null) {
+            $data['key'] = $this->key;
+        }
+
+        if ($visibleChildren !== []) {
             $data['submenu'] = $visibleChildren;
         }
 
@@ -265,6 +285,27 @@ class MenuItem
             return;
         }
 
+        $visibleChildren = $this->resolveVisibleChildren();
+        if ($this->isSubmenuContainer && $visibleChildren === []) {
+            return;
+        }
+
+        [$resolvedLabel, $icon, $url] = $this->resolveDisplayMetadata();
+
+        if ($url !== null) {
+            $target->link($resolvedLabel, $url, $icon);
+        } elseif ($visibleChildren !== []) {
+            $target->item($resolvedLabel, $this->action, $this->params, $icon, $visibleChildren, true, $this->key);
+        } else {
+            $target->item($resolvedLabel, $this->action, $this->params, $icon, [], true, $this->key);
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: ?string, 2: ?string}
+     */
+    private function resolveDisplayMetadata(): array
+    {
         $label = $this->label;
         $icon = $this->icon;
         $url = $this->url;
@@ -272,9 +313,19 @@ class MenuItem
         if ($this->screenClass !== null) {
             $label = $label ?? $this->screenClass::getMenuLabel();
             $icon = $icon ?? $this->screenClass::getMenuIcon();
-            $url = $url ?? $this->screenClass::getRoutePath();
+            if ($this->action === null) {
+                $url = $url ?? $this->screenClass::getRoutePath();
+            }
         }
 
+        return [$label ?? '', $icon, $url];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function resolveVisibleChildren(): array
+    {
         $visibleChildren = [];
         foreach ($this->children as $child) {
             $childArray = $child->toArray();
@@ -283,14 +334,6 @@ class MenuItem
             }
         }
 
-        $resolvedLabel = $label ?? '';
-
-        if ($url !== null) {
-            $target->link($resolvedLabel, $url, $icon);
-        } elseif (! empty($visibleChildren)) {
-            $target->item($resolvedLabel, $this->action, $this->params, $icon, $visibleChildren);
-        } else {
-            $target->item($resolvedLabel, $this->action, $this->params, $icon);
-        }
+        return $visibleChildren;
     }
 }

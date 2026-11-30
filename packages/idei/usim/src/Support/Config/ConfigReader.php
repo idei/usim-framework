@@ -49,6 +49,11 @@ final readonly class ConfigReader
         return $value;
     }
 
+    public function hasKey(string $key): bool
+    {
+        return array_key_exists($key, $this->data);
+    }
+
     public function bool(string $key, bool $default = false): bool
     {
         $value = $this->data[$key] ?? null;
@@ -56,11 +61,41 @@ final readonly class ConfigReader
         return \is_bool($value) ? $value : $default;
     }
 
+    public function nullableBool(string $key): ?bool
+    {
+        $value = $this->data[$key] ?? null;
+
+        return \is_bool($value) ? $value : null;
+    }
+
     public function int(string $key, int $default): int
     {
         $value = $this->data[$key] ?? null;
 
         return \is_numeric($value) ? (int) $value : $default;
+    }
+
+    public function nullableInt(string $key): ?int
+    {
+        $value = $this->data[$key] ?? null;
+
+        return \is_numeric($value) ? (int) $value : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function stringList(string $key): array
+    {
+        $result = [];
+
+        foreach ($this->array($key) as $entry) {
+            if (\is_string($entry) && trim($entry) !== '') {
+                $result[] = trim($entry);
+            }
+        }
+
+        return $result;
     }
 
     /**

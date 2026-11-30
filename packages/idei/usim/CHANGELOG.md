@@ -6,6 +6,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.26.0)
+- **Configurable Folder-Based Permission-Aware Navigation Auto-Discovery (`config/usim.php['navigation']`, `UsimConfig::$navigation`, `Idei\Usim\Support\Config\*`, `Idei\Usim\Navigation\Discovery\*`)**:
+  - Added typed immutable configuration DTOs (`NavigationConfig`, `MenuGroupConfig`, `MenuScreenConfig`, `NavigationDiscoveryMode`) parsed once via `ConfigReader` and exposed as `UsimConfig::$navigation`, supporting `discovery_mode` (`auto` | `only`), `collapse_single_item` (`false` by default so permitted folders retain their dropdown), `max_depth` (recursive multi-level subfolders), configurable `exclude_folders`/`exclude_screens`/`exclude_suffixes`, per-folder `groups` (`label` runtime i18n key or literal, SVG/emoji `icon`, `order`, `enabled`, `flatten`, `collapse_single`, `items_order`), and per-`screens` overrides (`order`, `icon`, `label`, `visible`, `modal`, virtual `group` relocation).
+  - Decomposed `AutoDiscoveredMenuProvider` into a SOLID, Octane-safe, PHPStan Level 9 pipeline (`ScreenCandidateSourceInterface` / `ManifestScreenCandidateSource`, `ScreenEligibilityPolicy`, `MenuTextResolver`, `MenuIconResolver`, `ScreenMenuMetaResolver`, `MenuGroupResolver`, `FolderNavigationOrganizer`) keeping CRAP Load at `0`.
+  - Added optional `Screen::$menuOrder` (`?int`, `getMenuOrder()`) and `Screen::$menuIcon` (`?string`, SVG registry name or emoji) static metadata overrides on `Idei\Usim\Screen`.
+  - Upgraded `MenuBuilder` & `MenuItem` with `autoDiscover()`, `extendGroup(string $groupKey, Closure $callback)`, `registeredScreenClasses()` (deduplicating manual items), automatic `checkAccess()` enforcement on `screenShow()`, and automatic pruning of empty submenus across all navigation targets (`MenuDropdown` and `NavTree`).
+  - Added stable `group_key` (`key`) routing across `MenuTargetInterface`, `NavTree`, `MenuDropdown`, `nav-tree/index.js`, `SidebarMenu`, and `SidebarSubmenuPanel` (plus their install stubs) with backward-compatible `group_label` fallback and translated `lbl_panel_title` resolution.
+  - Refactored `MainMenu`, `DemosMenuProvider` (using `extendGroup('demo', ...)`), `Demo\*` screens (`RightPanelDemo::shouldShowInMenu()`, `SlotProjectionDemo::shouldShowInMenu()`, `$showInMenu = false` on embedded helpers), and `stubs/navigation/Menus/MainMenu.php.stub` to use `$menu->autoDiscover()` by default.
+  - Added developer guidelines (`docs/guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md`), AI technical reference (`docs/NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md`), updated agent rules & context prompts, and added comprehensive Pest unit/feature tests (`tests/Unit/NavigationAutoDiscoveryTest.php`).
+
+### Fixed (v2.26.0)
+- **Package CI PHP stub linter false failure on standalone block placeholders (`.github/workflows/package-ci.yml`)**:
+  - Updated the `Lint generated PHP stubs` workflow step to clear standalone block placeholder lines (`{{ imports }}`, `{{ dto_import }}`, etc.) prior to replacing inline placeholders with `StubPlaceholderTest` (mirroring `BaseScaffoldCommand::renderStubContent()` and preserving exact line numbers) and to emit `::error file=...` annotations on real syntax errors.
+
 ### Added (v2.25.0)
 - **Native `1:1` Image + Uploader Field Support in `usim:crud` (`CrudField`, `CrudFieldDescriptor`, `CrudSchemaInspector`, `CrudStubRenderer`, `InteractsWithMasterDetail`)**:
   - Added `image` widget support via `#[CrudField(type: 'image', storage: 'uploads/images', aspect: '1:1')]`, `--fields="image:image"`, and automatic property-name inference (`image`, `photo`, `avatar`, `thumbnail`, `cover`, `picture`).

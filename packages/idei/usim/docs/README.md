@@ -30,6 +30,7 @@ Eso publicará todas estas guías en `docs/usim/` para consulta local del equipo
 
 | Documento | Descripción |
 |---|---|
+| **[guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** | Guía práctica del autodescubrimiento de menús por carpeta y permisos (`config/usim.php['navigation']`, `MenuBuilder::autoDiscover()`, `extendGroup()`, i18n de grupos, íconos SVG/emoji, orden puntual por screen y refactor de `Demos`) |
 | **[guidelines/ITEM_LIST_GUIDELINES.md](guidelines/ITEM_LIST_GUIDELINES.md)** | Casos de uso prácticos para `ItemList`: solo lectura con `Listable`, filtrado por contexto y claves foráneas (`parameters`), refresco dinámico y sincronización reactiva (`onServiceMutated`) |
 
 ## Especificación del Protocolo y Clientes Multiplataforma
@@ -46,6 +47,7 @@ Eso publicará todas estas guías en `docs/usim/` para consulta local del equipo
 | Documento | Descripción |
 |---|---|
 | **[usim_context_prompt.md](usim_context_prompt.md)** | Prompt base para dar contexto de USIM a un chat/agente IA |
+| **[NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md](NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md)** | Contrato técnico y guardrails para IA sobre autodescubrimiento de menús por carpeta (`config('usim.navigation')`, `UsimConfig::$navigation`, pipeline SOLID `Navigation\Discovery\*`, `MenuBuilder::autoDiscover()`/`extendGroup()` y `group_key`) |
 | **[MASTER_DETAIL_CRUD_AI_REFERENCE.md](MASTER_DETAIL_CRUD_AI_REFERENCE.md)** | Contrato técnico y guardrails para IA sobre `php artisan usim:crud`, contratos `MasterDetail\*`, atributos `#[BelongsTo]`/`#[BelongsToMany]`, `InteractsWithMasterDetail` y resolución de stubs en cascada |
 | **[WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md](WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md)** | Contrato técnico detallado para IA sobre Layouts Unificados, `WorkbenchLayout`, `NavTree`, `Split` y `StatusBar` |
 | **[RICH_TEXT_AI_REFERENCE.md](RICH_TEXT_AI_REFERENCE.md)** | Contrato técnico y guardrails para IA sobre `UI::richText()` (`type: 'rich_text'`), SunEditor v3 lazy-load, sanitización HTML y separación estricta con `UI::textarea()` |

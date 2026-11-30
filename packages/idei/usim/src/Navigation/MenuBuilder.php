@@ -7,6 +7,7 @@ use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Components\NavTree;
 use Idei\Usim\Navigation\Contracts\MenuProviderInterface;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\Config\NavigationConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 
@@ -16,6 +17,9 @@ class MenuBuilder
 
     /** @var list<MenuItem> */
     protected array $items = [];
+
+    /** @var array<string, list<Closure(MenuBuilder): void>> */
+    protected array $groupExtensions = [];
 
     protected ?TriggerConfig $triggerConfig = null;
 
@@ -176,13 +180,15 @@ class MenuBuilder
     public function screenShow(
         string $screenClass,
         bool $modal = false,
-        Closure|bool|null $when = null
+        Closure|bool|null $when = null,
+        ?string $label = null,
+        ?string $icon = null
     ): MenuItem {
-        $label = $screenClass::getMenuLabel();
-        $icon = $screenClass::getMenuIcon();
-        $item = MenuItem::make($label)
+        $resolvedLabel = $label ?? $screenClass::getMenuLabel();
+        $resolvedIcon = $icon ?? $screenClass::getMenuIcon();
+        $item = MenuItem::make($resolvedLabel)
+            ->screen($screenClass, $resolvedLabel, $resolvedIcon)
             ->action('showScreen', ['screen' => $screenClass, 'modal' => $modal])
-            ->icon($icon)
             ->when($when);
 
         $this->items[] = $item;
@@ -194,14 +200,25 @@ class MenuBuilder
         string $label,
         Closure $callback,
         ?string $icon = null,
-        Closure|bool|null $when = null
+        Closure|bool|null $when = null,
+        ?string $key = null
     ): MenuItem {
         $parentItem = MenuItem::make($label)
+            ->key($key)
+            ->asSubmenuContainer()
             ->icon($icon)
             ->when($when);
 
         $subBuilder = new self;
+        $subBuilder->groupExtensions = $this->groupExtensions;
         $callback($subBuilder);
+
+        $normalizedKey = $key !== null ? strtolower(trim($key)) : '';
+        if ($normalizedKey !== '' && isset($this->groupExtensions[$normalizedKey])) {
+            foreach ($this->groupExtensions[$normalizedKey] as $extension) {
+                $extension($subBuilder);
+            }
+        }
 
         foreach ($subBuilder->getItems() as $subItem) {
             $parentItem->addChild($subItem);
@@ -210,6 +227,57 @@ class MenuBuilder
         $this->items[] = $parentItem;
 
         return $parentItem;
+    }
+
+    /**
+     * Register a callback to append custom items (e.g. actions or links) to a submenu group by key.
+     *
+     * @param  Closure(MenuBuilder): void  $callback
+     */
+    public function extendGroup(string $groupKey, Closure $callback): self
+    {
+        $normalizedKey = strtolower(trim($groupKey));
+        if ($normalizedKey === '') {
+            return $this;
+        }
+
+        $this->groupExtensions[$normalizedKey][] = $callback;
+
+        $existing = $this->findGroupItemByKey($this->items, $normalizedKey);
+        if ($existing !== null) {
+            $subBuilder = new self;
+            $callback($subBuilder);
+            foreach ($subBuilder->getItems() as $subItem) {
+                $existing->addChild($subItem);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * Append auto-discovered accessible Screens and folder groups (deduplicating already-added Screens).
+     */
+    public function autoDiscover(?NavigationConfig $config = null): self
+    {
+        $provider = $config !== null
+            ? new AutoDiscoveredMenuProvider(navigationConfig: $config)
+            : app(AutoDiscoveredMenuProvider::class);
+
+        return $this->provider($provider);
+    }
+
+    /**
+     * Collect all Screen FQCNs already registered in this builder (recursively across submenus).
+     *
+     * @return list<class-string<Screen>>
+     */
+    public function registeredScreenClasses(): array
+    {
+        $screens = [];
+        $this->collectRegisteredScreens($this->items, $screens);
+
+        return array_values(array_unique($screens));
     }
 
     public function separator(Closure|bool|null $when = null): MenuItem
@@ -320,5 +388,48 @@ class MenuBuilder
         $navTree = UI::navTree($componentId);
 
         return $this->populateNavTree($navTree);
+    }
+
+    /**
+     * @param  list<MenuItem>  $items
+     */
+    private function findGroupItemByKey(array $items, string $normalizedKey): ?MenuItem
+    {
+        foreach ($items as $item) {
+            $itemKey = $item->getKey();
+            if ($itemKey !== null && strtolower($itemKey) === $normalizedKey) {
+                return $item;
+            }
+
+            $nested = $this->findGroupItemByKey($item->getChildren(), $normalizedKey);
+            if ($nested !== null) {
+                return $nested;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<MenuItem>  $items
+     * @param  list<class-string<Screen>>  $collected
+     */
+    private function collectRegisteredScreens(array $items, array &$collected): void
+    {
+        foreach ($items as $item) {
+            $screenClass = $item->getScreenClass();
+            if ($screenClass !== null) {
+                $collected[] = $screenClass;
+            } else {
+                $paramScreen = $item->getParams()['screen'] ?? null;
+                if (\is_string($paramScreen) && is_subclass_of($paramScreen, Screen::class)) {
+                    $collected[] = $paramScreen;
+                }
+            }
+
+            if ($item->getChildren() !== []) {
+                $this->collectRegisteredScreens($item->getChildren(), $collected);
+            }
+        }
     }
 }

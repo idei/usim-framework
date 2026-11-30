@@ -16,7 +16,8 @@ interface MenuTargetInterface
         array $params = [],
         ?string $icon = null,
         array $submenu = [],
-        bool $visible = true
+        bool $visible = true,
+        ?string $key = null
     ): self;
 
     public function link(string $label, string $url, ?string $icon = null, bool $visible = true): self;

@@ -99,19 +99,26 @@ class NavTree extends UIComponent implements MenuTargetInterface
         array $params = [],
         ?string $icon = null,
         array $submenu = [],
-        bool $visible = true
+        bool $visible = true,
+        ?string $key = null
     ): self {
         if (! $visible) {
             return $this;
         }
 
-        $this->items[] = [
+        $item = [
             'label' => $label,
             'action' => $action,
             'params' => $params,
             'icon' => $icon,
             'submenu' => $submenu,
         ];
+
+        if ($key !== null && $key !== '') {
+            $item['key'] = $key;
+        }
+
+        $this->items[] = $item;
 
         return $this;
     }

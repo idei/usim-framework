@@ -6,6 +6,7 @@ use Idei\Usim\Components\Input;
 use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Interactive Demo for Declarative Screen Slot Projections (`slots:` in `.layout.yaml`).
@@ -21,6 +22,11 @@ use Idei\Usim\Screen;
 class SlotProjectionDemo extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
+
+    public static function shouldShowInMenu(): bool
+    {
+        return Auth::check();
+    }
 
     protected NewLabel $lbl_active_summary;
 

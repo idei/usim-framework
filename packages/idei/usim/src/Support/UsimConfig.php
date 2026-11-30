@@ -11,6 +11,7 @@ use Idei\Usim\Support\Config\ConfigReader;
 use Idei\Usim\Support\Config\DeviceConfig;
 use Idei\Usim\Support\Config\I18nConfig;
 use Idei\Usim\Support\Config\LanguageConfig;
+use Idei\Usim\Support\Config\NavigationConfig;
 use Idei\Usim\Support\Config\PermissionConfig;
 use Idei\Usim\Support\Config\RoleConfig;
 use Idei\Usim\Support\Config\UnitConfig;
@@ -75,6 +76,8 @@ final class UsimConfig
 
     public private(set) I18nConfig $i18n;
 
+    public private(set) NavigationConfig $navigation;
+
     /** @var array<string, mixed> */
     private array $memoizationCache = [];
 
@@ -87,6 +90,7 @@ final class UsimConfig
         $this->units = ConfigReader::mapEntries($config->section('units')->array('structure'), UnitConfig::fromArray(...));
         $this->permissions = ConfigReader::mapEntries($config->array('permissions'), PermissionConfig::fromArray(...));
         $this->i18n = I18nConfig::fromArray($config->array('i18n'));
+        $this->navigation = NavigationConfig::fromArray($config->array('navigation'));
         $this->roles = ConfigReader::mapEntries($config->array('roles'), RoleConfig::fromArray(...));
         $this->loadUsers($config->array('users'));
         $this->devices = ConfigReader::mapEntries($config->array('devices'), DeviceConfig::fromArray(...));

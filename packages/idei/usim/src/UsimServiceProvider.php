@@ -24,6 +24,8 @@ use Idei\Usim\Contracts\UnitsServiceInterface;
 use Idei\Usim\Contracts\UserListingServiceInterface;
 use Idei\Usim\Contracts\UserMutationServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
+use Idei\Usim\Navigation\Discovery\ManifestScreenCandidateSource;
+use Idei\Usim\Navigation\Discovery\ScreenCandidateSourceInterface;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
 use Idei\Usim\Listeners\UsimEventDispatcher;
@@ -130,6 +132,11 @@ class UsimServiceProvider extends ServiceProvider
         $this->app->singleton(
             ScreenDiscoveryScannerInterface::class,
             FileScreenDiscoveryScanner::class
+        );
+
+        $this->app->singleton(
+            ScreenCandidateSourceInterface::class,
+            ManifestScreenCandidateSource::class
         );
 
         if (class_exists('App\\Services\\Units\\UnitContextResolver')) {
