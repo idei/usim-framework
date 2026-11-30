@@ -56,4 +56,15 @@ final readonly class CrudServiceMetadata
             static fn (CrudFieldDescriptor $field): bool => $field->widget === 'belongs_to_many' && $field->relatedServiceFqcn !== null
         ));
     }
+
+    /**
+     * @return list<CrudFieldDescriptor>
+     */
+    public function imageFields(): array
+    {
+        return array_values(array_filter(
+            $this->fields,
+            static fn (CrudFieldDescriptor $field): bool => $field->widget === 'image' && ! $field->readonly
+        ));
+    }
 }

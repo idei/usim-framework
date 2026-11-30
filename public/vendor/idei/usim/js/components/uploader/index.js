@@ -688,9 +688,15 @@ class UploaderComponent extends UIComponent {
         // Limpiar contenido visual
         fileList.innerHTML = '';
 
-
-        // Mostrar nuevo archivo existente
-        this.showExistingFile(url, fileList);
+        // Mostrar nuevo archivo existente o restaurar el mensaje del dropzone si se limpió
+        if (url) {
+            this.showExistingFile(url, fileList);
+        } else {
+            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            if (dropzoneContent) {
+                dropzoneContent.style.display = '';
+            }
+        }
     }    /**
      * Calcular dimensiones del dropzone según aspect_ratio y size_level
      */

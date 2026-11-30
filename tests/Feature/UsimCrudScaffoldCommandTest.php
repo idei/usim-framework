@@ -265,7 +265,7 @@ it('scaffolds session and memory mock repository stacks cleanly', function (): v
     runCrudArtisan($this, 'usim:crud', [
         'name' => 'Testing/CrudTemp/TicketManager',
         '--with-stack' => 'session',
-        '--fields' => 'subject:string,priority:int,contactEmail:email,open:bool',
+        '--fields' => 'photo:image,subject:string,priority:int,contactEmail:email,open:bool',
         '--visibility' => 'public',
         '--no-test' => true,
     ])->assertSuccessful();
@@ -280,6 +280,17 @@ it('scaffolds session and memory mock repository stacks cleanly', function (): v
 
     expect(File::exists(app_path('Repositories/Testing/CrudTemp/SessionTicketRepository.php')))->toBeTrue();
     expect(File::exists(app_path('Repositories/Testing/CrudTemp/MemoryTagRepository.php')))->toBeTrue();
+
+    $ticketYaml = File::get(app_path('UI/Screens/Testing/CrudTemp/ticket-manager.layout.yaml'));
+    $ticketScreen = File::get(app_path('UI/Screens/Testing/CrudTemp/TicketManager.php'));
+    expect($ticketYaml)
+        ->toContain('cnt_media_photo:')
+        ->toContain('img_photo:')
+        ->toContain('upl_photo:');
+    expect($ticketScreen)
+        ->toContain('protected Image $img_photo;')
+        ->toContain('protected Uploader $upl_photo;')
+        ->toContain('resolveUploadedImage');
 });
 
 it('supports vendor:publish --tag=usim-crud-stubs with file-by-file cascading overrides and --package-stubs bypass', function (): void {

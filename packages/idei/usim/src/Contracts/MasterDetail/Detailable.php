@@ -7,7 +7,7 @@ namespace Idei\Usim\Contracts\MasterDetail;
 /**
  * Contract for services that resolve a full detail DTO by ID for a Master-Detail screen.
  *
- * @template TDetail of object
+ * @template-covariant TDetail of object
  */
 interface Detailable
 {

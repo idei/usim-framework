@@ -6,7 +6,9 @@ namespace Idei\Usim\Console\Commands\Support\Crud;
 
 use Idei\Usim\Attributes\Crud\BelongsTo;
 use Idei\Usim\Attributes\Crud\BelongsToMany;
+use Idei\Usim\Attributes\Crud\CrudField;
 use Idei\Usim\Components\Button;
+use Idei\Usim\Components\Uploader;
 use Illuminate\Support\Str;
 
 /**
@@ -55,6 +57,9 @@ final class CrudStubRenderer
 
         foreach ($meta->fields as $field) {
             $imports[] = $field->componentClass;
+            if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
+                $imports[] = Uploader::class;
+            }
             if ($field->widget === 'belongs_to' && $field->relatedServiceFqcn !== null) {
                 $imports[] = $field->relatedServiceFqcn;
             }
@@ -91,6 +96,11 @@ final class CrudStubRenderer
             }
             $compShort = class_basename($field->componentClass);
             $properties[] = "protected {$compShort} \${$field->componentName};";
+
+            if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
+                $properties[] = '';
+                $properties[] = "protected Uploader \${$field->uploaderComponentName()};";
+            }
         }
 
         $constructorLines = ["protected {$serviceShort} \$service,"];
@@ -114,7 +124,10 @@ final class CrudStubRenderer
             $hydrateLines[] = $this->buildFieldHydrateStatement($field, $meta->isReadOnly());
             if ($meta->isMutable()) {
                 $resetLines[] = $this->buildFieldResetStatement($field);
-                $clearErrorLines[] = $this->buildFieldClearErrorStatement($field);
+                $clearStmt = $this->buildFieldClearErrorStatement($field);
+                if ($clearStmt !== '') {
+                    $clearErrorLines[] = $clearStmt;
+                }
             }
         }
 
@@ -131,12 +144,38 @@ PHP;
 
         $saveMethod = '';
         if ($meta->isMutable() && $requestShort !== '') {
-            $saveMethod = <<<PHP
+            $imageFields = $meta->imageFields();
+            if ($imageFields === []) {
+                $saveMethod = <<<PHP
 public function onSaveDetail({$requestShort} \$request): void
 {
-    \$this->persistDetailDto(\$request->toDto(\$this->state_selected_id));
+    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id));
 }
 PHP;
+            } else {
+                $resolveImgLines = [];
+                $overrideEntries = [];
+                foreach ($imageFields as $imgField) {
+                    $varName = 'resolved_'.$imgField->snakeName;
+                    $uplProp = $imgField->uploaderComponentName();
+                    $resolveImgLines[] = "\${$varName} = \$this->resolveUploadedImage(\$this->{$uplProp}, \$request->all(), \$current?->{$imgField->property});";
+                    $overrideEntries[] = "'{$imgField->property}' => \${$varName},";
+                }
+                $resolveBlock = implode("\n    ", $resolveImgLines);
+                $overridesBlock = implode(' ', $overrideEntries);
+
+                $saveMethod = <<<PHP
+public function onSaveDetail({$requestShort} \$request): void
+{
+    \$current = \$this->state_selected_id !== null
+        ? \$this->service->findDetail(\$this->state_selected_id)
+        : null;
+    {$resolveBlock}
+
+    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id, [{$overridesBlock}]));
+}
+PHP;
+            }
         }
 
         return [
@@ -236,7 +275,7 @@ YAML;
         $dtoArgs = ['id: $id,'];
 
         foreach ($meta->fields as $field) {
-            if ($field->readonly) {
+            if ($field->readonly || $field->isImage()) {
                 continue;
             }
 
@@ -245,7 +284,11 @@ YAML;
             $phpdocType = $field->widget === 'belongs_to_many' ? 'list<int|string>' : $phpTypeHint;
 
             $phpdocLines[] = " * @property {$phpdocType} \${$field->property}";
-            $typedProps[] = "public protected(set) {$phpTypeHint} \${$field->property} = {$defaultExpr};";
+            $propDeclaration = "public protected(set) {$phpTypeHint} \${$field->property} = {$defaultExpr};";
+            if ($phpTypeHint === 'array') {
+                $propDeclaration = "/** @var list<int|string> */\npublic protected(set) array \${$field->property} = [];";
+            }
+            $typedProps[] = $propDeclaration;
             $mapLines[] = "'{$field->property}' => '{$field->componentName}',";
             $prepareEntries[] = $this->buildPrepareMergeEntry($field);
             $rulesLines[] = "'{$field->property}' => '{$field->validationRules}',";
@@ -261,7 +304,7 @@ YAML;
 
         $prepareBody = '// No input normalization needed.';
         if ($prepareEntries !== []) {
-            $entriesBlock = implode("\n            ", $prepareEntries);
+            $entriesBlock = implode("\n    ", $prepareEntries);
             $prepareBody = <<<PHP
 \$this->merge([
     {$entriesBlock}
@@ -269,9 +312,9 @@ YAML;
 PHP;
         }
 
-        $dtoArgsBlock = implode("\n            ", $dtoArgs);
+        $dtoArgsBlock = implode("\n    ", $dtoArgs);
         $toDtoBody = <<<PHP
-\$validated = \$this->validated();
+\$validated = array_merge(\$this->validatedData, \$overrides);
 
 return new {$dtoShort}(
     {$dtoArgsBlock}
@@ -328,6 +371,13 @@ PHP;
     'empty_message' => 'No options available',
 ],
 PHP;
+
+                continue;
+            }
+
+            if ($field->isImage()) {
+                $fieldsEs[] = "'{$field->snakeName}' => ['label' => '{$label}', 'upload_label' => 'Subir o reemplazar {$label}'],";
+                $fieldsEn[] = "'{$field->snakeName}' => ['label' => '{$label}', 'upload_label' => 'Upload or replace {$label}'],";
 
                 continue;
             }
@@ -444,6 +494,12 @@ PHP;
                 $relShort = class_basename($field->relatedServiceFqcn);
                 $paramLines[] = "#[BelongsToMany({$relShort}::class)]";
                 $docLines[] = " * @param  list<int|string>  \${$field->property}";
+            } elseif ($field->isImage()) {
+                $imports[] = CrudField::class;
+                $paramLines[] = "#[CrudField(type: 'image')]";
+            } elseif ($field->widget === 'textarea') {
+                $imports[] = CrudField::class;
+                $paramLines[] = "#[CrudField(type: 'textarea')]";
             }
 
             $phpType = $this->resolveDtoConstructorType($field);
@@ -533,29 +589,51 @@ PHP;
         string $defaultRepoFqcn,
         array $fields,
     ): array {
-        $labelField = null;
-        $subtitleField = null;
+        $stringFields = [];
         $boolField = null;
 
         foreach ($fields as $field) {
-            if ($field->phpType === 'string' && ! $field->isRelation()) {
-                if ($labelField === null) {
-                    $labelField = $field;
-                } elseif ($subtitleField === null) {
-                    $subtitleField = $field;
-                }
+            if ($field->phpType === 'string' && ! $field->isRelation() && ! $field->isImage()) {
+                $stringFields[] = $field;
             } elseif ($field->phpType === 'bool' && $boolField === null) {
                 $boolField = $field;
             }
         }
 
-        $labelExpr = $labelField !== null
-            ? "(string) (\$dto->{$labelField->property} ?? ('#'.(\$dto->id ?? '')))"
-            : "'#'.(\$dto->id ?? '')";
+        $labelField = null;
+        $subtitleField = null;
+        foreach ($stringFields as $candidate) {
+            if (in_array($candidate->snakeName, ['name', 'title', 'label', 'subject', 'company_name'], true)) {
+                $labelField = $candidate;
+                break;
+            }
+        }
+        $labelField ??= ($stringFields[0] ?? null);
 
-        $subtitleExpr = $subtitleField !== null
-            ? "(\$dto->{$subtitleField->property} !== null && \$dto->{$subtitleField->property} !== '' ? (string) \$dto->{$subtitleField->property} : null)"
-            : 'null';
+        foreach ($stringFields as $candidate) {
+            if ($candidate !== $labelField) {
+                $subtitleField = $candidate;
+                break;
+            }
+        }
+
+        if ($labelField !== null) {
+            $lp = $labelField->property;
+            $labelExpr = $labelField->nullable
+                ? "((\$dto->{$lp} !== null && \$dto->{$lp} !== '') ? \$dto->{$lp} : ('#'.(\$dto->id ?? '')))"
+                : "(\$dto->{$lp} !== '' ? \$dto->{$lp} : ('#'.(\$dto->id ?? '')))";
+        } else {
+            $labelExpr = "'#'.(\$dto->id ?? '')";
+        }
+
+        if ($subtitleField !== null) {
+            $sp = $subtitleField->property;
+            $subtitleExpr = $subtitleField->nullable
+                ? "((\$dto->{$sp} !== null && \$dto->{$sp} !== '') ? \$dto->{$sp} : null)"
+                : "(\$dto->{$sp} !== '' ? \$dto->{$sp} : null)";
+        } else {
+            $subtitleExpr = 'null';
+        }
 
         $badgeLines = '';
         if ($boolField !== null) {
@@ -589,6 +667,17 @@ PHP;
 
     private function buildFieldHydrateStatement(CrudFieldDescriptor $field, bool $forceReadOnly): string
     {
+        if ($field->isImage()) {
+            $lines = [
+                "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-'.(\$dto->id ?? 'preview'))->src((string) (\$dto->{$field->property} ?? ''));",
+            ];
+            if (! $forceReadOnly && ! $field->readonly) {
+                $lines[] = "\$this->{$field->uploaderComponentName()}->existingFile(null);";
+            }
+
+            return implode("\n", $lines);
+        }
+
         if ($field->widget === 'checkbox') {
             return "\$this->{$field->componentName}->checked((bool) \$dto->{$field->property});";
         }
@@ -610,6 +699,17 @@ PHP;
 
     private function buildFieldResetStatement(CrudFieldDescriptor $field): string
     {
+        if ($field->isImage()) {
+            $lines = [
+                "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-new')->src('');",
+            ];
+            if (! $field->readonly) {
+                $lines[] = "\$this->{$field->uploaderComponentName()}->existingFile(null);";
+            }
+
+            return implode("\n", $lines);
+        }
+
         if ($field->widget === 'checkbox') {
             $defaultBool = is_bool($field->defaultValue) ? ($field->defaultValue ? 'true' : 'false') : 'false';
 
@@ -631,6 +731,10 @@ PHP;
 
     private function buildFieldClearErrorStatement(CrudFieldDescriptor $field): string
     {
+        if ($field->isImage()) {
+            return '';
+        }
+
         if ($field->widget === 'checkbox' || $field->widget === 'belongs_to') {
             return "\$this->{$field->componentName}->errorMessage('');";
         }
@@ -641,6 +745,31 @@ PHP;
     private function buildFieldYamlBlock(CrudFieldDescriptor $field, bool $forceReadOnly): string
     {
         $isReadOnly = $forceReadOnly || $field->readonly;
+
+        if ($field->isImage()) {
+            [$imgWidth, $imgHeight] = $this->resolveImageDimensionsForAspect($field->aspect, 192);
+
+            if ($isReadOnly) {
+                return "- {$field->componentName}: { span: {$field->span}, storage: {$field->storage}, width: {$imgWidth}px, height: {$imgHeight}px, rounded: 8, border: true, object_fit: cover, alt: .fields.{$field->snakeName}.label }";
+            }
+
+            $uplName = $field->uploaderComponentName();
+
+            return <<<YAML
+- cnt_media_{$field->snakeName}:
+    span: {$field->span}
+    appearance: subtle
+    padding: m
+    grid:
+      cols: [{$imgWidth}px, auto]
+      gap: xl
+      align: end
+      justify: start
+      children:
+        - {$field->componentName}: { storage: {$field->storage}, width: {$imgWidth}px, height: {$imgHeight}px, rounded: 8, border: true, object_fit: cover, alt: .fields.{$field->snakeName}.label }
+        - {$uplName}: { label: .fields.{$field->snakeName}.upload_label, aspect: "{$field->aspect}", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
+YAML;
+        }
 
         if ($field->widget === 'belongs_to_many' && $field->relatedServiceFqcn !== null) {
             $serviceFqcn = ltrim($field->relatedServiceFqcn, '\\');
@@ -802,7 +931,7 @@ YAML;
 
     private function resolveDtoDefaultSuffix(CrudFieldDescriptor $field): string
     {
-        if ($field->widget === 'belongs_to') {
+        if ($field->widget === 'belongs_to' || $field->isImage() || $field->nullable) {
             return ' = null';
         }
 
@@ -810,17 +939,12 @@ YAML;
             return ' = []';
         }
 
-        if ($field->nullable) {
-            return ' = null';
-        }
-
-        if ($field->phpType === 'bool') {
-            $boolStr = is_bool($field->defaultValue) && ! $field->defaultValue ? 'false' : 'true';
-
-            return " = {$boolStr}";
-        }
-
-        return '';
+        return match ($field->phpType) {
+            'bool' => ' = '.(is_bool($field->defaultValue) && ! $field->defaultValue ? 'false' : 'true'),
+            'int' => ' = 0',
+            'float' => ' = 0.0',
+            default => " = ''",
+        };
     }
 
     private function buildDtoFromArrayArgument(CrudFieldDescriptor $field): string
@@ -858,6 +982,10 @@ YAML;
 
     private function buildSampleSeedValueExpr(CrudFieldDescriptor $field, int $index): string
     {
+        if ($field->isImage()) {
+            return 'null';
+        }
+
         if ($field->widget === 'belongs_to_many' || $field->phpType === 'array') {
             return '[]';
         }
@@ -885,5 +1013,28 @@ YAML;
         $label = $field->humanLabel();
 
         return "'{$label} {$index}'";
+    }
+
+    /**
+     * Compute pixel dimensions matching Uploader `size: 2` (`192px` base) for a given aspect ratio string.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function resolveImageDimensionsForAspect(string $aspect, int $baseSize = 192): array
+    {
+        $parts = explode(':', trim($aspect));
+        if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+            $wRatio = (float) $parts[0];
+            $hRatio = (float) $parts[1];
+            if ($wRatio > 0 && $hRatio > 0) {
+                if ($wRatio >= $hRatio) {
+                    return [$baseSize, max(1, (int) round($baseSize * ($hRatio / $wRatio)))];
+                }
+
+                return [max(1, (int) round($baseSize * ($wRatio / $hRatio))), $baseSize];
+            }
+        }
+
+        return [$baseSize, $baseSize];
     }
 }

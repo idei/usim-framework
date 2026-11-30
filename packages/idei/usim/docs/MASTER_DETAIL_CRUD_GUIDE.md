@@ -17,49 +17,60 @@ flowchart LR
 
 * **Panel Izquierdo (`slots.left_panel`):** Renderiza un `ItemList` buscable (`selection_mode: single`) alimentado por `Listable::list()`, más el botón `+ Nuevo` cuando el servicio soporta creación.
 * **Barra Contextual (`slots.top_bar`):** Muestra dinámicamente el estado actual (*Editando: X*, *Detalle: X* o *Nuevo registro*) y el botón `Eliminar` con `ConfirmDialog` cuando el servicio soporta borrado.
-* **Panel Central (`main`):** Alterna automáticamente entre un **Empty State** claro y el formulario de **Edición Directa** (o vista de solo lectura), soportando campos escalares, relaciones `1:N` (`Select`) y relaciones `M:N` (`ItemList` múltiple buscable).
+* **Panel Central (`main`):** Alterna automáticamente entre un **Empty State** claro y el formulario de **Edición Directa** (o vista de solo lectura), soportando campos escalares, **imágenes con placeholder + `Uploader`**, relaciones `1:N` (`Select`) y relaciones `M:N` (`ItemList` múltiple buscable).
 
 ---
 
-## 🚀 Getting Started: Tu primer Master-Detail en 2 minutos
+## 🚀 Getting Started: Catálogo Completo con `1:N`, `M:N` e Imagen en 3 comandos
 
-Tienes dos formas de empezar: **prototipando todo el stack con datos mock** (sin base de datos) o **conectando un Service existente**.
+Construiremos el módulo **`Catalog`** completo compuesto por:
+1. **`CategoryManager`** (Categorías de productos)
+2. **`TagManager`** (Etiquetas reutilizables)
+3. **`ProductManager`** (Productos con **imagen de portada**, relación **`1:N` con `Category`** y relación **`M:N` con `Tags`**)
 
-### Camino A: Prototipado instantáneo desde cero (Mock en JSON o Sesión)
+### Camino A: Prototipado instantáneo desde cero (Mocks en JSON o Sesión)
 
-Si quieres levantar una pantalla funcional inmediatamente sin escribir migraciones ni modelos Eloquent, usa `--with-stack=json` (o `session` / `memory`):
+Si quieres levantar las tres pantallas funcionales inmediatamente sin migraciones ni modelos Eloquent, ejecuta:
 
 ```bash
+# 1. Categorías (catálogo para la relación 1:N)
+php artisan usim:crud Catalog/CategoryManager \
+  --with-stack=json \
+  --fields="code:string,name:string,description:text?,active:bool"
+
+# 2. Etiquetas (catálogo para la relación M:N)
+php artisan usim:crud Catalog/TagManager \
+  --with-stack=json \
+  --fields="slug:string,name:string,active:bool"
+
+# 3. Productos (con Imagen + 1:N Category + M:N Tags) y descubrimiento de rutas
 php artisan usim:crud Catalog/ProductManager \
   --with-stack=json \
-  --fields="sku:string,name:string,price:float,active:bool,notes:text?" \
+  --fields="image:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),notes:text?" \
   --discover
 ```
 
-**¿Qué acaba de ocurrir?**
-1. Se creó el DTO inmutable `app/DTOs/Catalog/ProductDTO.php`.
-2. Se creó el contrato puro `app/Contracts/Repositories/Catalog/ProductRepositoryInterface.php`.
-3. Se creó el repositorio `app/Repositories/Catalog/JsonProductRepository.php` con 3 registros semilla autogenerados en `storage/app/usim/products.json`.
-4. Se creó `app/Services/Catalog/ProductService.php` implementando `Listable`, `Detailable`, `CreatableDetail`, `UpdatableDetail` y `DeletableDetail`.
-5. Se crearon la `Screen` (`ProductManager.php`), su layout declarativo (`product-manager.layout.yaml`), el `UIRequest` (`SaveProductManagerRequest.php` con `toDto()`), los archivos `lang/{es,en}` y el test funcional en Pest (`tests/Feature/Catalog/ProductManagerScreenTest.php`).
-6. `usim:discover` registró la pantalla y ya puedes visitarla en `/catalog/product-manager`.
+**¿Qué acaba de ocurrir en `Catalog/ProductManager`?**
+1. **DTO tipado (`app/DTOs/Catalog/ProductDTO.php`):** Declara `#[CrudField(type: 'image')] ?string $image`, `#[BelongsTo(CategoryService::class)] int|string|null $categoryId` y `#[BelongsToMany(TagService::class)] array $tagIds`.
+2. **Persistencia desacoplada:** Crea `ProductRepositoryInterface` y `JsonProductRepository` (`storage/app/usim/products.json`) junto con `ProductService`.
+3. **Imagen `1:1` + Uploader integrados:** En el panel central genera `cnt_media_image` con `img_image` (`192px × 192px`, mostrando la foto guardada en `uploads/images` o el **placeholder cuadrado `1:1` de USIM**) alineado junto a `upl_image` (`Uploader` `1:1` con recorte automático integrado para subir o reemplazar la foto al guardar).
+4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService`) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
+5. Ya puedes navegar a `/catalog/category-manager`, `/catalog/tag-manager` y `/catalog/product-manager`.
 
-> **Tip de Inyección de Dependencias:** Cuando pases de prototipo a producción, crea `EloquentProductRepository implements ProductRepositoryInterface` y enlázalo en `AppServiceProvider`:
+> **Tip de Inyección de Dependencias:** Registra los bindings en `AppServiceProvider::register()` para poder intercambiar `Json*Repository` por `Session*Repository`, `Memory*Repository` o `Eloquent*Repository` sin tocar ningún `Service` ni `Screen`:
 > ```php
-> $this->app->bind(
->     \App\Contracts\Repositories\Catalog\ProductRepositoryInterface::class,
->     \App\Repositories\Catalog\JsonProductRepository::class, // Cambiar por EloquentProductRepository::class en prod
-> );
+> $this->app->bind(CategoryRepositoryInterface::class, JsonCategoryRepository::class);
+> $this->app->bind(TagRepositoryInterface::class, JsonTagRepository::class);
+> $this->app->bind(ProductRepositoryInterface::class, JsonProductRepository::class);
 > ```
-> **No tendrás que modificar ni una sola línea de `ProductService` ni de `ProductManager`.**
 
 ---
 
-### Camino B: Generar desde un Service + DTO predefinidos (con relaciones `1:N` y `M:N`)
+### Camino B: Generar desde un Service + DTO predefinidos
 
-Supongamos que ya cuentas con servicios `BrandService` (`Listable`) y `TagService` (`Listable`), y deseas construir un gestor de productos con relaciones `1:N` (Marca) y `M:N` (Etiquetas).
+Si ya programaste manualmente tus servicios (`CategoryService`, `TagService`, `ProductService`) y tu `ProductDTO`, **no necesitas `--with-stack` ni `--fields`**.
 
-#### Paso 1: Define tu DTO con atributos de relación
+#### Paso 1: Define el `ProductDTO` con imagen y atributos de relación
 
 ```php
 <?php
@@ -68,7 +79,7 @@ declare(strict_types=1);
 
 namespace App\DTOs\Catalog;
 
-use App\Services\Catalog\BrandService;
+use App\Services\Catalog\CategoryService;
 use App\Services\Catalog\TagService;
 use Idei\Usim\Attributes\Crud\BelongsTo;
 use Idei\Usim\Attributes\Crud\BelongsToMany;
@@ -80,22 +91,24 @@ final readonly class ProductDTO
      * @param  list<int|string>  $tagIds
      */
     public function __construct(
-        public int|string|null $id,
-        public string $sku,
-        public string $name,
-        public float $price,
+        public int|string|null $id = null,
+        #[CrudField(type: 'image')]
+        public ?string $image = null,
+        public string $sku = '',
+        public string $name = '',
+        public float $price = 0.0,
         public bool $active = true,
-        #[CrudField(type: 'textarea')]
-        public ?string $notes = null,
-        #[BelongsTo(BrandService::class)]
-        public int|string|null $brandId = null,
+        #[BelongsTo(CategoryService::class)]
+        public int|string|null $categoryId = null,
         #[BelongsToMany(TagService::class)]
         public array $tagIds = [],
+        #[CrudField(type: 'textarea')]
+        public ?string $notes = null,
     ) {}
 }
 ```
 
-#### Paso 2: Implementa las capacidades deseadas en tu `Service`
+#### Paso 2: Implementa las capacidades deseadas en `ProductService`
 
 ```php
 <?php
@@ -128,16 +141,15 @@ class ProductService implements CreatableDetail, DeletableDetail, Detailable, Li
 
     public function list(string $search = '', array $context = []): Collection
     {
-        // Proyecta ProductDTO -> ListItemDTO para el ItemList del panel izquierdo
         return collect($this->repository->all())
             ->map(fn (ProductDTO $p): ListItemDTO => ListItemDTO::make(
                 id: $p->id ?? 0,
-                label: "{$p->name} ({$p->sku})",
-                subtitle: '$'.number_format($p->price, 2),
+                label: $p->name !== '' ? $p->name : ('#'.($p->id ?? '')),
+                subtitle: $p->sku !== '' ? $p->sku : null,
                 badge: $p->active ? 'Activo' : 'Inactivo',
                 badgeStyle: $p->active ? Style::SUCCESS : Style::SECONDARY,
             ))
-            ->filter(fn (ListItemDTO $item): bool => $search === '' || str_contains(mb_strtolower($item->label), mb_strtolower($search)))
+            ->filter(fn (ListItemDTO $item): bool => $search === '' || str_contains(mb_strtolower($item->label.' '.($item->subtitle ?? '')), mb_strtolower($search)))
             ->values();
     }
 
@@ -173,10 +185,7 @@ class ProductService implements CreatableDetail, DeletableDetail, Detailable, Li
 php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover
 ```
 
-El comando inspecciona `ProductService` y `ProductDTO` mediante Reflexión (sin que debas pasar `--fields`):
-* Genera `sel_brand_id` (`Select`) inyectando `BrandService` y cargando sus opciones automáticamente.
-* Genera `lst_tag_ids` (`ItemList` en modo `multiple`, buscable y con `keep_selected_visible: true`) conectado a `TagService`.
-* Genera `SaveProductManagerRequest` con reglas de validación, mapeo automático de errores a cada componente visual y `toDto($id): ProductDTO`.
+El comando inspecciona `ProductService` y `ProductDTO` por Reflexión y genera automáticamente la `Screen` (incluyendo confirmación de imagen vía `$this->resolveUploadedImage(...)`), el `.layout.yaml`, el `UIRequest`, las traducciones `en`/`es` y el test en Pest.
 
 ---
 
@@ -186,8 +195,8 @@ El comando inspecciona `ProductService` y `ProductDTO` mediante Reflexión (sin 
 
 | Interfaces implementadas en el `Service` | Resultado generado |
 |---|---|
-| `Listable` + `Detailable` | **Explorador Master-Detail de Solo Lectura** (`screen_readonly.php.stub`): sin `UIRequest`, sin botones *Nuevo/Guardar/Eliminar*, campos marcados `readonly`/`disabled`. Ideal para auditoría, logs o catálogos de consulta. |
-| `+ UpdatableDetail` | Activa edición directa en el panel central (`Guardar cambios` / `Restablecer`) + `UIRequest`. |
+| `Listable` + `Detailable` | **Explorador Master-Detail de Solo Lectura** (`screen_readonly.php.stub`): sin `UIRequest`, sin botones *Nuevo/Guardar/Eliminar*, campos marcados `readonly`/`disabled`, y campos `image` renderizados solo con `Image` (sin `Uploader`). |
+| `+ UpdatableDetail` | Activa edición directa en el panel central (`Guardar cambios` / `Restablecer`) + `Uploader` junto a `Image` + `UIRequest`. |
 | `+ CreatableDetail` | Añade botón `+ Nuevo` en la cabecera del `left_panel` y CTA en el *Empty State*. |
 | `+ DeletableDetail` | Añade botón contextual `Eliminar` en `slots.top_bar` con modal `ConfirmDialog` y retorno limpio al *Empty State*. |
 
@@ -201,25 +210,26 @@ El comando inspecciona `ProductService` y `ProductDTO` mediante Reflexión (sin 
 
 * `#[BelongsTo(RelatedService::class, searchable: true)]`: Relación `1:N`. Genera `sel_<prop>` (`Select`).
 * `#[BelongsToMany(RelatedService::class, searchable: true, maxHeight: 240)]`: Relación `M:N`. Genera `lst_<prop>` (`ItemList` con `selection_mode: multiple`).
-* `#[CrudField(type: 'textarea'|'email'|'number'|'password'|'checkbox'|'text', rules: '...', span: 1|2, readonly: false, ignore: false)]`: Ajusta widget, reglas de validación de Laravel, ancho de columna en el grid central (`1` o `2`), modo solo lectura o exclusión del formulario (`ignore: true`).
+* `#[CrudField(type: 'image'|'textarea'|'email'|'number'|'password'|'checkbox'|'text', rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1')]`: Ajusta widget, reglas de validación, ancho de columna en el grid central (`1` o `2`), modo solo lectura, directorio/aspecto de imágenes (`1:1` por defecto) o exclusión del formulario (`ignore: true`). *(Propiedades `string`/`?string` llamadas `image`, `photo`, `avatar`, `thumbnail`, `cover` o `picture` también se infieren automáticamente como `image`).*
 
 ### Sintaxis rápida de `--fields` (para `--with-stack`)
 
-| Expresión | Tipo en DTO | Componente generado |
+| Expresión | Tipo en DTO | Componente(s) generado(s) |
 |---|---|---|
+| `image:image` | `?string = null` (`#[CrudField(type: 'image')]`) | `Image` (con placeholder USIM) + `Uploader` (`max_files: 1`, `image/*`) |
 | `name:string` | `string` | `Input` (`type: text`, `required`) |
 | `contactEmail:email` | `string` | `Input` (`type: email`, regla `email`) |
 | `notes:text?` | `?string = null` | `Textarea` (`span: 2`, `nullable`) |
 | `stock:int` / `price:float` | `int` / `float` | `Input` (`type: number`, `integer`/`numeric`) |
 | `active:bool` | `bool = true` | `Checkbox` |
-| `brandId:one(Catalog/BrandService)` | `int\|string\|null = null` | `Select` (`#[BelongsTo]`) |
+| `categoryId:one(Catalog/CategoryService)` | `int\|string\|null = null` | `Select` (`#[BelongsTo]`, `required` sin `?`, `nullable` con `?`) |
 | `tagIds:many(Catalog/TagService)` | `array = []` | `ItemList` múltiple (`#[BelongsToMany]`) |
 
 ---
 
 ## 🎨 Personalización de Stubs (`vendor:publish`)
 
-Si tu equipo desea personalizar la estructura o estética de los archivos generados por `usim:crud` (por ejemplo, cambiar el ancho del `left_panel`, mover botones o añadir cabeceras corporativas):
+Si tu equipo desea personalizar la estructura o estética de los archivos generados por `usim:crud`:
 
 ```bash
 # Publicar únicamente los stubs de CRUD en stubs/usim/crud/
@@ -229,12 +239,7 @@ php artisan vendor:publish --tag=usim-crud-stubs
 php artisan vendor:publish --tag=usim-stubs
 ```
 
-### Resolución en cascada archivo por archivo (Sin *Stub Drift*)
-`BaseScaffoldCommand` resuelve cada `.stub` de forma individual:
-1. Busca primero en `stubs/usim/crud/<archivo>.stub`.
-2. Si no existe localmente, utiliza el stub oficial incluido en `packages/idei/usim/stubs/scaffolding/crud/`.
-
-**Buena práctica:** Tras publicar `--tag=usim-crud-stubs`, **conserva en `stubs/usim/crud/` únicamente los archivos que hayas modificado** (por ejemplo `screen.layout.yaml.stub`) y elimina el resto. Así seguirás recibiendo mejoras automáticas del paquete en las demás plantillas. Si en una ejecución puntual deseas ignorar tus stubs locales, pasa `--package-stubs`.
+`BaseScaffoldCommand` resuelve cada `.stub` archivo por archivo buscando primero en `stubs/usim/crud/<archivo>.stub` y cayendo al paquete si no existe. Conserva en `stubs/usim/crud/` únicamente los archivos que hayas modificado para evitar *stub drift*, o usa `--package-stubs` cuando quieras forzar las plantillas originales.
 
 ---
 
@@ -254,43 +259,4 @@ php artisan usim:crud [name]
   --dry-run           # Previsualizar capacidades detectadas y rutas sin escribir archivos
   --interactive       # Forzar asistente interactivo guiado
   --force             # Sobrescribir archivos existentes
-```
-
----
-
-## 🧪 Testing de Pantallas Master-Detail
-
-Cada pantalla generada incluye un test funcional en `tests/Feature/...ScreenTest.php` usando `ScreenTestHarness` (< 10 ms en memoria, sin HTTP ni base de datos si inyectas un repositorio en memoria):
-
-```php
-use App\Contracts\Repositories\Catalog\ProductRepositoryInterface;
-use App\Repositories\Catalog\MemoryProductRepository;
-use App\UI\Screens\Catalog\ProductManager;
-use Idei\Usim\Testing\ScreenTestHarness;
-
-it('edits a product through the master-detail flow', function (): void {
-    $repo = new MemoryProductRepository;
-    app()->instance(ProductRepositoryInterface::class, $repo);
-
-    $harness = ScreenTestHarness::for(ProductManager::class)->render();
-
-    // 1. Estado inicial vacío
-    $harness->assertComponentVisible('cnt_empty_state');
-    $harness->assertComponentHidden('cnt_detail_form');
-
-    // 2. Seleccionar registro en el panel izquierdo
-    $harness->call('item_selected', ['selected' => [1]]);
-    $harness->assertComponentHidden('cnt_empty_state');
-    $harness->assertComponentVisible('cnt_detail_form');
-
-    // 3. Guardar cambios en edición directa
-    $harness->call('save_detail', [
-        'input_sku' => 'SKU-999',
-        'input_name' => 'Updated Sensor',
-        'input_price' => '250.00',
-        'chk_active' => true,
-    ]);
-
-    expect($repo->find(1)?->sku)->toBe('SKU-999');
-});
 ```

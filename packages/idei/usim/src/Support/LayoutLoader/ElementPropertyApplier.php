@@ -35,6 +35,8 @@ final class ElementPropertyApplier
         'badge',
         'footer_text',
         'description',
+        'alt',
+        'caption',
         'empty_message',
         'no_results_message',
         'min_chars_message',

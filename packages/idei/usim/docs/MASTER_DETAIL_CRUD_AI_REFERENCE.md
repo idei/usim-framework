@@ -45,8 +45,11 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 - `#[BelongsToMany(RelatedListableService::class, searchable: true, maxHeight: 240)]` on `array $relatedIds = []`:
   - Generates `protected ItemList $lst_<snake>;` configured in `.layout.yaml` with `service: <RelatedListableService>`, `selection_mode: multiple`, `keep_selected_visible: true`.
   - Hydrated via `$this->lst_<snake>->select($dto->relatedIds)` and collected automatically on `save_detail` into `UIRequest::$map`.
-- `#[CrudField(type: 'text'|'email'|'number'|'password'|'textarea'|'checkbox', rules: '...', span: 1|2, readonly: false, ignore: false)]`:
+- `#[CrudField(type: 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image', rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1')]`:
   - Optional per-property overrides.
+  - **`image` fields (`#[CrudField(type: 'image')]`, `--fields="image:image"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
+    - On mutable screens: renders `cnt_media_<snake>` pairing `protected Image $img_<snake>` (`192px × 192px` `1:1` by default, `storage: uploads/images`, rendering the stored image or USIM's deterministic placeholder via `placeholderId()`) alongside `protected Uploader $upl_<snake>` (`aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, size: 2`). On `onSaveDetail()`, confirms temporary uploads via `$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)` and passes the resolved filename into `$request->toDetailDto($this->state_selected_id, ['<prop>' => $resolved])`.
+    - On read-only screens: renders only `protected Image $img_<snake>` (no `Uploader`).
 - **Component error clearing parity:**
   - `Input`, `Textarea`, `ItemList` clear errors via `->error(null)`.
   - `Checkbox`, `Select` clear errors via `->errorMessage('')`.
@@ -64,7 +67,7 @@ Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `I
   - `lbl_detail_heading` (`NewLabel` in `slots.top_bar` or header)
 - Optional capability-gated buttons:
   - `btn_new` / `btn_empty_create` (`action: start_create`)
-  - `btn_save` (`action: save_detail`, handled by `onSaveDetail(SaveXxxRequest $request)` calling `$this->persistDetailDto($request->toDto($this->state_selected_id))`)
+  - `btn_save` (`action: save_detail`, handled by `onSaveDetail(SaveXxxRequest $request)` calling `$this->persistDetailDto($request->toDetailDto($this->state_selected_id))`)
   - `btn_cancel` (`action: cancel_detail`)
   - `btn_delete` (`action: request_delete`, `visible: false` initially; triggers `ConfirmDialog` -> `confirm_delete` / `cancel_delete`)
 

@@ -8,6 +8,7 @@ use Idei\Usim\Attributes\Crud\BelongsTo;
 use Idei\Usim\Attributes\Crud\BelongsToMany;
 use Idei\Usim\Attributes\Crud\CrudField;
 use Idei\Usim\Components\Checkbox;
+use Idei\Usim\Components\Image;
 use Idei\Usim\Components\Input;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\Select;
@@ -45,6 +46,15 @@ final class CrudSchemaInspector
         'comment',
         'comments',
         'details',
+    ];
+
+    private const IMAGE_FIELD_NAMES = [
+        'image',
+        'photo',
+        'avatar',
+        'thumbnail',
+        'cover',
+        'picture',
     ];
 
     public function __construct(
@@ -224,7 +234,7 @@ final class CrudSchemaInspector
                     property: $rawName,
                     snakeName: $snake,
                     phpType: 'string',
-                    nullable: true,
+                    nullable: $nullable,
                     hasDefault: true,
                     defaultValue: null,
                     widget: 'belongs_to',
@@ -520,14 +530,14 @@ final class CrudSchemaInspector
         $rules = ($fieldMeta !== null && $fieldMeta->rules !== null)
             ? $fieldMeta->rules
             : $this->inferValidationRules($widget, $phpType, $nullable);
-        $defaultSpan = in_array($widget, ['textarea', 'belongs_to_many'], true) ? 2 : 1;
+        $defaultSpan = in_array($widget, ['textarea', 'image', 'belongs_to_many'], true) ? 2 : 1;
 
         return new CrudFieldDescriptor(
             property: $name,
             snakeName: $snake,
             phpType: $phpType,
-            nullable: $nullable,
-            hasDefault: $hasDefault,
+            nullable: $widget === 'image' ? true : $nullable,
+            hasDefault: $widget === 'image' ? true : $hasDefault,
             defaultValue: $defaultValue,
             widget: $widget,
             componentName: $prefix.$snake,
@@ -535,6 +545,8 @@ final class CrudSchemaInspector
             validationRules: $rules,
             span: ($fieldMeta !== null && $fieldMeta->span !== null) ? $fieldMeta->span : $defaultSpan,
             readonly: $fieldMeta !== null ? $fieldMeta->readonly : false,
+            storage: $fieldMeta !== null ? $fieldMeta->storage : 'uploads/images',
+            aspect: $fieldMeta !== null ? $fieldMeta->aspect : '1:1',
         );
     }
 
@@ -602,13 +614,13 @@ final class CrudSchemaInspector
 
     /**
      * @param  'string'|'int'|'float'|'bool'|'array'  $phpType
-     * @return 'text'|'email'|'number'|'password'|'textarea'|'checkbox'
+     * @return 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'
      */
     private function resolveScalarWidget(string $snakeName, string $phpType, ?CrudField $meta): string
     {
         $explicit = $meta?->type;
-        if ($explicit !== null && in_array($explicit, ['text', 'email', 'number', 'password', 'textarea', 'checkbox'], true)) {
-            /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox' $explicit */
+        if ($explicit !== null && in_array($explicit, ['text', 'email', 'number', 'password', 'textarea', 'checkbox', 'image'], true)) {
+            /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image' $explicit */
             return $explicit;
         }
 
@@ -618,6 +630,10 @@ final class CrudSchemaInspector
 
         if ($phpType === 'int' || $phpType === 'float') {
             return 'number';
+        }
+
+        if ($this->isImageFieldName($snakeName)) {
+            return 'image';
         }
 
         if ($snakeName === 'email' || str_ends_with($snakeName, '_email')) {
@@ -635,13 +651,29 @@ final class CrudSchemaInspector
         return 'text';
     }
 
+    private function isImageFieldName(string $snakeName): bool
+    {
+        if (in_array($snakeName, self::IMAGE_FIELD_NAMES, true)) {
+            return true;
+        }
+
+        foreach (self::IMAGE_FIELD_NAMES as $suffix) {
+            if (str_ends_with($snakeName, '_'.$suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'  $widget
+     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'  $widget
      * @return array{0: string, 1: class-string}
      */
     private function resolveComponentForWidget(string $widget): array
     {
         return match ($widget) {
+            'image' => ['img_', Image::class],
             'textarea' => ['txt_', Textarea::class],
             'checkbox' => ['chk_', Checkbox::class],
             default => ['input_', Input::class],
@@ -649,11 +681,15 @@ final class CrudSchemaInspector
     }
 
     /**
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'  $widget
+     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'  $widget
      * @param  'string'|'int'|'float'|'bool'|'array'  $phpType
      */
     private function inferValidationRules(string $widget, string $phpType, bool $nullable): string
     {
+        if ($widget === 'image') {
+            return 'nullable|string|max:500';
+        }
+
         if ($widget === 'checkbox' || $phpType === 'bool') {
             return 'boolean';
         }
@@ -691,8 +727,9 @@ final class CrudSchemaInspector
             default => 'string',
         };
 
-        /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox' $widget */
+        /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image' $widget */
         $widget = match ($cleanType) {
+            'image', 'img', 'photo', 'avatar' => 'image',
             'bool', 'boolean', 'checkbox' => 'checkbox',
             'int', 'integer', 'float', 'double', 'decimal', 'number', 'numeric' => 'number',
             'email' => 'email',
@@ -702,21 +739,22 @@ final class CrudSchemaInspector
         };
 
         [$prefix, $componentClass] = $this->resolveComponentForWidget($widget);
-        $hasDefault = $nullable || $phpType === 'bool';
+        $effectiveNullable = $widget === 'image' ? true : ($phpType === 'bool' ? false : $nullable);
+        $hasDefault = $effectiveNullable || $phpType === 'bool';
         $defaultValue = $phpType === 'bool' ? true : null;
 
         return new CrudFieldDescriptor(
             property: $property,
             snakeName: $snake,
             phpType: $phpType,
-            nullable: $phpType === 'bool' ? false : $nullable,
+            nullable: $effectiveNullable,
             hasDefault: $hasDefault,
             defaultValue: $defaultValue,
             widget: $widget,
             componentName: $prefix.$snake,
             componentClass: $componentClass,
-            validationRules: $this->inferValidationRules($widget, $phpType, $nullable),
-            span: $widget === 'textarea' ? 2 : 1,
+            validationRules: $this->inferValidationRules($widget, $phpType, $effectiveNullable),
+            span: in_array($widget, ['textarea', 'image'], true) ? 2 : 1,
         );
     }
 

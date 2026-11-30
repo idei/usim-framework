@@ -64,8 +64,10 @@ class {{ class }} extends UIRequest
 
     /**
      * Build an immutable detail DTO from the validated request values.
+     *
+     * @param  array<string, mixed>  $overrides
      */
-    public function toDto(int|string|null $id = null): {{ dto_class }}
+    public function toDetailDto(int|string|null $id = null, array $overrides = []): {{ dto_class }}
     {
         {{ to_dto_body }}
     }

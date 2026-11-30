@@ -6,10 +6,23 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.25.0)
+- **Native `1:1` Image + Uploader Field Support in `usim:crud` (`CrudField`, `CrudFieldDescriptor`, `CrudSchemaInspector`, `CrudStubRenderer`, `InteractsWithMasterDetail`)**:
+  - Added `image` widget support via `#[CrudField(type: 'image', storage: 'uploads/images', aspect: '1:1')]`, `--fields="image:image"`, and automatic property-name inference (`image`, `photo`, `avatar`, `thumbnail`, `cover`, `picture`).
+  - Mutable screens scaffold `cnt_media_<field>` pairing a `1:1` (`192px × 192px` by default) `Image` component (with USIM deterministic placeholder fallback) alongside a `1:1` `Uploader` (`aspect: "1:1"`, automatic cropper), plus `InteractsWithMasterDetail::resolveUploadedImage()` to confirm temporary uploads or preserve existing images on save; read-only explorers scaffold `Image` only.
+  - Added `alt` and `caption` to `ElementPropertyApplier::TRANSLATABLE_TEXT_PROPERTIES` for declarative `.key` / `t:` resolution on `Image` components.
+  - Expanded `MASTER_DETAIL_CRUD_GUIDE.md` Getting Started tutorial and `MASTER_DETAIL_CRUD_AI_REFERENCE.md` with the complete `Category` (`1:N`) + `Tags` (`M:N`) + `Product` (`1:1` image) example.
+
+### Fixed (v2.25.0)
+- **`Uploader` dark-theme contrast, single-image width collapse, and `setExistingFile(null)` handling (`resources/assets/css/components/uploader/index.css`, `resources/assets/js/components/uploader/index.js`)**:
+  - Replaced legacy light-only CSS fallback variables with USIM `--ui-*` theme tokens (`--ui-text-strong`, `--ui-text`, `--ui-text-muted`, `--ui-surface`, `--ui-border-strong`), added `width: 100%` base sizing on `.ui-uploader-dropzone` so single-image uploaders never collapse to `0px`, and guarded `setExistingFile(null)` to restore `.ui-uploader-dropzone-content` instead of inserting `<img src="null">`.
+- **PHPStan Level 9 & PHP 8.5 strictness on `usim:crud` generated classes (`Detailable`, `request.php.stub`, `CrudStubRenderer`, `CrudSchemaInspector`)**:
+  - Marked `Detailable` `@template-covariant TDetail of object`, renamed the generated `UIRequest` builder method to `toDetailDto()` so it never collides with `UIRequest::toDto(string $dtoClass)`, added `@var list<int|string>` docblocks on array request properties, ensured PHP 8.5 parameter default consistency on generated DTO constructors, and honored non-nullable `one(...)` rules in `--fields`.
+
 ### Added (v2.24.0)
 - **Capability-Driven Master-Detail CRUD Scaffolding (`php artisan usim:crud`, `UsimCrudScaffoldCommand`, `CrudSchemaInspector`, `CrudStubRenderer`)**:
   - Added `php artisan usim:crud` supporting three workflows:
-    1. **Existing Service (`--service=...`):** inspects any predefined Service via PHP Reflection, detects implemented capabilities (`Listable`, `Detailable`, `CreatableDetail`, `UpdatableDetail`, `DeletableDetail`), infers field widgets and validation rules directly from the detail `DTO` constructor/properties, and scaffolds the declarative `Screen` + `<kebab-name>.layout.yaml` + `UIRequest` (with typed `toDto()`) + `en`/`es` `i18n: auto` translations + Pest feature test. Automatically generates clean read-only Master-Detail explorers (`screen_readonly.php.stub`, omitting `UIRequest` and mutation buttons) when the Service only implements `Listable` + `Detailable`.
+    1. **Existing Service (`--service=...`):** inspects any predefined Service via PHP Reflection, detects implemented capabilities (`Listable`, `Detailable`, `CreatableDetail`, `UpdatableDetail`, `DeletableDetail`), infers field widgets and validation rules directly from the detail `DTO` constructor/properties, and scaffolds the declarative `Screen` + `<kebab-name>.layout.yaml` + `UIRequest` + `en`/`es` `i18n: auto` translations + Pest feature test. Automatically generates clean read-only Master-Detail explorers (`screen_readonly.php.stub`, omitting `UIRequest` and mutation buttons) when the Service only implements `Listable` + `Detailable`.
     2. **Rapid Mock-Stack Prototyping (`--with-stack=json|session|memory --fields=...`):** scaffolds a complete Eloquent-agnostic `Screen ➔ Service ➔ RepositoryInterface` stack backed by immutable `readonly` DTOs and seed-populated flat-file JSON (`storage/app/usim/*.json`), `session()`, or in-memory repositories.
     3. **Interactive Wizard:** launched automatically when running `php artisan usim:crud` without arguments (while honoring `--no-interaction` in CI/automation pipelines), plus `--dry-run`, `--discover`, and `--force` flags.
 - **DTO-Oriented Master-Detail Contracts & Relation Attributes (`Idei\Usim\Contracts\MasterDetail\*`, `Idei\Usim\Attributes\Crud\*`)**:

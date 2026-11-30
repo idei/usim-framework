@@ -9,6 +9,7 @@ use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Select;
+use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\ItemList\Deletable as ItemListDeletable;
 use Idei\Usim\Contracts\ItemList\Listable;
 use Idei\Usim\Contracts\MasterDetail\CreatableDetail;
@@ -321,6 +322,36 @@ trait InteractsWithMasterDetail
         );
 
         $select->options($options);
+    }
+
+    /**
+     * Confirm a single-image Uploader field if a temporary file was uploaded in `$params`,
+     * otherwise preserve `$currentImage`.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    protected function resolveUploadedImage(
+        Uploader $uploader,
+        array $params,
+        ?string $currentImage = null,
+        string $category = 'images',
+    ): ?string {
+        $deletableOldFile = ($currentImage !== null && $currentImage !== '' && ! str_contains($currentImage, '/') && ! str_contains($currentImage, ':'))
+            ? $currentImage
+            : null;
+
+        $confirmed = $uploader->confirm($params, $category, $deletableOldFile);
+        $uploader->existingFile(null);
+
+        if (is_string($confirmed) && $confirmed !== '') {
+            return $confirmed;
+        }
+
+        if (is_array($confirmed) && isset($confirmed[0]) && is_string($confirmed[0]) && $confirmed[0] !== '') {
+            return $confirmed[0];
+        }
+
+        return $currentImage;
     }
 
     /**
