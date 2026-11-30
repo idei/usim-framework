@@ -54,9 +54,18 @@ jobs:
 
       - name: Lint generated PHP stubs
         run: |
-          set -e
-          for file in $(find stubs -type f -name '*.php.stub'); do
-            # Reemplaza los placeholders por un identificador simple sin contrabarras
-            sed -E 's/\{\{[[:space:]]*[^}]+[[:space:]]*\}\}/StubPlaceholderTest/g' "$file" > /tmp/usim-lint.php
-            php -l /tmp/usim-lint.php
-          done
+          set -euo pipefail
+          while IFS= read -r file; do
+            # 1) Vacía líneas con placeholders de bloque completos (igual que BaseScaffoldCommand::renderStubContent)
+            # 2) Reemplaza placeholders inline por un identificador simple sin contrabarras
+            sed -E \
+              -e 's/^[[:space:]]*\{\{[[:space:]]*[a-zA-Z0-9_]+[[:space:]]*\}\}[[:space:]]*$//' \
+              -e 's/\{\{[[:space:]]*[^}]+[[:space:]]*\}\}/StubPlaceholderTest/g' \
+              "$file" > /tmp/usim-lint.php
+            if ! output=$(php -l /tmp/usim-lint.php 2>&1); then
+              echo "::error file=${file}::${output}"
+              echo "Failed linting stub: ${file}"
+              exit 1
+            fi
+          done < <(find stubs -type f -name '*.php.stub' | sort)
+          echo "All PHP stubs passed syntax check."
