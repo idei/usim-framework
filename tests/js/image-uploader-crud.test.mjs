@@ -250,3 +250,31 @@ test('UsimSelectComponent renders and clears inline error_message and error bord
     assert.equal(select.getAttribute('aria-invalid'), null);
     assert.equal(group.querySelector('.ui-select-error-message'), null);
 });
+
+test('ImageCropEditor aligns exported MIME type and filename extension for SVG, PNG, WebP, and JPEG inputs', () => {
+    const dom = createDomEnvironment();
+    const cropScript = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/components/image-crop-editor/index.js'),
+        'utf8'
+    );
+    const scriptEl = dom.window.document.createElement('script');
+    scriptEl.textContent = cropScript;
+    dom.window.document.head.appendChild(scriptEl);
+
+    const proto = dom.window.eval('ImageCropEditor.prototype');
+
+    const svgFmt = proto._resolveOutputFormat.call({ imageFile: { name: 'logo.svg', type: 'image/svg+xml' } });
+    assert.equal(svgFmt.mimeType, 'image/png');
+    assert.equal(svgFmt.extension, 'png');
+    assert.equal(proto._buildOutputFilename('logo.svg', svgFmt.extension), 'logo.png');
+
+    const webpFmt = proto._resolveOutputFormat.call({ imageFile: { name: 'photo.webp', type: 'image/webp' } });
+    assert.equal(webpFmt.mimeType, 'image/webp');
+    assert.equal(webpFmt.extension, 'webp');
+    assert.equal(proto._buildOutputFilename('photo.webp', webpFmt.extension), 'photo.webp');
+
+    const jpgFmt = proto._resolveOutputFormat.call({ imageFile: { name: 'camera.jpeg', type: 'image/jpeg' } });
+    assert.equal(jpgFmt.mimeType, 'image/jpeg');
+    assert.equal(jpgFmt.extension, 'jpg');
+    assert.equal(proto._buildOutputFilename('camera.jpeg', jpgFmt.extension), 'camera.jpg');
+});

@@ -6,6 +6,7 @@ use Idei\Usim\Upload\UploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -35,10 +36,13 @@ class UploadController extends Controller
         $componentId = $request->input('component_id');
         $userId = Auth::id();
 
+        // Detectar MIME real primero para evitar extensiones inconsistentes (ej. JPEG recortado con nombre .svg)
+        $mimeType = $this->detectUploadedMimeType($file);
+
         // Generar nombres únicos
         $tempId = (string) Str::uuid();
         $originalFilename = $file->getClientOriginalName();
-        $extension = $file->getClientOriginalExtension();
+        $extension = $this->resolveSafeExtension($file, $mimeType);
         $storedFilename = $tempId.'.'.$extension;
 
         // Guardar en storage temporal (directorio único temp/)
@@ -49,7 +53,6 @@ class UploadController extends Controller
         );
 
         // Detectar tipo y extraer metadata
-        $mimeType = $file->getMimeType() ?? 'application/octet-stream';
         $type = UploadService::detectFileType($mimeType);
         $metadata = UploadService::extractMetadata($file);
 
@@ -146,8 +149,81 @@ class UploadController extends Controller
 
         // Obtener el archivo
         $file = Storage::disk($uploadDisk)->get($path);
+        $content = is_string($file) ? $file : '';
+        $mimeType = $this->detectServedMimeType($path, $content);
 
-        // Detectar MIME type manualmente
+        // Retornar con el tipo MIME correcto
+        return response($content, 200)->header('Content-Type', $mimeType);
+    }
+
+    /**
+     * Detect the actual MIME type of an uploaded file from its bytes, falling back to
+     * Symfony/Laravel detection for text-based formats (such as inline SVG).
+     */
+    private function detectUploadedMimeType(UploadedFile $file): string
+    {
+        $realPath = $file->getRealPath();
+        if (is_string($realPath) && $realPath !== '' && is_file($realPath)) {
+            $bytes = file_get_contents($realPath);
+            if (is_string($bytes) && $bytes !== '') {
+                $detectedFromBytes = $this->detectTrustedBinaryMime($bytes);
+                if ($detectedFromBytes !== null) {
+                    return $detectedFromBytes;
+                }
+            }
+        }
+
+        return $file->getMimeType() ?? 'application/octet-stream';
+    }
+
+    /**
+     * Resolve a stored file extension consistent with the detected MIME type.
+     */
+    private function resolveSafeExtension(UploadedFile $file, string $mimeType): string
+    {
+        $canonicalByMime = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+            'image/svg+xml' => 'svg',
+            'image/avif' => 'avif',
+            'application/pdf' => 'pdf',
+            'audio/mpeg' => 'mp3',
+            'video/mp4' => 'mp4',
+            'video/webm' => 'webm',
+        ];
+
+        $normalizedMime = strtolower(trim($mimeType));
+        $clientExt = strtolower(trim($file->getClientOriginalExtension()));
+
+        if (isset($canonicalByMime[$normalizedMime])) {
+            if ($normalizedMime === 'image/jpeg' && $clientExt === 'jpeg') {
+                return 'jpeg';
+            }
+
+            return $canonicalByMime[$normalizedMime];
+        }
+
+        $guessed = $file->guessExtension();
+        if (is_string($guessed) && $guessed !== '') {
+            return strtolower($guessed);
+        }
+
+        return $clientExt !== '' ? $clientExt : 'bin';
+    }
+
+    /**
+     * Detect the real MIME type of a served file from its bytes, falling back to extension
+     * when finfo reports generic text/xml (such as inline SVG without XML prolog).
+     */
+    private function detectServedMimeType(string $path, string $content): string
+    {
+        $detectedFromBytes = $this->detectTrustedBinaryMime($content);
+        if ($detectedFromBytes !== null) {
+            return $detectedFromBytes;
+        }
+
         $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $mimeTypes = [
             'jpg' => 'image/jpeg',
@@ -162,9 +238,35 @@ class UploadController extends Controller
             'mp4' => 'video/mp4',
             'webm' => 'video/webm',
         ];
-        $mimeType = $mimeTypes[$extension] ?? 'application/octet-stream';
 
-        // Retornar con el tipo MIME correcto
-        return response($file, 200)->header('Content-Type', $mimeType);
+        return $mimeTypes[$extension] ?? 'application/octet-stream';
+    }
+
+    private function detectTrustedBinaryMime(string $content): ?string
+    {
+        if ($content === '' || ! class_exists(\finfo::class)) {
+            return null;
+        }
+
+        $trustedBinaryMimes = [
+            'image/jpeg',
+            'image/png',
+            'image/gif',
+            'image/webp',
+            'image/avif',
+            'image/svg+xml',
+            'application/pdf',
+            'audio/mpeg',
+            'video/mp4',
+            'video/webm',
+        ];
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->buffer($content);
+        if (is_string($detected) && in_array(strtolower($detected), $trustedBinaryMimes, true)) {
+            return strtolower($detected);
+        }
+
+        return null;
     }
 }

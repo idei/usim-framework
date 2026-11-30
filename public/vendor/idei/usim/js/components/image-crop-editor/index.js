@@ -386,13 +386,21 @@ class ImageCropEditor {
             outputCanvas.height
         );
 
-        // Convertir a blob
+        // Convertir a blob respetando formato/transparencia y normalizando extensión
+        const { mimeType, extension, quality } = this._resolveOutputFormat();
+        const outputFilename = this._buildOutputFilename(this.imageFile.name, extension);
+
         outputCanvas.toBlob((blob) => {
-            // Crear un File object con el blob
+            if (!blob) {
+                this.close();
+                return;
+            }
+
+            // Crear un File object con el blob y extensión coherente con su MIME real
             const croppedFile = new File(
                 [blob],
-                this.imageFile.name,
-                { type: 'image/jpeg', lastModified: Date.now() }
+                outputFilename,
+                { type: mimeType, lastModified: Date.now() }
             );
 
             // Llamar callback con el archivo recortado
@@ -400,7 +408,36 @@ class ImageCropEditor {
 
             // Cerrar modal
             this.close();
-        }, 'image/jpeg', 0.92);
+        }, mimeType, quality);
+    }
+
+    _resolveOutputFormat() {
+        const sourceType = (this.imageFile?.type || '').toLowerCase();
+        const sourceName = (this.imageFile?.name || '').toLowerCase();
+
+        if (
+            sourceType === 'image/png'
+            || sourceType === 'image/svg+xml'
+            || sourceName.endsWith('.png')
+            || sourceName.endsWith('.svg')
+        ) {
+            return { mimeType: 'image/png', extension: 'png', quality: undefined };
+        }
+
+        if (sourceType === 'image/webp' || sourceName.endsWith('.webp')) {
+            return { mimeType: 'image/webp', extension: 'webp', quality: 0.92 };
+        }
+
+        return { mimeType: 'image/jpeg', extension: 'jpg', quality: 0.92 };
+    }
+
+    _buildOutputFilename(originalName, extension) {
+        const cleanName = typeof originalName === 'string' && originalName.trim() !== ''
+            ? originalName.trim()
+            : 'image';
+        const baseName = cleanName.replace(/\.[^/.]+$/, '') || 'image';
+
+        return `${baseName}.${extension}`;
     }
 
     close() {
