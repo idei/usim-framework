@@ -148,13 +148,15 @@ class UploadController extends Controller
         $file = Storage::disk($uploadDisk)->get($path);
 
         // Detectar MIME type manualmente
-        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $mimeTypes = [
             'jpg' => 'image/jpeg',
             'jpeg' => 'image/jpeg',
             'png' => 'image/png',
             'gif' => 'image/gif',
             'webp' => 'image/webp',
+            'svg' => 'image/svg+xml',
+            'avif' => 'image/avif',
             'pdf' => 'application/pdf',
             'mp3' => 'audio/mpeg',
             'mp4' => 'video/mp4',

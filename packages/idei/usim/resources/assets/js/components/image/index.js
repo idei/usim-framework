@@ -48,15 +48,14 @@ class UsimImageComponent extends UIComponent {
 
         this.imgElement = img;
         this.wrapper = wrapper;
+        this.element = wrapper;
 
-        // Error handling fallback
-        if (this.config.fallback_src) {
-            img.addEventListener('error', () => {
-                if (img.src !== this.config.fallback_src) {
-                    img.src = this.config.fallback_src;
-                }
-            });
-        }
+        // Error handling fallback (evaluated dynamically so updates to fallback_src work too)
+        img.addEventListener('error', () => {
+            if (this.config.fallback_src && img.src !== this.config.fallback_src) {
+                img.src = this.config.fallback_src;
+            }
+        });
 
         wrapper.appendChild(img);
 
@@ -83,6 +82,95 @@ class UsimImageComponent extends UIComponent {
         }
 
         return wrapper;
+    }
+
+    /**
+     * Apply incremental backend diffs (src, alt, dimensions, styling, caption, dynamic action).
+     */
+    update(changes) {
+        this.config = {
+            ...this.config,
+            ...changes,
+        };
+
+        const wrapper = this.wrapper || this.element || document.querySelector(`[data-component-id="${this.id}"]`);
+        if (!wrapper) {
+            return;
+        }
+        this.wrapper = wrapper;
+        this.element = wrapper;
+
+        const img = this.imgElement || wrapper.querySelector('img.ui-image');
+        if (img) {
+            this.imgElement = img;
+        }
+
+        if (changes.src !== undefined && img) {
+            if (this.blobUrl) {
+                URL.revokeObjectURL(this.blobUrl);
+                this.blobUrl = null;
+            }
+            if (typeof changes.src === 'string' && changes.src.trim() !== '') {
+                img.src = changes.src;
+            } else {
+                img.removeAttribute('src');
+            }
+        }
+
+        if (changes.alt !== undefined && img) {
+            img.alt = changes.alt || '';
+        }
+
+        if (changes.width !== undefined) {
+            wrapper.style.width = changes.width || '';
+        }
+
+        if (changes.height !== undefined) {
+            wrapper.style.height = changes.height || '';
+        }
+
+        if (changes.object_fit !== undefined && img) {
+            img.style.objectFit = changes.object_fit || '';
+        }
+
+        if (changes.border_radius !== undefined) {
+            wrapper.style.borderRadius = changes.border_radius || '';
+            if (img) {
+                img.style.borderRadius = changes.border_radius || '';
+            }
+        }
+
+        if (changes.shadow !== undefined) {
+            wrapper.classList.toggle('ui-image-shadow', Boolean(changes.shadow));
+        }
+
+        if (changes.border !== undefined) {
+            wrapper.classList.toggle('ui-image-border', Boolean(changes.border));
+        }
+
+        if (changes.caption !== undefined) {
+            let captionEl = wrapper.querySelector('.ui-image-caption');
+            if (changes.caption) {
+                if (!captionEl) {
+                    captionEl = document.createElement('div');
+                    captionEl.className = 'ui-image-caption';
+                    wrapper.appendChild(captionEl);
+                }
+                captionEl.textContent = changes.caption;
+            } else if (captionEl) {
+                captionEl.remove();
+            }
+        }
+
+        if (changes.visible !== undefined) {
+            wrapper.style.display = changes.visible ? '' : 'none';
+        }
+
+        if ((changes.action !== undefined || changes.parameters !== undefined)
+            && this.config.action
+            && this.config.auto_fetch !== false) {
+            this.loadImage();
+        }
     }
 
     /**

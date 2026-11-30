@@ -341,7 +341,7 @@ trait InteractsWithMasterDetail
             : null;
 
         $confirmed = $uploader->confirm($params, $category, $deletableOldFile);
-        $uploader->existingFile(null);
+        $uploader->clear();
 
         if (is_string($confirmed) && $confirmed !== '') {
             return $confirmed;

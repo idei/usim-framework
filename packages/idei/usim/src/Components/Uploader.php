@@ -39,6 +39,7 @@ class Uploader extends UIComponent
             'aspect_ratio' => null, // '1:1', '16:9', '9:16', '4:3', etc.
             'size_level' => 2, // 1-4 (1=128px, 2=192px, 3=256px, 4=320px base)
             'existing_file' => null, // URL de archivo existente para mostrar en preview
+            'reset_version' => 0, // Monotonic counter to force client-side uploader clear via diff
         ];
     }
 
@@ -198,6 +199,21 @@ class Uploader extends UIComponent
     public function existingFile(?string $url): self
     {
         return $this->setConfig('existing_file', $url);
+    }
+
+    /**
+     * Clear any pending client-side uploads and existing preview, guaranteeing a diff
+     * even when `existing_file` was already `null`.
+     */
+    public function clear(): self
+    {
+        $currentVersion = isset($this->config['reset_version']) && is_int($this->config['reset_version'])
+            ? $this->config['reset_version']
+            : 0;
+
+        return $this
+            ->setConfig('existing_file', null)
+            ->setConfig('reset_version', $currentVersion + 1);
     }
 
     /**

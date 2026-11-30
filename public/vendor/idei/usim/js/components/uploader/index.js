@@ -189,6 +189,18 @@ class UploaderComponent extends UIComponent {
 
     handleFiles(files) {
         const filesArray = Array.from(files);
+        if (filesArray.length === 0) {
+            return;
+        }
+
+        // En modo archivo único (max_files === 1), seleccionar un nuevo archivo reemplaza el pendiente anterior
+        if (this.config.max_files === 1 && filesArray.length === 1 && this.uploadedFiles.length > 0) {
+            const previousTempIds = this.uploadedFiles.map(f => f.temp_id).filter(Boolean);
+            this.clearFiles();
+            previousTempIds.forEach((oldId) => {
+                this.deleteTemporaryBestEffort(oldId);
+            });
+        }
 
         // Validar cantidad máxima
         const remaining = this.config.max_files - this.uploadedFiles.length;
@@ -211,6 +223,23 @@ class UploaderComponent extends UIComponent {
                 }
             }
         });
+    }
+
+    async deleteTemporaryBestEffort(tempId) {
+        try {
+            const headers = {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...this.getCsrfHeaders(),
+            };
+            await fetch(`/api/upload/temporary/${tempId}`, {
+                method: 'DELETE',
+                headers,
+                credentials: 'same-origin',
+            });
+        } catch (_err) {
+            // Best-effort cleanup of replaced uncommitted temp file
+        }
     }
 
     async checkAndCropImage(file) {
@@ -304,6 +333,9 @@ class UploaderComponent extends UIComponent {
         // Crear item en la lista (con estado "uploading")
         const fileItem = this.createFileItem(file, 'uploading');
         const fileList = document.querySelector(`[data-uploader-list="${this.id}"]`);
+        if (this.isSingleImageMode && fileList) {
+            fileList.innerHTML = '';
+        }
         fileList.appendChild(fileItem);
 
         // Ocultar contenido del dropzone si es modo imagen única
@@ -553,10 +585,15 @@ class UploaderComponent extends UIComponent {
                 return;
             }
 
-            const result = await response.json();
+            let result = null;
+            try {
+                result = await response.json();
+            } catch (_err) {
+                result = null;
+            }
 
-            if (result.success) {
-                // Remover de la lista visual
+            if (response.status === 404 || result?.success) {
+                // Remover de la lista visual (404 significa que ya fue confirmado o expirado en servidor)
                 itemElement.remove();
 
                 // Remover de array
@@ -571,7 +608,7 @@ class UploaderComponent extends UIComponent {
                     }
                 }
             } else {
-                this.showError('Error al eliminar archivo');
+                this.showError(result?.message || 'Error al eliminar archivo');
             }
         } catch (error) {
             console.error('Delete error:', error);
@@ -617,6 +654,35 @@ class UploaderComponent extends UIComponent {
         }
     }
 
+    update(changes) {
+        this.config = {
+            ...this.config,
+            ...changes,
+        };
+
+        const container = this.element || document.querySelector(`[data-component-id="${this.id}"]`);
+        if (container) {
+            this.element = container;
+        }
+
+        if (changes.label !== undefined && container) {
+            const labelEl = container.querySelector('.ui-uploader-label');
+            if (labelEl) {
+                labelEl.textContent = changes.label || '';
+            }
+        }
+
+        if (changes.existing_file !== undefined) {
+            this.setExistingFile(changes.existing_file);
+        } else if (changes.reset_version !== undefined) {
+            this.clearFiles();
+        }
+
+        if (changes.visible !== undefined && container) {
+            container.style.display = changes.visible ? '' : 'none';
+        }
+    }
+
     clearFiles() {
         // Limpiar array de archivos
         this.uploadedFiles = [];
@@ -630,9 +696,14 @@ class UploaderComponent extends UIComponent {
             fileList.innerHTML = '';
         }
 
-        // Restaurar archivo existente si lo hay
-        if (this.config.existing_file) {
+        // Restaurar archivo existente si lo hay, o mostrar el dropzone vacío
+        if (this.config.existing_file && fileList) {
             this.showExistingFile(this.config.existing_file, fileList);
+        } else {
+            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            if (dropzoneContent) {
+                dropzoneContent.style.display = '';
+            }
         }
 
         console.log(`🗑️ Uploader ${this.id} cleared`);

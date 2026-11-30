@@ -2770,22 +2770,25 @@ class UIRenderer {
                 }
             }
 
-            // Existing file (uploader)
+            // Existing file (uploader fallback when component does not define update())
             if (changes.existing_file !== undefined) {
-                // The element might be the uploader itself or a parent
-                // Try to find the uploader instance on element or within it
-                let uploaderInstance = element.uploaderInstance;
+                const registeredUploader = componentId && this.components
+                    ? this.components.get(String(componentId))
+                    : null;
 
-                if (!uploaderInstance) {
-                    // Search for uploader instance in child elements
-                    const uploaderElement = element.querySelector('.ui-uploader-group');
-                    if (uploaderElement) {
-                        uploaderInstance = uploaderElement.uploaderInstance;
+                if (!registeredUploader || typeof registeredUploader.update !== 'function') {
+                    let uploaderInstance = element.uploaderInstance;
+
+                    if (!uploaderInstance) {
+                        const uploaderElement = element.querySelector('.ui-uploader-group');
+                        if (uploaderElement) {
+                            uploaderInstance = uploaderElement.uploaderInstance;
+                        }
                     }
-                }
 
-                if (uploaderInstance && typeof uploaderInstance.setExistingFile === 'function') {
-                    uploaderInstance.setExistingFile(changes.existing_file);
+                    if (uploaderInstance && typeof uploaderInstance.setExistingFile === 'function') {
+                        uploaderInstance.setExistingFile(changes.existing_file);
+                    }
                 }
             }
 

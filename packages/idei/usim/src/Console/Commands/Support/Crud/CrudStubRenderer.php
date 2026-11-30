@@ -158,7 +158,13 @@ PHP;
                 foreach ($imageFields as $imgField) {
                     $varName = 'resolved_'.$imgField->snakeName;
                     $uplProp = $imgField->uploaderComponentName();
-                    $resolveImgLines[] = "\${$varName} = \$this->resolveUploadedImage(\$this->{$uplProp}, \$request->all(), \$current?->{$imgField->property});";
+                    $category = str_starts_with($imgField->storage, 'uploads/')
+                        ? substr($imgField->storage, strlen('uploads/'))
+                        : $imgField->storage;
+                    $categoryArg = $category !== 'images'
+                        ? ', '.var_export($category, true)
+                        : '';
+                    $resolveImgLines[] = "\${$varName} = \$this->resolveUploadedImage(\$this->{$uplProp}, \$request->all(), \$current?->{$imgField->property}{$categoryArg});";
                     $overrideEntries[] = "'{$imgField->property}' => \${$varName},";
                 }
                 $resolveBlock = implode("\n    ", $resolveImgLines);
@@ -672,7 +678,7 @@ PHP;
                 "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-'.(\$dto->id ?? 'preview'))->src((string) (\$dto->{$field->property} ?? ''));",
             ];
             if (! $forceReadOnly && ! $field->readonly) {
-                $lines[] = "\$this->{$field->uploaderComponentName()}->existingFile(null);";
+                $lines[] = "\$this->{$field->uploaderComponentName()}->clear();";
             }
 
             return implode("\n", $lines);
@@ -704,7 +710,7 @@ PHP;
                 "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-new')->src('');",
             ];
             if (! $field->readonly) {
-                $lines[] = "\$this->{$field->uploaderComponentName()}->existingFile(null);";
+                $lines[] = "\$this->{$field->uploaderComponentName()}->clear();";
             }
 
             return implode("\n", $lines);

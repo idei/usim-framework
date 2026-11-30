@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function createDomEnvironment(fetchImpl) {
+    const dom = new JSDOM('<!DOCTYPE html><html><head><meta name="csrf-token" content="test-csrf"></head><body><main id="main"></main></body></html>', {
+        runScripts: 'dangerously',
+        url: 'http://localhost/',
+    });
+
+    dom.window.fetch = fetchImpl || (async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ success: true, data: {} }),
+    }));
+
+    dom.window.URL.createObjectURL = () => 'blob:http://localhost/fake-preview';
+    dom.window.URL.revokeObjectURL = () => {};
+
+    const scriptFiles = [
+        'packages/idei/usim/resources/assets/js/component-registry.js',
+        'packages/idei/usim/resources/assets/js/ui-renderer.js',
+        'packages/idei/usim/resources/assets/js/components/shared/ui-event.js',
+        'packages/idei/usim/resources/assets/js/components/shared/content-render.js',
+        'packages/idei/usim/resources/assets/js/components/container/index.js',
+        'packages/idei/usim/resources/assets/js/components/image/index.js',
+        'packages/idei/usim/resources/assets/js/components/uploader/index.js',
+    ];
+
+    for (const file of scriptFiles) {
+        const code = fs.readFileSync(path.resolve(file), 'utf8');
+        const scriptEl = dom.window.document.createElement('script');
+        scriptEl.textContent = code;
+        dom.window.document.head.appendChild(scriptEl);
+    }
+
+    return dom;
+}
+
+test('UsimImageComponent updates DOM img.src, alt, caption, and dimensions on incremental UIRenderer diffs', () => {
+    const dom = createDomEnvironment();
+    const { document, UIRenderer } = dom.window;
+
+    const renderer = new UIRenderer();
+    renderer.handleUIUpdate({
+        100: {
+            type: 'container',
+            parent: 'main',
+            name: 'cnt_media_image',
+            _order: 1,
+        },
+        101: {
+            type: 'image',
+            parent: 100,
+            name: 'img_image',
+            src: 'data:image/svg+xml;base64,PLACEHOLDER_INIT',
+            alt: 'Image',
+            width: '192px',
+            height: '192px',
+            object_fit: 'cover',
+            border_radius: '8px',
+            border: true,
+            _order: 1,
+        },
+    });
+
+    const wrapper = document.querySelector('[data-component-id="101"]');
+    const img = wrapper?.querySelector('img.ui-image');
+    assert.ok(wrapper, 'Image wrapper must render');
+    assert.ok(img, '<img> element must render inside wrapper');
+    assert.equal(img.getAttribute('src'), 'data:image/svg+xml;base64,PLACEHOLDER_INIT');
+
+    // Simulate selecting Product 1 with an uploaded image
+    renderer.handleUIUpdate({
+        101: {
+            src: 'http://localhost/files/uploads/images/product-1.png',
+            alt: 'Product 1',
+            caption: 'Cover photo',
+        },
+    });
+
+    assert.equal(img.getAttribute('src'), 'http://localhost/files/uploads/images/product-1.png');
+    assert.equal(img.alt, 'Product 1');
+    assert.equal(wrapper.querySelector('.ui-image-caption')?.textContent, 'Cover photo');
+
+    // Simulate switching to Product 3 (no image -> placeholder SVG, caption cleared)
+    renderer.handleUIUpdate({
+        101: {
+            src: 'data:image/svg+xml;base64,PLACEHOLDER_P3',
+            caption: null,
+        },
+    });
+
+    assert.equal(img.getAttribute('src'), 'data:image/svg+xml;base64,PLACEHOLDER_P3');
+    assert.equal(wrapper.querySelector('.ui-image-caption'), null);
+});
+
+test('UploaderComponent resets pending uploads and restores dropzone on reset_version diff and handles 404 delete', async () => {
+    let deleteCalls = 0;
+    const dom = createDomEnvironment(async (url, opts) => {
+        if (opts?.method === 'DELETE') {
+            deleteCalls++;
+            return {
+                ok: false,
+                status: 404,
+                headers: { get: () => 'application/json' },
+                json: async () => ({ success: false, message: 'File not found' }),
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({
+                success: true,
+                data: {
+                    temp_id: 'temp-uuid-123',
+                    original_filename: 'photo.png',
+                    size: 1024,
+                    type: 'image',
+                },
+            }),
+        };
+    });
+
+    const { document, UIRenderer } = dom.window;
+    const renderer = new UIRenderer();
+    renderer.handleUIUpdate({
+        200: {
+            type: 'container',
+            parent: 'main',
+            name: 'cnt_media_image',
+            _order: 1,
+        },
+        201: {
+            type: 'uploader',
+            parent: 200,
+            name: 'upl_image',
+            label: 'Upload image',
+            allowed_types: ['image/*'],
+            max_files: 1,
+            multiple: false,
+            max_size: 5,
+            aspect_ratio: '1:1',
+            size_level: 2,
+            existing_file: null,
+            reset_version: 0,
+            _order: 1,
+        },
+    });
+
+    const uploader = renderer.components.get('201');
+    assert.ok(uploader, 'UploaderComponent must be registered');
+
+    const hiddenInput = document.querySelector('input[name="upl_image_temp_ids"]');
+    const dropzoneContent = document.querySelector('[data-component-id="201"] .ui-uploader-dropzone-content');
+    const fileList = document.querySelector('[data-uploader-list="201"]');
+    assert.ok(hiddenInput);
+    assert.ok(dropzoneContent);
+    assert.ok(fileList);
+
+    // Simulate an uploaded file in single-image mode
+    const fakeFile = new dom.window.File(['pngdata'], 'photo.png', { type: 'image/png' });
+    await uploader.uploadFile(fakeFile);
+
+    assert.equal(uploader.uploadedFiles.length, 1);
+    assert.equal(hiddenInput.value, '["temp-uuid-123"]');
+    assert.equal(dropzoneContent.style.display, 'none');
+    assert.equal(fileList.children.length, 1);
+
+    // Backend confirms upload and emits reset_version diff (even though existing_file stays null)
+    renderer.handleUIUpdate({
+        201: {
+            reset_version: 1,
+        },
+    });
+
+    assert.equal(uploader.uploadedFiles.length, 0);
+    assert.equal(hiddenInput.value, '[]');
+    assert.equal(fileList.children.length, 0);
+    assert.equal(dropzoneContent.style.display, '');
+
+    // Upload again and verify clicking remove on an already-confirmed (404) file still cleans up DOM & state
+    await uploader.uploadFile(fakeFile);
+    assert.equal(uploader.uploadedFiles.length, 1);
+    const itemEl = fileList.querySelector('[data-temp-id="temp-uuid-123"]');
+    assert.ok(itemEl);
+
+    await uploader.removeFile('temp-uuid-123', itemEl);
+    assert.equal(deleteCalls, 1);
+    assert.equal(uploader.uploadedFiles.length, 0);
+    assert.equal(hiddenInput.value, '[]');
+    assert.equal(dropzoneContent.style.display, '');
+});
