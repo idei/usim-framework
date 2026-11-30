@@ -295,14 +295,16 @@ class Select extends UIComponent
     }
 
     /**
-     * Set error message
+     * Set error message (pass null or empty string to clear).
      *
-     * @param  string  $message  The error message
+     * @param  string|null  $message  The error message
      * @return static For method chaining
      */
-    public function errorMessage(string $message): self
+    public function errorMessage(?string $message): self
     {
-        return $this->setConfig('error_message', $message);
+        $normalized = ($message !== null && trim($message) !== '') ? $message : null;
+
+        return $this->setConfig('error_message', $normalized);
     }
 
     /**

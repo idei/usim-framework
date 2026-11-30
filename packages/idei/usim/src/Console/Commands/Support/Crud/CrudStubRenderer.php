@@ -300,7 +300,7 @@ YAML;
             $rulesLines[] = "'{$field->property}' => '{$field->validationRules}',";
 
             $attrLines[] = $i18n
-                ? "'{$field->property}' => t('.attributes.{$field->snakeName}'),"
+                ? "'{$field->property}' => \$this->t('.attributes.{$field->snakeName}'),"
                 : "'{$field->property}' => '{$field->humanLabel()}',";
         }
 
@@ -338,7 +338,7 @@ PHP;
             'prepare_body' => $prepareBody,
             'rules_body' => implode("\n", $rulesLines),
             'attributes_body' => implode("\n", $attrLines),
-            'error_toast_body' => $i18n ? "t('.toast.fix_errors')" : "'Please review the highlighted fields before saving.'",
+            'error_toast_body' => $i18n ? "\$this->t('.toast.fix_errors')" : "'Please review the highlighted fields before saving.'",
             'to_dto_body' => $toDtoBody,
         ];
     }
@@ -742,7 +742,7 @@ PHP;
         }
 
         if ($field->widget === 'checkbox' || $field->widget === 'belongs_to') {
-            return "\$this->{$field->componentName}->errorMessage('');";
+            return "\$this->{$field->componentName}->errorMessage(null);";
         }
 
         return "\$this->{$field->componentName}->error(null);";

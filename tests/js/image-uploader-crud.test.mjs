@@ -27,6 +27,7 @@ function createDomEnvironment(fetchImpl) {
         'packages/idei/usim/resources/assets/js/components/shared/content-render.js',
         'packages/idei/usim/resources/assets/js/components/container/index.js',
         'packages/idei/usim/resources/assets/js/components/image/index.js',
+        'packages/idei/usim/resources/assets/js/components/select/index.js',
         'packages/idei/usim/resources/assets/js/components/uploader/index.js',
     ];
 
@@ -194,4 +195,58 @@ test('UploaderComponent resets pending uploads and restores dropzone on reset_ve
     assert.equal(uploader.uploadedFiles.length, 0);
     assert.equal(hiddenInput.value, '[]');
     assert.equal(dropzoneContent.style.display, '');
+});
+
+test('UsimSelectComponent renders and clears inline error_message and error border on UIRenderer diffs', () => {
+    const dom = createDomEnvironment();
+    const { document, UIRenderer } = dom.window;
+
+    const renderer = new UIRenderer();
+    renderer.handleUIUpdate({
+        300: {
+            type: 'container',
+            parent: 'main',
+            name: 'cnt_form',
+            _order: 1,
+        },
+        301: {
+            type: 'select',
+            parent: 300,
+            name: 'sel_category_id',
+            label: 'Category',
+            placeholder: 'Select Category...',
+            required: true,
+            options: [{ value: '1', label: 'Audio' }],
+            value: '',
+            _order: 1,
+        },
+    });
+
+    const group = document.querySelector('[data-component-id="301"]');
+    const select = group?.querySelector('select.ui-select');
+    assert.ok(group && select);
+    assert.equal(select.classList.contains('ui-select-error'), false);
+    assert.equal(group.querySelector('.ui-select-error-message'), null);
+
+    // Backend validation rejects empty category
+    renderer.handleUIUpdate({
+        301: {
+            error_message: 'The Category field is required.',
+        },
+    });
+
+    assert.equal(select.classList.contains('ui-select-error'), true);
+    assert.equal(select.getAttribute('aria-invalid'), 'true');
+    assert.equal(group.querySelector('.ui-select-error-message')?.textContent, 'The Category field is required.');
+
+    // Backend clears validation error
+    renderer.handleUIUpdate({
+        301: {
+            error_message: null,
+        },
+    });
+
+    assert.equal(select.classList.contains('ui-select-error'), false);
+    assert.equal(select.getAttribute('aria-invalid'), null);
+    assert.equal(group.querySelector('.ui-select-error-message'), null);
 });

@@ -308,13 +308,15 @@ class Checkbox extends UIComponent
     }
 
     /**
-     * Set the error message
+     * Set the error message (pass null or empty string to clear).
      *
-     * @param  string  $message  The error message
+     * @param  string|null  $message  The error message
      */
-    public function errorMessage(string $message): static
+    public function errorMessage(?string $message): static
     {
-        return $this->setConfig('error_message', $message);
+        $normalized = ($message !== null && trim($message) !== '') ? $message : null;
+
+        return $this->setConfig('error_message', $normalized);
     }
 
     /**

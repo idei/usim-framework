@@ -220,7 +220,7 @@ abstract class UIRequest implements ArrayAccess
                     if (method_exists($component, 'error')) {
                         $component->error(null);
                     } elseif (method_exists($component, 'errorMessage')) {
-                        $component->errorMessage('');
+                        $component->errorMessage(null);
                     }
                 }
             }

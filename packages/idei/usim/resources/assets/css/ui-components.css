@@ -935,6 +935,22 @@ body {
     cursor: not-allowed;
 }
 
+.ui-select-error {
+    border-color: var(--usim-form-control-error-border, var(--usim-color-danger)) !important;
+}
+
+.ui-select-error:focus {
+    border-color: var(--usim-form-control-error-border, var(--usim-color-danger)) !important;
+    box-shadow: 0 0 0 3px var(--usim-form-control-error-ring, rgba(231, 76, 60, 0.18)) !important;
+}
+
+.ui-select-error-message {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--usim-form-control-error-border, var(--usim-color-danger));
+    margin-top: 2px;
+}
+
 /* Spinner positioned inside the select dropdown box (no layout shift) */
 .ui-select-wrapper .ui-component-spinner {
     position: absolute;

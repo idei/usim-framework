@@ -92,6 +92,15 @@ it('scaffolds a full Master-Detail CRUD screen with 1:N and M:N DTO relations an
         ->toContain('lst_tag_ids:')
         ->toContain('selection_mode: multiple');
 
+    $requestContent = File::get($requestPath);
+    expect($requestContent)
+        ->toContain("\$this->t('.attributes.brand_id')")
+        ->toContain("\$this->t('.toast.fix_errors')");
+
+    $screenContent = File::get($screenPath);
+    expect($screenContent)
+        ->toContain('->errorMessage(null);');
+
     require_once $requestPath;
     require_once $screenPath;
 

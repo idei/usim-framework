@@ -62,6 +62,11 @@ class UsimSelectComponent extends UIComponent {
 
         group.appendChild(wrapper);
 
+        const initialError = this.config.error_message || this.config.error || null;
+        if (initialError) {
+            this._applyErrorState(initialError);
+        }
+
         if (this.config.on_change) {
             select.addEventListener('change', () => {
                 let value = select.value;
@@ -219,10 +224,47 @@ class UsimSelectComponent extends UIComponent {
             this.selectElement.disabled = Boolean(changes.disabled);
         }
 
+        if (changes.error_message !== undefined || changes.error !== undefined) {
+            const nextError = changes.error_message !== undefined ? changes.error_message : changes.error;
+            this._applyErrorState(nextError);
+        }
+
         if (changes.action !== undefined || changes.parameters !== undefined) {
             if (this.config.action && this.config.auto_fetch !== false) {
                 this.loadOptions();
             }
+        }
+    }
+
+    _applyErrorState(message) {
+        const group = this.groupElement || document.querySelector(`[data-component-id="${this.id}"]`);
+        const select = this.selectElement || group?.querySelector('select.ui-select');
+        const text = typeof message === 'string' ? message.trim() : '';
+
+        if (select) {
+            select.classList.toggle('ui-select-error', text !== '');
+            if (text !== '') {
+                select.setAttribute('aria-invalid', 'true');
+            } else {
+                select.removeAttribute('aria-invalid');
+            }
+        }
+
+        if (!group) {
+            return;
+        }
+
+        let errorEl = group.querySelector('.ui-select-error-message');
+        if (text !== '') {
+            if (!errorEl) {
+                errorEl = document.createElement('div');
+                errorEl.className = 'ui-select-error-message';
+                errorEl.setAttribute('role', 'alert');
+                group.appendChild(errorEl);
+            }
+            errorEl.textContent = text;
+        } else if (errorEl) {
+            errorEl.remove();
         }
     }
 
