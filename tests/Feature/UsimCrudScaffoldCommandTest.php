@@ -368,3 +368,91 @@ it('supports --dry-run without writing files and fails fast when Service lacks r
         ->expectsOutputToContain('must implement')
         ->assertFailed();
 });
+
+it('scaffolds and runs a Master-Detail CRUD screen with richtext, NewLabel badge, date, url, and BackedEnum select', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/EditorialManager',
+        '--with-stack' => 'memory',
+        '--fields' => 'title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style)',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $dtoPath = app_path('DTOs/Testing/CrudTemp/EditorialDTO.php');
+    $repoInterfacePath = app_path('Contracts/Repositories/Testing/CrudTemp/EditorialRepositoryInterface.php');
+    $repoPath = app_path('Repositories/Testing/CrudTemp/MemoryEditorialRepository.php');
+    $servicePath = app_path('Services/Testing/CrudTemp/EditorialService.php');
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/EditorialManager.php');
+    $yamlPath = app_path('UI/Screens/Testing/CrudTemp/editorial-manager.layout.yaml');
+    $requestPath = app_path('UI/Requests/Testing/CrudTemp/SaveEditorialManagerRequest.php');
+    $langEnPath = lang_path('en/screens/testing/crud_temp/editorial_manager.php');
+
+    foreach ([$dtoPath, $repoInterfacePath, $repoPath, $servicePath, $requestPath, $screenPath] as $file) {
+        expect(File::exists($file))->toBeTrue();
+        require_once $file;
+    }
+
+    $yaml = File::get($yamlPath);
+    expect($yaml)
+        ->toContain('rte_content:')
+        ->toContain('toolbar: standard')
+        ->toContain('lbl_status_badge: { span: 1, variant: badge, style: info, align: center }')
+        ->toContain('input_published_at: { span: 1, type: date, required: false, width: full }')
+        ->toContain('input_website: { span: 1, type: url, required: false, width: full }')
+        ->toContain('sel_tone: { span: 1, searchable: true, required: true, width: full }');
+
+    $requestContent = File::get($requestPath);
+    expect($requestContent)
+        ->toContain('use Illuminate\\Validation\\Rule;')
+        ->toContain('use Idei\\Usim\\Enums\\Style;')
+        ->toContain("'content' => 'rte_content'")
+        ->toContain("'tone' => ['required', Rule::enum(Style::class)]")
+        ->not->toContain('lbl_status_badge');
+
+    expect(File::get($langEnPath))->toContain("'status_badge' => 'Status Badge'");
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\EditorialManager';
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+
+    $toneSelect = $harness->getComponent('sel_tone');
+    assert($toneSelect instanceof \Idei\Usim\Components\Select);
+    expect($toneSelect->get('options'))->toBeArray()->toHaveCount(count(\Idei\Usim\Enums\Style::cases()));
+
+    // Select item #1 and verify RichText, NewLabel, date, url, and enum select hydration
+    $harness->call('item_selected', ['selected' => [1]]);
+    $rte = $harness->getComponent('rte_content');
+    $badge = $harness->getComponent('lbl_status_badge');
+    $dateInput = $harness->getComponent('input_published_at');
+    $urlInput = $harness->getComponent('input_website');
+    assert($rte instanceof \Idei\Usim\Components\RichText);
+    assert($badge instanceof \Idei\Usim\Components\NewLabel);
+    assert($dateInput instanceof \Idei\Usim\Components\Input);
+    assert($urlInput instanceof \Idei\Usim\Components\Input);
+
+    expect($rte->get('value'))->toBe('<p>Content 1</p>');
+    expect($badge->get('text'))->toBe('Status Badge 1');
+    expect($dateInput->get('value'))->toBe('2026-01-10');
+    expect($urlInput->get('value'))->toBe('https://example.com/item-1');
+
+    // Save edit without submitting display-only NewLabel -> preserves Status Badge 1 and updates mutable fields
+    $harness->call('save_detail', [
+        'input_title' => 'Updated Article',
+        'rte_content' => '<p>Updated <strong>HTML</strong></p>',
+        'input_published_at' => '2026-06-15',
+        'input_website' => 'https://usim.dev/docs',
+        'sel_tone' => \Idei\Usim\Enums\Style::SUCCESS->value,
+    ]);
+
+    $rteAfter = $harness->getComponent('rte_content');
+    $badgeAfter = $harness->getComponent('lbl_status_badge');
+    $toneAfter = $harness->getComponent('sel_tone');
+    assert($rteAfter instanceof \Idei\Usim\Components\RichText);
+    assert($badgeAfter instanceof \Idei\Usim\Components\NewLabel);
+    assert($toneAfter instanceof \Idei\Usim\Components\Select);
+
+    expect($rteAfter->get('value'))->toBe('<p>Updated <strong>HTML</strong></p>');
+    expect($badgeAfter->get('text'))->toBe('Status Badge 1');
+    expect($toneAfter->get('value'))->toBe(\Idei\Usim\Enums\Style::SUCCESS->value);
+});

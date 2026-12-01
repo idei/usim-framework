@@ -13,6 +13,7 @@ return [
         'master_title' => '{{ human_name }}',
         'empty_title' => 'No item selected',
         'empty_description' => 'Select a record from the left panel to view or edit its details.',
+        {{ labels_lang_en }}
     ],
 
     'actions' => [

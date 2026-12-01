@@ -6,6 +6,33 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.27.0)
+- **Standalone DTO Scaffolding Command (`php artisan usim:dto`, `UsimDtoScaffoldCommand`, `UsimConfig::$dtosNamespace`/`$dtosPath`)**:
+  - Added `php artisan usim:dto <name> [--fields=...] [--package-stubs] [--force]` generating immutable, PHPStan Level 9-compliant `readonly` DTOs (`Arrayable<string, mixed>`, `fromArray()`, `withId()`, `toArray()`) in the configurable standard DTOs folder (`config/usim.php['dtos_namespace']` / `['dtos_path']`, defaulting to `App\DTOs` / `app/DTOs`, also reused by `usim:crud`).
+  - Added case-insensitive canonical suffix enforcement in `BaseScaffoldCommand::applyForceSuffix()` so `Product`, `ProductDTO`, `ProductDto`, `product_dto`, and `product-dto` always produce `ProductDTO` without suffix duplication.
+  - When `--fields` is omitted, generates a ready-to-use showcase DTO demonstrating every USIM-supported field type (`image`, `string`, `string?`, `email`, `password`, `url`, `tel`, `date`, `datetime`, `time`, `color`, `text?`, `richtext?`, `badge`, `int`, `float`, `bool`, `enum(Style)`, `one(Listable)`, `many(Listable)`).
+- **Extensible Open/Closed `CrudWidgetRegistry` & Hardened Shared `--fields` DSL (`FieldSpecificationParser`, `Idei\Usim\Console\Commands\Support\Crud\Widgets\*`)**:
+  - Extracted `FieldSpecificationParser` as the single source of truth shared between `usim:dto` and `usim:crud`, enforcing strict validation (rejecting unknown/typo types, invalid or duplicate PHP property names, empty/trailing commas, unbalanced/nested parentheses, extra colons, prefix `?type`, double `??`, `bool?`, and `many(...)?`).
+  - Introduced `CrudWidgetInterface`, `AbstractCrudWidget`, and `CrudWidgetRegistry` (registered as a singleton in `UsimServiceProvider`), enabling host apps and packages to register custom field widgets via `app(CrudWidgetRegistry::class)->register(new CustomWidget)` without modifying core parser, inspector, or stub renderer classes.
+  - Added built-in widget strategies integrated end-to-end across `usim:dto`, `usim:crud`, `#[CrudField]`, `CrudSchemaInspector`, `CrudStubRenderer`, `InteractsWithMasterDetail`, and CRUD stubs (`lang_screen_{es,en}.php.stub`):
+    - **`RichTextWidget`** (`richtext`, `rich_text`, `rte`, `html` → `RichText` `rte_*`, `span: 2`, configurable `toolbar`, `string|max:50000`).
+    - **`LabelWidget`** (`label`, `badge`, `pill`, `chip`, `tag` → display-only `NewLabel` `lbl_*`, excluded from `UIRequest`, hydrated via `->text(...)`, with `labels_lang_{es,en}` entries and automatic preservation of existing values in `onSaveDetail()`).
+    - **`EnumSelectWidget`** (`enum(BackedEnum)` + automatic native PHP `BackedEnum` property reflection → `Select` `sel_*`, hydrated via `InteractsWithMasterDetail::loadSelectOptionsFromEnum()`, validated with `Rule::enum(...)`).
+    - **`InputWidget`** extended with native `url`, `tel`/`phone`, `date`, `datetime`/`datetime-local`, `time`, and `color` HTML5 input flavors alongside `text`, `email`, and `password`.
+  - Expanded `MASTER_DETAIL_CRUD_GUIDE.md` Getting Started with 5 practical end-to-end examples (E-Commerce Catalog, Editorial CMS, CRM & Events, DTO-First `usim:dto`, and custom `CrudWidgetRegistry` extension) and synced `MASTER_DETAIL_CRUD_AI_REFERENCE.md`, `usim_context_prompt.md`, `docs/README.md`, and `README.md`.
+
+### Fixed (v2.27.0)
+- **Master-Detail `Image` & `Uploader` reactive diff updates, reset synchronization, and single-image replacement (`UsimImageComponent`, `Uploader`, `UploaderComponent`, `InteractsWithMasterDetail`)**:
+  - Added `UsimImageComponent::update()` to apply incremental diffs (`src`, `alt`, `caption`, dimensions, styling) directly to the live DOM without requiring full remounts.
+  - Added monotonic `reset_version` counter to `Uploader::clear()` and `UploaderComponent::update()` so clearing pending uploads reliably triggers client-side dropzone resets even when `existing_file` was already `null`, plus 404 delete recovery and clean single-image replacement.
+- **Required `Select` validation errors and `Checkbox`/`Select` `TypeError` on `UIRequest` error binding (`Select`, `Checkbox`, `UIRequest`, `CrudStubRenderer`, `select/index.js`, `ui-components.css`)**:
+  - Updated `Select::errorMessage(?string)` and `Checkbox::errorMessage(?string)` to accept `null` (normalizing empty strings to `null`) and aligned `UIRequest::passedValidation()` to call `errorMessage(null)`, eliminating the HTTP 500 `TypeError` when clearing passing fields during validation failures.
+  - Added inline error rendering and clearing (`error_message` / `error`, `.ui-select-error`, `.ui-select-error-message`, `aria-invalid`) in `UsimSelectComponent` and `ui-components.css`.
+  - Fixed `CrudStubRenderer` to emit `$this->t('.attributes.…')` and `$this->t('.toast.fix_errors')` (instead of global `t(...)`) in generated `UIRequest` classes.
+- **Cropped image MIME/extension mismatch causing broken `<img>` rendering (`image-crop-editor/index.js`, `UploadController`)**:
+  - Updated `ImageCropEditor` to preserve transparency (`image/png` / `.png` for SVG/PNG sources, `image/webp` / `.webp` for WebP, `image/jpeg` / `.jpg` for JPEG) and rewrite the output filename extension to match the actual exported MIME type.
+  - Hardened `UploadController::uploadTemporary()` and `serveFile()` to inspect real file bytes via `finfo` (`detectUploadedMimeType()`, `resolveSafeExtension()`, `detectServedMimeType()`), preventing mismatched extensions on upload and serving mismatched legacy files with their true `Content-Type` while preserving `image/svg+xml` for genuine SVGs.
+
 ### Added (v2.26.0)
 - **Configurable Folder-Based Permission-Aware Navigation Auto-Discovery (`config/usim.php['navigation']`, `UsimConfig::$navigation`, `Idei\Usim\Support\Config\*`, `Idei\Usim\Navigation\Discovery\*`)**:
   - Added typed immutable configuration DTOs (`NavigationConfig`, `MenuGroupConfig`, `MenuScreenConfig`, `NavigationDiscoveryMode`) parsed once via `ConfigReader` and exposed as `UsimConfig::$navigation`, supporting `discovery_mode` (`auto` | `only`), `collapse_single_item` (`false` by default so permitted folders retain their dropdown), `max_depth` (recursive multi-level subfolders), configurable `exclude_folders`/`exclude_screens`/`exclude_suffixes`, per-folder `groups` (`label` runtime i18n key or literal, SVG/emoji `icon`, `order`, `enabled`, `flatten`, `collapse_single`, `items_order`), and per-`screens` overrides (`order`, `icon`, `label`, `visible`, `modal`, virtual `group` relocation).

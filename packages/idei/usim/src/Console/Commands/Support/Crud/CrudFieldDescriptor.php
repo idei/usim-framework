@@ -11,8 +11,9 @@ final readonly class CrudFieldDescriptor
 {
     /**
      * @param  'string'|'int'|'float'|'bool'|'array'  $phpType
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'|'belongs_to'|'belongs_to_many'  $widget
+     * @param  string  $widget  Registered widget name (e.g. 'text', 'richtext', 'label', 'enum', 'image', 'belongs_to', 'belongs_to_many', or custom)
      * @param  class-string  $componentClass
+     * @param  array<string, mixed>  $extra
      */
     public function __construct(
         public string $property,
@@ -32,6 +33,13 @@ final readonly class CrudFieldDescriptor
         public int $maxHeight = 240,
         public string $storage = 'uploads/images',
         public string $aspect = '1:1',
+        public bool $mutable = true,
+        public ?string $enumFqcn = null,
+        public bool $isBackedEnumProperty = false,
+        public ?string $toolbar = null,
+        public ?string $variant = null,
+        public ?string $style = null,
+        public array $extra = [],
     ) {}
 
     public function humanLabel(): string
@@ -49,6 +57,16 @@ final readonly class CrudFieldDescriptor
     public function isImage(): bool
     {
         return $this->widget === 'image';
+    }
+
+    public function isEnum(): bool
+    {
+        return $this->widget === 'enum' && $this->enumFqcn !== null;
+    }
+
+    public function isDisplayOnly(): bool
+    {
+        return ! $this->mutable || $this->readonly;
     }
 
     public function uploaderComponentName(): string

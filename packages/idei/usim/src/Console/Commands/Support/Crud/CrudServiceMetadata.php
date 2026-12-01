@@ -67,4 +67,29 @@ final readonly class CrudServiceMetadata
             static fn (CrudFieldDescriptor $field): bool => $field->widget === 'image' && ! $field->readonly
         ));
     }
+
+    /**
+     * @return list<CrudFieldDescriptor>
+     */
+    public function enumFields(): array
+    {
+        return array_values(array_filter(
+            $this->fields,
+            static fn (CrudFieldDescriptor $field): bool => $field->isEnum()
+        ));
+    }
+
+    /**
+     * Non-image fields excluded from UIRequest submission (readonly or display-only widgets like `label`),
+     * whose existing DTO values should be preserved on updates.
+     *
+     * @return list<CrudFieldDescriptor>
+     */
+    public function preservedOnSaveFields(): array
+    {
+        return array_values(array_filter(
+            $this->fields,
+            static fn (CrudFieldDescriptor $field): bool => ! $field->isImage() && $field->isDisplayOnly()
+        ));
+    }
 }

@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support\Crud;
 
+use BackedEnum;
 use Idei\Usim\Attributes\Crud\BelongsTo;
 use Idei\Usim\Attributes\Crud\BelongsToMany;
 use Idei\Usim\Attributes\Crud\CrudField;
-use Idei\Usim\Components\Checkbox;
-use Idei\Usim\Components\Image;
-use Idei\Usim\Components\Input;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\Select;
-use Idei\Usim\Components\Textarea;
+use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Contracts\ItemList\Deletable as ItemListDeletable;
 use Idei\Usim\Contracts\ItemList\Listable;
 use Idei\Usim\Contracts\MasterDetail\CreatableDetail;
@@ -57,33 +55,25 @@ final class CrudSchemaInspector
         'picture',
     ];
 
+    private readonly FieldSpecificationParser $fieldParser;
+
+    private readonly CrudWidgetRegistry $widgets;
+
     public function __construct(
         private readonly Filesystem $filesystem = new Filesystem,
-    ) {}
+        ?FieldSpecificationParser $fieldParser = null,
+        ?CrudWidgetRegistry $widgets = null,
+    ) {
+        $this->widgets = $widgets ?? $fieldParser?->registry() ?? CrudWidgetRegistry::withDefaults();
+        $this->fieldParser = $fieldParser ?? new FieldSpecificationParser($this->widgets);
+    }
 
     /**
      * Normalize a user-supplied service class reference (FQCN or short path like `Catalog/ProductService`).
      */
     public function resolveServiceFqcn(string $rawService, string $defaultNamespace = 'App\\Services'): string
     {
-        $trimmed = ltrim(trim($rawService), '\\');
-        if ($trimmed === '') {
-            throw new InvalidArgumentException('Service class name cannot be empty.');
-        }
-
-        $normalized = str_replace('/', '\\', $trimmed);
-        if (class_exists($normalized)) {
-            return $normalized;
-        }
-
-        $prefixed = rtrim($defaultNamespace, '\\').'\\'.$normalized;
-        if (class_exists($prefixed)) {
-            return $prefixed;
-        }
-
-        return str_starts_with($normalized, 'App\\') || str_starts_with($normalized, 'Idei\\') || str_starts_with($normalized, 'Tests\\')
-            ? $normalized
-            : $prefixed;
+        return $this->fieldParser->resolveServiceFqcn($rawService, $defaultNamespace);
     }
 
     /**
@@ -208,74 +198,7 @@ final class CrudSchemaInspector
      */
     public function parseFieldsSpecification(?string $rawFields, string $defaultServicesNamespace = 'App\\Services'): array
     {
-        $spec = $rawFields !== null && trim($rawFields) !== ''
-            ? trim($rawFields)
-            : 'name:string,description:text?,active:bool';
-
-        $segments = $this->splitFieldSegments($spec);
-        $descriptors = [];
-
-        foreach ($segments as $segment) {
-            $parts = explode(':', $segment, 2);
-            $rawName = trim($parts[0]);
-            $rawType = isset($parts[1]) ? trim($parts[1]) : 'string';
-
-            if ($rawName === '' || $rawName === 'id') {
-                continue;
-            }
-
-            $nullable = str_ends_with($rawType, '?');
-            $cleanType = rtrim($rawType, '?');
-
-            if (preg_match('/^(one|belongsTo|belongs_to)\(([^)]+)\)$/i', $cleanType, $matches) === 1) {
-                $targetService = $this->resolveServiceFqcn($matches[2], $defaultServicesNamespace);
-                $snake = Str::snake($rawName);
-                $descriptors[] = new CrudFieldDescriptor(
-                    property: $rawName,
-                    snakeName: $snake,
-                    phpType: 'string',
-                    nullable: $nullable,
-                    hasDefault: true,
-                    defaultValue: null,
-                    widget: 'belongs_to',
-                    componentName: 'sel_'.$snake,
-                    componentClass: Select::class,
-                    validationRules: $nullable ? 'nullable|string' : 'required|string',
-                    span: 1,
-                    relatedServiceFqcn: $targetService,
-                    searchable: true,
-                );
-
-                continue;
-            }
-
-            if (preg_match('/^(many|belongsToMany|belongs_to_many)\(([^)]+)\)$/i', $cleanType, $matches) === 1) {
-                $targetService = $this->resolveServiceFqcn($matches[2], $defaultServicesNamespace);
-                $snake = Str::snake($rawName);
-                $descriptors[] = new CrudFieldDescriptor(
-                    property: $rawName,
-                    snakeName: $snake,
-                    phpType: 'array',
-                    nullable: false,
-                    hasDefault: true,
-                    defaultValue: [],
-                    widget: 'belongs_to_many',
-                    componentName: 'lst_'.$snake,
-                    componentClass: ItemList::class,
-                    validationRules: 'sometimes|array',
-                    span: 2,
-                    relatedServiceFqcn: $targetService,
-                    searchable: true,
-                    maxHeight: 240,
-                );
-
-                continue;
-            }
-
-            $descriptors[] = $this->buildScalarDescriptorFromSpec($rawName, strtolower($cleanType), $nullable);
-        }
-
-        return $descriptors;
+        return $this->fieldParser->parse($rawFields, $defaultServicesNamespace);
     }
 
     /**
@@ -523,31 +446,74 @@ final class CrudSchemaInspector
             );
         }
 
+        $backedEnumClass = $this->extractBackedEnumClassFromType($type);
+        if ($backedEnumClass !== null) {
+            $nullable = $type === null || $type->allowsNull();
+            $enumWidget = $this->widgets->get('enum');
+            $rules = ($fieldMeta !== null && $fieldMeta->rules !== null)
+                ? $fieldMeta->rules
+                : $enumWidget->inferValidationRules('string', $nullable);
+
+            return new CrudFieldDescriptor(
+                property: $name,
+                snakeName: $snake,
+                phpType: 'string',
+                nullable: $nullable,
+                hasDefault: $hasDefault,
+                defaultValue: $defaultValue instanceof BackedEnum ? (string) $defaultValue->value : $defaultValue,
+                widget: 'enum',
+                componentName: 'sel_'.$snake,
+                componentClass: Select::class,
+                validationRules: $rules,
+                span: ($fieldMeta !== null && $fieldMeta->span !== null) ? $fieldMeta->span : $enumWidget->defaultSpan(),
+                readonly: $fieldMeta !== null ? $fieldMeta->readonly : false,
+                enumFqcn: $backedEnumClass,
+                isBackedEnumProperty: true,
+            );
+        }
+
         $phpType = $this->resolvePrimaryBuiltinType($type);
         $nullable = $type !== null && $type->allowsNull();
-        $widget = $this->resolveScalarWidget($snake, $phpType, $fieldMeta);
-        [$prefix, $componentClass] = $this->resolveComponentForWidget($widget);
-        $rules = ($fieldMeta !== null && $fieldMeta->rules !== null)
-            ? $fieldMeta->rules
-            : $this->inferValidationRules($widget, $phpType, $nullable);
-        $defaultSpan = in_array($widget, ['textarea', 'image', 'belongs_to_many'], true) ? 2 : 1;
+        $widgetName = $this->resolveScalarWidget($snake, $phpType, $fieldMeta);
+        $widget = $this->widgets->get($widgetName);
 
-        return new CrudFieldDescriptor(
+        return $widget->buildDescriptorFromReflection(
             property: $name,
             snakeName: $snake,
             phpType: $phpType,
-            nullable: $widget === 'image' ? true : $nullable,
-            hasDefault: $widget === 'image' ? true : $hasDefault,
+            nullable: $nullable,
+            hasDefault: $hasDefault,
             defaultValue: $defaultValue,
-            widget: $widget,
-            componentName: $prefix.$snake,
-            componentClass: $componentClass,
-            validationRules: $rules,
-            span: ($fieldMeta !== null && $fieldMeta->span !== null) ? $fieldMeta->span : $defaultSpan,
-            readonly: $fieldMeta !== null ? $fieldMeta->readonly : false,
-            storage: $fieldMeta !== null ? $fieldMeta->storage : 'uploads/images',
-            aspect: $fieldMeta !== null ? $fieldMeta->aspect : '1:1',
+            meta: $fieldMeta,
         );
+    }
+
+    /**
+     * @return class-string<BackedEnum>|null
+     */
+    private function extractBackedEnumClassFromType(?ReflectionType $type): ?string
+    {
+        if ($type instanceof ReflectionNamedType && ! $type->isBuiltin()) {
+            $name = $type->getName();
+            if (enum_exists($name) && is_subclass_of($name, BackedEnum::class)) {
+                return $name;
+            }
+
+            return null;
+        }
+
+        if ($type instanceof ReflectionUnionType) {
+            foreach ($type->getTypes() as $subType) {
+                if ($subType instanceof ReflectionNamedType && ! $subType->isBuiltin()) {
+                    $name = $subType->getName();
+                    if (enum_exists($name) && is_subclass_of($name, BackedEnum::class)) {
+                        return $name;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -614,14 +580,23 @@ final class CrudSchemaInspector
 
     /**
      * @param  'string'|'int'|'float'|'bool'|'array'  $phpType
-     * @return 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'
      */
     private function resolveScalarWidget(string $snakeName, string $phpType, ?CrudField $meta): string
     {
         $explicit = $meta?->type;
-        if ($explicit !== null && in_array($explicit, ['text', 'email', 'number', 'password', 'textarea', 'checkbox', 'image'], true)) {
-            /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image' $explicit */
-            return $explicit;
+        if ($explicit !== null && trim($explicit) !== '') {
+            $normalized = strtolower(trim($explicit));
+            if ($this->widgets->has($normalized)) {
+                return $normalized;
+            }
+            $byToken = $this->widgets->findByFieldToken($normalized);
+            if ($byToken !== null) {
+                return $byToken->name();
+            }
+        }
+
+        if ($meta?->enum !== null && $this->widgets->has('enum')) {
+            return 'enum';
         }
 
         if ($phpType === 'bool') {
@@ -664,134 +639,5 @@ final class CrudSchemaInspector
         }
 
         return false;
-    }
-
-    /**
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'  $widget
-     * @return array{0: string, 1: class-string}
-     */
-    private function resolveComponentForWidget(string $widget): array
-    {
-        return match ($widget) {
-            'image' => ['img_', Image::class],
-            'textarea' => ['txt_', Textarea::class],
-            'checkbox' => ['chk_', Checkbox::class],
-            default => ['input_', Input::class],
-        };
-    }
-
-    /**
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'  $widget
-     * @param  'string'|'int'|'float'|'bool'|'array'  $phpType
-     */
-    private function inferValidationRules(string $widget, string $phpType, bool $nullable): string
-    {
-        if ($widget === 'image') {
-            return 'nullable|string|max:500';
-        }
-
-        if ($widget === 'checkbox' || $phpType === 'bool') {
-            return 'boolean';
-        }
-
-        $presence = $nullable ? 'nullable' : 'required';
-
-        if ($phpType === 'int') {
-            return "{$presence}|integer";
-        }
-
-        if ($phpType === 'float' || $widget === 'number') {
-            return "{$presence}|numeric";
-        }
-
-        if ($widget === 'email') {
-            return "{$presence}|email|max:255";
-        }
-
-        if ($widget === 'textarea') {
-            return "{$presence}|string|max:2000";
-        }
-
-        return "{$presence}|string|max:255";
-    }
-
-    private function buildScalarDescriptorFromSpec(string $property, string $cleanType, bool $nullable): CrudFieldDescriptor
-    {
-        $snake = Str::snake($property);
-
-        /** @var 'string'|'int'|'float'|'bool' $phpType */
-        $phpType = match ($cleanType) {
-            'int', 'integer' => 'int',
-            'float', 'double', 'decimal', 'number', 'numeric' => 'float',
-            'bool', 'boolean', 'checkbox' => 'bool',
-            default => 'string',
-        };
-
-        /** @var 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image' $widget */
-        $widget = match ($cleanType) {
-            'image', 'img', 'photo', 'avatar' => 'image',
-            'bool', 'boolean', 'checkbox' => 'checkbox',
-            'int', 'integer', 'float', 'double', 'decimal', 'number', 'numeric' => 'number',
-            'email' => 'email',
-            'password' => 'password',
-            'text', 'textarea' => 'textarea',
-            default => $this->resolveScalarWidget($snake, $phpType, null),
-        };
-
-        [$prefix, $componentClass] = $this->resolveComponentForWidget($widget);
-        $effectiveNullable = $widget === 'image' ? true : ($phpType === 'bool' ? false : $nullable);
-        $hasDefault = $effectiveNullable || $phpType === 'bool';
-        $defaultValue = $phpType === 'bool' ? true : null;
-
-        return new CrudFieldDescriptor(
-            property: $property,
-            snakeName: $snake,
-            phpType: $phpType,
-            nullable: $effectiveNullable,
-            hasDefault: $hasDefault,
-            defaultValue: $defaultValue,
-            widget: $widget,
-            componentName: $prefix.$snake,
-            componentClass: $componentClass,
-            validationRules: $this->inferValidationRules($widget, $phpType, $effectiveNullable),
-            span: in_array($widget, ['textarea', 'image'], true) ? 2 : 1,
-        );
-    }
-
-    /**
-     * Split comma-separated field definitions while respecting parentheses (`many(FooService)`).
-     *
-     * @return list<string>
-     */
-    private function splitFieldSegments(string $spec): array
-    {
-        $segments = [];
-        $current = '';
-        $depth = 0;
-        $length = strlen($spec);
-
-        for ($i = 0; $i < $length; $i++) {
-            $char = $spec[$i];
-            if ($char === '(') {
-                $depth++;
-            } elseif ($char === ')' && $depth > 0) {
-                $depth--;
-            } elseif ($char === ',' && $depth === 0) {
-                if (trim($current) !== '') {
-                    $segments[] = trim($current);
-                }
-                $current = '';
-
-                continue;
-            }
-
-            $current .= $char;
-        }
-
-        if (trim($current) !== '') {
-            $segments[] = trim($current);
-        }
-
-        return $segments;
     }
 }

@@ -1178,7 +1178,8 @@ The client-side JavaScript (`ui-renderer.js`) handles these calls automatically.
 | `php artisan usim:install` | Scaffold a complete USIM application (Workbench & Main layouts, shell screens, auth, admin, tests) |
 | `php artisan usim:install --force` | Overwrite existing files |
 | `php artisan usim:screen [Name]` | Scaffold a new Screen (supports `--layout=workbench\|main\|default\|none\|<FQCN>`, `--slots=...`, `--type=basic\|workspace\|modal\|kiosk`, `--visibility=public\|authenticated\|guest`, `--yaml`, `--imperative`, `--request`, `--i18n`, `--test`, `--discover`, `--interactive`) |
-| `php artisan usim:crud [Name]` | Scaffold a capability-driven Master-Detail Screen from a DTO-based Service (`--service=...`), or generate the full `DTO + RepositoryInterface + MockRepo + Service` stack (`--with-stack=json\|session\|memory --fields=...`) |
+| `php artisan usim:dto <Name>` | Scaffold an immutable USIM `readonly` DTO in `config('usim.dtos_path')` (`app/DTOs`) with automatic `DTO` suffix enforcement (`--fields=...` or all-types showcase when omitted, `--force`, `--package-stubs`) |
+| `php artisan usim:crud [Name]` | Scaffold a capability-driven Master-Detail Screen from a DTO-based Service (`--service=...`), or generate the full `DTO + RepositoryInterface + MockRepo + Service` stack (`--with-stack=json\|session\|memory --fields=...`) using extensible `CrudWidgetRegistry` |
 | `php artisan usim:request <Name>` | Scaffold a matching `UIRequest` (supports `--i18n`, `--force`) |
 | `php artisan vendor:publish --tag=usim-crud-stubs` | Publish customizable Master-Detail CRUD stubs to `stubs/usim/crud/` (file-by-file fallback) |
 | `php artisan vendor:publish --tag=usim-stubs` | Publish all scaffolding stubs (`screen`, `request`, `crud`) to `stubs/usim/` |
@@ -1196,13 +1197,18 @@ php artisan usim:screen Orders/OrderExplorer \
   --visibility=authenticated \
   --i18n --test --discover
 
+# Standalone immutable DTO (omitting --fields generates an all-types showcase DTO)
+php artisan usim:dto Billing/Invoice
+php artisan usim:dto Catalog/Product \
+  --fields="image:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService)"
+
 # Master-Detail CRUD from an existing DTO-based Service (inspects capabilities & DTO relations via Reflection)
 php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover
 
-# Rapid Master-Detail prototyping with a flat-file JSON (or session/memory) Mock Repository stack
-php artisan usim:crud Catalog/ProductManager \
+# Editorial CMS Master-Detail CRUD with RichText, NewLabel badge, date, url, and BackedEnum Select
+php artisan usim:crud Editorial/ArticleManager \
   --with-stack=json \
-  --fields="sku:string,name:string,price:float,active:bool,notes:text?" \
+  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\Usim\Enums\Style),active:bool" \
   --discover
 
 # Modal or kiosk presets ($layout = null + sibling .layout.yaml)

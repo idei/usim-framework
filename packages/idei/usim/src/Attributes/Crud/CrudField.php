@@ -13,13 +13,17 @@ use Attribute;
 final readonly class CrudField
 {
     /**
-     * @param  'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image'|'hidden'|null  $type  Explicit field widget override
+     * @param  string|null  $type  Explicit widget type override (e.g. 'text', 'email', 'number', 'password', 'url', 'tel', 'date', 'datetime', 'time', 'color', 'textarea', 'richtext', 'label', 'checkbox', 'image', 'enum', or a custom registered widget name)
      * @param  string|null  $rules  Explicit Laravel validation rule string override
      * @param  int|null  $span  Grid column span override in the detail form (1 or 2)
-     * @param  bool  $readonly  Whether the generated component is read-only
+     * @param  bool  $readonly  Whether the generated component is read-only / display-only
      * @param  bool  $ignore  Exclude this property from scaffolded form inputs
      * @param  string  $storage  Relative storage directory for `image` fields (default: `uploads/images`)
      * @param  string  $aspect  Aspect ratio for `image` fields and cropper (default: `1:1`)
+     * @param  string|null  $toolbar  Toolbar preset for `richtext` fields ('basic' | 'standard' | 'full')
+     * @param  string|null  $variant  Visual variant for `label` fields ('text' | 'badge' | 'chip' | 'tag' | 'pill')
+     * @param  string|null  $style  Visual style for `label` fields ('default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'info')
+     * @param  class-string<\BackedEnum>|null  $enum  BackedEnum class for `enum` select fields
      */
     public function __construct(
         public ?string $type = null,
@@ -29,5 +33,9 @@ final readonly class CrudField
         public bool $ignore = false,
         public string $storage = 'uploads/images',
         public string $aspect = '1:1',
+        public ?string $toolbar = null,
+        public ?string $variant = null,
+        public ?string $style = null,
+        public ?string $enum = null,
     ) {}
 }

@@ -1,6 +1,6 @@
-# 🗂️ Master-Detail CRUD Guide & Getting Started (`usim:crud`)
+# 🗂️ Master-Detail CRUD & DTO Guide — Getting Started (`usim:crud` & `usim:dto`)
 
-USIM v2.24.0 incorpora generación de pantallas **Master-Detail orientadas a capacidades** mediante `php artisan usim:crud`, diseñadas bajo **Clean Architecture**, **SOLID** y **100% desacopladas de Eloquent**.
+USIM incorpora generación de pantallas **Master-Detail orientadas a capacidades** (`php artisan usim:crud`) y **DTOs inmutables tipados** (`php artisan usim:dto`), diseñadas bajo **Clean Architecture**, **SOLID** (incluyendo un `CrudWidgetRegistry` extensible) y **100% desacopladas de Eloquent**.
 
 En lugar de acoplar la UI a tablas SQL, el flujo se organiza en tres capas limpias comunicadas por **DTOs inmutables**:
 
@@ -17,20 +17,22 @@ flowchart LR
 
 * **Panel Izquierdo (`slots.left_panel`):** Renderiza un `ItemList` buscable (`selection_mode: single`) alimentado por `Listable::list()`, más el botón `+ Nuevo` cuando el servicio soporta creación.
 * **Barra Contextual (`slots.top_bar`):** Muestra dinámicamente el estado actual (*Editando: X*, *Detalle: X* o *Nuevo registro*) y el botón `Eliminar` con `ConfirmDialog` cuando el servicio soporta borrado.
-* **Panel Central (`main`):** Alterna automáticamente entre un **Empty State** claro y el formulario de **Edición Directa** (o vista de solo lectura), soportando campos escalares, **imágenes con placeholder + `Uploader`**, relaciones `1:N` (`Select`) y relaciones `M:N` (`ItemList` múltiple buscable).
+* **Panel Central (`main`):** Alterna automáticamente entre un **Empty State** claro y el formulario de **Edición Directa** (o vista de solo lectura), soportando escalares, **editor WYSIWYG `RichText`**, **etiquetas/badges `NewLabel` de solo lectura**, fechas/horas/URLs/colores, **`BackedEnum` (`Select`)**, **imágenes `1:1` con placeholder + `Uploader`**, relaciones `1:N` (`Select`) y relaciones `M:N` (`ItemList` múltiple buscable).
 
 ---
 
-## 🚀 Getting Started: Catálogo Completo con `1:N`, `M:N` e Imagen en 3 comandos
+## 🚀 Getting Started: Ejemplos Prácticos de Uso
+
+A continuación tienes cinco escenarios reales que muestran todo lo que puedes construir en segundos con `usim:crud`, `usim:dto` y `CrudWidgetRegistry`.
+
+---
+
+### Ejemplo 1: Catálogo E-Commerce (`1:N`, `M:N` e Imagen `1:1`) en 3 comandos
 
 Construiremos el módulo **`Catalog`** completo compuesto por:
 1. **`CategoryManager`** (Categorías de productos)
 2. **`TagManager`** (Etiquetas reutilizables)
-3. **`ProductManager`** (Productos con **imagen de portada**, relación **`1:N` con `Category`** y relación **`M:N` con `Tags`**)
-
-### Camino A: Prototipado instantáneo desde cero (Mocks en JSON o Sesión)
-
-Si quieres levantar las tres pantallas funcionales inmediatamente sin migraciones ni modelos Eloquent, ejecuta:
+3. **`ProductManager`** (Productos con **imagen de portada `1:1`**, relación **`1:N` con `Category`** y relación **`M:N` con `Tags`**)
 
 ```bash
 # 1. Categorías (catálogo para la relación 1:N)
@@ -50,15 +52,14 @@ php artisan usim:crud Catalog/ProductManager \
   --discover
 ```
 
-**¿Qué acaba de ocurrir en `Catalog/ProductManager`?**
+**¿Qué genera automáticamente `Catalog/ProductManager`?**
 1. **DTO tipado (`app/DTOs/Catalog/ProductDTO.php`):** Declara `#[CrudField(type: 'image')] ?string $image`, `#[BelongsTo(CategoryService::class)] int|string|null $categoryId` y `#[BelongsToMany(TagService::class)] array $tagIds`.
 2. **Persistencia desacoplada:** Crea `ProductRepositoryInterface` y `JsonProductRepository` (`storage/app/usim/products.json`) junto con `ProductService`.
-3. **Imagen `1:1` + Uploader integrados:** En el panel central genera `cnt_media_image` con `img_image` (`192px × 192px`, mostrando la foto guardada en `uploads/images` o el **placeholder cuadrado `1:1` de USIM**) alineado junto a `upl_image` (`Uploader` `1:1` con recorte automático integrado para subir o reemplazar la foto al guardar).
-4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService`) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
-5. **Menú automático por carpeta:** Si `MainMenu` usa `$menu->autoDiscover()` (configuración por defecto desde v2.26.0), el grupo dropdown **`Catalog`** aparece automáticamente en la Activity Bar (`left_panel`) y en `MenuDropdown` para todo usuario con permiso sobre al menos una de estas pantallas; podés personalizar su etiqueta i18n, ícono SVG/emoji y orden en `config/usim.php['navigation']` (ver [NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)).
-6. Ya puedes navegar a `/catalog/category-manager`, `/catalog/tag-manager` y `/catalog/product-manager`.
+3. **Imagen `1:1` + Uploader integrados:** En el panel central genera `cnt_media_image` con `img_image` (`192px × 192px`, mostrando la foto guardada en `uploads/images` o el **placeholder cuadrado `1:1` de USIM**) alineado junto a `upl_image` (`Uploader` `1:1` con recorte automático que preserva transparencia PNG/WebP y normaliza MIME/extensión).
+4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService` con validación inline de errores) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
+5. **Menú automático por carpeta:** Con `$menu->autoDiscover()` en `MainMenu`, el grupo dropdown **`Catalog`** aparece automáticamente en la Activity Bar (`left_panel`) y en `MenuDropdown` para todo usuario con permisos (personalizable en `config/usim.php['navigation']`, ver [NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)).
 
-> **Tip de Inyección de Dependencias:** Registra los bindings en `AppServiceProvider::register()` para poder intercambiar `Json*Repository` por `Session*Repository`, `Memory*Repository` o `Eloquent*Repository` sin tocar ningún `Service` ni `Screen`:
+> **Tip de Inyección de Dependencias:** Registra los bindings en `AppServiceProvider::register()` para intercambiar `Json*Repository` por `Session*Repository`, `Memory*Repository` o `Eloquent*Repository` sin tocar ningún `Service` ni `Screen`:
 > ```php
 > $this->app->bind(CategoryRepositoryInterface::class, JsonCategoryRepository::class);
 > $this->app->bind(TagRepositoryInterface::class, JsonTagRepository::class);
@@ -67,126 +68,189 @@ php artisan usim:crud Catalog/ProductManager \
 
 ---
 
-### Camino B: Generar desde un Service + DTO predefinidos
+### Ejemplo 2: Módulo Editorial / CMS (`RichText`, `NewLabel` badge, `date`, `url` y `BackedEnum`)
 
-Si ya programaste manualmente tus servicios (`CategoryService`, `TagService`, `ProductService`) y tu `ProductDTO`, **no necesitas `--with-stack` ni `--fields`**.
+Ideal para blogs, noticias, documentación interna o páginas de contenido donde necesitas editor WYSIWYG HTML, badges informativos de solo lectura, fechas de publicación, enlaces externos y un selector tipado desde un `BackedEnum` de PHP:
 
-#### Paso 1: Define el `ProductDTO` con imagen y atributos de relación
+```bash
+php artisan usim:crud Editorial/ArticleManager \
+  --with-stack=json \
+  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\Usim\Enums\Style),active:bool" \
+  --discover
+```
+
+**¿Qué ocurre en cada campo?**
+* `cover:image` → `img_cover` (`Image`) + `upl_cover` (`Uploader` `1:1`), confirmado automáticamente en `onSaveDetail()`.
+* `content:richtext` → `protected RichText $rte_content;` (`span: 2`, `toolbar: standard`), con editor SunEditor v3 lazy-loaded sincronizado al tema claro/oscuro y validación `required|string|max:50000`.
+* `statusBadge:badge` → `protected NewLabel $lbl_status_badge;` (`variant: badge, style: info`). Es un campo **display-only**: se hidrata con `->text(...)`, **no entra al `UIRequest`** y su valor actual en el DTO se **preserva automáticamente** al guardar cambios en el resto del formulario.
+* `publishedAt:date?` y `website:url?` → `Input` HTML5 nativos (`type: date` / `type: url`) con reglas `nullable|date` y `nullable|url|max:2048`.
+* `tone:enum(Idei\Usim\Enums\Style)` → `Select` (`sel_tone`) poblado automáticamente desde `Style::cases()` vía `$this->loadSelectOptionsFromEnum()` y validado en `SaveArticleManagerRequest` con `['required', Rule::enum(Style::class)]`.
+
+---
+
+### Ejemplo 3: CRM y Agenda de Eventos (`email`, `tel`, `datetime`, `time`, `color` y `1:N`)
+
+Muestra cómo combinar campos de contacto, horarios, colores de calendario y relaciones `1:N` entre módulos:
+
+```bash
+# 1. Empresas / Clientes (contacto + branding)
+php artisan usim:crud Crm/CompanyManager \
+  --with-stack=json \
+  --fields="logo:image,name:string,contactEmail:email,phone:tel?,website:url?,brandColor:color?,tier:pill,active:bool"
+
+# 2. Eventos / Reuniones vinculados a una Empresa
+php artisan usim:crud Crm/EventManager \
+  --with-stack=json \
+  --fields="title:string,companyId:one(Crm/CompanyService),startsAt:datetime,reminderAt:time?,accentColor:color?,agenda:richtext?,notes:text?" \
+  --discover
+```
+
+Aquí verás en acción:
+* `contactEmail:email` (`type: email`, validación `email`), `phone:tel?` (`type: tel`), `brandColor:color?` (`type: color`, selector de color nativo).
+* `tier:pill` (`NewLabel` con `variant: pill, style: info`, solo lectura).
+* `startsAt:datetime` (`type: datetime-local`) y `reminderAt:time?` (`type: time`).
+
+---
+
+### Ejemplo 4: Diseño *DTO-First* con `php artisan usim:dto` y Reflexión en `usim:crud`
+
+Cuando prefieres modelar primero tu dominio (DTOs + Servicios) y generar la pantalla después, utiliza `usim:dto`.
+
+#### 4.1 Generar un DTO showcase con todos los tipos permitidos (sin `--fields`)
+
+```bash
+php artisan usim:dto Billing/Invoice
+# Crea app/DTOs/Billing/InvoiceDTO.php con ejemplos de TODOS los tipos soportados por USIM
+```
+
+> El sufijo **`DTO`** se garantiza automáticamente sin duplicarlo, sin importar cómo lo escribas: `Invoice`, `InvoiceDTO`, `InvoiceDto`, `invoice_dto` o `invoice-dto` siempre generan `InvoiceDTO`. La ruta estándar es `app/DTOs` (`App\DTOs`), configurable en `config/usim.php` (`dtos_path` y `dtos_namespace`).
+
+#### 4.2 Generar un DTO a medida con `--fields`
+
+```bash
+php artisan usim:dto Catalog/Product \
+  --fields="image:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),notes:text?"
+```
+
+También puedes escribir o ajustar tu DTO manualmente usando **propiedades `BackedEnum` nativas de PHP** y atributos `#[CrudField]` / `#[BelongsTo]` / `#[BelongsToMany]`:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\DTOs\Catalog;
+namespace App\DTOs\Editorial;
 
-use App\Services\Catalog\CategoryService;
-use App\Services\Catalog\TagService;
+use App\Enums\ArticleStatus;
+use App\Services\Editorial\AuthorService;
 use Idei\Usim\Attributes\Crud\BelongsTo;
-use Idei\Usim\Attributes\Crud\BelongsToMany;
 use Idei\Usim\Attributes\Crud\CrudField;
 
-final readonly class ProductDTO
+final readonly class ArticleDTO
 {
-    /**
-     * @param  list<int|string>  $tagIds
-     */
     public function __construct(
         public int|string|null $id = null,
         #[CrudField(type: 'image')]
-        public ?string $image = null,
-        public string $sku = '',
-        public string $name = '',
-        public float $price = 0.0,
-        public bool $active = true,
-        #[BelongsTo(CategoryService::class)]
-        public int|string|null $categoryId = null,
-        #[BelongsToMany(TagService::class)]
-        public array $tagIds = [],
-        #[CrudField(type: 'textarea')]
-        public ?string $notes = null,
+        public ?string $cover = null,
+        public string $title = '',
+        #[CrudField(type: 'richtext', toolbar: 'full')]
+        public string $content = '',
+        #[CrudField(type: 'label', readonly: true, variant: 'badge', style: 'success')]
+        public ?string $auditBadge = null,
+        public ArticleStatus $status = ArticleStatus::DRAFT, // BackedEnum nativo detectado por reflexión
+        #[BelongsTo(AuthorService::class)]
+        public int|string|null $authorId = null,
     ) {}
 }
 ```
 
-#### Paso 2: Implementa las capacidades deseadas en `ProductService`
+Luego implementas tu `ArticleService` (con las capacidades que desees) y generas la UI por reflexión **sin `--with-stack` ni `--fields`**:
+
+```bash
+php artisan usim:crud Editorial/ArticleManager --service=Editorial/ArticleService --discover
+```
+
+---
+
+### Ejemplo 5: Registrar un Widget Personalizado en `CrudWidgetRegistry` (Open/Closed)
+
+Si tu proyecto necesita un tipo de dominio propio (por ejemplo `money` / `currency` con formato monetario o un componente custom), implementa `Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetInterface` (extendiendo `AbstractCrudWidget`) y regístralo en `AppServiceProvider::boot()`:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Services\Catalog;
+namespace App\UI\Crud\Widgets;
 
-use App\Contracts\Repositories\Catalog\ProductRepositoryInterface;
-use App\DTOs\Catalog\ProductDTO;
-use Idei\Usim\Contracts\ItemList\Listable;
-use Idei\Usim\Contracts\MasterDetail\CreatableDetail;
-use Idei\Usim\Contracts\MasterDetail\DeletableDetail;
-use Idei\Usim\Contracts\MasterDetail\Detailable;
-use Idei\Usim\Contracts\MasterDetail\UpdatableDetail;
-use Idei\Usim\DTOs\ListItemDTO;
-use Idei\Usim\Enums\Style;
-use Illuminate\Support\Collection;
+use Idei\Usim\Components\Input;
+use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
+use Idei\Usim\Console\Commands\Support\Crud\Widgets\AbstractCrudWidget;
 
-/**
- * @implements Detailable<ProductDTO>
- * @implements CreatableDetail<ProductDTO>
- * @implements UpdatableDetail<ProductDTO>
- */
-class ProductService implements CreatableDetail, DeletableDetail, Detailable, Listable, UpdatableDetail
+final class MoneyWidget extends AbstractCrudWidget
 {
-    public function __construct(
-        protected ProductRepositoryInterface $repository,
-    ) {}
-
-    public function list(string $search = '', array $context = []): Collection
+    public function name(): string
     {
-        return collect($this->repository->all())
-            ->map(fn (ProductDTO $p): ListItemDTO => ListItemDTO::make(
-                id: $p->id ?? 0,
-                label: $p->name !== '' ? $p->name : ('#'.($p->id ?? '')),
-                subtitle: $p->sku !== '' ? $p->sku : null,
-                badge: $p->active ? 'Activo' : 'Inactivo',
-                badgeStyle: $p->active ? Style::SUCCESS : Style::SECONDARY,
-            ))
-            ->filter(fn (ListItemDTO $item): bool => $search === '' || str_contains(mb_strtolower($item->label.' '.($item->subtitle ?? '')), mb_strtolower($search)))
-            ->values();
+        return 'money';
     }
 
-    public function findDetail(int|string $id): ?ProductDTO
+    public function fieldTokens(): array
     {
-        return $this->repository->find($id);
+        return ['money', 'currency'];
     }
 
-    public function createDetail(object $dto): ProductDTO
+    public function componentSpec(): array
     {
-        assert($dto instanceof ProductDTO);
-
-        return $this->repository->create($dto);
+        return ['input_', Input::class];
     }
 
-    public function updateDetail(int|string $id, object $dto): ?ProductDTO
-    {
-        assert($dto instanceof ProductDTO);
-
-        return $this->repository->update($id, $dto);
+    public function buildDescriptorFromSpec(
+        string $property,
+        string $snakeName,
+        string $rawToken,
+        bool $nullable,
+        ?string $parameterArg = null,
+        string $defaultServicesNamespace = 'App\\Services',
+    ): CrudFieldDescriptor {
+        return new CrudFieldDescriptor(
+            property: $property,
+            snakeName: $snakeName,
+            phpType: 'float',
+            nullable: $nullable,
+            hasDefault: $nullable,
+            defaultValue: null,
+            widget: 'money',
+            componentName: 'input_'.$snakeName,
+            componentClass: Input::class,
+            validationRules: $this->inferValidationRules('float', $nullable),
+            span: 1,
+        );
     }
 
-    public function deleteDetail(int|string $id): bool
+    public function inferValidationRules(string $phpType, bool $nullable): string
     {
-        return $this->repository->delete($id);
+        return ($nullable ? 'nullable' : 'required').'|numeric|min:0';
+    }
+
+    public function buildYamlBlock(CrudFieldDescriptor $field, bool $forceReadOnly): string
+    {
+        $required = (! $field->nullable && ! $forceReadOnly) ? 'true' : 'false';
+
+        return "- {$field->componentName}: { span: 1, type: number, step: 0.01, required: {$required}, width: full }";
     }
 }
 ```
 
-#### Paso 3: Ejecuta `usim:crud` apuntando al Service
+Regístralo una sola vez en `AppServiceProvider::boot()`:
 
-```bash
-php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover
+```php
+use App\UI\Crud\Widgets\MoneyWidget;
+use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
+
+$this->app->make(CrudWidgetRegistry::class)->register(new MoneyWidget);
 ```
 
-El comando inspecciona `ProductService` y `ProductDTO` por Reflexión y genera automáticamente la `Screen` (incluyendo confirmación de imagen vía `$this->resolveUploadedImage(...)`), el `.layout.yaml`, el `UIRequest`, las traducciones `en`/`es` y el test en Pest.
+A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budget:money"` y por `#[CrudField(type: 'money')]`) reconocerán el nuevo tipo automáticamente sin tocar el paquete.
 
 ---
 
@@ -211,32 +275,44 @@ El comando inspecciona `ProductService` y `ProductDTO` por Reflexión y genera a
 
 * `#[BelongsTo(RelatedService::class, searchable: true)]`: Relación `1:N`. Genera `sel_<prop>` (`Select`).
 * `#[BelongsToMany(RelatedService::class, searchable: true, maxHeight: 240)]`: Relación `M:N`. Genera `lst_<prop>` (`ItemList` con `selection_mode: multiple`).
-* `#[CrudField(type: 'image'|'textarea'|'email'|'number'|'password'|'checkbox'|'text', rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1')]`: Ajusta widget, reglas de validación, ancho de columna en el grid central (`1` o `2`), modo solo lectura, directorio/aspecto de imágenes (`1:1` por defecto) o exclusión del formulario (`ignore: true`). *(Propiedades `string`/`?string` llamadas `image`, `photo`, `avatar`, `thumbnail`, `cover` o `picture` también se infieren automáticamente como `image`).*
+* `#[CrudField(type: ..., rules: ..., span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`: Ajusta widget (cualquier widget registrado en `CrudWidgetRegistry`), reglas de validación, ancho de columna (`1` o `2`), modo solo lectura, directorio/aspecto de imágenes, preset de toolbar para `richtext`, variante/estilo para `label`, o `BackedEnum` para `enum`.
 
-### Sintaxis rápida de `--fields` (para `--with-stack`)
+### Tabla completa del DSL `--fields` (compartido por `usim:dto` y `usim:crud`)
 
-| Expresión | Tipo en DTO | Componente(s) generado(s) |
-|---|---|---|
-| `image:image` | `?string = null` (`#[CrudField(type: 'image')]`) | `Image` (con placeholder USIM) + `Uploader` (`max_files: 1`, `image/*`) |
-| `name:string` | `string` | `Input` (`type: text`, `required`) |
-| `contactEmail:email` | `string` | `Input` (`type: email`, regla `email`) |
-| `notes:text?` | `?string = null` | `Textarea` (`span: 2`, `nullable`) |
-| `stock:int` / `price:float` | `int` / `float` | `Input` (`type: number`, `integer`/`numeric`) |
-| `active:bool` | `bool = true` | `Checkbox` |
-| `categoryId:one(Catalog/CategoryService)` | `int\|string\|null = null` | `Select` (`#[BelongsTo]`, `required` sin `?`, `nullable` con `?`) |
-| `tagIds:many(Catalog/TagService)` | `array = []` | `ItemList` múltiple (`#[BelongsToMany]`) |
+| Expresión `--fields` | Alias soportados | Tipo en DTO | Componente(s) generado(s) | En `UIRequest` |
+|---|---|---|---|---|
+| `name:string` | `str` *(o sin `:tipo`)* | `string` / `?string` | `Input` (`type: text`) | Sí (`string\|max:255`) |
+| `contactEmail:email` | `email` | `string` / `?string` | `Input` (`type: email`) | Sí (`email\|max:255`) |
+| `secret:password` | `password` | `string` / `?string` | `Input` (`type: password`) | Sí (`string\|max:255`) |
+| `website:url?` | `url` | `string` / `?string` | `Input` (`type: url`) | Sí (`url\|max:2048`) |
+| `phone:tel?` | `tel`, `phone` | `string` / `?string` | `Input` (`type: tel`) | Sí (`string\|max:50`) |
+| `publishedAt:date?` | `date` | `string` / `?string` | `Input` (`type: date`) | Sí (`date`) |
+| `startsAt:datetime?` | `datetime`, `datetime-local` | `string` / `?string` | `Input` (`type: datetime-local`) | Sí (`date`) |
+| `reminderAt:time?` | `time` | `string` / `?string` | `Input` (`type: time`) | Sí (`string\|max:16`) |
+| `accentColor:color?` | `color` | `string` / `?string` | `Input` (`type: color`) | Sí (`string\|max:32`) |
+| `stock:int` / `price:float` | `integer`, `double`, `decimal`, `number`, `numeric` | `int` / `float` | `Input` (`type: number`) | Sí (`integer` / `numeric`) |
+| `notes:text?` | `textarea` | `string` / `?string` | `Textarea` (`span: 2`) | Sí (`string\|max:2000`) |
+| `content:richtext` | `rich_text`, `rte`, `html` | `string` / `?string` | `RichText` (`rte_*`, `span: 2`, `toolbar: standard`) | Sí (`string\|max:50000`) |
+| `statusBadge:badge` | `label`, `badge`, `pill`, `chip`, `tag` | `?string = null` | `NewLabel` (`lbl_*`, display-only) | **No** *(preservado al guardar)* |
+| `active:bool` | `boolean`, `checkbox` | `bool = true` | `Checkbox` (`chk_*`) | Sí (`boolean`) |
+| `image:image` | `img`, `photo`, `avatar` | `?string = null` | `Image` + `Uploader` `1:1` (`img_*` + `upl_*`) | Confirmado vía `Uploader` |
+| `tone:enum(MyEnum)` | `enum(...)` | `string` / `?string` | `Select` (`sel_*`, opciones de `MyEnum::cases()`) | Sí (`Rule::enum(MyEnum::class)`) |
+| `categoryId:one(Catalog/CategoryService)` | `belongsTo(...)`, `belongs_to(...)` | `int\|string\|null = null` | `Select` (`sel_*`, `#[BelongsTo]`) | Sí (`required\|string` / `nullable\|string`) |
+| `tagIds:many(Catalog/TagService)` | `belongsToMany(...)`, `belongs_to_many(...)` | `array = []` | `ItemList` múltiple (`lst_*`, `#[BelongsToMany]`) | Sí (`sometimes\|array`) |
+
+> **Validación estricta del DSL:** `FieldSpecificationParser` rechaza tipos desconocidos o con typos (ej. `flaot`), nombres de propiedades PHP inválidos o duplicados, comas vacías/finales, paréntesis desbalanceados, `bool?`, `many(...)?` y sintaxis `?tipo` en lugar de `tipo?`.
 
 ---
 
 ## 🎨 Personalización de Stubs (`vendor:publish`)
 
-Si tu equipo desea personalizar la estructura o estética de los archivos generados por `usim:crud`:
+Si tu equipo desea personalizar la estructura o estética de los archivos generados por `usim:crud` y `usim:dto`:
 
 ```bash
-# Publicar únicamente los stubs de CRUD en stubs/usim/crud/
+# Publicar únicamente los stubs de CRUD/DTO en stubs/usim/crud/
 php artisan vendor:publish --tag=usim-crud-stubs
 
-# O publicar todos los stubs de scaffolding (screen, request, crud) en stubs/usim/
+# O publicar todos los stubs de scaffolding (screen, request, crud/dto) en stubs/usim/
 php artisan vendor:publish --tag=usim-stubs
 ```
 
@@ -244,9 +320,16 @@ php artisan vendor:publish --tag=usim-stubs
 
 ---
 
-## 🛠️ Opciones completas del comando
+## 🛠️ Opciones completas de los comandos
 
 ```bash
+# Scaffolding de DTO independiente (carpeta estándar config('usim.dtos_path') = app/DTOs)
+php artisan usim:dto <name>
+  --fields=           # Campos del DTO con DSL USIM (si se omite, genera DTO showcase con todos los tipos)
+  --package-stubs     # Ignorar overrides en stubs/usim/ y usar los stubs internos del paquete
+  --force             # Sobrescribir si el archivo ya existe
+
+# Scaffolding de pantalla Master-Detail CRUD (y stack mock opcional)
 php artisan usim:crud [name]
   --service=          # Clase del Service existente (FQCN o relativa a App\Services)
   --with-stack=       # Genera DTO + RepositoryInterface + MockRepo + Service (json, session, memory)

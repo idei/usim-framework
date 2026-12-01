@@ -1,6 +1,6 @@
-# Master-Detail CRUD (`usim:crud`) — AI Technical Reference & Guardrails
+# Master-Detail CRUD & DTO Scaffolding (`usim:crud` & `usim:dto`) — AI Technical Reference & Guardrails
 
-Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens in USIM (v2.24.0+).
+Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.27.0+).
 
 ---
 
@@ -45,14 +45,24 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 - `#[BelongsToMany(RelatedListableService::class, searchable: true, maxHeight: 240)]` on `array $relatedIds = []`:
   - Generates `protected ItemList $lst_<snake>;` configured in `.layout.yaml` with `service: <RelatedListableService>`, `selection_mode: multiple`, `keep_selected_visible: true`.
   - Hydrated via `$this->lst_<snake>->select($dto->relatedIds)` and collected automatically on `save_detail` into `UIRequest::$map`.
-- `#[CrudField(type: 'text'|'email'|'number'|'password'|'textarea'|'checkbox'|'image', rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1')]`:
-  - Optional per-property overrides.
-  - **`image` fields (`#[CrudField(type: 'image')]`, `--fields="image:image"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
-    - On mutable screens: renders `cnt_media_<snake>` pairing `protected Image $img_<snake>` (`192px × 192px` `1:1` by default, `storage: uploads/images`, rendering the stored image or USIM's deterministic placeholder via `placeholderId()`) alongside `protected Uploader $upl_<snake>` (`aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, size: 2`). On `onSaveDetail()`, confirms temporary uploads via `$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)` and passes the resolved filename into `$request->toDetailDto($this->state_selected_id, ['<prop>' => $resolved])`.
-    - On read-only screens: renders only `protected Image $img_<snake>` (no `Uploader`).
+- `#[CrudField(type: ..., rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`:
+  - Optional per-property overrides supporting all widgets registered in `CrudWidgetRegistry`:
+    - **Inputs (`Input`):** `text`, `email`, `password`, `url`, `tel`, `date`, `datetime`, `time`, `color`, `number` (`int`/`float`).
+    - **Multi-line & WYSIWYG:** `textarea` (`txt_*`, `span: 2`), `richtext` (`rte_*`, `RichText`, `span: 2`, `toolbar: 'basic'|'standard'|'full'`, validation `string|max:50000`).
+    - **Display-only `NewLabel` (`label`, `badge`, `pill`, `chip`, `tag`):** renders `protected NewLabel $lbl_<snake>` (`variant`, `style`), excluded from `UIRequest` (`isDisplayOnly() === true`), hydrated via `->text(...)`, and **automatically preserved on updates** via `$overrides` in `onSaveDetail()` (`$current?-><prop>`).
+    - **Static `BackedEnum` Select (`enum(EnumClass)` or native PHP `BackedEnum` property on DTO):** renders `protected Select $sel_<snake>`, populates options via `$this->loadSelectOptionsFromEnum($this->sel_<snake>, EnumClass::class)` in `initializeDetailRelations()`, validates with `Rule::enum(EnumClass::class)`, and hydrates/maps both `string` and native `BackedEnum` DTO properties.
+    - **`image` fields (`#[CrudField(type: 'image')]`, `--fields="image:image"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
+      - On mutable screens: renders `cnt_media_<snake>` pairing `protected Image $img_<snake>` (`192px × 192px` `1:1` by default, `storage: uploads/images`, rendering the stored image or USIM's deterministic placeholder via `placeholderId()`) alongside `protected Uploader $upl_<snake>` (`aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, size: 2`). On `onSaveDetail()`, confirms temporary uploads via `$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)` and passes the resolved filename into `$request->toDetailDto($this->state_selected_id, ['<prop>' => $resolved])`.
+      - On read-only screens: renders only `protected Image $img_<snake>` (no `Uploader`).
+- **Extensible `CrudWidgetRegistry` (`Idei\Usim\Console\Commands\Support\Crud\Widgets\*`):**
+  - Registered as a singleton in `UsimServiceProvider` and shared by `FieldSpecificationParser`, `CrudSchemaInspector`, and `CrudStubRenderer`.
+  - Host apps/packages can add custom widgets via `app(CrudWidgetRegistry::class)->register(new CustomWidget)` implementing `CrudWidgetInterface` (or extending `AbstractCrudWidget`).
+- **Strict `--fields` DSL parsing (`FieldSpecificationParser`):**
+  - Shared by `usim:dto` and `usim:crud`. Rejects unknown/typo types, invalid or duplicate PHP property names, empty/trailing commas, unbalanced/nested parentheses, extra colons, prefix `?type`, double `??`, `bool?`, and `many(...)?`.
 - **Component error clearing parity:**
-  - `Input`, `Textarea`, `ItemList` clear errors via `->error(null)`.
-  - `Checkbox`, `Select` clear errors via `->errorMessage('')`.
+  - `Input`, `Textarea`, `RichText`, `ItemList` clear errors via `->error(null)`.
+  - `Checkbox`, `Select` clear errors via `->errorMessage(null)` (accepting `?string`, normalizing empty strings to `null`).
+  - `NewLabel` (`label`) and `Image` have no validation error state.
 
 ---
 
@@ -78,21 +88,29 @@ Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `I
 Always pass `--no-interaction` in automated/agentic workflows:
 
 ```bash
-# 1. Scaffold UI from an existing Service + DTO:
+# 1. Scaffold an immutable DTO in standard app/DTOs (config('usim.dtos_path')):
+#    - Without --fields: generates a PHPStan L9 showcase DTO with all supported field types
+#    - Always enforces canonical `DTO` suffix without duplication (Product / ProductDto / product_dto -> ProductDTO)
+php artisan usim:dto Catalog/Product --no-interaction
+php artisan usim:dto Editorial/Article \
+  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style)" \
+  --no-interaction
+
+# 2. Scaffold UI from an existing Service + DTO:
 php artisan usim:crud Catalog/ProductManager \
   --service=App\\Services\\Catalog\\ProductService \
   --visibility=authenticated \
   --discover \
   --no-interaction
 
-# 2. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI:
-php artisan usim:crud Catalog/ProductManager \
+# 3. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI:
+php artisan usim:crud Editorial/ArticleManager \
   --with-stack=json \
-  --fields="sku:string,name:string,price:float,active:bool,brandId:one(Catalog/BrandService),tagIds:many(Catalog/TagService)" \
+  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style),active:bool" \
   --visibility=authenticated \
   --discover \
   --no-interaction
 
-# 3. Publish customizable CRUD stubs to stubs/usim/crud/ (file-by-file cascade):
+# 4. Publish customizable CRUD/DTO stubs to stubs/usim/crud/ (file-by-file cascade):
 php artisan vendor:publish --tag=usim-crud-stubs
 ```

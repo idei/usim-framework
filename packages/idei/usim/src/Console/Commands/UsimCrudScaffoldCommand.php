@@ -70,7 +70,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $stackDriver = is_string($rawStack) && trim($rawStack) !== '' ? strtolower(trim($rawStack)) : null;
 
         $rawFields = $this->option('fields');
-        $fieldsOption = is_string($rawFields) && trim($rawFields) !== '' ? trim($rawFields) : null;
+        $fieldsOption = is_string($rawFields) ? $rawFields : null;
 
         $rawLayout = $this->option('layout');
         $layoutOption = is_string($rawLayout) && trim($rawLayout) !== '' ? trim($rawLayout) : 'workbench';
@@ -220,7 +220,12 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $entityPath = $this->inferEntityBaseName($screenName, $serviceOption);
         $fields = $this->inspector->parseFieldsSpecification($rawFields);
 
-        $dtoTarget = $this->resolveTarget($entityPath, 'App\\DTOs', app_path('DTOs'), forceSuffix: 'DTO');
+        $dtoTarget = $this->resolveTarget(
+            $entityPath,
+            $this->config->dtosNamespace,
+            $this->config->dtosPath,
+            forceSuffix: 'DTO',
+        );
         $repoInterfaceTarget = $this->resolveTarget($entityPath, 'App\\Contracts\\Repositories', app_path('Contracts/Repositories'), forceSuffix: 'RepositoryInterface');
 
         $driverPrefix = ucfirst($driver);

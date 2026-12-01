@@ -4,18 +4,26 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support\Crud;
 
-use Idei\Usim\Attributes\Crud\BelongsTo;
-use Idei\Usim\Attributes\Crud\BelongsToMany;
-use Idei\Usim\Attributes\Crud\CrudField;
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Uploader;
+use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Illuminate\Support\Str;
 
 /**
  * Builds clean, strongly-typed replacement maps for all USIM CRUD & Mock-Stack `.stub` templates.
+ *
+ * Delegates per-widget YAML, hydration, reset, error clearing, DTO attributes,
+ * validation expressions, translations, and seed values to `CrudWidgetRegistry`.
  */
 final class CrudStubRenderer
 {
+    private readonly CrudWidgetRegistry $widgets;
+
+    public function __construct(?CrudWidgetRegistry $widgets = null)
+    {
+        $this->widgets = $widgets ?? CrudWidgetRegistry::withDefaults();
+    }
+
     /**
      * Build placeholder replacements for `screen.php.stub` or `screen_readonly.php.stub`.
      *
@@ -63,68 +71,28 @@ final class CrudStubRenderer
             if ($field->widget === 'belongs_to' && $field->relatedServiceFqcn !== null) {
                 $imports[] = $field->relatedServiceFqcn;
             }
+            if ($field->isEnum() && $field->enumFqcn !== null) {
+                $imports[] = $field->enumFqcn;
+            }
         }
 
         $imports = array_values(array_unique($imports));
         sort($imports);
         $importsBlock = implode("\n", array_map(static fn (string $fqcn): string => "use {$fqcn};", $imports));
 
-        $properties = [];
-        if ($meta->isCreatable) {
-            $properties[] = 'protected Button $btn_new;';
-            $properties[] = '';
-            $properties[] = 'protected Button $btn_empty_create;';
-        }
-        if ($meta->isDeletable) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
-            $properties[] = 'protected Button $btn_delete;';
-        }
-        if ($meta->isMutable()) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
-            $properties[] = 'protected Button $btn_save;';
-            $properties[] = '';
-            $properties[] = 'protected Button $btn_cancel;';
-        }
-
-        foreach ($meta->fields as $field) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
-            $compShort = class_basename($field->componentClass);
-            $properties[] = "protected {$compShort} \${$field->componentName};";
-
-            if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
-                $properties[] = '';
-                $properties[] = "protected Uploader \${$field->uploaderComponentName()};";
-            }
-        }
-
-        $constructorLines = ["protected {$serviceShort} \$service,"];
-        $relationLines = [];
-
-        foreach ($meta->belongsToFields() as $relField) {
-            if ($relField->relatedServiceFqcn === null) {
-                continue;
-            }
-            $relServiceShort = class_basename($relField->relatedServiceFqcn);
-            $relPropName = Str::camel($relField->snakeName).'OptionsService';
-            $constructorLines[] = "protected {$relServiceShort} \${$relPropName},";
-            $relationLines[] = "\$this->loadSelectOptionsFromService(\$this->{$relField->componentName}, \$this->{$relPropName});";
-        }
+        $properties = $this->buildScreenProperties($meta);
+        [$constructorLines, $relationLines] = $this->buildConstructorAndRelations($meta, $serviceShort);
 
         $hydrateLines = [];
         $resetLines = [];
         $clearErrorLines = [];
 
         foreach ($meta->fields as $field) {
-            $hydrateLines[] = $this->buildFieldHydrateStatement($field, $meta->isReadOnly());
+            $widget = $this->widgets->get($field->widget);
+            $hydrateLines[] = $widget->buildHydrateStatement($field, $meta->isReadOnly());
             if ($meta->isMutable()) {
-                $resetLines[] = $this->buildFieldResetStatement($field);
-                $clearStmt = $this->buildFieldClearErrorStatement($field);
+                $resetLines[] = $widget->buildResetStatement($field);
+                $clearStmt = $widget->buildClearErrorStatement($field);
                 if ($clearStmt !== '') {
                     $clearErrorLines[] = $clearStmt;
                 }
@@ -133,7 +101,7 @@ final class CrudStubRenderer
 
         $relationsMethod = '';
         if ($relationLines !== []) {
-            $relBody = implode("\n        ", $relationLines);
+            $relBody = implode("\n    ", $relationLines);
             $relationsMethod = <<<PHP
 protected function initializeDetailRelations(): void
 {
@@ -142,47 +110,7 @@ protected function initializeDetailRelations(): void
 PHP;
         }
 
-        $saveMethod = '';
-        if ($meta->isMutable() && $requestShort !== '') {
-            $imageFields = $meta->imageFields();
-            if ($imageFields === []) {
-                $saveMethod = <<<PHP
-public function onSaveDetail({$requestShort} \$request): void
-{
-    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id));
-}
-PHP;
-            } else {
-                $resolveImgLines = [];
-                $overrideEntries = [];
-                foreach ($imageFields as $imgField) {
-                    $varName = 'resolved_'.$imgField->snakeName;
-                    $uplProp = $imgField->uploaderComponentName();
-                    $category = str_starts_with($imgField->storage, 'uploads/')
-                        ? substr($imgField->storage, strlen('uploads/'))
-                        : $imgField->storage;
-                    $categoryArg = $category !== 'images'
-                        ? ', '.var_export($category, true)
-                        : '';
-                    $resolveImgLines[] = "\${$varName} = \$this->resolveUploadedImage(\$this->{$uplProp}, \$request->all(), \$current?->{$imgField->property}{$categoryArg});";
-                    $overrideEntries[] = "'{$imgField->property}' => \${$varName},";
-                }
-                $resolveBlock = implode("\n    ", $resolveImgLines);
-                $overridesBlock = implode(' ', $overrideEntries);
-
-                $saveMethod = <<<PHP
-public function onSaveDetail({$requestShort} \$request): void
-{
-    \$current = \$this->state_selected_id !== null
-        ? \$this->service->findDetail(\$this->state_selected_id)
-        : null;
-    {$resolveBlock}
-
-    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id, [{$overridesBlock}]));
-}
-PHP;
-            }
-        }
+        $saveMethod = $this->buildSaveMethod($meta, $requestShort);
 
         return [
             'namespace' => $namespace,
@@ -218,7 +146,7 @@ PHP;
 
         $fieldYamlLines = [];
         foreach ($meta->fields as $field) {
-            $fieldYamlLines[] = $this->buildFieldYamlBlock($field, $meta->isReadOnly());
+            $fieldYamlLines[] = $this->widgets->get($field->widget)->buildYamlBlock($field, $meta->isReadOnly());
         }
 
         $detailActions = '';
@@ -272,6 +200,7 @@ YAML;
     ): array {
         $dtoShort = class_basename($meta->dtoFqcn);
 
+        $imports = [$meta->dtoFqcn];
         $phpdocLines = [];
         $typedProps = [];
         $mapLines = [];
@@ -281,8 +210,14 @@ YAML;
         $dtoArgs = ['id: $id,'];
 
         foreach ($meta->fields as $field) {
-            if ($field->readonly || $field->isImage()) {
+            if ($field->isDisplayOnly() || $field->isImage()) {
                 continue;
+            }
+
+            $widget = $this->widgets->get($field->widget);
+            $ruleMeta = $widget->buildRequestRuleExpression($field);
+            foreach ($ruleMeta['imports'] as $extraImport) {
+                $imports[] = $extraImport;
             }
 
             $phpTypeHint = $this->resolveRequestPropertyType($field);
@@ -297,7 +232,7 @@ YAML;
             $typedProps[] = $propDeclaration;
             $mapLines[] = "'{$field->property}' => '{$field->componentName}',";
             $prepareEntries[] = $this->buildPrepareMergeEntry($field);
-            $rulesLines[] = "'{$field->property}' => '{$field->validationRules}',";
+            $rulesLines[] = "'{$field->property}' => {$ruleMeta['rule']},";
 
             $attrLines[] = $i18n
                 ? "'{$field->property}' => \$this->t('.attributes.{$field->snakeName}'),"
@@ -305,8 +240,15 @@ YAML;
         }
 
         foreach ($meta->fields as $field) {
+            if ($field->isBackedEnumProperty && $field->enumFqcn !== null) {
+                $imports[] = $field->enumFqcn;
+            }
             $dtoArgs[] = $this->buildDtoConstructorArgument($field);
         }
+
+        $imports = array_values(array_unique($imports));
+        sort($imports);
+        $dtoImportsBlock = implode("\n", array_map(static fn (string $fqcn): string => "use {$fqcn};", $imports));
 
         $prepareBody = '// No input normalization needed.';
         if ($prepareEntries !== []) {
@@ -330,7 +272,7 @@ PHP;
         return [
             'namespace' => $namespace,
             'class' => $requestClassName,
-            'dto_import' => "use {$meta->dtoFqcn};",
+            'dto_import' => $dtoImportsBlock,
             'dto_class' => $dtoShort,
             'phpdoc_properties' => $phpdocLines !== [] ? implode("\n", $phpdocLines) : ' * Validated Master-Detail request.',
             'typed_properties' => implode("\n\n", $typedProps),
@@ -354,56 +296,29 @@ PHP;
         $fieldsEn = [];
         $listsEs = [];
         $listsEn = [];
+        $labelsEs = [];
+        $labelsEn = [];
         $reqAttrsEs = [];
         $reqAttrsEn = [];
 
         foreach ($meta->fields as $field) {
             $label = $field->humanLabel();
-            $reqAttrsEs[] = "'{$field->snakeName}' => '{$label}',";
-            $reqAttrsEn[] = "'{$field->snakeName}' => '{$label}',";
-
-            if ($field->widget === 'belongs_to_many') {
-                $listsEs[] = <<<PHP
-'{$field->snakeName}' => [
-    'title' => '{$label}',
-    'search_placeholder' => 'Filtrar {$label}...',
-    'empty_message' => 'Sin opciones disponibles',
-],
-PHP;
-                $listsEn[] = <<<PHP
-'{$field->snakeName}' => [
-    'title' => '{$label}',
-    'search_placeholder' => 'Filter {$label}...',
-    'empty_message' => 'No options available',
-],
-PHP;
-
-                continue;
+            if (! $field->isDisplayOnly() && ! $field->isImage()) {
+                $reqAttrsEs[] = "'{$field->snakeName}' => '{$label}',";
+                $reqAttrsEn[] = "'{$field->snakeName}' => '{$label}',";
             }
 
-            if ($field->isImage()) {
-                $fieldsEs[] = "'{$field->snakeName}' => ['label' => '{$label}', 'upload_label' => 'Subir o reemplazar {$label}'],";
-                $fieldsEn[] = "'{$field->snakeName}' => ['label' => '{$label}', 'upload_label' => 'Upload or replace {$label}'],";
-
-                continue;
+            $entry = $this->widgets->get($field->widget)->buildLangEntry($field);
+            if ($entry['group'] === 'lists') {
+                $listsEs[] = $entry['es'];
+                $listsEn[] = $entry['en'];
+            } elseif ($entry['group'] === 'labels') {
+                $labelsEs[] = $entry['es'];
+                $labelsEn[] = $entry['en'];
+            } elseif ($entry['group'] === 'fields') {
+                $fieldsEs[] = $entry['es'];
+                $fieldsEn[] = $entry['en'];
             }
-
-            if ($field->widget === 'checkbox') {
-                $fieldsEs[] = "'{$field->snakeName}' => ['label' => '{$label}'],";
-                $fieldsEn[] = "'{$field->snakeName}' => ['label' => '{$label}'],";
-
-                continue;
-            }
-
-            if ($field->widget === 'belongs_to') {
-                $fieldsEs[] = "'{$field->snakeName}' => ['label' => '{$label}', 'placeholder' => 'Seleccionar {$label}...'],";
-                $fieldsEn[] = "'{$field->snakeName}' => ['label' => '{$label}', 'placeholder' => 'Select {$label}...'],";
-
-                continue;
-            }
-
-            $fieldsEs[] = "'{$field->snakeName}' => ['label' => '{$label}', 'placeholder' => 'Ingresa {$label}...'],";
-            $fieldsEn[] = "'{$field->snakeName}' => ['label' => '{$label}', 'placeholder' => 'Enter {$label}...'],";
         }
 
         return [
@@ -412,6 +327,8 @@ PHP;
             'fields_lang_en' => implode("\n", $fieldsEn),
             'lists_lang_es' => implode("\n", $listsEs),
             'lists_lang_en' => implode("\n", $listsEn),
+            'labels_lang_es' => implode("\n", $labelsEs),
+            'labels_lang_en' => implode("\n", $labelsEn),
             'request_attributes_es' => implode("\n", $reqAttrsEs),
             'request_attributes_en' => implode("\n", $reqAttrsEn),
         ];
@@ -470,7 +387,7 @@ PHP;
     }
 
     /**
-     * Build placeholder replacements for `dto.php.stub` when `--with-stack` is requested.
+     * Build placeholder replacements for `dto.php.stub` when `--with-stack` or `usim:dto` is requested.
      *
      * @param  list<CrudFieldDescriptor>  $fields
      * @return array<string, string>
@@ -487,27 +404,15 @@ PHP;
         $toArrayEntries = ["'id' => \$this->id,"];
 
         foreach ($fields as $field) {
-            $paramLines = [];
-
-            if ($field->widget === 'belongs_to' && $field->relatedServiceFqcn !== null) {
-                $imports[] = BelongsTo::class;
-                $imports[] = $field->relatedServiceFqcn;
-                $relShort = class_basename($field->relatedServiceFqcn);
-                $paramLines[] = "#[BelongsTo({$relShort}::class)]";
-            } elseif ($field->widget === 'belongs_to_many' && $field->relatedServiceFqcn !== null) {
-                $imports[] = BelongsToMany::class;
-                $imports[] = $field->relatedServiceFqcn;
-                $relShort = class_basename($field->relatedServiceFqcn);
-                $paramLines[] = "#[BelongsToMany({$relShort}::class)]";
-                $docLines[] = " * @param  list<int|string>  \${$field->property}";
-            } elseif ($field->isImage()) {
-                $imports[] = CrudField::class;
-                $paramLines[] = "#[CrudField(type: 'image')]";
-            } elseif ($field->widget === 'textarea') {
-                $imports[] = CrudField::class;
-                $paramLines[] = "#[CrudField(type: 'textarea')]";
+            $attrMeta = $this->widgets->get($field->widget)->buildDtoAttributeMeta($field);
+            foreach ($attrMeta['imports'] as $import) {
+                $imports[] = $import;
+            }
+            if ($attrMeta['docblock'] !== null) {
+                $docLines[] = $attrMeta['docblock'];
             }
 
+            $paramLines = $attrMeta['attributes'];
             $phpType = $this->resolveDtoConstructorType($field);
             $defaultSuffix = $this->resolveDtoDefaultSuffix($field);
             $paramLines[] = "public {$phpType} \${$field->property}{$defaultSuffix},";
@@ -563,7 +468,8 @@ PHP;
         for ($index = 1; $index <= 3; $index++) {
             $entries = ["'id' => {$index}"];
             foreach ($fields as $field) {
-                $entries[] = "'{$field->property}' => ".$this->buildSampleSeedValueExpr($field, $index);
+                $expr = $this->widgets->get($field->widget)->buildSampleSeedValueExpr($field, $index);
+                $entries[] = "'{$field->property}' => {$expr}";
             }
             $seedItems[] = '['.implode(', ', $entries).'],';
         }
@@ -599,7 +505,14 @@ PHP;
         $boolField = null;
 
         foreach ($fields as $field) {
-            if ($field->phpType === 'string' && ! $field->isRelation() && ! $field->isImage()) {
+            if (
+                $field->phpType === 'string'
+                && ! $field->isRelation()
+                && ! $field->isImage()
+                && ! $field->isEnum()
+                && $field->widget !== 'richtext'
+                && $field->widget !== 'label'
+            ) {
                 $stringFields[] = $field;
             } elseif ($field->phpType === 'bool' && $boolField === null) {
                 $boolField = $field;
@@ -671,153 +584,128 @@ PHP;
         ];
     }
 
-    private function buildFieldHydrateStatement(CrudFieldDescriptor $field, bool $forceReadOnly): string
+    /**
+     * @return list<string>
+     */
+    private function buildScreenProperties(CrudServiceMetadata $meta): array
     {
-        if ($field->isImage()) {
-            $lines = [
-                "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-'.(\$dto->id ?? 'preview'))->src((string) (\$dto->{$field->property} ?? ''));",
-            ];
-            if (! $forceReadOnly && ! $field->readonly) {
-                $lines[] = "\$this->{$field->uploaderComponentName()}->clear();";
+        $properties = [];
+        if ($meta->isCreatable) {
+            $properties[] = 'protected Button $btn_new;';
+            $properties[] = '';
+            $properties[] = 'protected Button $btn_empty_create;';
+        }
+        if ($meta->isDeletable) {
+            if ($properties !== []) {
+                $properties[] = '';
             }
-
-            return implode("\n", $lines);
+            $properties[] = 'protected Button $btn_delete;';
+        }
+        if ($meta->isMutable()) {
+            if ($properties !== []) {
+                $properties[] = '';
+            }
+            $properties[] = 'protected Button $btn_save;';
+            $properties[] = '';
+            $properties[] = 'protected Button $btn_cancel;';
         }
 
-        if ($field->widget === 'checkbox') {
-            return "\$this->{$field->componentName}->checked((bool) \$dto->{$field->property});";
+        foreach ($meta->fields as $field) {
+            if ($properties !== []) {
+                $properties[] = '';
+            }
+            $compShort = class_basename($field->componentClass);
+            $properties[] = "protected {$compShort} \${$field->componentName};";
+
+            if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
+                $properties[] = '';
+                $properties[] = "protected Uploader \${$field->uploaderComponentName()};";
+            }
         }
 
-        if ($field->widget === 'belongs_to_many') {
-            return "\$this->{$field->componentName}->select(\$dto->{$field->property});";
-        }
-
-        if ($field->widget === 'belongs_to') {
-            return "\$this->{$field->componentName}->value(\$dto->{$field->property} !== null ? (string) \$dto->{$field->property} : '');";
-        }
-
-        if ($field->nullable) {
-            return "\$this->{$field->componentName}->value(\$dto->{$field->property} !== null ? (string) \$dto->{$field->property} : '');";
-        }
-
-        return "\$this->{$field->componentName}->value((string) \$dto->{$field->property});";
+        return $properties;
     }
 
-    private function buildFieldResetStatement(CrudFieldDescriptor $field): string
+    /**
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function buildConstructorAndRelations(CrudServiceMetadata $meta, string $serviceShort): array
     {
-        if ($field->isImage()) {
-            $lines = [
-                "\$this->{$field->componentName}->placeholderId('{$field->snakeName}-new')->src('');",
-            ];
-            if (! $field->readonly) {
-                $lines[] = "\$this->{$field->uploaderComponentName()}->clear();";
+        $constructorLines = ["protected {$serviceShort} \$service,"];
+        $relationLines = [];
+
+        foreach ($meta->belongsToFields() as $relField) {
+            if ($relField->relatedServiceFqcn === null) {
+                continue;
             }
-
-            return implode("\n", $lines);
+            $relServiceShort = class_basename($relField->relatedServiceFqcn);
+            $relPropName = Str::camel($relField->snakeName).'OptionsService';
+            $constructorLines[] = "protected {$relServiceShort} \${$relPropName},";
+            $relationLines[] = "\$this->loadSelectOptionsFromService(\$this->{$relField->componentName}, \$this->{$relPropName});";
         }
 
-        if ($field->widget === 'checkbox') {
-            $defaultBool = is_bool($field->defaultValue) ? ($field->defaultValue ? 'true' : 'false') : 'false';
-
-            return "\$this->{$field->componentName}->checked({$defaultBool});";
+        foreach ($meta->enumFields() as $enumField) {
+            if ($enumField->enumFqcn === null) {
+                continue;
+            }
+            $enumShort = class_basename($enumField->enumFqcn);
+            $relationLines[] = "\$this->loadSelectOptionsFromEnum(\$this->{$enumField->componentName}, {$enumShort}::class);";
         }
 
-        if ($field->widget === 'belongs_to_many') {
-            return "\$this->{$field->componentName}->select([]);";
-        }
-
-        if (is_scalar($field->defaultValue) && (string) $field->defaultValue !== '') {
-            $escaped = addslashes((string) $field->defaultValue);
-
-            return "\$this->{$field->componentName}->value('{$escaped}');";
-        }
-
-        return "\$this->{$field->componentName}->value('');";
+        return [$constructorLines, $relationLines];
     }
 
-    private function buildFieldClearErrorStatement(CrudFieldDescriptor $field): string
+    private function buildSaveMethod(CrudServiceMetadata $meta, string $requestShort): string
     {
-        if ($field->isImage()) {
+        if (! $meta->isMutable() || $requestShort === '') {
             return '';
         }
 
-        if ($field->widget === 'checkbox' || $field->widget === 'belongs_to') {
-            return "\$this->{$field->componentName}->errorMessage(null);";
+        $imageFields = $meta->imageFields();
+        $preservedFields = $meta->preservedOnSaveFields();
+
+        if ($imageFields === [] && $preservedFields === []) {
+            return <<<PHP
+public function onSaveDetail({$requestShort} \$request): void
+{
+    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id));
+}
+PHP;
         }
 
-        return "\$this->{$field->componentName}->error(null);";
-    }
+        $resolveLines = [];
+        $overrideEntries = [];
 
-    private function buildFieldYamlBlock(CrudFieldDescriptor $field, bool $forceReadOnly): string
-    {
-        $isReadOnly = $forceReadOnly || $field->readonly;
-
-        if ($field->isImage()) {
-            [$imgWidth, $imgHeight] = $this->resolveImageDimensionsForAspect($field->aspect, 192);
-
-            if ($isReadOnly) {
-                return "- {$field->componentName}: { span: {$field->span}, storage: {$field->storage}, width: {$imgWidth}px, height: {$imgHeight}px, rounded: 8, border: true, object_fit: cover, alt: .fields.{$field->snakeName}.label }";
-            }
-
-            $uplName = $field->uploaderComponentName();
-
-            return <<<YAML
-- cnt_media_{$field->snakeName}:
-    span: {$field->span}
-    appearance: subtle
-    padding: m
-    grid:
-      cols: [{$imgWidth}px, auto]
-      gap: xl
-      align: end
-      justify: start
-      children:
-        - {$field->componentName}: { storage: {$field->storage}, width: {$imgWidth}px, height: {$imgHeight}px, rounded: 8, border: true, object_fit: cover, alt: .fields.{$field->snakeName}.label }
-        - {$uplName}: { label: .fields.{$field->snakeName}.upload_label, aspect: "{$field->aspect}", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
-YAML;
+        foreach ($imageFields as $imgField) {
+            $varName = 'resolved_'.$imgField->snakeName;
+            $uplProp = $imgField->uploaderComponentName();
+            $category = str_starts_with($imgField->storage, 'uploads/')
+                ? substr($imgField->storage, strlen('uploads/'))
+                : $imgField->storage;
+            $categoryArg = $category !== 'images'
+                ? ', '.var_export($category, true)
+                : '';
+            $resolveLines[] = "\${$varName} = \$this->resolveUploadedImage(\$this->{$uplProp}, \$request->all(), \$current?->{$imgField->property}{$categoryArg});";
+            $overrideEntries[] = "'{$imgField->property}' => \${$varName},";
         }
 
-        if ($field->widget === 'belongs_to_many' && $field->relatedServiceFqcn !== null) {
-            $serviceFqcn = ltrim($field->relatedServiceFqcn, '\\');
-            $searchable = $field->searchable ? 'true' : 'false';
-            $readonlyLine = $isReadOnly ? "\n    readonly: true" : '';
-
-            return <<<YAML
-- {$field->componentName}:
-    span: {$field->span}
-    service: {$serviceFqcn}
-    selection_mode: multiple
-    searchable: {$searchable}
-    keep_selected_visible: true
-    max_height: {$field->maxHeight}{$readonlyLine}
-YAML;
+        foreach ($preservedFields as $preserved) {
+            $overrideEntries[] = "'{$preserved->property}' => \$current?->{$preserved->property},";
         }
 
-        if ($field->widget === 'belongs_to') {
-            $searchable = $field->searchable ? 'true' : 'false';
-            $required = (! $field->nullable && ! $isReadOnly) ? 'true' : 'false';
-            $disabled = $isReadOnly ? ', disabled: true' : '';
+        $resolveBlock = $resolveLines !== [] ? "\n    ".implode("\n    ", $resolveLines) : '';
+        $overridesBlock = implode(' ', $overrideEntries);
 
-            return "- {$field->componentName}: { span: {$field->span}, searchable: {$searchable}, required: {$required}, width: full{$disabled} }";
-        }
+        return <<<PHP
+public function onSaveDetail({$requestShort} \$request): void
+{
+    \$current = \$this->state_selected_id !== null
+        ? \$this->service->findDetail(\$this->state_selected_id)
+        : null;{$resolveBlock}
 
-        if ($field->widget === 'checkbox') {
-            $disabled = $isReadOnly ? ', disabled: true' : '';
-
-            return "- {$field->componentName}: { span: {$field->span}, align: center{$disabled} }";
-        }
-
-        if ($field->widget === 'textarea') {
-            $required = (! $field->nullable && ! $isReadOnly) ? 'true' : 'false';
-            $readonly = $isReadOnly ? ', readonly: true' : '';
-
-            return "- {$field->componentName}: { span: {$field->span}, required: {$required}, width: full{$readonly} }";
-        }
-
-        $required = (! $field->nullable && ! $isReadOnly) ? 'true' : 'false';
-        $readonly = $isReadOnly ? ', readonly: true' : '';
-
-        return "- {$field->componentName}: { span: {$field->span}, type: {$field->widget}, required: {$required}, width: full{$readonly} }";
+    \$this->persistDetailDto(\$request->toDetailDto(\$this->state_selected_id, [{$overridesBlock}]));
+}
+PHP;
     }
 
     private function resolveRequestPropertyType(CrudFieldDescriptor $field): string
@@ -883,6 +771,15 @@ YAML;
     private function buildDtoConstructorArgument(CrudFieldDescriptor $field): string
     {
         $prop = $field->property;
+
+        if ($field->isBackedEnumProperty && $field->enumFqcn !== null) {
+            $enumShort = class_basename($field->enumFqcn);
+            if ($field->nullable) {
+                return "{$prop}: isset(\$validated['{$prop}']) && (is_string(\$validated['{$prop}']) || is_int(\$validated['{$prop}'])) ? {$enumShort}::tryFrom(\$validated['{$prop}']) : null,";
+            }
+
+            return "{$prop}: {$enumShort}::from(is_int(\$validated['{$prop}'] ?? null) ? \$validated['{$prop}'] : (string) (\$validated['{$prop}'] ?? '')),";
+        }
 
         if ($field->widget === 'belongs_to_many' || $field->phpType === 'array') {
             return "{$prop}: is_array(\$validated['{$prop}'] ?? null) ? array_values(array_filter(\$validated['{$prop}'], static fn (mixed \$v): bool => is_int(\$v) || is_string(\$v))) : [],";
@@ -984,63 +881,5 @@ YAML;
         return $field->nullable
             ? "{$prop}: isset(\$data['{$prop}']) && is_scalar(\$data['{$prop}']) && (string) \$data['{$prop}'] !== '' ? (string) \$data['{$prop}'] : null,"
             : "{$prop}: isset(\$data['{$prop}']) && is_scalar(\$data['{$prop}']) ? (string) \$data['{$prop}'] : '',";
-    }
-
-    private function buildSampleSeedValueExpr(CrudFieldDescriptor $field, int $index): string
-    {
-        if ($field->isImage()) {
-            return 'null';
-        }
-
-        if ($field->widget === 'belongs_to_many' || $field->phpType === 'array') {
-            return '[]';
-        }
-
-        if ($field->widget === 'belongs_to') {
-            return 'null';
-        }
-
-        if ($field->phpType === 'bool') {
-            return $index % 2 === 1 ? 'true' : 'false';
-        }
-
-        if ($field->phpType === 'int') {
-            return (string) ($index * 10);
-        }
-
-        if ($field->phpType === 'float') {
-            return number_format($index * 19.5, 2, '.', '');
-        }
-
-        if ($field->widget === 'email') {
-            return "'sample{$index}@example.com'";
-        }
-
-        $label = $field->humanLabel();
-
-        return "'{$label} {$index}'";
-    }
-
-    /**
-     * Compute pixel dimensions matching Uploader `size: 2` (`192px` base) for a given aspect ratio string.
-     *
-     * @return array{0: int, 1: int}
-     */
-    private function resolveImageDimensionsForAspect(string $aspect, int $baseSize = 192): array
-    {
-        $parts = explode(':', trim($aspect));
-        if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
-            $wRatio = (float) $parts[0];
-            $hRatio = (float) $parts[1];
-            if ($wRatio > 0 && $hRatio > 0) {
-                if ($wRatio >= $hRatio) {
-                    return [$baseSize, max(1, (int) round($baseSize * ($hRatio / $wRatio)))];
-                }
-
-                return [max(1, (int) round($baseSize * ($wRatio / $hRatio))), $baseSize];
-            }
-        }
-
-        return [$baseSize, $baseSize];
     }
 }

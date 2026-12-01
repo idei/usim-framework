@@ -139,11 +139,7 @@ abstract class BaseScaffoldCommand extends Command
         $normalized = str_replace('\\', '/', trim($rawName));
         $parts = array_values(array_filter(explode('/', $normalized)));
         $rawClass = array_pop($parts) ?? 'ScaffoldedClass';
-        $className = $this->pascalize($rawClass);
-
-        if ($forceSuffix !== null && ! str_ends_with($className, $forceSuffix)) {
-            $className .= $forceSuffix;
-        }
+        $className = $this->applyForceSuffix($this->pascalize($rawClass), $forceSuffix);
 
         $subNamespace = implode('\\', array_map(fn (string $p): string => $this->pascalize($p), $parts));
         $fullNamespace = $subNamespace !== '' ? rtrim($baseNamespace, '\\').'\\'.$subNamespace : rtrim($baseNamespace, '\\');
@@ -169,11 +165,7 @@ abstract class BaseScaffoldCommand extends Command
         $normalized = str_replace('\\', '/', trim($rawName));
         $parts = array_values(array_filter(explode('/', $normalized)));
         $rawClass = array_pop($parts) ?? ($type === 'requests' ? 'Request' : 'Screen');
-        $className = $this->pascalize($rawClass);
-
-        if ($forceSuffix !== null && ! str_ends_with($className, $forceSuffix)) {
-            $className .= $forceSuffix;
-        }
+        $className = $this->applyForceSuffix($this->pascalize($rawClass), $forceSuffix);
 
         $snakeParts = array_map(fn (string $p): string => Str::snake($p), $parts);
         $snakeClass = Str::snake($className);
@@ -304,5 +296,29 @@ abstract class BaseScaffoldCommand extends Command
         $this->filesystem->put($filePath, $content);
 
         return true;
+    }
+
+    /**
+     * Ensure a scaffolded class name ends with the requested canonical suffix
+     * without duplicating it regardless of input casing (e.g. `ProductDto` -> `ProductDTO`).
+     */
+    protected function applyForceSuffix(string $className, ?string $forceSuffix): string
+    {
+        if ($forceSuffix === null || $forceSuffix === '') {
+            return $className;
+        }
+
+        $lowerClass = strtolower($className);
+        $lowerSuffix = strtolower($forceSuffix);
+
+        if ($lowerClass === $lowerSuffix) {
+            return $forceSuffix;
+        }
+
+        if (str_ends_with($lowerClass, $lowerSuffix)) {
+            return substr($className, 0, -strlen($forceSuffix)).$forceSuffix;
+        }
+
+        return $className.$forceSuffix;
     }
 }

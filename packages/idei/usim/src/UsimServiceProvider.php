@@ -4,7 +4,12 @@ namespace Idei\Usim;
 
 use Idei\Usim\Console\Commands\DiscoverScreensCommand;
 use Idei\Usim\Console\Commands\InstallCommand;
+use Idei\Usim\Console\Commands\Support\Crud\CrudSchemaInspector;
+use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
+use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimRequestScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimScreenScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimSyncCommand;
@@ -204,12 +209,33 @@ class UsimServiceProvider extends ServiceProvider
             LangSyncHandler::class,
         ], 'usim.sync_handlers');
 
+        $this->app->singleton(CrudWidgetRegistry::class, static function (): CrudWidgetRegistry {
+            return CrudWidgetRegistry::withDefaults();
+        });
+
+        $this->app->singleton(FieldSpecificationParser::class, static function ($app): FieldSpecificationParser {
+            return new FieldSpecificationParser($app->make(CrudWidgetRegistry::class));
+        });
+
+        $this->app->singleton(CrudSchemaInspector::class, static function ($app): CrudSchemaInspector {
+            return new CrudSchemaInspector(
+                filesystem: $app->make(\Illuminate\Filesystem\Filesystem::class),
+                fieldParser: $app->make(FieldSpecificationParser::class),
+                widgets: $app->make(CrudWidgetRegistry::class),
+            );
+        });
+
+        $this->app->singleton(CrudStubRenderer::class, static function ($app): CrudStubRenderer {
+            return new CrudStubRenderer($app->make(CrudWidgetRegistry::class));
+        });
+
         $this->commands([
             DiscoverScreensCommand::class,
             InstallCommand::class,
             UsimSyncCommand::class,
             UsimScreenScaffoldCommand::class,
             UsimRequestScaffoldCommand::class,
+            UsimDtoScaffoldCommand::class,
             UsimCrudScaffoldCommand::class,
         ]);
     }

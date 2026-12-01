@@ -35,6 +35,10 @@ final class UsimConfig
 
     public private(set) string $requestsPath;
 
+    public private(set) string $dtosNamespace;
+
+    public private(set) string $dtosPath;
+
     public private(set) string $uploadDisk;
 
     public private(set) bool $headlessMode;
@@ -107,6 +111,8 @@ final class UsimConfig
         $this->screensPath = $config->string('screens_path', app_path('UI/Screens'));
         $this->requestsNamespace = $config->string('requests_namespace', 'App\\UI\\Requests');
         $this->requestsPath = $config->string('requests_path', app_path('UI/Requests'));
+        $this->dtosNamespace = $config->string('dtos_namespace', 'App\\DTOs');
+        $this->dtosPath = $config->string('dtos_path', app_path('DTOs'));
         $this->uploadDisk = $config->string('upload_disk', 'local');
         $this->headlessMode = $config->bool('headless_mode', false);
         $this->defaultRegisteringRole = $config->string('default_registering_role', 'registered');

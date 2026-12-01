@@ -20,6 +20,7 @@ use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Screen;
+use Illuminate\Support\Str;
 
 /**
  * Reusable Octane-safe Master-Detail state machine for USIM Screens.
@@ -320,6 +321,29 @@ trait InteractsWithMasterDetail
                 ])
                 ->all()
         );
+
+        $select->options($options);
+    }
+
+    /**
+     * Populate a `Select` component's options from a PHP `BackedEnum` class.
+     *
+     * @param  class-string<\BackedEnum>  $enumClass
+     */
+    protected function loadSelectOptionsFromEnum(Select $select, string $enumClass): void
+    {
+        /** @var list<array<string, mixed>> $options */
+        $options = [];
+        foreach ($enumClass::cases() as $case) {
+            $label = method_exists($case, 'label')
+                ? (string) $case->label()
+                : Str::headline(strtolower($case->name));
+
+            $options[] = [
+                'value' => (string) $case->value,
+                'label' => $label,
+            ];
+        }
 
         $select->options($options);
     }
