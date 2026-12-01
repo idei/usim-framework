@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.28.0)
+- **Eloquent Model Scaffolding (`--model=` & `--except=` on `usim:crud` and `usim:dto`, `Idei\Usim\Console\Commands\Support\Crud\Eloquent\*`)**:
+  - Added `EloquentModelInspector`, `ModelColumnSchemaReader`, `ModelCastResolver`, `ModelRelationInspector`, and `EloquentRepositoryRenderer` plus publishable stubs `repository_eloquent.php.stub` and `lookup_service.php.stub` (all PHPStan Level 9 clean and Octane-safe).
+  - Running `php artisan usim:crud [Name] --model=<Model>` (auto-inferring `<Model>Manager` when `[Name]` is omitted) inspects DB schema columns (`Schema::getColumns()` with automatic `$fillable`/`$casts` fallback when unmigrated), `$casts` (detecting `BackedEnum` → `Select` + `Rule::enum(...)`, booleans, numbers, dates/datetimes), and `BelongsTo`/`BelongsToMany` relations to generate the full Clean-Architecture stack (`DTO` + `RepositoryInterface` + `Eloquent*Repository` with `snake_case`↔`camelCase` mapping, eager loading without N+1, and `sync()` + `Service` + `Screen`/`YAML`/`UIRequest`/i18n/test) while keeping `Screen` 100% decoupled from Eloquent.
+  - Automatically reuses existing `Listable` Services for related `BelongsTo`/`BelongsToMany` models or scaffolds lightweight `*LookupService` classes so relational `Select`/`ItemList` controls work out-of-the-box.
+  - Added partial `--fields` widget override support (e.g. promoting `TEXT` to `richtext` or adding a display-only `badge`) and `--except` column exclusions on both `usim:crud --model` and `usim:dto --model`.
+  - Added Getting Started Eloquent example (Example 5), CLI reference, AI reference updates, and full SQLite Eloquent lifecycle tests (`tests/Feature/UsimCrudEloquentModelTest.php`).
+
 ### Added (v2.27.0)
 - **Standalone DTO Scaffolding Command (`php artisan usim:dto`, `UsimDtoScaffoldCommand`, `UsimConfig::$dtosNamespace`/`$dtosPath`)**:
   - Added `php artisan usim:dto <name> [--fields=...] [--package-stubs] [--force]` generating immutable, PHPStan Level 9-compliant `readonly` DTOs (`Arrayable<string, mixed>`, `fromArray()`, `withId()`, `toArray()`) in the configurable standard DTOs folder (`config/usim.php['dtos_namespace']` / `['dtos_path']`, defaulting to `App\DTOs` / `app/DTOs`, also reused by `usim:crud`).

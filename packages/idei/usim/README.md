@@ -1178,8 +1178,8 @@ The client-side JavaScript (`ui-renderer.js`) handles these calls automatically.
 | `php artisan usim:install` | Scaffold a complete USIM application (Workbench & Main layouts, shell screens, auth, admin, tests) |
 | `php artisan usim:install --force` | Overwrite existing files |
 | `php artisan usim:screen [Name]` | Scaffold a new Screen (supports `--layout=workbench\|main\|default\|none\|<FQCN>`, `--slots=...`, `--type=basic\|workspace\|modal\|kiosk`, `--visibility=public\|authenticated\|guest`, `--yaml`, `--imperative`, `--request`, `--i18n`, `--test`, `--discover`, `--interactive`) |
-| `php artisan usim:dto <Name>` | Scaffold an immutable USIM `readonly` DTO in `config('usim.dtos_path')` (`app/DTOs`) with automatic `DTO` suffix enforcement (`--fields=...` or all-types showcase when omitted, `--force`, `--package-stubs`) |
-| `php artisan usim:crud [Name]` | Scaffold a capability-driven Master-Detail Screen from a DTO-based Service (`--service=...`), or generate the full `DTO + RepositoryInterface + MockRepo + Service` stack (`--with-stack=json\|session\|memory --fields=...`) using extensible `CrudWidgetRegistry` |
+| `php artisan usim:dto [Name]` | Scaffold an immutable USIM `readonly` DTO in `config('usim.dtos_path')` (`app/DTOs`) with automatic `DTO` suffix enforcement (`--model=<Model>`, `--fields=...`, `--except=...`, or all-types showcase when omitted) |
+| `php artisan usim:crud [Name]` | Scaffold a capability-driven Master-Detail Screen from an Eloquent Model (`--model=<Model>` + optional `--fields`/`--except`), a DTO-based Service (`--service=...`), or a mock stack (`--with-stack=json\|session\|memory --fields=...`) using extensible `CrudWidgetRegistry` |
 | `php artisan usim:request <Name>` | Scaffold a matching `UIRequest` (supports `--i18n`, `--force`) |
 | `php artisan vendor:publish --tag=usim-crud-stubs` | Publish customizable Master-Detail CRUD stubs to `stubs/usim/crud/` (file-by-file fallback) |
 | `php artisan vendor:publish --tag=usim-stubs` | Publish all scaffolding stubs (`screen`, `request`, `crud`) to `stubs/usim/` |
@@ -1201,6 +1201,14 @@ php artisan usim:screen Orders/OrderExplorer \
 php artisan usim:dto Billing/Invoice
 php artisan usim:dto Catalog/Product \
   --fields="image:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService)"
+
+# Full Clean-Architecture CRUD stack directly from an existing Eloquent Model (with optional widget overrides & exclusions)
+php artisan usim:crud --model=Product --discover
+php artisan usim:crud Editorial/ArticleManager \
+  --model=Article \
+  --fields="body:richtext,auditBadge:badge" \
+  --except="internal_score" \
+  --discover
 
 # Master-Detail CRUD from an existing DTO-based Service (inspects capabilities & DTO relations via Reflection)
 php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover

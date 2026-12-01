@@ -9,6 +9,8 @@ use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
 use Idei\Usim\Console\Commands\Support\Crud\CrudSchemaInspector;
 use Idei\Usim\Console\Commands\Support\Crud\CrudServiceMetadata;
 use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentModelInspector;
+use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Filesystem\Filesystem;
@@ -29,10 +31,12 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
     private const SUPPORTED_STACK_DRIVERS = ['json', 'session', 'memory'];
 
     protected $signature = 'usim:crud
-        {name? : The name of the Master-Detail screen to scaffold (e.g. Catalog/ProductManager)}
+        {name? : The name of the Master-Detail screen to scaffold (e.g. Catalog/ProductManager; inferred from --model if omitted)}
+        {--model= : Eloquent Model class (e.g. Product, Catalog/Product, or App\\Models\\Product) to scaffold DTO + Eloquent Repository + Service + UI}
         {--service= : Existing Service class (FQCN or relative to App\\Services, e.g. Catalog/ProductService)}
         {--with-stack= : Scaffold DTO + Repository contract + Mock Repository + Service (json, session, memory)}
-        {--fields= : Comma-separated DTO fields when using --with-stack (e.g. sku:string,name:string,price:float,active:bool)}
+        {--fields= : Comma-separated DTO fields (--with-stack spec, or partial widget overrides when combined with --model)}
+        {--except= : Comma-separated model columns/fields to exclude when using --model}
         {--layout=workbench : Page layout to wrap this screen (workbench, default, main, none, or FQCN)}
         {--visibility=authenticated : Screen visibility (public, authenticated, guest)}
         {--no-i18n : Skip generating translation files in lang/}
@@ -43,7 +47,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--interactive : Launch guided interactive wizard}
         {--force : Overwrite existing files if they exist}';
 
-    protected $description = 'Scaffold a capability-driven Master-Detail USIM screen from a DTO-based Service (with optional mock Repository stack).';
+    protected $description = 'Scaffold a capability-driven Master-Detail USIM screen from an Eloquent Model, DTO-based Service, or mock Repository stack.';
 
     public function __construct(
         UsimConfig $config,
@@ -51,6 +55,8 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         protected CrudSchemaInspector $inspector = new CrudSchemaInspector,
         protected CrudStubRenderer $renderer = new CrudStubRenderer,
         protected DeclarativeScreenGenerator $layoutHelper = new DeclarativeScreenGenerator,
+        protected EloquentModelInspector $modelInspector = new EloquentModelInspector,
+        protected EloquentRepositoryRenderer $eloquentRenderer = new EloquentRepositoryRenderer,
     ) {
         parent::__construct($config, $filesystem);
     }
@@ -59,9 +65,16 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
     {
         $this->usePackageStubsOnly = (bool) $this->option('package-stubs');
 
+        $rawModel = $this->option('model');
+        $modelOption = is_string($rawModel) && trim($rawModel) !== '' ? trim($rawModel) : null;
+
         $rawName = $this->argument('name');
         $name = is_string($rawName) ? trim($rawName) : '';
-        $interactive = ((bool) $this->option('interactive') || $name === '') && ! (bool) $this->option('no-interaction');
+        if ($name === '' && $modelOption !== null) {
+            $name = $this->inferScreenNameFromModel($modelOption);
+        }
+
+        $interactive = ((bool) $this->option('interactive') || ($name === '' && $modelOption === null)) && ! (bool) $this->option('no-interaction');
 
         $rawService = $this->option('service');
         $serviceOption = is_string($rawService) && trim($rawService) !== '' ? trim($rawService) : null;
@@ -71,6 +84,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 
         $rawFields = $this->option('fields');
         $fieldsOption = is_string($rawFields) ? $rawFields : null;
+
+        $rawExcept = $this->option('except');
+        $exceptOption = is_string($rawExcept) && trim($rawExcept) !== '' ? trim($rawExcept) : null;
 
         $rawLayout = $this->option('layout');
         $layoutOption = is_string($rawLayout) && trim($rawLayout) !== '' ? trim($rawLayout) : 'workbench';
@@ -96,7 +112,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         }
 
         if ($name === '') {
-            $this->error('A screen name is required (e.g. php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService).');
+            $this->error('A screen name is required (e.g. php artisan usim:crud Catalog/ProductManager --model=Product or --service=Catalog/ProductService).');
 
             return self::FAILURE;
         }
@@ -108,14 +124,20 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         }
         $visibilityEnum = DeclarativeScreenGenerator::VISIBILITY_ENUM_MAP[$visibility];
 
+        if ($modelOption !== null && $stackDriver !== null) {
+            $this->error('Options --model and --with-stack cannot be combined; --model automatically scaffolds an Eloquent Repository stack.');
+
+            return self::FAILURE;
+        }
+
         if ($stackDriver !== null && ! in_array($stackDriver, self::SUPPORTED_STACK_DRIVERS, true)) {
             $this->error("Invalid --with-stack driver '{$stackDriver}'. Allowed values: ".implode(', ', self::SUPPORTED_STACK_DRIVERS).'.');
 
             return self::FAILURE;
         }
 
-        if ($serviceOption === null && $stackDriver === null) {
-            $this->error('Either --service=<ServiceClass> or --with-stack=<json|session|memory> must be provided.');
+        if ($modelOption === null && $serviceOption === null && $stackDriver === null) {
+            $this->error('Either --model=<Model>, --service=<ServiceClass>, or --with-stack=<json|session|memory> must be provided.');
 
             return self::FAILURE;
         }
@@ -129,7 +151,18 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $bindingHint = null;
 
         try {
-            if ($stackDriver !== null) {
+            if ($modelOption !== null) {
+                [$meta, $stackFiles, $bindingHint] = $this->planEloquentStackScaffolding(
+                    screenName: $name,
+                    screenTarget: $screenTarget,
+                    modelOption: $modelOption,
+                    serviceOption: $serviceOption,
+                    overrideFields: $fieldsOption,
+                    exceptSpec: $exceptOption,
+                    force: $force,
+                );
+                $plannedFiles = array_merge($plannedFiles, $stackFiles);
+            } elseif ($stackDriver !== null) {
                 [$meta, $stackFiles, $bindingHint] = $this->planStackScaffolding(
                     screenName: $name,
                     serviceOption: $serviceOption,
@@ -307,6 +340,163 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $bindingHint = "\$this->app->bind(\\{$repoInterfaceFqcn}::class, \\{$repoConcreteFqcn}::class);";
 
         return [$meta, $files, $bindingHint];
+    }
+
+    /**
+     * Plan full Clean-Architecture scaffolding backed by an Eloquent Model:
+     * DTO + RepositoryInterface + EloquentRepository + Service + auto-generated LookupServices.
+     *
+     * @param  array{className: string, fullNamespace: string, subPath: string, filePath: string}  $screenTarget
+     * @return array{0: CrudServiceMetadata, 1: list<array{label: string, path: string, content: string}>, 2: string}
+     */
+    protected function planEloquentStackScaffolding(
+        string $screenName,
+        array $screenTarget,
+        string $modelOption,
+        ?string $serviceOption,
+        ?string $overrideFields,
+        ?string $exceptSpec,
+        bool $force,
+    ): array {
+        $entityPath = $this->inferEntityBaseName($screenName, $serviceOption);
+        $servicesSubNamespace = str_replace('/', '\\', $screenTarget['subPath']);
+
+        $inspection = $this->modelInspector->inspect(
+            rawModel: $modelOption,
+            servicesSubNamespace: $servicesSubNamespace,
+            overrideFieldsSpec: $overrideFields,
+            exceptSpec: $exceptSpec,
+        );
+        $fields = $inspection->fields;
+
+        $dtoTarget = $this->resolveTarget(
+            $entityPath,
+            $this->config->dtosNamespace,
+            $this->config->dtosPath,
+            forceSuffix: 'DTO',
+        );
+        $repoInterfaceTarget = $this->resolveTarget($entityPath, 'App\\Contracts\\Repositories', app_path('Contracts/Repositories'), forceSuffix: 'RepositoryInterface');
+
+        $normalizedParts = array_values(array_filter(explode('/', str_replace('\\', '/', $entityPath))));
+        $entityShort = $this->pascalize((string) array_pop($normalizedParts));
+        $subPrefix = $normalizedParts !== [] ? implode('/', $normalizedParts).'/' : '';
+        $repoConcreteName = $subPrefix.'Eloquent'.$entityShort.'Repository';
+        $repoConcreteTarget = $this->resolveTarget($repoConcreteName, 'App\\Repositories', app_path('Repositories'));
+
+        $serviceTargetName = $serviceOption ?? $entityPath;
+        $serviceTarget = $this->resolveTarget($serviceTargetName, 'App\\Services', app_path('Services'), forceSuffix: 'Service');
+
+        /** @var class-string $dtoFqcn */
+        $dtoFqcn = $dtoTarget['fullNamespace'].'\\'.$dtoTarget['className'];
+        $repoInterfaceFqcn = $repoInterfaceTarget['fullNamespace'].'\\'.$repoInterfaceTarget['className'];
+        $repoConcreteFqcn = $repoConcreteTarget['fullNamespace'].'\\'.$repoConcreteTarget['className'];
+        /** @var class-string $serviceFqcn */
+        $serviceFqcn = $serviceTarget['fullNamespace'].'\\'.$serviceTarget['className'];
+
+        $dtoContent = $this->renderStubFile(
+            'scaffolding/crud/dto.php.stub',
+            $this->renderer->buildDtoReplacements($dtoTarget['fullNamespace'], $dtoTarget['className'], $fields)
+        );
+
+        $repoInterfaceContent = $this->renderStubFile(
+            'scaffolding/crud/repository_interface.php.stub',
+            [
+                'namespace' => $repoInterfaceTarget['fullNamespace'],
+                'class' => $repoInterfaceTarget['className'],
+                'dto_import' => "use {$dtoFqcn};",
+                'dto_class' => $dtoTarget['className'],
+            ]
+        );
+
+        $repoEloquentContent = $this->renderStubFile(
+            'scaffolding/crud/repository_eloquent.php.stub',
+            $this->eloquentRenderer->buildRepositoryReplacements(
+                namespace: $repoConcreteTarget['fullNamespace'],
+                repoClass: $repoConcreteTarget['className'],
+                interfaceFqcn: $repoInterfaceFqcn,
+                dtoFqcn: $dtoFqcn,
+                inspection: $inspection,
+                fields: $fields,
+            )
+        );
+
+        $serviceContent = $this->renderStubFile(
+            'scaffolding/crud/service.php.stub',
+            $this->renderer->buildServiceReplacements(
+                namespace: $serviceTarget['fullNamespace'],
+                serviceClass: $serviceTarget['className'],
+                dtoFqcn: $dtoFqcn,
+                repoInterfaceFqcn: $repoInterfaceFqcn,
+                defaultRepoFqcn: $repoConcreteFqcn,
+                fields: $fields,
+            )
+        );
+
+        $meta = new CrudServiceMetadata(
+            serviceFqcn: $serviceFqcn,
+            dtoFqcn: $dtoFqcn,
+            isListable: true,
+            isDetailable: true,
+            isCreatable: true,
+            isUpdatable: true,
+            isDeletable: true,
+            fields: $fields,
+        );
+
+        $files = [
+            ['label' => 'DTO', 'path' => $dtoTarget['filePath'], 'content' => $dtoContent],
+            ['label' => 'Repository Contract', 'path' => $repoInterfaceTarget['filePath'], 'content' => $repoInterfaceContent],
+            ['label' => 'Eloquent Repository', 'path' => $repoConcreteTarget['filePath'], 'content' => $repoEloquentContent],
+            ['label' => 'Service', 'path' => $serviceTarget['filePath'], 'content' => $serviceContent],
+        ];
+
+        foreach ($inspection->missingLookupServices() as $relation) {
+            $lookupRel = str_starts_with($relation->resolvedServiceFqcn, 'App\\Services\\')
+                ? substr($relation->resolvedServiceFqcn, strlen('App\\Services\\'))
+                : class_basename($relation->resolvedServiceFqcn);
+            $lookupTarget = $this->resolveTarget(
+                str_replace('\\', '/', $lookupRel),
+                'App\\Services',
+                app_path('Services'),
+            );
+
+            if ($this->filesystem->exists($lookupTarget['filePath']) && ! $force) {
+                continue;
+            }
+
+            $lookupContent = $this->renderStubFile(
+                'scaffolding/crud/lookup_service.php.stub',
+                $this->eloquentRenderer->buildLookupServiceReplacements(
+                    namespace: $lookupTarget['fullNamespace'],
+                    serviceClass: $lookupTarget['className'],
+                    relation: $relation,
+                )
+            );
+            $files[] = ['label' => 'Lookup Service', 'path' => $lookupTarget['filePath'], 'content' => $lookupContent];
+        }
+
+        $bindingHint = "\$this->app->bind(\\{$repoInterfaceFqcn}::class, \\{$repoConcreteFqcn}::class);";
+
+        return [$meta, $files, $bindingHint];
+    }
+
+    private function inferScreenNameFromModel(string $rawModel): string
+    {
+        $normalized = str_replace('\\', '/', ltrim(trim($rawModel), '\\'));
+        if (str_starts_with($normalized, 'App/Models/')) {
+            $relative = substr($normalized, strlen('App/Models/'));
+        } else {
+            $parts = array_values(array_filter(explode('/', $normalized)));
+            $relative = (count($parts) > 1 && in_array($parts[0], ['App', 'Tests', 'Idei'], true))
+                ? (string) end($parts)
+                : implode('/', $parts);
+        }
+
+        $segments = array_values(array_filter(explode('/', $relative)));
+        $last = (string) array_pop($segments);
+        $screenClass = $this->pascalize($last).'Manager';
+
+        return ($segments !== [] ? implode('/', $segments).'/' : '').$screenClass;
     }
 
     /**

@@ -1,6 +1,6 @@
 # Master-Detail CRUD & DTO Scaffolding (`usim:crud` & `usim:dto`) — AI Technical Reference & Guardrails
 
-Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.27.0+).
+Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.28.0+).
 
 ---
 
@@ -89,14 +89,23 @@ Always pass `--no-interaction` in automated/agentic workflows:
 
 ```bash
 # 1. Scaffold an immutable DTO in standard app/DTOs (config('usim.dtos_path')):
-#    - Without --fields: generates a PHPStan L9 showcase DTO with all supported field types
+#    - Without --fields/--model: generates a PHPStan L9 showcase DTO with all supported field types
+#    - With --model=<Model>: infers DTO from Eloquent schema/$casts/relations (+ optional --fields overrides & --except)
 #    - Always enforces canonical `DTO` suffix without duplication (Product / ProductDto / product_dto -> ProductDTO)
 php artisan usim:dto Catalog/Product --no-interaction
-php artisan usim:dto Editorial/Article \
-  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style)" \
+php artisan usim:dto --model=Product --fields="body:richtext" --except="legacy_code" --no-interaction
+
+# 2. Scaffold full Clean-Architecture Eloquent stack from an existing Eloquent Model:
+#    (DTO + RepositoryInterface + EloquentRepository + Service + auto-generated LookupServices + UI)
+php artisan usim:crud Editorial/ArticleManager \
+  --model=Article \
+  --fields="body:richtext,auditBadge:badge" \
+  --except="rating" \
+  --visibility=authenticated \
+  --discover \
   --no-interaction
 
-# 2. Scaffold UI from an existing Service + DTO:
+# 3. Scaffold UI from an existing Service + DTO:
 php artisan usim:crud Catalog/ProductManager \
   --service=App\\Services\\Catalog\\ProductService \
   --visibility=authenticated \

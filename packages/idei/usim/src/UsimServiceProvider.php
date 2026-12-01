@@ -6,6 +6,8 @@ use Idei\Usim\Console\Commands\DiscoverScreensCommand;
 use Idei\Usim\Console\Commands\InstallCommand;
 use Idei\Usim\Console\Commands\Support\Crud\CrudSchemaInspector;
 use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentModelInspector;
+use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
@@ -227,6 +229,17 @@ class UsimServiceProvider extends ServiceProvider
 
         $this->app->singleton(CrudStubRenderer::class, static function ($app): CrudStubRenderer {
             return new CrudStubRenderer($app->make(CrudWidgetRegistry::class));
+        });
+
+        $this->app->singleton(EloquentModelInspector::class, static function ($app): EloquentModelInspector {
+            return new EloquentModelInspector(
+                widgets: $app->make(CrudWidgetRegistry::class),
+                fieldParser: $app->make(FieldSpecificationParser::class),
+            );
+        });
+
+        $this->app->singleton(EloquentRepositoryRenderer::class, static function (): EloquentRepositoryRenderer {
+            return new EloquentRepositoryRenderer;
         });
 
         $this->commands([

@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * USIM Customizable CRUD Stub: Lightweight Listable Lookup Service for Related Eloquent Models
+ */
+
+namespace {{ namespace }};
+
+{{ model_import }}
+use Idei\Usim\Contracts\ItemList\Listable;
+use Idei\Usim\DTOs\ListItemDTO;
+use Illuminate\Support\Collection;
+
+class {{ class }} implements Listable
+{
+    /**
+     * @param  array<string, mixed>  $context
+     * @return Collection<int, ListItemDTO>
+     */
+    public function list(string $search = '', array $context = []): Collection
+    {
+        $query = {{ model_class }}::query();
+        $term = trim($search);
+
+        if ($term !== '') {
+            $query->where('{{ label_column }}', 'like', "%{$term}%");
+        }
+
+        /** @var list<ListItemDTO> $items */
+        $items = [];
+        foreach ($query->orderBy('{{ label_column }}')->get() as $model) {
+            if (! ($model instanceof {{ model_class }})) {
+                continue;
+            }
+
+            $key = $model->getKey();
+            if (! is_int($key) && ! is_string($key)) {
+                continue;
+            }
+
+            $rawLabel = $model->getAttribute('{{ label_column }}');
+            $label = is_scalar($rawLabel) && trim((string) $rawLabel) !== ''
+                ? trim((string) $rawLabel)
+                : '#'.$key;
+
+            $items[] = ListItemDTO::make(
+                id: $key,
+                label: $label,
+            );
+        }
+
+        return collect($items);
+    }
+}

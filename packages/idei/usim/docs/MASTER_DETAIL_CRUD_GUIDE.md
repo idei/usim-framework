@@ -172,7 +172,35 @@ php artisan usim:crud Editorial/ArticleManager --service=Editorial/ArticleServic
 
 ---
 
-### Ejemplo 5: Registrar un Widget Personalizado en `CrudWidgetRegistry` (Open/Closed)
+### Ejemplo 5: Generación directa desde un Modelo Eloquent (`--model=`)
+
+Si ya tienes tus modelos Eloquent (con migraciones, `$casts` / `BackedEnum` y relaciones `BelongsTo` / `BelongsToMany`), puedes generar **toda la arquitectura limpia** (`DTO` + `RepositoryInterface` + `Eloquent*Repository` + `Service` + `LookupService`s automáticos + `Screen` + `.layout.yaml` + `UIRequest` + i18n + test) en un solo comando, **sin acoplar la Screen a Eloquent**:
+
+```bash
+# Modo cero esfuerzo (infiere ProductManager a partir del modelo App\Models\Product)
+php artisan usim:crud --model=Product --discover
+
+# Con subcarpeta, overrides parciales de widgets (--fields) y exclusión de columnas (--except)
+php artisan usim:crud Editorial/ArticleManager \
+  --model=Article \
+  --fields="body:richtext,cover:image,auditBadge:badge" \
+  --except="internal_score" \
+  --discover
+
+# También disponible en usim:dto para generar únicamente el DTO desde un modelo Eloquent
+php artisan usim:dto --model=Product --fields="notes:richtext" --except="legacy_code"
+```
+
+**¿Qué infiere automáticamente `EloquentModelInspector`?**
+* **Esquema real + fallback sin migrar:** lee columnas, nulabilidad (`NOT NULL` → `required`) y longitudes (`varchar(120)` → `max:120`) vía `Schema::getColumns()`, omitiendo `id`, timestamps, `deleted_at`, `remember_token` y `$hidden`. Si la tabla aún no fue migrada, cae limpiamente a `$fillable` + `$casts`.
+* **Casts `BackedEnum` → `Select`:** detecta automáticamente enums en `$casts` / `casts(): array`, poblando el `Select` con `loadSelectOptionsFromEnum()` y validando con `Rule::enum(...)`.
+* **Relaciones `1:N` (`BelongsTo`) → `Select` + `exists:tabla,pk`:** reutiliza un `Service` `Listable` existente si lo encuentra, o genera automáticamente un `*LookupService` liviano para que la pantalla funcione al instante.
+* **Relaciones `M:N` (`BelongsToMany`) → `ItemList` múltiple:** genera `eager loading` (`with([...])`, cero N+1) y `sync(...)` en `Eloquent*Repository::create()`/`update()`.
+* **Mapeo seguro `snake_case` ↔ `camelCase`:** convierte `Carbon` (`date` / `datetime`) y `BackedEnum` limpiamente cumpliendo **PHPStan Nivel 9**.
+
+---
+
+### Ejemplo 6: Registrar un Widget Personalizado en `CrudWidgetRegistry` (Open/Closed)
 
 Si tu proyecto necesita un tipo de dominio propio (por ejemplo `money` / `currency` con formato monetario o un componente custom), implementa `Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetInterface` (extendiendo `AbstractCrudWidget`) y regístralo en `AppServiceProvider::boot()`:
 
@@ -324,16 +352,20 @@ php artisan vendor:publish --tag=usim-stubs
 
 ```bash
 # Scaffolding de DTO independiente (carpeta estándar config('usim.dtos_path') = app/DTOs)
-php artisan usim:dto <name>
-  --fields=           # Campos del DTO con DSL USIM (si se omite, genera DTO showcase con todos los tipos)
+php artisan usim:dto [name]
+  --model=            # Modelo Eloquent (Product, Catalog/Product o FQCN) para inferir el DTO
+  --fields=           # Campos del DTO con DSL USIM (o overrides parciales si se combina con --model)
+  --except=           # Columnas/campos a excluir al usar --model
   --package-stubs     # Ignorar overrides en stubs/usim/ y usar los stubs internos del paquete
   --force             # Sobrescribir si el archivo ya existe
 
-# Scaffolding de pantalla Master-Detail CRUD (y stack mock opcional)
+# Scaffolding de pantalla Master-Detail CRUD (Eloquent, Service existente o stack mock)
 php artisan usim:crud [name]
+  --model=            # Modelo Eloquent (genera DTO + RepositoryInterface + EloquentRepo + Service + LookupServices + UI)
   --service=          # Clase del Service existente (FQCN o relativa a App\Services)
   --with-stack=       # Genera DTO + RepositoryInterface + MockRepo + Service (json, session, memory)
-  --fields=           # Campos del DTO al usar --with-stack (o override explícito)
+  --fields=           # Campos del DTO (--with-stack) u overrides parciales de widgets (--model)
+  --except=           # Columnas/campos del modelo a excluir al usar --model
   --layout=workbench  # Layout contenedor (workbench, default, main, none o FQCN)
   --visibility=       # Visibilidad de acceso (authenticated, public, guest)
   --no-i18n           # Omitir generación de traducciones en lang/

@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * USIM Customizable CRUD Stub: Eloquent Repository Adapter
+ */
+
+namespace {{ namespace }};
+
+{{ imports }}
+
+class {{ class }} implements {{ interface_class }}
+{
+    /**
+     * @return list<{{ dto_class }}>
+     */
+    public function all(): array
+    {
+        $items = [];
+        {{ query_all_body }}
+
+        return $items;
+    }
+
+    public function find(int|string $id): ?{{ dto_class }}
+    {
+        {{ query_find_body }}
+    }
+
+    public function create({{ dto_class }} $dto): {{ dto_class }}
+    {
+        $model = new {{ model_class }};
+        $model->forceFill($this->toAttributes($dto));
+        $model->save();
+        {{ sync_relations_body }}
+
+        return $this->toDto($model);
+    }
+
+    public function update(int|string $id, {{ dto_class }} $dto): ?{{ dto_class }}
+    {
+        $model = {{ model_class }}::query()->find($id);
+        if (! ($model instanceof {{ model_class }})) {
+            return null;
+        }
+
+        $model->forceFill($this->toAttributes($dto));
+        $model->save();
+        {{ sync_relations_body }}
+
+        return $this->toDto($model);
+    }
+
+    public function delete(int|string $id): bool
+    {
+        $model = {{ model_class }}::query()->find($id);
+        if (! ($model instanceof {{ model_class }})) {
+            return false;
+        }
+
+        return (bool) $model->delete();
+    }
+
+    protected function toDto({{ model_class }} $model): {{ dto_class }}
+    {
+        {{ to_dto_body }}
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function toAttributes({{ dto_class }} $dto): array
+    {
+        return [
+            {{ to_attributes_body }}
+        ];
+    }
+}
