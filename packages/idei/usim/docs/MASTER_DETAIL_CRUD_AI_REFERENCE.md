@@ -1,6 +1,6 @@
 # Master-Detail CRUD & DTO Scaffolding (`usim:crud` & `usim:dto`) — AI Technical Reference & Guardrails
 
-Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.28.0+).
+Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.29.0+).
 
 ---
 
@@ -12,7 +12,7 @@ Technical specification and strict architectural boundaries for LLMs/AI agents g
    - A `RepositoryInterface` operates strictly on domain `DTO` instances (`all()`, `find()`, `create()`, `update()`, `delete()`) and MUST NOT reference `ListItemDTO`, `Style`, or UI concerns.
 2. **Octane Concurrency Safety:**
    - Never store mutable request/selection state in `static` properties on `Screen`, `Service`, or `Repository` singletons.
-   - `InteractsWithMasterDetail` stores active state exclusively in per-screen instance properties (`protected string $state_detail_mode`, `protected int|string|null $state_selected_id`), persisted automatically via `UIStateRepositoryInterface`.
+   - `InteractsWithMasterDetail` stores active state exclusively in per-screen instance properties (`protected string $state_detail_mode`, `protected int|string|null $state_selected_id`, `protected array $state_cleared_media`), persisted automatically via `UIStateRepositoryInterface`.
 3. **Constructor Discipline on `Screen` Subclasses:**
    - `Screen::__construct()` runs `$this->autoWireComponentProperties()`. Every `Screen` subclass that declares `__construct(...)` for dependency injection **MUST** call `parent::__construct();`.
 
@@ -45,15 +45,16 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 - `#[BelongsToMany(RelatedListableService::class, searchable: true, maxHeight: 240)]` on `array $relatedIds = []`:
   - Generates `protected ItemList $lst_<snake>;` configured in `.layout.yaml` with `service: <RelatedListableService>`, `selection_mode: multiple`, `keep_selected_visible: true`.
   - Hydrated via `$this->lst_<snake>->select($dto->relatedIds)` and collected automatically on `save_detail` into `UIRequest::$map`.
-- `#[CrudField(type: ..., rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`:
+- `#[CrudField(type: ..., rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`:
   - Optional per-property overrides supporting all widgets registered in `CrudWidgetRegistry`:
     - **Inputs (`Input`):** `text`, `email`, `password`, `url`, `tel`, `date`, `datetime`, `time`, `color`, `number` (`int`/`float`).
     - **Multi-line & WYSIWYG:** `textarea` (`txt_*`, `span: 2`), `richtext` (`rte_*`, `RichText`, `span: 2`, `toolbar: 'basic'|'standard'|'full'`, validation `string|max:50000`).
     - **Display-only `NewLabel` (`label`, `badge`, `pill`, `chip`, `tag`):** renders `protected NewLabel $lbl_<snake>` (`variant`, `style`), excluded from `UIRequest` (`isDisplayOnly() === true`), hydrated via `->text(...)`, and **automatically preserved on updates** via `$overrides` in `onSaveDetail()` (`$current?-><prop>`).
     - **Static `BackedEnum` Select (`enum(EnumClass)` or native PHP `BackedEnum` property on DTO):** renders `protected Select $sel_<snake>`, populates options via `$this->loadSelectOptionsFromEnum($this->sel_<snake>, EnumClass::class)` in `initializeDetailRelations()`, validates with `Rule::enum(EnumClass::class)`, and hydrates/maps both `string` and native `BackedEnum` DTO properties.
-    - **`image` fields (`#[CrudField(type: 'image')]`, `--fields="image:image"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
-      - On mutable screens: renders `cnt_media_<snake>` pairing `protected Image $img_<snake>` (`192px × 192px` `1:1` by default, `storage: uploads/images`, rendering the stored image or USIM's deterministic placeholder via `placeholderId()`) alongside `protected Uploader $upl_<snake>` (`aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, size: 2`). On `onSaveDetail()`, confirms temporary uploads via `$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)` and passes the resolved filename into `$request->toDetailDto($this->state_selected_id, ['<prop>' => $resolved])`.
-      - On read-only screens: renders only `protected Image $img_<snake>` (no `Uploader`).
+    - **`image` fields (`#[CrudField(type: 'image', aspect: null|'W:H')]`, `--fields="photo:image?,avatar:image_1_1?,banner:image_16_9?,cover:image(16:9)?"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
+      - Default `aspect` is `null` (unconstrained proportions, `object-fit: contain`, no forced cropper). Passing `image_{x}_{y}` or `image(x:y)` (positive integers `1..100`) sets `aspect: '{x}:{y}'` (`object-fit: cover` + `ImageCropEditor`).
+      - On mutable screens (`!$field->readonly`): renders **only** `protected Uploader $upl_<snake>` (`storage: uploads/images, remove_action: clear_media, allowed_types: ['image/*'], max_files: 1, multiple: false`), hydrated via `$this->upl_<snake>->clear()->existingFile($dto-><prop>)` (which resolves relative filenames via `ImageSourceResolver`). Clicking `×` on an existing preview dispatches USIM action `clear_media` (`onClearMedia(string $component)`), recording `$this->state_cleared_media[$name] = true` in the server snapshot without adding hidden DOM inputs and deferring physical `UploadService::deleteFile()` until `onSaveDetail()` (`$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)`).
+      - On read-only screens (or `readonly: true`): renders only `protected Image $img_<snake>` (no `Uploader` or `×` remove action).
 - **Extensible `CrudWidgetRegistry` (`Idei\Usim\Console\Commands\Support\Crud\Widgets\*`):**
   - Registered as a singleton in `UsimServiceProvider` and shared by `FieldSpecificationParser`, `CrudSchemaInspector`, and `CrudStubRenderer`.
   - Host apps/packages can add custom widgets via `app(CrudWidgetRegistry::class)->register(new CustomWidget)` implementing `CrudWidgetInterface` (or extending `AbstractCrudWidget`).
@@ -80,6 +81,7 @@ Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `I
   - `btn_save` (`action: save_detail`, handled by `onSaveDetail(SaveXxxRequest $request)` calling `$this->persistDetailDto($request->toDetailDto($this->state_selected_id))`)
   - `btn_cancel` (`action: cancel_detail`)
   - `btn_delete` (`action: request_delete`, `visible: false` initially; triggers `ConfirmDialog` -> `confirm_delete` / `cancel_delete`)
+  - `upl_<snake>` (`remove_action: clear_media`, handled by `onClearMedia(string $component = '')` recording deferred removal in `$state_cleared_media` until `onSaveDetail`)
 
 ---
 

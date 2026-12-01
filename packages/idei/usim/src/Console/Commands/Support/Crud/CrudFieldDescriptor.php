@@ -32,7 +32,7 @@ final readonly class CrudFieldDescriptor
         public bool $searchable = true,
         public int $maxHeight = 240,
         public string $storage = 'uploads/images',
-        public string $aspect = '1:1',
+        public ?string $aspect = null,
         public bool $mutable = true,
         public ?string $enumFqcn = null,
         public bool $isBackedEnumProperty = false,

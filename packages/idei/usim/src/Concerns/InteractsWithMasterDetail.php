@@ -20,6 +20,7 @@ use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Screen;
+use Idei\Usim\Upload\UploadService;
 use Illuminate\Support\Str;
 
 /**
@@ -52,6 +53,14 @@ trait InteractsWithMasterDetail
      * Currently active entity identifier, or null when empty / creating.
      */
     protected int|string|null $state_selected_id = null;
+
+    /**
+     * Server-side map of Uploader component names whose existing media preview was cleared (`×`)
+     * during the active edit session (deferred physical deletion until `onSaveDetail`).
+     *
+     * @var array<string, bool>
+     */
+    protected array $state_cleared_media = [];
 
     /**
      * Return the domain service backing this Master-Detail screen.
@@ -143,6 +152,7 @@ trait InteractsWithMasterDetail
 
         $this->state_selected_id = $selectedId;
         $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
+        $this->state_cleared_media = [];
         $this->lst_items->select([$selectedId]);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
@@ -161,6 +171,7 @@ trait InteractsWithMasterDetail
 
         $this->state_selected_id = null;
         $this->state_detail_mode = 'creating';
+        $this->state_cleared_media = [];
         $this->lst_items->select([]);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
@@ -173,6 +184,7 @@ trait InteractsWithMasterDetail
      */
     public function onCancelDetail(): void
     {
+        $this->state_cleared_media = [];
         $this->clearDetailValidationErrors();
 
         if ($this->state_detail_mode === 'creating' || $this->state_selected_id === null) {
@@ -349,8 +361,26 @@ trait InteractsWithMasterDetail
     }
 
     /**
+     * Handle `remove_action: clear_media` dispatched by a single-image `Uploader` component.
+     *
+     * Marks the media field as cleared in server-side `state_cleared_media` and emits an
+     * `Uploader::clear()` diff while deferring physical file deletion until `onSaveDetail`.
+     */
+    public function onClearMedia(string $component = ''): void
+    {
+        $uploader = $this->resolveOptionalUploader($component);
+        if ($uploader === null) {
+            return;
+        }
+
+        $key = $uploader->getName() ?? $component;
+        $this->state_cleared_media[$key] = true;
+        $uploader->clear();
+    }
+
+    /**
      * Confirm a single-image Uploader field if a temporary file was uploaded in `$params`,
-     * otherwise preserve `$currentImage`.
+     * delete and return `null` when cleared via `onClearMedia`, or preserve `$currentImage`.
      *
      * @param  array<string, mixed>  $params
      */
@@ -360,19 +390,21 @@ trait InteractsWithMasterDetail
         ?string $currentImage = null,
         string $category = 'images',
     ): ?string {
-        $deletableOldFile = ($currentImage !== null && $currentImage !== '' && ! str_contains($currentImage, '/') && ! str_contains($currentImage, ':'))
-            ? $currentImage
-            : null;
+        $wasCleared = $this->consumeClearedMediaFlag($uploader->getName());
+        $deletableOldFile = $this->extractLocalStoredFilename($currentImage);
 
         $confirmed = $uploader->confirm($params, $category, $deletableOldFile);
         $uploader->clear();
 
-        if (is_string($confirmed) && $confirmed !== '') {
-            return $confirmed;
+        $persisted = $this->extractConfirmedFilename($confirmed);
+        if ($persisted !== null) {
+            return $persisted;
         }
 
-        if (is_array($confirmed) && isset($confirmed[0]) && is_string($confirmed[0]) && $confirmed[0] !== '') {
-            return $confirmed[0];
+        if ($wasCleared) {
+            $this->deleteLocalMediaIfPresent($category, $deletableOldFile);
+
+            return null;
         }
 
         return $currentImage;
@@ -402,6 +434,7 @@ trait InteractsWithMasterDetail
     {
         $this->state_selected_id = null;
         $this->state_detail_mode = 'empty';
+        $this->state_cleared_media = [];
         $this->lst_items->select([]);
         $this->clearDetailValidationErrors();
         $this->syncMasterDetailVisibility();
@@ -477,7 +510,21 @@ trait InteractsWithMasterDetail
 
     private function resolveOptionalButton(string $propertyName): ?Button
     {
-        if (! property_exists($this, $propertyName)) {
+        $value = $this->resolveInitializedProperty($propertyName);
+
+        return $value instanceof Button ? $value : null;
+    }
+
+    private function resolveOptionalUploader(string $propertyName): ?Uploader
+    {
+        $value = $this->resolveInitializedProperty($propertyName);
+
+        return $value instanceof Uploader ? $value : null;
+    }
+
+    private function resolveInitializedProperty(string $propertyName): mixed
+    {
+        if ($propertyName === '' || ! property_exists($this, $propertyName)) {
             return null;
         }
 
@@ -486,9 +533,45 @@ trait InteractsWithMasterDetail
             return null;
         }
 
-        $value = $reflection->getValue($this);
+        return $reflection->getValue($this);
+    }
 
-        return $value instanceof Button ? $value : null;
+    private function consumeClearedMediaFlag(?string $componentName): bool
+    {
+        if ($componentName === null || $componentName === '') {
+            return false;
+        }
+
+        $wasCleared = $this->state_cleared_media[$componentName] ?? false;
+        unset($this->state_cleared_media[$componentName]);
+
+        return $wasCleared;
+    }
+
+    private function deleteLocalMediaIfPresent(string $category, ?string $filename): void
+    {
+        if ($filename !== null) {
+            UploadService::deleteFile($category, $filename);
+        }
+    }
+
+    private function extractLocalStoredFilename(?string $currentImage): ?string
+    {
+        if ($currentImage === null || preg_match('/^[^\/:]+$/', $currentImage) !== 1) {
+            return null;
+        }
+
+        return $currentImage;
+    }
+
+    /**
+     * @param  list<string>|string|null  $confirmed
+     */
+    private function extractConfirmedFilename(string|array|null $confirmed): ?string
+    {
+        $candidate = is_array($confirmed) ? ($confirmed[0] ?? null) : $confirmed;
+
+        return (is_string($candidate) && $candidate !== '') ? $candidate : null;
     }
 
     private function extractFirstSelectedId(mixed $rawSelected): int|string|null

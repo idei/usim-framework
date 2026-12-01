@@ -293,12 +293,13 @@ it('scaffolds session and memory mock repository stacks cleanly', function (): v
     $ticketYaml = File::get(app_path('UI/Screens/Testing/CrudTemp/ticket-manager.layout.yaml'));
     $ticketScreen = File::get(app_path('UI/Screens/Testing/CrudTemp/TicketManager.php'));
     expect($ticketYaml)
-        ->toContain('cnt_media_photo:')
-        ->toContain('img_photo:')
-        ->toContain('upl_photo:');
+        ->toContain('upl_photo:')
+        ->toContain('remove_action: clear_media')
+        ->not->toContain('cnt_media_photo:')
+        ->not->toContain('img_photo:');
     expect($ticketScreen)
-        ->toContain('protected Image $img_photo;')
         ->toContain('protected Uploader $upl_photo;')
+        ->not->toContain('protected Image $img_photo;')
         ->toContain('resolveUploadedImage');
 });
 
@@ -455,4 +456,116 @@ it('scaffolds and runs a Master-Detail CRUD screen with richtext, NewLabel badge
     expect($rteAfter->get('value'))->toBe('<p>Updated <strong>HTML</strong></p>');
     expect($badgeAfter->get('text'))->toBe('Status Badge 1');
     expect($toneAfter->get('value'))->toBe(\Idei\Usim\Enums\Style::SUCCESS->value);
+});
+
+it('manages single-Uploader image hydration, deferred state_cleared_media removal, cancel rollback, and upload replacement', function (): void {
+    /** @var TestCase $this */
+    \Illuminate\Support\Facades\Storage::fake('local');
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/BannerManager',
+        '--with-stack' => 'session',
+        '--fields' => 'banner:image_16_9?,freePhoto:image?,title:string',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    foreach ([
+        app_path('DTOs/Testing/CrudTemp/BannerDTO.php'),
+        app_path('Contracts/Repositories/Testing/CrudTemp/BannerRepositoryInterface.php'),
+        app_path('Repositories/Testing/CrudTemp/SessionBannerRepository.php'),
+        app_path('Services/Testing/CrudTemp/BannerService.php'),
+        app_path('UI/Requests/Testing/CrudTemp/SaveBannerManagerRequest.php'),
+        app_path('UI/Screens/Testing/CrudTemp/BannerManager.php'),
+    ] as $file) {
+        expect(File::exists($file))->toBeTrue();
+        require_once $file;
+    }
+
+    $dtoContent = File::get(app_path('DTOs/Testing/CrudTemp/BannerDTO.php'));
+    expect($dtoContent)
+        ->toContain("#[CrudField(type: 'image', aspect: '16:9')]")
+        ->toContain("#[CrudField(type: 'image')]");
+
+    // Seed an existing stored image file on disk and attach it to item #1 via the service
+    \Illuminate\Support\Facades\Storage::disk('local')->put('uploads/images/initial-banner.webp', 'binary-banner');
+    /** @var object $service */
+    $service = app('App\\Services\\Testing\\CrudTemp\\BannerService');
+    /** @var class-string $dtoClass */
+    $dtoClass = 'App\\DTOs\\Testing\\CrudTemp\\BannerDTO';
+    $service->updateDetail(1, new $dtoClass(
+        id: 1,
+        banner: 'initial-banner.webp',
+        freePhoto: null,
+        title: 'Hero Slide',
+    ));
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\BannerManager';
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+
+    // 1. Select item #1 -> single Uploader hydrates existing_file URL with 16:9 aspect
+    $harness->call('item_selected', ['selected' => [1]]);
+    $uplBanner = $harness->getComponent('upl_banner');
+    $uplFree = $harness->getComponent('upl_free_photo');
+    assert($uplBanner instanceof \Idei\Usim\Components\Uploader);
+    assert($uplFree instanceof \Idei\Usim\Components\Uploader);
+
+    $bannerJson = $uplBanner->toJson();
+    $bannerPayload = reset($bannerJson);
+    expect($bannerPayload)->toBeArray()
+        ->and($bannerPayload['aspect_ratio'])->toBe('16:9')
+        ->and($bannerPayload['existing_file'])->toContain('/files/uploads/images/initial-banner.webp');
+    expect($uplFree->get('aspect_ratio'))->toBeNull();
+
+    // 2. Click `×` (clear_media) -> clears preview via server diff, keeps physical file untouched until save
+    $harness->call('clear_media', ['component' => 'upl_banner']);
+    $uplBannerAfterClear = $harness->getComponent('upl_banner');
+    assert($uplBannerAfterClear instanceof \Idei\Usim\Components\Uploader);
+    expect($uplBannerAfterClear->get('existing_file'))->toBeNull();
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
+
+    // 3. Cancel detail -> rolls back state_cleared_media and restores existing_file preview
+    $harness->click('btn_cancel');
+    $uplBannerAfterCancel = $harness->getComponent('upl_banner');
+    assert($uplBannerAfterCancel instanceof \Idei\Usim\Components\Uploader);
+    expect($uplBannerAfterCancel->get('existing_file'))->toBe('initial-banner.webp');
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
+
+    // 4. Clear again + Save -> deletes physical file and persists banner = null in DTO
+    $harness->call('clear_media', ['component' => 'upl_banner']);
+    $harness->call('save_detail', [
+        'input_title' => 'Hero Slide Without Banner',
+        'upl_banner_temp_ids' => '[]',
+        'upl_free_photo_temp_ids' => '[]',
+    ]);
+
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeFalse();
+    $updatedDto = $service->findDetail(1);
+    expect($updatedDto)->not->toBeNull()
+        ->and($updatedDto->banner)->toBeNull()
+        ->and($updatedDto->title)->toBe('Hero Slide Without Banner');
+
+    // 5. Upload a new temporary image to unconstrained freePhoto and save -> persists and hydrates existing_file
+    $tempId = createTemporaryUploadRecord(
+        componentId: (string) $uplFree->getId(),
+        originalFilename: 'original-free.png',
+        storedFilename: 'stored-free.png',
+        type: 'image',
+        mimeType: 'image/png',
+    );
+
+    $harness->call('save_detail', [
+        'input_title' => 'Hero Slide With Free Photo',
+        'upl_banner_temp_ids' => '[]',
+        'upl_free_photo_temp_ids' => (string) json_encode([$tempId]),
+    ]);
+
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/stored-free.png'))->toBeTrue();
+    $uplFreeAfterSave = $harness->getComponent('upl_free_photo');
+    assert($uplFreeAfterSave instanceof \Idei\Usim\Components\Uploader);
+    $freeSerialized = $uplFreeAfterSave->toJson();
+    $freePayload = reset($freeSerialized);
+    expect($freePayload)->toBeArray()
+        ->and($freePayload['existing_file'])->toContain('/files/uploads/images/stored-free.png');
 });

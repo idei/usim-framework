@@ -223,6 +223,7 @@ final class FieldSpecificationParser
         $seenProperties[$dedupeKey] = true;
 
         [$cleanType, $nullable] = $this->extractNullability($rawType, $rawName);
+        $cleanType = $this->normalizeAspectTokenAlias($cleanType);
         $snake = Str::snake($rawName);
 
         if (str_contains($cleanType, '(') || str_contains($cleanType, ')')) {
@@ -230,6 +231,22 @@ final class FieldSpecificationParser
         }
 
         return $this->parseScalarDescriptor($rawName, $snake, strtolower($cleanType), $nullable, $defaultServicesNamespace);
+    }
+
+    /**
+     * Normalize CLI-friendly `{token}_{x}_{y}` aspect aliases (e.g. `image_16_9`)
+     * into canonical parameterized widget syntax (`image(16:9)`).
+     */
+    private function normalizeAspectTokenAlias(string $cleanType): string
+    {
+        if (preg_match('/^([a-zA-Z]+)_([0-9]+)_([0-9]+)$/', $cleanType, $matches) === 1) {
+            $prefix = strtolower($matches[1]);
+            if ($this->widgets->findByParameterizedToken($prefix) !== null) {
+                return "{$prefix}({$matches[2]}:{$matches[3]})";
+            }
+        }
+
+        return $cleanType;
     }
 
     /**
@@ -328,7 +345,7 @@ final class FieldSpecificationParser
     ): CrudFieldDescriptor {
         if (preg_match('/^([a-zA-Z_]+)\s*\(([^()]*)\)$/', $cleanType, $matches) !== 1) {
             throw new InvalidArgumentException(
-                "Malformed parameterized type [{$cleanType}] for field [{$rawName}]. Expected one(Service), many(Service), or enum(EnumClass)."
+                "Malformed parameterized type [{$cleanType}] for field [{$rawName}]. Expected one(Service), many(Service), enum(EnumClass), or image(W:H)."
             );
         }
 

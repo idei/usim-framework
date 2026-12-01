@@ -73,6 +73,7 @@ class UploaderComponent extends UIComponent {
         const dropzone = this.createDropZone();
         if (this.isSingleImageMode) {
             dropzone.classList.add('ui-uploader-single-image-mode');
+            dropzone.classList.add(this.config.aspect_ratio ? 'ui-uploader-fixed-aspect' : 'ui-uploader-free-aspect');
         }
         container.appendChild(dropzone);
 
@@ -104,8 +105,8 @@ class UploaderComponent extends UIComponent {
         const dropzoneContent = document.createElement('div');
         dropzoneContent.className = 'ui-uploader-dropzone-content';
 
-        // Si tiene aspect ratio, mostrar solo icono animado
-        if (this.config.aspect_ratio) {
+        // Si tiene aspect ratio o modo imagen única compacto, mostrar solo icono animado + hint hover
+        if (this.config.aspect_ratio || this.isSingleImageMode) {
             dropzoneContent.innerHTML = `
                 <span class="ui-uploader-icon">📁</span>
                 <p class="ui-uploader-hint-hover">
@@ -728,16 +729,44 @@ class UploaderComponent extends UIComponent {
         img.alt = 'Imagen actual';
         preview.appendChild(img);
 
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'ui-uploader-remove';
+        removeBtn.title = 'Eliminar archivo';
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.removeExistingFile();
+        });
+
         item.appendChild(preview);
+        item.appendChild(removeBtn);
         fileList.appendChild(item);
 
         // Ocultar contenido del dropzone si es modo imagen única
         if (this.isSingleImageMode) {
-            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            const root = this.element || document.querySelector(`[data-component-id="${this.id}"]`);
+            const dropzoneContent = root?.querySelector('.ui-uploader-dropzone-content');
             if (dropzoneContent) {
                 dropzoneContent.style.display = 'none';
             }
         }
+    }
+
+    /**
+     * Quitar el archivo existente mediante el protocolo USIM (si remove_action está definido)
+     * o limpiando localmente el preview en modo standalone.
+     */
+    removeExistingFile() {
+        if (this.config.remove_action) {
+            this.sendEventToBackend('click', this.config.remove_action, {
+                component: this.config.name || '',
+            });
+            return;
+        }
+
+        this.setExistingFile(null);
     }
 
     /**

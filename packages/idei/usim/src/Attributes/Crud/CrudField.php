@@ -19,7 +19,7 @@ final readonly class CrudField
      * @param  bool  $readonly  Whether the generated component is read-only / display-only
      * @param  bool  $ignore  Exclude this property from scaffolded form inputs
      * @param  string  $storage  Relative storage directory for `image` fields (default: `uploads/images`)
-     * @param  string  $aspect  Aspect ratio for `image` fields and cropper (default: `1:1`)
+     * @param  string|null  $aspect  Optional aspect ratio for `image` fields and cropper (e.g. `'1:1'`, `'16:9'`, or `null` for unconstrained)
      * @param  string|null  $toolbar  Toolbar preset for `richtext` fields ('basic' | 'standard' | 'full')
      * @param  string|null  $variant  Visual variant for `label` fields ('text' | 'badge' | 'chip' | 'tag' | 'pill')
      * @param  string|null  $style  Visual style for `label` fields ('default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'info')
@@ -32,7 +32,7 @@ final readonly class CrudField
         public bool $readonly = false,
         public bool $ignore = false,
         public string $storage = 'uploads/images',
-        public string $aspect = '1:1',
+        public ?string $aspect = null,
         public ?string $toolbar = null,
         public ?string $variant = null,
         public ?string $style = null,

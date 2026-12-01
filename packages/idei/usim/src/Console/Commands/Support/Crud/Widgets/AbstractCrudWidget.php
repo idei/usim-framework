@@ -60,7 +60,7 @@ abstract class AbstractCrudWidget implements CrudWidgetInterface
             span: ($meta !== null && $meta->span !== null) ? $meta->span : $this->defaultSpan(),
             readonly: $meta !== null ? $meta->readonly : ! $this->isMutableInput(),
             storage: $meta !== null ? $meta->storage : 'uploads/images',
-            aspect: $meta !== null ? $meta->aspect : '1:1',
+            aspect: $meta?->aspect,
             mutable: $this->isMutableInput(),
             enumFqcn: $meta?->enum,
             toolbar: $meta?->toolbar,

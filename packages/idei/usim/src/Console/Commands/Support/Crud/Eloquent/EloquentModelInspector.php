@@ -210,7 +210,7 @@ final class EloquentModelInspector
             componentClass: $componentClass,
             validationRules: $rules,
             span: $widget->defaultSpan(),
-            readonly: ! $widget->isMutableInput(),
+            readonly: ! $widget->isMutableInput() && $widgetName !== 'image',
             mutable: $widget->isMutableInput(),
             enumFqcn: $enumFqcn,
             extra: ['column' => $column->name],

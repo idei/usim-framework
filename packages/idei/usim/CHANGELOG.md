@@ -6,6 +6,18 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.29.0)
+- **Single-Component `Uploader` Media UX & Configurable Aspect Ratios in `usim:crud` / `usim:dto` (`Uploader`, `ImageWidget`, `FieldSpecificationParser`, `CrudField`, `InteractsWithMasterDetail`)**:
+  - Replaced the composite `cnt_media_<field>` (`Image` + `Uploader` side-by-side) layout on mutable Master-Detail screens with a **single `Uploader` component** (`protected Uploader $upl_<snake>;`) that renders the stored image preview directly inside the dropzone (`existingFile($dto-><prop>)`), shows a `×` remove button (`e.stopPropagation()`), and reserves `Image` (`protected Image $img_<snake>;`) strictly for read-only explorers or `readonly: true` fields.
+  - Added configurable aspect ratio tokens in `--fields` supporting both **unconstrained images** (`photo:image?` → `aspect: null`, `object-fit: contain`, no forced cropper) and **fixed aspect ratios** via CLI-friendly `image_{x}_{y}` aliases (`avatar:image_1_1?`, `banner:image_16_9?`) or parameterized `image(x:y)` / `image(x_y)` modifiers (`banner:image(16:9)?`, `photo(4:3)?`), with strict fail-fast positive integer ratio validation (`1..100`) and lossless DTO `#[CrudField(type: 'image', aspect: '16:9')]` emission.
+  - Changed `#[CrudField]` and `CrudFieldDescriptor` default `$aspect` from `'1:1'` to `null` (unconstrained unless explicitly declared).
+  - Added `Uploader::storage(string $directory)` (delegating 100% DRY to `ImageSourceResolver::normalizeStorageDirectory()` / `resolveStoredSource()` with `_storage_path` snapshot deserialization), `Uploader::removeAction(?string $action)`, `Uploader::aspect(AspectRatio|string|null $ratio)`, and `Uploader` support in `TranslationAutoHydrator`.
+  - Added 100% USIM-protocol deferred media removal in `InteractsWithMasterDetail`: `protected array $state_cleared_media = []` + `onClearMedia(string $component = '')` (`remove_action: clear_media`), deferring physical `UploadService::deleteFile()` execution until `onSaveDetail()` so cancelling or switching rows safely preserves existing files on disk.
+
+### Fixed (v2.29.0)
+- **Eloquent `--model` image column inference marking `image` fields as read-only (`EloquentModelInspector`)**:
+  - Fixed `EloquentModelInspector::buildColumnDescriptor()` so inferred `image` columns remain mutable (`readonly: false`) and scaffold `Uploader` + `resolveUploadedImage()` on editable `--model` screens instead of a static read-only `Image`.
+
 ### Added (v2.28.0)
 - **Eloquent Model Scaffolding (`--model=` & `--except=` on `usim:crud` and `usim:dto`, `Idei\Usim\Console\Commands\Support\Crud\Eloquent\*`)**:
   - Added `EloquentModelInspector`, `ModelColumnSchemaReader`, `ModelCastResolver`, `ModelRelationInspector`, and `EloquentRepositoryRenderer` plus publishable stubs `repository_eloquent.php.stub` and `lookup_service.php.stub` (all PHPStan Level 9 clean and Octane-safe).

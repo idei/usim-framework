@@ -19,6 +19,7 @@ use Idei\Usim\Components\Select;
 use Idei\Usim\Components\Table;
 use Idei\Usim\Components\Textarea;
 use Idei\Usim\Components\UIComponent;
+use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Support\Translation\TranslationResolver;
 use Illuminate\Support\Arr;
@@ -78,6 +79,12 @@ final class TranslationAutoHydrator
             'primary' => 'label',
             'groups' => ['inputs', 'fields'],
             'attributes' => ['label', 'placeholder', 'help_text', 'tooltip'],
+        ],
+        [
+            'classes' => [Uploader::class],
+            'primary' => 'label',
+            'groups' => ['uploaders', 'inputs', 'fields'],
+            'attributes' => ['label', 'tooltip'],
         ],
         [
             'classes' => [Select::class],

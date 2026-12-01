@@ -278,3 +278,102 @@ test('ImageCropEditor aligns exported MIME type and filename extension for SVG, 
     assert.equal(jpgFmt.extension, 'jpg');
     assert.equal(proto._buildOutputFilename('camera.jpeg', jpgFmt.extension), 'camera.jpg');
 });
+
+test('UploaderComponent renders existing_file with remove button, dispatches remove_action without opening file picker or adding hidden inputs, and supports free vs 16:9 aspect modes', () => {
+    const dispatchedEvents = [];
+    const dom = createDomEnvironment();
+    const { document, UIRenderer } = dom.window;
+
+    const renderer = new UIRenderer();
+    renderer.handleUIUpdate({
+        400: {
+            type: 'container',
+            parent: 'main',
+            name: 'cnt_detail_form',
+            _order: 1,
+        },
+        401: {
+            type: 'uploader',
+            parent: 400,
+            name: 'upl_banner',
+            label: 'Banner',
+            remove_action: 'clear_media',
+            allowed_types: ['image/*'],
+            max_files: 1,
+            multiple: false,
+            max_size: 5,
+            aspect_ratio: '16:9',
+            size_level: 3,
+            existing_file: 'http://localhost/files/uploads/images/banner-16-9.webp',
+            reset_version: 0,
+            _order: 1,
+        },
+        402: {
+            type: 'uploader',
+            parent: 400,
+            name: 'upl_free',
+            label: 'Free Image',
+            remove_action: 'clear_media',
+            allowed_types: ['image/*'],
+            max_files: 1,
+            multiple: false,
+            max_size: 5,
+            aspect_ratio: null,
+            size_level: 2,
+            existing_file: null,
+            reset_version: 0,
+            _order: 2,
+        },
+    });
+
+    const bannerUploader = renderer.components.get('401');
+    const freeUploader = renderer.components.get('402');
+    assert.ok(bannerUploader && freeUploader);
+
+    const bannerDropzone = document.querySelector('[data-component-id="401"] .ui-uploader-dropzone');
+    const freeDropzone = document.querySelector('[data-component-id="402"] .ui-uploader-dropzone');
+    assert.equal(bannerDropzone.classList.contains('ui-uploader-fixed-aspect'), true);
+    assert.equal(bannerDropzone.style.width, '256px');
+    assert.equal(bannerDropzone.style.height, '144px');
+    assert.equal(freeDropzone.classList.contains('ui-uploader-free-aspect'), true);
+    assert.equal(freeDropzone.style.width, '');
+
+    // Protocol purity: only standard temp_ids hidden inputs exist
+    const hiddenInputs = document.querySelectorAll('input[type="hidden"]');
+    assert.equal(hiddenInputs.length, 2);
+
+    let filePickerClicked = false;
+    const fileInput = bannerDropzone.querySelector('input.ui-uploader-input');
+    fileInput.addEventListener('click', () => {
+        filePickerClicked = true;
+    });
+    bannerUploader.sendEventToBackend = (eventType, action, params) => {
+        dispatchedEvents.push({ eventType, action, params });
+    };
+
+    const existingImg = bannerDropzone.querySelector('.ui-uploader-file-existing img');
+    const removeBtn = bannerDropzone.querySelector('.ui-uploader-file-existing .ui-uploader-remove');
+    assert.ok(existingImg, 'Existing image preview must render');
+    assert.equal(existingImg.getAttribute('src'), 'http://localhost/files/uploads/images/banner-16-9.webp');
+    assert.ok(removeBtn, 'Remove button (×) must render on existing image');
+
+    removeBtn.click();
+
+    assert.equal(filePickerClicked, false, 'Clicking × must not open the native file dialog');
+    assert.equal(dispatchedEvents.length, 1);
+    assert.equal(dispatchedEvents[0].eventType, 'click');
+    assert.equal(dispatchedEvents[0].action, 'clear_media');
+    assert.equal(dispatchedEvents[0].params?.component, 'upl_banner');
+
+    // Simulate server diff emitted by `$this->upl_banner->clear()`
+    renderer.handleUIUpdate({
+        401: {
+            existing_file: null,
+            reset_version: 1,
+        },
+    });
+
+    assert.equal(bannerDropzone.querySelector('.ui-uploader-file-existing'), null);
+    const dropzoneContent = bannerDropzone.querySelector('.ui-uploader-dropzone-content');
+    assert.equal(dropzoneContent.style.display, '');
+});

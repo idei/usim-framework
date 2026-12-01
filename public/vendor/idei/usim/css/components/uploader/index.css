@@ -8,8 +8,9 @@
 }
 
 .ui-uploader-group:has(.ui-uploader-single-image-mode) {
-    align-items: center;
+    align-items: flex-start;
     width: auto;
+    max-width: 100%;
 }
 
 .ui-uploader-label {
@@ -48,9 +49,17 @@
     }
 }
 
-/* Single Image Mode - Dropzone más grande */
+/* Single Image Mode - Dropzone compacto y adaptable */
 .ui-uploader-single-image-mode {
     padding: 0;
+    margin: 0;
+    max-width: 100%;
+}
+
+.ui-uploader-single-image-mode.ui-uploader-free-aspect {
+    width: 240px;
+    min-height: 168px;
+    height: 168px;
 }
 
 .ui-uploader-dropzone:hover {
@@ -270,6 +279,10 @@
 /* Override para single image mode */
 .ui-uploader-single-image-mode .ui-uploader-single-image .ui-uploader-preview img {
     object-fit: contain !important;
+}
+
+.ui-uploader-single-image-mode.ui-uploader-fixed-aspect .ui-uploader-single-image .ui-uploader-preview img {
+    object-fit: cover !important;
 }
 
 .preview-emoji {

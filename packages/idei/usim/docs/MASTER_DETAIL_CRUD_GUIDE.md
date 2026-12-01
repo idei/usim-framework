@@ -45,17 +45,17 @@ php artisan usim:crud Catalog/TagManager \
   --with-stack=json \
   --fields="slug:string,name:string,active:bool"
 
-# 3. Productos (con Imagen + 1:N Category + M:N Tags) y descubrimiento de rutas
+# 3. Productos (con Imagen 1:1 + 1:N Category + M:N Tags) y descubrimiento de rutas
 php artisan usim:crud Catalog/ProductManager \
   --with-stack=json \
-  --fields="image:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),notes:text?" \
+  --fields="image:image_1_1?,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),notes:text?" \
   --discover
 ```
 
 **¿Qué genera automáticamente `Catalog/ProductManager`?**
-1. **DTO tipado (`app/DTOs/Catalog/ProductDTO.php`):** Declara `#[CrudField(type: 'image')] ?string $image`, `#[BelongsTo(CategoryService::class)] int|string|null $categoryId` y `#[BelongsToMany(TagService::class)] array $tagIds`.
+1. **DTO tipado (`app/DTOs/Catalog/ProductDTO.php`):** Declara `#[CrudField(type: 'image', aspect: '1:1')] ?string $image`, `#[BelongsTo(CategoryService::class)] int|string|null $categoryId` y `#[BelongsToMany(TagService::class)] array $tagIds`.
 2. **Persistencia desacoplada:** Crea `ProductRepositoryInterface` y `JsonProductRepository` (`storage/app/usim/products.json`) junto con `ProductService`.
-3. **Imagen `1:1` + Uploader integrados:** En el panel central genera `cnt_media_image` con `img_image` (`192px × 192px`, mostrando la foto guardada en `uploads/images` o el **placeholder cuadrado `1:1` de USIM**) alineado junto a `upl_image` (`Uploader` `1:1` con recorte automático que preserva transparencia PNG/WebP y normaliza MIME/extensión).
+3. **Un único `Uploader` inteligente (con relación de aspecto opcional):** En pantallas editables genera directamente `upl_image` (`storage: uploads/images, remove_action: clear_media, aspect: "1:1"`), que muestra la imagen existente si la hay, incluye el botón `×` para quitarla (con borrado físico diferido en servidor vía `state_cleared_media` recién al guardar, de modo que *Cancelar* restaura la imagen intacta) y abre el `ImageCropEditor` `1:1` al subir otra proporción. Si prefieres proporción libre sin recorte usa `image:image?`, o cualquier relación `image_{x}_{y}` / `image(x:y)` como `banner:image_16_9?`. En pantallas *read-only* genera únicamente el componente `Image`.
 4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService` con validación inline de errores) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
 5. **Menú automático por carpeta:** Con `$menu->autoDiscover()` en `MainMenu`, el grupo dropdown **`Catalog`** aparece automáticamente en la Activity Bar (`left_panel`) y en `MenuDropdown` para todo usuario con permisos (personalizable en `config/usim.php['navigation']`, ver [NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)).
 
@@ -75,12 +75,12 @@ Ideal para blogs, noticias, documentación interna o páginas de contenido donde
 ```bash
 php artisan usim:crud Editorial/ArticleManager \
   --with-stack=json \
-  --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\Usim\Enums\Style),active:bool" \
+  --fields="cover:image_16_9?,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\Usim\Enums\Style),active:bool" \
   --discover
 ```
 
 **¿Qué ocurre en cada campo?**
-* `cover:image` → `img_cover` (`Image`) + `upl_cover` (`Uploader` `1:1`), confirmado automáticamente en `onSaveDetail()`.
+* `cover:image_16_9?` → un único `upl_cover` (`Uploader` panorámico `16:9` con preview integrado, botón `×` conectado a `onClearMedia` / `state_cleared_media` y recorte `16:9`), confirmado automáticamente en `onSaveDetail()`.
 * `content:richtext` → `protected RichText $rte_content;` (`span: 2`, `toolbar: standard`), con editor SunEditor v3 lazy-loaded sincronizado al tema claro/oscuro y validación `required|string|max:50000`.
 * `statusBadge:badge` → `protected NewLabel $lbl_status_badge;` (`variant: badge, style: info`). Es un campo **display-only**: se hidrata con `->text(...)`, **no entra al `UIRequest`** y su valor actual en el DTO se **preserva automáticamente** al guardar cambios en el resto del formulario.
 * `publishedAt:date?` y `website:url?` → `Input` HTML5 nativos (`type: date` / `type: url`) con reglas `nullable|date` y `nullable|url|max:2048`.
@@ -289,7 +289,7 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 | Interfaces implementadas en el `Service` | Resultado generado |
 |---|---|
 | `Listable` + `Detailable` | **Explorador Master-Detail de Solo Lectura** (`screen_readonly.php.stub`): sin `UIRequest`, sin botones *Nuevo/Guardar/Eliminar*, campos marcados `readonly`/`disabled`, y campos `image` renderizados solo con `Image` (sin `Uploader`). |
-| `+ UpdatableDetail` | Activa edición directa en el panel central (`Guardar cambios` / `Restablecer`) + `Uploader` junto a `Image` + `UIRequest`. |
+| `+ UpdatableDetail` | Activa edición directa en el panel central (`Guardar cambios` / `Restablecer`) + `Uploader` único con preview y borrado diferido (`onClearMedia`) + `UIRequest`. |
 | `+ CreatableDetail` | Añade botón `+ Nuevo` en la cabecera del `left_panel` y CTA en el *Empty State*. |
 | `+ DeletableDetail` | Añade botón contextual `Eliminar` en `slots.top_bar` con modal `ConfirmDialog` y retorno limpio al *Empty State*. |
 
@@ -303,7 +303,7 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 
 * `#[BelongsTo(RelatedService::class, searchable: true)]`: Relación `1:N`. Genera `sel_<prop>` (`Select`).
 * `#[BelongsToMany(RelatedService::class, searchable: true, maxHeight: 240)]`: Relación `M:N`. Genera `lst_<prop>` (`ItemList` con `selection_mode: multiple`).
-* `#[CrudField(type: ..., rules: ..., span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: '1:1', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`: Ajusta widget (cualquier widget registrado en `CrudWidgetRegistry`), reglas de validación, ancho de columna (`1` o `2`), modo solo lectura, directorio/aspecto de imágenes, preset de toolbar para `richtext`, variante/estilo para `label`, o `BackedEnum` para `enum`.
+* `#[CrudField(type: ..., rules: ..., span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`: Ajusta widget (cualquier widget registrado en `CrudWidgetRegistry`), reglas de validación, ancho de columna (`1` o `2`), modo solo lectura, directorio/aspecto opcional de imágenes (`null` = libre sin recorte, o `'W:H'`), preset de toolbar para `richtext`, variante/estilo para `label`, o `BackedEnum` para `enum`.
 
 ### Tabla completa del DSL `--fields` (compartido por `usim:dto` y `usim:crud`)
 
@@ -323,7 +323,8 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 | `content:richtext` | `rich_text`, `rte`, `html` | `string` / `?string` | `RichText` (`rte_*`, `span: 2`, `toolbar: standard`) | Sí (`string\|max:50000`) |
 | `statusBadge:badge` | `label`, `badge`, `pill`, `chip`, `tag` | `?string = null` | `NewLabel` (`lbl_*`, display-only) | **No** *(preservado al guardar)* |
 | `active:bool` | `boolean`, `checkbox` | `bool = true` | `Checkbox` (`chk_*`) | Sí (`boolean`) |
-| `image:image` | `img`, `photo`, `avatar` | `?string = null` | `Image` + `Uploader` `1:1` (`img_*` + `upl_*`) | Confirmado vía `Uploader` |
+| `photo:image?` | `img`, `photo`, `avatar` | `?string = null` | `Uploader` libre (`upl_*`, `aspect: null`, sin cropper; `Image` en *read-only*) | Confirmado vía `Uploader` |
+| `banner:image_16_9?` | `image(16:9)`, `image(16_9)`, `avatar_1_1` | `?string = null` | `Uploader` con aspecto fijo `{x}:{y}` + cropper (`upl_*`; `Image` en *read-only*) | Confirmado vía `Uploader` |
 | `tone:enum(MyEnum)` | `enum(...)` | `string` / `?string` | `Select` (`sel_*`, opciones de `MyEnum::cases()`) | Sí (`Rule::enum(MyEnum::class)`) |
 | `categoryId:one(Catalog/CategoryService)` | `belongsTo(...)`, `belongs_to(...)` | `int\|string\|null = null` | `Select` (`sel_*`, `#[BelongsTo]`) | Sí (`required\|string` / `nullable\|string`) |
 | `tagIds:many(Catalog/TagService)` | `belongsToMany(...)`, `belongs_to_many(...)` | `array = []` | `ItemList` múltiple (`lst_*`, `#[BelongsToMany]`) | Sí (`sometimes\|array`) |

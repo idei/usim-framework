@@ -64,9 +64,10 @@ final class CrudStubRenderer
         }
 
         foreach ($meta->fields as $field) {
-            $imports[] = $field->componentClass;
             if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
                 $imports[] = Uploader::class;
+            } else {
+                $imports[] = $field->componentClass;
             }
             if ($field->widget === 'belongs_to' && $field->relatedServiceFqcn !== null) {
                 $imports[] = $field->relatedServiceFqcn;
@@ -614,12 +615,11 @@ PHP;
             if ($properties !== []) {
                 $properties[] = '';
             }
-            $compShort = class_basename($field->componentClass);
-            $properties[] = "protected {$compShort} \${$field->componentName};";
-
             if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
-                $properties[] = '';
                 $properties[] = "protected Uploader \${$field->uploaderComponentName()};";
+            } else {
+                $compShort = class_basename($field->componentClass);
+                $properties[] = "protected {$compShort} \${$field->componentName};";
             }
         }
 

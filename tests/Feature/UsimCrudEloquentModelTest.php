@@ -178,7 +178,7 @@ it('scaffolds full Clean Architecture stack from an Eloquent Model and runs comp
 
     $yamlContent = File::get($yamlPath);
     expect($yamlContent)
-        ->toContain('img_cover:')
+        ->toContain('upl_cover:')
         ->toContain('rte_body:')
         ->toContain('sel_status:')
         ->toContain('sel_category_id:')

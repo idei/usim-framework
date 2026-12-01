@@ -80,7 +80,7 @@ final readonly class CrudServiceMetadata
     }
 
     /**
-     * Non-image fields excluded from UIRequest submission (readonly or display-only widgets like `label`),
+     * Fields excluded from UIRequest submission (readonly fields or display-only widgets like `label`),
      * whose existing DTO values should be preserved on updates.
      *
      * @return list<CrudFieldDescriptor>
@@ -89,7 +89,8 @@ final readonly class CrudServiceMetadata
     {
         return array_values(array_filter(
             $this->fields,
-            static fn (CrudFieldDescriptor $field): bool => ! $field->isImage() && $field->isDisplayOnly()
+            static fn (CrudFieldDescriptor $field): bool => ($field->isImage() && $field->readonly)
+                || (! $field->isImage() && $field->isDisplayOnly())
         ));
     }
 }

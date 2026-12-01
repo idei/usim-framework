@@ -3,6 +3,7 @@
 namespace Idei\Usim\Components;
 
 use Idei\Usim\Enums\AspectRatio;
+use Idei\Usim\Support\ImageSourceResolver;
 use Idei\Usim\Upload\UploadService;
 
 /**
@@ -15,6 +16,8 @@ use Idei\Usim\Upload\UploadService;
  */
 class Uploader extends UIComponent
 {
+    private ?string $storagePath = null;
+
     /**
      * Constructor
      */
@@ -36,11 +39,41 @@ class Uploader extends UIComponent
             'multiple' => true,
             'accept' => '*/*', // HTML accept attribute
             'action' => null, // Action name para procesar en Service
+            'remove_action' => null, // Action name al quitar existing_file
             'aspect_ratio' => null, // '1:1', '16:9', '9:16', '4:3', etc.
             'size_level' => 2, // 1-4 (1=128px, 2=192px, 3=256px, 4=320px base)
-            'existing_file' => null, // URL de archivo existente para mostrar en preview
+            'existing_file' => null, // URL o filename de archivo existente para mostrar en preview
             'reset_version' => 0, // Monotonic counter to force client-side uploader clear via diff
         ];
+    }
+
+    /**
+     * Configure relative storage directory used to resolve `existingFile()` filenames.
+     */
+    public function storage(string $directory): self
+    {
+        $normalized = ImageSourceResolver::normalizeStorageDirectory($directory);
+        $this->storagePath = $normalized;
+        $this->config['_storage_path'] = $normalized;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function deserialize(int $id, array $data): self
+    {
+        /** @var self $component */
+        $component = parent::deserialize($id, $data);
+
+        $storagePath = $data['_storage_path'] ?? null;
+        if (is_string($storagePath) && $storagePath !== '') {
+            $component->storagePath = $storagePath;
+            $component->config['_storage_path'] = $storagePath;
+        }
+
+        return $component;
     }
 
     /**
@@ -100,15 +133,23 @@ class Uploader extends UIComponent
     }
 
     /**
+     * Set the USIM action dispatched when the user clicks remove (`×`) on an existing file preview.
+     */
+    public function removeAction(?string $action): self
+    {
+        $normalized = ($action !== null && trim($action) !== '') ? trim($action) : null;
+
+        return $this->setConfig('remove_action', $normalized);
+    }
+
+    /**
      * Establecer relación de aspecto esperada para el dropzone
      *
-     * @param AspectRatio|string $ratio Expected aspect ratio for the dropzone.
+     * @param  AspectRatio|string|null  $ratio  Expected aspect ratio for the dropzone, or null for unconstrained.
      */
-    public function aspect(AspectRatio|string $ratio): self
+    public function aspect(AspectRatio|string|null $ratio): self
     {
-        $value = $ratio instanceof AspectRatio ? $ratio->value : $ratio;
-
-        return $this->setConfig('aspect_ratio', $value);
+        return $this->setConfig('aspect_ratio', ImageSourceResolver::normalizeAspectRatio($ratio));
     }
 
     /**
@@ -194,11 +235,35 @@ class Uploader extends UIComponent
     /**
      * Establecer archivo existente para mostrar en preview
      *
-     * @param  string|null  $url  URL del archivo existente
+     * @param  string|null  $url  URL o filename relativo al directorio `storage()` del archivo existente
      */
     public function existingFile(?string $url): self
     {
-        return $this->setConfig('existing_file', $url);
+        $normalized = ($url !== null && trim($url) !== '') ? trim($url) : null;
+
+        return $this->setConfig('existing_file', $normalized);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function toJson(?int $order = null): array
+    {
+        $json = parent::toJson($order);
+        $component = reset($json);
+
+        if (! is_array($component)) {
+            return $json;
+        }
+
+        $existing = $this->config['existing_file'] ?? null;
+        if (is_string($existing) && trim($existing) !== '') {
+            $component['existing_file'] = ImageSourceResolver::resolveStoredSource($existing, $this->storagePath);
+        }
+
+        $json[$this->id] = $component;
+
+        return $json;
     }
 
     /**
