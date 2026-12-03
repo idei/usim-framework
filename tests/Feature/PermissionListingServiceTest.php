@@ -1,11 +1,10 @@
 <?php
 
 use App\Services\Permissions\PermissionListingService;
-use App\UI\Screens\Admin\UsersManager;
+use App\UI\Screens\Admin\RolesManager;
 use Idei\Usim\Models\UsimRole;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-
 
 it('filters permissions by role_id and does not filter when role_id is null', function () {
     $roleA = Role::findOrCreate('role_a_test');
@@ -72,75 +71,54 @@ it('correctly sorts permissions by name in PermissionListingService', function (
     expect($namesDesc)->toBe(['z_perm_sort_test', 'm_perm_sort_test', 'a_perm_sort_test']);
 });
 
-it('handles permissions table column clicked sorting in UsersManager screen', function () {
-    /** @var \Tests\TestCase $this */
-    $this->loginAs('root');
-
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
-
-    $response = $ui->action('permissions_table', 'permissions_table_column_clicked', [
-        'sort_by' => 'name',
-        'column_text' => 'Name',
-    ]);
-    $response->assertOk();
-    expect($response->json('error'))->toBeNull();
-    $ui->component('permissions_table')->expect('sort_column')->toBe('name');
-
-    $ui->assertNoIssues();
-});
-
-it('toggles permission row selection on permissions_table_row_clicked in UsersManager screen', function () {
+it('syncs multi-selected permissions for a role in RolesManager screen', function () {
     UsimRole::findOrCreate('root');
-    $role = UsimRole::createWithHome('custom_test_role', 'custom_home', 25);
-    $perm1 = Permission::findOrCreate('custom_perm_test_1');
-    $perm2 = Permission::findOrCreate('custom_perm_test_2');
+    $role = UsimRole::createWithHome('custom_test_role', 'custom_home', 25, 'web');
+    $perm1 = Permission::findOrCreate('custom_perm_test_1', 'web');
+    $perm2 = Permission::findOrCreate('custom_perm_test_2', 'web');
+    $devicePerm = Permission::findOrCreate('custom_device_perm_test', 'device');
 
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, RolesManager::class, ['reset' => true]);
 
-    // 1. Without role selected -> shows warning toast
-    $resNoRole = $ui->action('permissions_table', 'permissions_table_row_clicked', [
-        'model_id' => $perm1->id,
-    ]);
-    $resNoRole->assertOk();
-    expect($resNoRole->json('toast.type'))->toBe('warning');
-    expect($role->fresh()->hasPermissionTo($perm1))->toBeFalse();
-
-    // 2. Select role in roles_table
-    $resRole = $ui->action('roles_table', 'roles_table_row_clicked', [
-        'model_id' => $role->id,
+    // 1. Select role in master list
+    $resRole = $ui->action('lst_items', 'item_selected', [
+        'selected' => [$role->id],
     ]);
     $resRole->assertOk();
 
-    // 3. Click permission row with perm1 -> becomes attached in DB and selected in UI
-    $res1 = $ui->action('permissions_table', 'permissions_table_row_clicked', [
-        'model_id' => $perm1->id,
+    // Permissions list is scoped to the role's guard ('web')
+    $permIdsInList = array_column($ui->component('lst_permissions')->data()['items'] ?? [], 'id');
+    expect($permIdsInList)->toContain($perm1->id, $perm2->id)
+        ->not->toContain($devicePerm->id);
+
+    // 2. Select perm1 and perm2 in multi-select ItemList and save
+    $ui->action('lst_permissions', 'permissions_selected', [
+        'selected' => [$perm1->id, $perm2->id],
+    ])->assertOk();
+
+    $ui->component('lst_permissions')->expect('selected_items')->toContain($perm1->id, $perm2->id);
+
+    $saveRes = $ui->action('btn_save', 'save_detail', [
+        'lst_permissions' => [$perm1->id, $perm2->id],
     ]);
-    $res1->assertOk();
+    $saveRes->assertOk();
+
     expect($role->fresh()->hasPermissionTo($perm1))->toBeTrue();
-    $ui->component('permissions_table')->expect('selected_rows')->toContain($perm1->id);
-
-    // 4. Click permission row with perm2 -> both perm1 and perm2 are attached in DB and selected in UI
-    $res2 = $ui->action('permissions_table', 'permissions_table_row_clicked', [
-        'model_id' => $perm2->id,
-    ]);
-    $res2->assertOk();
     expect($role->fresh()->hasPermissionTo($perm2))->toBeTrue();
-    $ui->component('permissions_table')->expect('selected_rows')->toContain($perm1->id);
-    $ui->component('permissions_table')->expect('selected_rows')->toContain($perm2->id);
 
-    // 5. Click permission row with perm1 again -> perm1 is detached in DB and unselected in UI, perm2 remains
-    $res3 = $ui->action('permissions_table', 'permissions_table_row_clicked', [
-        'model_id' => $perm1->id,
+    // 3. Remove perm1, keep only perm2 and save
+    $saveRes2 = $ui->action('btn_save', 'save_detail', [
+        'lst_permissions' => [$perm2->id],
     ]);
-    $res3->assertOk();
+    $saveRes2->assertOk();
+
     expect($role->fresh()->hasPermissionTo($perm1))->toBeFalse();
     expect($role->fresh()->hasPermissionTo($perm2))->toBeTrue();
-    $ui->component('permissions_table')->expect('selected_rows')->not->toContain($perm1->id);
-    $ui->component('permissions_table')->expect('selected_rows')->toContain($perm2->id);
+    $ui->component('lst_permissions')->expect('selected_items')->not->toContain($perm1->id);
+    $ui->component('lst_permissions')->expect('selected_items')->toContain($perm2->id);
 
     $ui->assertNoIssues();
 });
-

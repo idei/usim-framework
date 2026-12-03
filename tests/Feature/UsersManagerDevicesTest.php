@@ -3,8 +3,7 @@
 use App\Models\Device;
 use App\Services\Device\DeviceListingService;
 use App\Services\Device\DeviceService;
-use App\UI\Screens\Admin\UsersManager;
-use App\UI\Screens\Device\EditDevice;
+use App\UI\Screens\Admin\DevicesManager;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Support\DevicePairingManager;
@@ -22,141 +21,92 @@ beforeEach(function () {
     }
 });
 
-it('renders devices tab and table in users manager', function () {
+it('renders Master-Detail list and empty state in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    $devicesTab = $ui->component('devices_crud_container');
-    expect($devicesTab)->not->toBeNull();
-
-    $devicesTable = $ui->component('devices_table');
-    expect($devicesTable)->not->toBeNull();
+    $ui->component('lst_items')->expect('type')->toBe('item_list');
+    expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('cnt_detail_form')->expect('visible')->toBeFalse();
 
     $ui->assertNoIssues();
 });
 
-it('filters devices by search term', function () {
+it('filters devices via ItemList search endpoint in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
     Device::create(['name' => 'Smart TV Sala Principal']);
     Device::create(['name' => 'Tablet Recepcion']);
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    $response = $ui->input('search_devices', 'search_devices', [
-        'value' => 'Smart TV',
-    ]);
+    $list = $ui->component('lst_items');
+    $action = (string) ($list->data()['action'] ?? '');
 
+    $response = $this->getJson(
+        '/api/ui-data?component_id='.$list->id().'&action='.urlencode($action).'&search=Smart+TV',
+        ['X-USIM-Storage' => $ui->opaqueUsim()]
+    );
     $response->assertOk();
-    expect($response->json('error'))->toBeNull();
+
+    $labels = array_column($response->json() ?? [], 'label');
+    expect($labels)->toContain('Smart TV Sala Principal')
+        ->not->toContain('Tablet Recepcion');
 
     $ui->assertNoIssues();
 });
 
-it('opens create device modal when clicking add device button', function () {
+it('enters create mode and creates and updates a device in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    $response = $ui->action('add_device_btn', 'add_device_clicked', []);
-    $response->assertOk();
-
-    $payload = $response->json();
-    expect(findComponentByName($payload, 'edit_device_dialog'))->not->toBeNull();
-    expect(findComponentByName($payload, 'device_name'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_save_device'))->not->toBeNull();
-});
-
-it('opens edit device modal when clicking device table row', function () {
-    /** @var \Tests\TestCase $this */
-    $this->loginAs('root');
-
-    $device = Device::create(['name' => 'Monitor Cocina']);
-
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
-
-    $response = $ui->action('devices_table', 'devices_table_row_clicked', [
-        'model_id' => $device->id,
-    ]);
-    $response->assertOk();
-
-    $payload = $response->json();
-    expect(findComponentByName($payload, 'edit_device_dialog'))->not->toBeNull();
-    expect(findComponentByName($payload, 'device_id'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_delete_device'))->not->toBeNull();
-});
-
-it('opens pair device modal when clicking pair button', function () {
-    /** @var \Tests\TestCase $this */
-    $this->loginAs('root');
-
-    $device = Device::create(['name' => 'Totem Acceso']);
-
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
-
-    $response = $ui->action('pair_device_btn', 'pair_device_clicked', [
-        'device_id' => $device->id,
-    ]);
-    $response->assertOk();
-
-    $payload = $response->json();
-    expect(findComponentByName($payload, 'device_pairing_dialog'))->not->toBeNull();
-    expect(findComponentByName($payload, 'input_pin'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_submit_pairing'))->not->toBeNull();
-});
-
-it('creates and updates device via modal submit', function () {
-    /** @var \Tests\TestCase $this */
-    $this->loginAs('root');
-
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
-
-    // Open create modal
-    $ui->action('add_device_btn', 'add_device_clicked', []);
+    // Enter create mode
+    $startRes = $ui->action('btn_new', 'start_create', []);
+    $startRes->assertOk();
+    expect($ui->component('cnt_detail_form')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('cnt_pairing_section')->expect('visible')->toBeFalse();
 
     // Create device
-    $response = $ui->action('btn_save_device', 'submit_save_device', [
-        'device_name' => 'Sensor Temperatura Sala A',
-        'device_roles' => ['smart_tv'],
+    $response = $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Sensor Temperatura Sala A',
+        'chk_roles' => ['smart_tv'],
     ]);
     $response->assertOk();
 
     $device = Device::where('name', 'Sensor Temperatura Sala A')->first();
     expect($device)->not->toBeNull();
-
-    // Open edit modal for the newly created device
-    $ui->action('devices_table', 'devices_table_row_clicked', [
-        'model_id' => $device->id,
-    ]);
+    $ui->component('input_name')->expect('value')->toBe('Sensor Temperatura Sala A');
+    expect($ui->component('cnt_pairing_section')->data()['visible'] ?? true)->toBeTrue();
 
     // Update device
-    $updateResponse = $ui->action('btn_save_device', 'submit_save_device', [
-        'device_id' => $device->id,
-        'device_name' => 'Sensor Temperatura Sala A (Actualizado)',
-        'device_roles' => ['smart_tv'],
+    $updateResponse = $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Sensor Temperatura Sala A (Actualizado)',
+        'chk_roles' => ['smart_tv'],
     ]);
     $updateResponse->assertOk();
 
     $device->refresh();
     expect($device->name)->toBe('Sensor Temperatura Sala A (Actualizado)');
+
+    $ui->assertNoIssues();
 });
 
-it('rejects saving a device without a selected role', function () {
+it('rejects saving a device without a selected role in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    // Open create modal
-    $ui->action('add_device_btn', 'add_device_clicked', []);
+    $ui->action('btn_new', 'start_create', []);
 
-    $response = $ui->action('btn_save_device', 'submit_save_device', [
-        'device_name' => 'Device Without Roles',
-        'device_roles' => [],
+    $response = $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Device Without Roles',
+        'chk_roles' => [],
     ]);
     $response->assertOk();
 
@@ -164,54 +114,58 @@ it('rejects saving a device without a selected role', function () {
     expect($device)->toBeNull();
 });
 
-it('pairs a device successfully using PIN workflow', function () {
+it('pairs a device successfully using integrated PIN workflow in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
     $device = Device::create(['name' => 'Smart TV Auditorio']);
 
-    // Simulate client device initiating pairing
     $pairingManager = app(DevicePairingManager::class);
     $pairing = $pairingManager->initiate();
     $pin = $pairing['pin'];
 
     expect(strlen($pin))->toBe(4);
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    // Open pair modal
-    $ui->action('pair_device_btn', 'pair_device_clicked', [
-        'device_id' => $device->id,
-    ]);
+    // Select device in left panel
+    $ui->action('lst_items', 'item_selected', [
+        'selected' => [$device->id],
+    ])->assertOk();
 
-    // Admin submits the PIN to approve pairing
-    $response = $ui->action('btn_submit_pairing', 'submit_approve_device_pairing', [
-        'pairing_device_id' => $device->id,
+    expect($ui->component('cnt_pairing_section')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('btn_unpair')->expect('visible')->toBeFalse();
+
+    // Pair with valid PIN
+    $response = $ui->action('btn_pair_device', 'pair_device', [
         'input_pin' => $pin,
     ]);
     $response->assertOk();
 
     $device->refresh();
-    // Device now has tokens and is paired
     expect($device->tokens()->count())->toBeGreaterThan(0);
     expect($device->pairing_pin)->toBe($pin);
+
+    $ui->component('cnt_pairing_section')->expect('visible')->toBeFalse();
+    expect($ui->component('btn_unpair')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('btn_delete')->expect('enabled')->toBeFalse();
+
+    $ui->assertNoIssues();
 });
 
-it('rejects pairing with invalid or wrong PIN', function () {
+it('rejects pairing with invalid or wrong PIN in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
     $device = Device::create(['name' => 'Smart TV Auditorio']);
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    // Open pair modal
-    $ui->action('pair_device_btn', 'pair_device_clicked', [
-        'device_id' => $device->id,
-    ]);
+    $ui->action('lst_items', 'item_selected', [
+        'selected' => [$device->id],
+    ])->assertOk();
 
-    $response = $ui->action('btn_submit_pairing', 'submit_approve_device_pairing', [
-        'pairing_device_id' => $device->id,
+    $response = $ui->action('btn_pair_device', 'pair_device', [
         'input_pin' => '0000',
     ]);
     $response->assertOk();
@@ -220,7 +174,7 @@ it('rejects pairing with invalid or wrong PIN', function () {
     expect($device->tokens()->count())->toBe(0);
 });
 
-it('unpairs and deletes a device', function () {
+it('unpairs and deletes a device in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
@@ -229,36 +183,30 @@ it('unpairs and deletes a device', function () {
 
     expect($device->tokens()->count())->toBe(1);
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    // Open edit modal for the device
-    $ui->action('devices_table', 'devices_table_row_clicked', [
-        'model_id' => $device->id,
-    ]);
+    // Select device
+    $ui->action('lst_items', 'item_selected', [
+        'selected' => [$device->id],
+    ])->assertOk();
+
+    expect($ui->component('btn_unpair')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('btn_delete')->expect('enabled')->toBeFalse();
 
     // Unpair
-    $unpairResponse = $ui->action('btn_pair_unpair_device', EditDevice::PAIR_UNPAIR_ACTION, [
-        'device_id' => $device->id,
-        'is_paired' => true,
-    ]);
-    $unpairResponse->assertOk();
+    $ui->action('btn_unpair', 'unpair_device', [])->assertOk();
 
     $device->refresh();
     expect($device->tokens()->count())->toBe(0);
+    $ui->component('btn_unpair')->expect('visible')->toBeFalse();
+    expect($ui->component('btn_delete')->data()['enabled'] ?? true)->toBeTrue();
 
-    // Click delete device button from edit modal
-    $deleteModalResponse = $ui->action('btn_delete_device', 'delete_device', [
-        'device_id' => $device->id,
-    ]);
-    $deleteModalResponse->assertOk();
-
-    // Confirm delete
-    $deleteResponse = $ui->action('btn_confirm', 'confirm_delete_device', [
-        'device_id' => $device->id,
-    ]);
-    $deleteResponse->assertOk();
+    // Request delete + confirm
+    $ui->action('btn_delete', 'request_delete', [])->assertOk();
+    $ui->action('btn_confirm', 'confirm_delete', [])->assertOk();
 
     expect(Device::find($device->id))->toBeNull();
+    expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
 });
 
 it('isolates devices by active unit and includes institutional devices', function () {
@@ -351,51 +299,21 @@ it('handles shared devices across multiple units', function () {
     expect(collect($deviceListing->all())->pluck('id'))->not->toContain($sharedSensor->id);
 });
 
-it('pairs an existing device selected from dropdown when no row was selected in table', function () {
-    /** @var \Tests\TestCase $this */
-    $this->loginAs('root');
-
-    $device = Device::create(['name' => 'Tótem Entrada Ingeo']);
-
-    // Simulate device waiting with PIN
-    $pairingManager = app(DevicePairingManager::class);
-    $pairing = $pairingManager->initiate();
-    $pin = $pairing['pin'];
-
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
-
-    // Open pair dialog without pre-selecting a row
-    $ui->action('pair_device_btn', 'pair_device_clicked', []);
-
-    // Admin submits pairing modal choosing the device from dropdown
-    $response = $ui->action('btn_submit_pairing', 'submit_approve_device_pairing', [
-        'pairing_device_id' => $device->id,
-        'input_pin' => $pin,
-    ]);
-    $response->assertOk();
-
-    $device->refresh();
-    expect($device->tokens()->count())->toBeGreaterThan(0);
-    expect($device->pairing_pin)->toBe($pin);
-});
-
-it('saves device with multiple units via modal submit', function () {
+it('saves device with multiple units in DevicesManager', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
     $ingeoUnit = UsimUnit::firstOrCreate(['slug' => 'ingeo'], ['type' => 'institute']);
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
 
-    // Open create modal
-    $ui->action('add_device_btn', 'add_device_clicked', []);
+    $ui->action('btn_new', 'start_create', [])->assertOk();
 
-    // Create device with multiple units
-    $response = $ui->action('btn_save_device', 'submit_save_device', [
-        'device_name' => 'Display Compartido Multi',
-        'device_units' => [(string) $ideiUnit->id, (string) $ingeoUnit->id],
-        'device_roles' => ['smart_tv'],
+    $response = $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Display Compartido Multi',
+        'chk_units' => [(string) $ideiUnit->id, (string) $ingeoUnit->id],
+        'chk_roles' => ['smart_tv'],
     ]);
     $response->assertOk();
 
@@ -405,7 +323,7 @@ it('saves device with multiple units via modal submit', function () {
     expect($device->usimUnits->pluck('id')->all())->toContain($ingeoUnit->id);
 });
 
-it('shows both area devices and public main devices in devices table', function () {
+it('shows both area devices and public main devices in DeviceListingService and DeviceTableModel', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 

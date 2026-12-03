@@ -1,5 +1,7 @@
 <?php
 
+use App\UI\Screens\Admin\DevicesManager;
+use App\UI\Screens\Admin\RolesManager;
 use App\UI\Screens\Admin\TranslateManager;
 use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Device\KioskScreen;
@@ -343,7 +345,12 @@ return [
             ],
             'priority' => 1,
             'home_screen' => UsersManager::class,
-            'permissions' => ['admin.users_manager.access', 'manage.roles'],
+            'permissions' => [
+                'admin.users_manager.access',
+                'admin.devices_manager.access',
+                'admin.roles_manager.access',
+                'manage.roles',
+            ],
         ],
         'admin' => [
             'default_translations' => [
@@ -354,6 +361,7 @@ return [
             'home_screen' => UsersManager::class,
             'permissions' => [
                 'admin.users_manager.access',
+                'admin.devices_manager.access',
                 'admin.admin_device_pairing.access',
                 'admin.edit_user.access',
                 'device.edit_device.access',
@@ -511,6 +519,12 @@ return [
                 'label' => 'screens.menu.groups.admin',
                 'icon' => 'shield',
                 'order' => 80,
+                'items_order' => [
+                    UsersManager::class,
+                    DevicesManager::class,
+                    RolesManager::class,
+                    TranslateManager::class,
+                ],
             ],
             'Demo' => [
                 'label' => 'screens.menu.items.demos',

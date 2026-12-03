@@ -2,8 +2,7 @@
 
 use App\UI\Screens\Admin\UsersManager;
 
-it('returns edit-user modal when root selects a user for editing', function () {
-
+it('populates the master-detail form when root selects a user in UsersManager', function () {
     /** @var \Tests\TestCase $this */
     $rootUser = $this->createRootUser();
     $targetUser = $this->createDefaultUser();
@@ -12,23 +11,24 @@ it('returns edit-user modal when root selects a user for editing', function () {
 
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
 
-    $response = $ui->action('users_table', 'users_table_row_clicked', [
-        'model_id' => $targetUser->id,
+    expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('cnt_detail_form')->expect('visible')->toBeFalse();
+
+    $response = $ui->action('lst_items', 'item_selected', [
+        'selected' => [$targetUser->id],
     ]);
 
     $response->assertOk();
 
-    $payload = $response->json();
+    $ui->component('cnt_empty_state')->expect('visible')->toBeFalse();
+    expect($ui->component('cnt_detail_form')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('input_name')->expect('value')->toBe($targetUser->name);
+    $ui->component('input_email')->expect('value')->toBe($targetUser->email);
+    $ui->component('chk_roles')->expect('type')->toBe('checkbox');
+    expect($ui->component('chk_send_reset_email')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('btn_cancel')->expect('action')->toBe('cancel_detail');
+    $ui->component('btn_save')->expect('action')->toBe('save_detail');
+    expect($ui->component('btn_delete')->data()['visible'] ?? true)->toBeTrue();
 
-    expect(findComponentByName($payload, 'edit_user_dialog'))->not->toBeNull();
-    expect(findComponentByName($payload, 'user_id'))->not->toBeNull();
-    expect(findComponentByName($payload, 'name'))->not->toBeNull();
-    expect(findComponentByName($payload, 'email'))->not->toBeNull();
-    expect(findComponentByName($payload, 'roles'))->not->toBeNull();
-    expect(findComponentByName($payload, 'send_reset_email'))->not->toBeNull();
-    expect(findComponentByName($payload, 'send_verification_email'))->not->toBeNull();
-    expect(findComponentByName($payload, 'edit_user_buttons'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_cancel_register'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_submit_register'))->not->toBeNull();
-    expect(findComponentByName($payload, 'btn_delete_user'))->not->toBeNull();
+    $ui->assertNoIssues();
 });

@@ -1,8 +1,9 @@
 <?php
 
 use App\Services\Role\RoleListingService;
-use App\UI\Screens\Admin\UsersManager;
+use App\UI\Screens\Admin\RolesManager;
 use Idei\Usim\Models\UsimRole;
+use Spatie\Permission\Models\Permission;
 
 it('correctly sorts roles by name, home_screen and priority in RoleListingService', function () {
     $adminRole = UsimRole::createWithHome('admin_test', 'admin_home', 10);
@@ -31,7 +32,6 @@ it('correctly sorts roles by name, home_screen and priority in RoleListingServic
     $homesDesc = array_map(fn (UsimRole $r) => $r->home_screen, $sortedByHomeDesc['items']);
     expect($homesDesc)->toBe(['guest_home', 'editor_home', 'admin_home']);
 
-
     // Sort by priority ASC
     $sortedByPriorityAsc = $service->paginate(page: 1, perPage: 10, search: '_test', sortField: 'priority', sortDirection: 'asc');
     $priorityAsc = array_map(fn (UsimRole $r) => $r->priority, $sortedByPriorityAsc['items']);
@@ -49,47 +49,30 @@ it('correctly sorts roles by name, home_screen and priority in RoleListingServic
     expect($guardsAsc[0])->toBe('device');
 });
 
-it('handles roles table column clicked sorting in UsersManager screen', function () {
+it('displays roles and multi-select permissions ItemList in RolesManager screen', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
-    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $role = UsimRole::createWithHome('auditor_test', 'home', 35, 'web');
+    $perm = Permission::findOrCreate('auditor.view', 'web');
+    $role->givePermissionTo($perm);
 
-    // Click sort by name
-    $response = $ui->action('roles_table', 'roles_table_column_clicked', [
-        'sort_by' => 'name',
-        'column_text' => 'Name',
-    ]);
-    $response->assertOk();
-    expect($response->json('error'))->toBeNull();
-    $ui->component('roles_table')->expect('sort_column')->toBe('name');
+    $ui = uiScenario($this, RolesManager::class, ['reset' => true]);
 
-    // Click sort by guard_name
-    $response = $ui->action('roles_table', 'roles_table_column_clicked', [
-        'sort_by' => 'guard_name',
-        'column_text' => 'Guard',
-    ]);
-    $response->assertOk();
-    expect($response->json('error'))->toBeNull();
-    $ui->component('roles_table')->expect('sort_column')->toBe('guard_name');
+    $ui->component('lst_items')->expect('type')->toBe('item_list');
+    expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('cnt_detail_form')->expect('visible')->toBeFalse();
 
-    // Click sort by home_screen
-    $response = $ui->action('roles_table', 'roles_table_column_clicked', [
-        'sort_by' => 'home_screen',
-        'column_text' => 'Home Screen',
+    // Select role in left panel
+    $res = $ui->action('lst_items', 'item_selected', [
+        'selected' => [$role->id],
     ]);
-    $response->assertOk();
-    expect($response->json('error'))->toBeNull();
-    $ui->component('roles_table')->expect('sort_column')->toBe('home_screen');
+    $res->assertOk();
 
-    // Click sort by priority
-    $response = $ui->action('roles_table', 'roles_table_column_clicked', [
-        'sort_by' => 'priority',
-        'column_text' => 'Priority',
-    ]);
-    $response->assertOk();
-    expect($response->json('error'))->toBeNull();
-    $ui->component('roles_table')->expect('sort_column')->toBe('priority');
+    $ui->component('cnt_empty_state')->expect('visible')->toBeFalse();
+    expect($ui->component('cnt_detail_form')->data()['visible'] ?? true)->toBeTrue();
+    $ui->component('lst_permissions')->expect('selection_mode')->toBe('multiple');
+    $ui->component('lst_permissions')->expect('selected_items')->toContain($perm->id);
 
     $ui->assertNoIssues();
 });

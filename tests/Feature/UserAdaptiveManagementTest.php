@@ -339,16 +339,11 @@ it('resolves the operational unit selected in UIStateManager for root user in Us
     expect($resolved)->not->toBeNull();
     expect($resolved->slug)->toBe('idei');
 
-    // Inside UsersManager screen context with active unit in UIStateManager
+    // Inside UserMasterDetailService context with active unit in UIStateManager
     \Idei\Usim\Support\UIStateManager::setActiveUnit('idei');
 
-    $manager = app(UsersManager::class);
-    $reflection = new ReflectionClass($manager);
-
-    $resolveMethod = $reflection->getMethod('resolveActiveUnit');
-    $resolveMethod->setAccessible(true);
-    /** @var Idei\Usim\Models\UsimUnit $activeUnit */
-    $activeUnit = $resolveMethod->invoke($manager);
+    $service = app(\App\Services\User\UserMasterDetailService::class);
+    $activeUnit = $service->resolveActiveUnit();
 
     expect($activeUnit)->not->toBeNull();
     expect($activeUnit->slug)->toBe('idei');

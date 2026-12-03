@@ -91,7 +91,7 @@ it('allows EditUser to delete a user in memory using mocked UserMutationServiceI
     expect($changes['toast']['type'])->toBe('success');
 });
 
-it('allows UsersManager to submit registration in memory using RegisterActionInterface', function () {
+it('allows UsersManager to create a user in memory using RegisterActionInterface', function () {
     $mockRegisterAction = Mockery::mock(RegisterActionInterface::class);
     $mockRegisterAction->shouldReceive('execute')
         ->once()
@@ -107,11 +107,13 @@ it('allows UsersManager to submit registration in memory using RegisterActionInt
     $screen = Screen::make(UsersManager::class);
     $screen->render();
 
-    $screen->onSubmitRegister([
-        'name' => 'New User',
-        'email' => 'newuser@example.com',
-        'password' => 'secret123',
-        'password_confirmation' => 'secret123',
+    $screen->onStartCreate();
+    $screen->onSaveDetail([
+        'input_name' => 'New User',
+        'input_email' => 'newuser@example.com',
+        'input_password' => 'secret123',
+        'input_password_confirmation' => 'secret123',
+        'chk_roles' => ['member'],
     ]);
 
     $changes = $screen->getUiChanges()->all();

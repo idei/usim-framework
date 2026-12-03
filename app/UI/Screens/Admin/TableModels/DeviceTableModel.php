@@ -30,27 +30,27 @@ class DeviceTableModel extends AbstractListingTableModel
 
     public function getColumns(): array
     {
-        $prefix = 'screens.admin.users_manager';
+        $prefix = 'screens.admin.devices_manager.table';
         return [
             'name' => [
-                'label' => t("{$prefix}.devices_column_name"),
+                'label' => t("{$prefix}.name"),
                 'width' => 220,
                 'sort_by' => 'name',
             ],
             'status' => [
-                'label' => t("{$prefix}.devices_column_status"),
+                'label' => t("{$prefix}.status"),
                 'width' => 140,
             ],
             'units' => [
-                'label' => t("{$prefix}.devices_column_units"),
+                'label' => t("{$prefix}.units"),
                 'width' => 160,
             ],
             'roles' => [
-                'label' => t("{$prefix}.devices_column_roles"),
+                'label' => t("{$prefix}.roles"),
                 'width' => 180,
             ],
             'updated_at' => [
-                'label' => t("{$prefix}.devices_column_updated_at"),
+                'label' => t("{$prefix}.updated_at"),
                 'width' => 140,
                 'sort_by' => 'updated_at',
             ],
@@ -75,8 +75,8 @@ class DeviceTableModel extends AbstractListingTableModel
         $isPaired = $device->tokens->isNotEmpty() || !empty($device->device_token);
 
         $statusText = $isPaired
-            ? t('screens.admin.users_manager.devices_status_paired')
-            : t('screens.admin.users_manager.devices_status_unpaired');
+            ? t('screens.admin.devices_manager.status.paired')
+            : t('screens.admin.devices_manager.status.unpaired');
 
         $status = $isPaired ? "✅ {$statusText}" : "⚠️ {$statusText}";
 
@@ -106,7 +106,7 @@ class DeviceTableModel extends AbstractListingTableModel
             : 'Institucional';
 
         if ($isPublic && $operationalUnits->isEmpty()) {
-            return '🏛️ ' . t('screens.admin.users_manager.device_unit_institutional', [], "{$mainLabel} (Todos)");
+            return '🏛️ ' . t('screens.admin.devices_manager.unit_institutional', [], "{$mainLabel} (Todos)");
         }
 
         if ($operationalUnits->isNotEmpty()) {

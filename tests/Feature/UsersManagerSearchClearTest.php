@@ -2,24 +2,31 @@
 
 use App\UI\Screens\Admin\UsersManager;
 
-it('handles users search clear after a non-empty term', function () {
+it('handles users ItemList search clear after a non-empty term', function () {
     /** @var \Tests\TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
 
-    $first = $ui->input('search_users', 'search_users', [
-        'value' => 'elena',
-    ]);
+    $list = $ui->component('lst_items');
+    $listAction = (string) ($list->data()['action'] ?? '');
+
+    $headers = ['X-USIM-Storage' => $ui->opaqueUsim()];
+
+    $first = $this->getJson(
+        '/api/ui-data?component_id='.$list->id().'&action='.urlencode($listAction).'&search=nonexistent_user_xyz',
+        $headers
+    );
     $first->assertOk();
+    expect($first->json())->toBe([]);
 
-    $second = $ui->input('search_users', 'search_users', [
-        'value' => '',
-    ]);
+    $second = $this->getJson(
+        '/api/ui-data?component_id='.$list->id().'&action='.urlencode($listAction).'&search=',
+        $headers
+    );
     $second->assertOk();
+    expect($second->json())->toBeArray()
+        ->and(count($second->json()))->toBeGreaterThan(0);
 
-    expect($second->json('error'))->toBeNull();
-
-    $ui->component('search_users')->expect('value')->toBe('');
     $ui->assertNoIssues();
 });

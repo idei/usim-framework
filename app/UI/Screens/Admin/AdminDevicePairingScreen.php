@@ -16,6 +16,8 @@ use Idei\Usim\Support\DevicePairingManager;
 
 class AdminDevicePairingScreen extends Screen
 {
+    public static bool $showInMenu = false;
+
     protected Label $lbl_instruction;
     protected Input $input_pin;
     protected Button $btn_submit;

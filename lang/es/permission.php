@@ -48,6 +48,18 @@ return [
                 'description' => 'Permite acceder a la pantalla Admin Users Manager.',
             ],
         ],
+        'devices_manager' => [
+            'access' => [
+                'name' => 'Acceder a Admin Devices Manager',
+                'description' => 'Permite acceder a la pantalla Admin Devices Manager.',
+            ],
+        ],
+        'roles_manager' => [
+            'access' => [
+                'name' => 'Acceder a Admin Roles Manager',
+                'description' => 'Permite acceder a la pantalla Admin Roles Manager.',
+            ],
+        ],
         'admin_device_pairing' => [
             'access' => [
                 'name' => 'Acceder a Admin Admin Device Pairing',

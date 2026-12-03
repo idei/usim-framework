@@ -1,18 +1,97 @@
 <?php
 
 return [
-    'menu_title' => 'Users Manager',
-    'icon' => '🛠️',
-    'add_user' => 'Add User',
-    'edit_button' => 'Update',
-    'edit_email_label' => 'Email',
-    'edit_name_label' => 'Full Name',
-    'edit_role_label' => 'Role',
-    'edit_title' => 'Edit User',
-    'edit_verified_label' => 'Email Verified',
-    'search_placeholder' => 'Search users...',
-    'search_role_placeholder' => 'Search roles...',
-    'add_role' => 'Add Role',
+    'title' => 'Users',
+    'menu_title' => 'Users',
+    'menu_label' => 'Users',
+    'icon' => 'users',
+
+    'labels' => [
+        'master_title' => 'Users',
+        'empty_title' => 'No user selected',
+        'empty_description' => 'Select a user from the left panel to inspect or edit their details, or create a new user.',
+        'lobby_banner' => '⚠️ Pending approval: this user is currently in the Lobby waiting to be assigned to an operational unit.',
+        'active_unit_badge' => 'Active unit: :unit',
+        'other_units_prefix' => 'Other unit memberships',
+    ],
+
+    'actions' => [
+        'new' => 'New',
+        'empty_create' => 'Create new user',
+        'create' => 'Create user',
+        'save' => 'Save changes',
+        'cancel' => 'Reset',
+        'delete' => 'Delete',
+        'approve_in_unit' => 'Approve in :unit',
+        'approve_simple' => 'Approve user',
+    ],
+
+    'detail' => [
+        'empty_heading' => 'User Management',
+        'creating_heading' => 'New user',
+        'editing_heading' => 'Editing: :item',
+        'viewing_heading' => 'User: :item',
+    ],
+
+    'lists' => [
+        'items' => [
+            'search_placeholder' => 'Search users...',
+            'empty_message' => 'No users available',
+            'no_results_message' => 'No matching users found',
+        ],
+    ],
+
+    'fields' => [
+        'name' => [
+            'label' => 'Full name',
+            'placeholder' => 'e.g. Jane Doe',
+        ],
+        'email' => [
+            'label' => 'Email address',
+            'placeholder' => 'e.g. jane@example.com',
+        ],
+        'password' => [
+            'label' => 'Password',
+            'placeholder' => 'Minimum 8 characters',
+        ],
+        'password_confirmation' => [
+            'label' => 'Confirm password',
+            'placeholder' => 'Repeat password',
+        ],
+        'roles' => [
+            'label' => 'Assigned roles',
+        ],
+        'send_reset_email' => [
+            'label' => 'Send password reset email',
+        ],
+        'send_verification_email' => [
+            'label' => 'Send email verification link',
+        ],
+    ],
+
+    'status' => [
+        'ready' => 'Select a user to edit or click New to register one',
+        'creating' => 'Creating new user',
+        'selected' => ':name · :status',
+        'verified' => 'Email verified',
+        'unverified' => 'Email unverified',
+        'unit' => 'Unit: :unit',
+    ],
+
+    'confirm_delete' => [
+        'title' => 'Delete user',
+        'message' => 'Are you sure you want to delete ":item"? This action cannot be undone.',
+    ],
+
+    'messages' => [
+        'created' => 'User created successfully.',
+        'updated' => 'User updated successfully.',
+        'deleted' => 'User deleted successfully.',
+        'changes_discarded' => 'Original user values restored.',
+        'not_found' => 'The requested user no longer exists.',
+        'validation_error' => 'Please review the highlighted fields.',
+    ],
+
     'table' => [
         'email' => 'Email',
         'name' => 'Name',
@@ -22,52 +101,4 @@ return [
         'updated' => 'Updated',
         'email_verified' => 'Verified',
     ],
-    'title' => 'User Management',
-    'menu_label' => 'Users',
-    'user_created' => 'User created successfully',
-    'user_updated' => 'User updated successfully',
-    'users_tab' => 'Users',
-    'roles_tab' => 'Roles',
-    'permissions_tab' => 'Permissions',
-    'permissions_column_roles' => 'Roles',
-    'permissions_column_name' => 'Role permissions',
-    'permissions_column_description' => 'Description',
-    'roles_column_name' => 'Role',
-    'roles_column_guard' => 'Guard',
-    'roles_column_home_screen' => 'Home Screen',
-    'roles_column_priority' => 'Priority',
-    'role_selection_warning' => 'You must select a role first',
-    'devices_tab' => 'Devices',
-    'devices_search_placeholder' => 'Search devices...',
-    'add_device' => 'New Device',
-    'pair_device' => 'Pair with PIN',
-    'devices_column_name' => 'Device',
-    'devices_column_status' => 'Status',
-    'devices_column_units' => 'Units',
-    'devices_column_roles' => 'Roles',
-    'devices_column_updated_at' => 'Updated',
-    'devices_status_paired' => 'Paired',
-    'devices_status_unpaired' => 'Unpaired',
-    'device_pairing_title' => 'Pair Device',
-    'device_pairing_instruction' => 'Enter the 4-digit PIN shown on the device screen.',
-    'device_pin_label' => 'Pairing PIN',
-    'device_select_label' => 'Select Device',
-    'device_name_label' => 'Device Name',
-    'device_roles_label' => 'Device Roles',
-    'device_units_label' => 'Assigned Units',
-    'device_paired_success' => 'Device has been paired successfully!',
-    'device_invalid_pin' => 'The entered PIN is incorrect, expired, or not awaiting pairing.',
-    'device_pin_length_error' => 'The PIN must be exactly 4 digits.',
-    'device_created' => 'Device created successfully',
-    'device_updated' => 'Device updated successfully',
-    'device_deleted' => 'Device deleted successfully',
-    'device_unpaired' => 'Device unpaired successfully',
-    'device_unpair_button' => 'Unpair',
-    'device_delete_button' => 'Delete',
-    'device_delete_confirm_title' => 'Delete Device',
-    'device_delete_confirm_msg' => 'Are you sure you want to delete device \':name\'?',
-    'edit_device_title' => 'Manage Device',
-    'create_device_title' => 'New Device',
-    'device_unit_institutional' => '🏛️ Institutional (All)',
-    'pair_new_device_option' => 'Register and pair new device...',
 ];

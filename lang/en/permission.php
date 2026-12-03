@@ -48,6 +48,18 @@ return [
                 'description' => 'Permission to access Admin Users Manager.',
             ],
         ],
+        'devices_manager' => [
+            'access' => [
+                'name' => 'Access Admin Devices Manager',
+                'description' => 'Permission to access Admin Devices Manager.',
+            ],
+        ],
+        'roles_manager' => [
+            'access' => [
+                'name' => 'Access Admin Roles Manager',
+                'description' => 'Permission to access Admin Roles Manager.',
+            ],
+        ],
         'admin_device_pairing' => [
             'access' => [
                 'name' => 'Access Admin Admin Device Pairing',

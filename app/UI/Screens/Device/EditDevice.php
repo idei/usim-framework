@@ -32,7 +32,7 @@ class EditDevice extends Screen
     public const DEFAULT_CANCEL_ACTION = 'close_edit_device';
     public const DELETE_ACTION = 'delete_device';
     public const PAIR_UNPAIR_ACTION = 'pair_unpair_device';
-    private const DEVICES_I18N_PREFIX = 'screens.admin.users_manager.';
+    private const DEVICES_I18N_PREFIX = 'screens.admin.devices_manager.';
     private const CONTAINER_PADDING = 5;
     private const BUTTONS_GAP = 5;
 
@@ -87,7 +87,7 @@ class EditDevice extends Screen
 
         $header->add(
             UI::label('dialog_title')
-                ->text(t(self::DEVICES_I18N_PREFIX . ($isEditing ? 'edit_device_title' : 'create_device_title')))
+                ->text(t(self::DEVICES_I18N_PREFIX . ($isEditing ? 'modal.edit_title' : 'modal.create_title')))
                 ->style('h2')
         );
 
@@ -112,7 +112,7 @@ class EditDevice extends Screen
         // Name input
         $card->add(
             UI::input('device_name')
-                ->label(t(self::DEVICES_I18N_PREFIX . 'device_name_label'))
+                ->label(t(self::DEVICES_I18N_PREFIX . 'fields.name.label'))
                 ->placeholder('Ej: Smart TV Sala Principal')
                 ->value($isEditing ? $device->name : '')
                 ->required(true)
@@ -124,8 +124,8 @@ class EditDevice extends Screen
         if ($isEditing) {
             $isPaired = $device->tokens->isNotEmpty() || !empty($device->device_token);
             $statusText = $isPaired
-                ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_paired')
-                : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_unpaired');
+                ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'status.paired')
+                : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'status.unpaired');
 
             $card->add(
                 UI::label('device_status_banner')
@@ -170,7 +170,7 @@ class EditDevice extends Screen
         foreach ($units as $u) {
             $uName = ($u->display_name !== $u->translation_key) ? $u->display_name : ucfirst($u->slug);
             if ($u->slug === 'main') {
-                $label = t('screens.admin.users_manager.device_unit_institutional', [], "Institucional / Todos ({$uName})");
+                $label = t('screens.admin.devices_manager.unit_institutional', [], "Institucional / Todos ({$uName})");
             } else {
                 $label = $uName;
             }
@@ -197,7 +197,7 @@ class EditDevice extends Screen
 
         $card->add(
             UI::checkbox('device_units')
-                ->label(t(self::DEVICES_I18N_PREFIX . 'device_units_label'))
+                ->label(t(self::DEVICES_I18N_PREFIX . 'fields.units.label'))
                 ->options($unitOptions)
                 ->selectedValues($selectedUnitIds)
                 ->vertical()
@@ -233,7 +233,7 @@ class EditDevice extends Screen
 
         $card->add(
             UI::checkbox('device_roles')
-                ->label(t(self::DEVICES_I18N_PREFIX . 'device_roles_label'))
+                ->label(t(self::DEVICES_I18N_PREFIX . 'fields.roles.label'))
                 ->options($roleOptions)
                 ->selectedValues($selectedRoles)
                 ->required(true)
@@ -260,8 +260,8 @@ class EditDevice extends Screen
         if ($isEditing) {
             $isPaired = $device->tokens->isNotEmpty() || !empty($device->device_token);
             $label = $isPaired ?
-                t(self::DEVICES_I18N_PREFIX . 'device_unpair_button') :
-                t(self::DEVICES_I18N_PREFIX . 'pair_device');
+                t(self::DEVICES_I18N_PREFIX . 'actions.unpair') :
+                t(self::DEVICES_I18N_PREFIX . 'actions.pair_device');
             $style = $isPaired ? "success" : "warning";
 
             $leftButtons->add(
@@ -276,7 +276,7 @@ class EditDevice extends Screen
 
             $leftButtons->add(
                 UI::button('btn_delete_device')
-                    ->label(t(self::DEVICES_I18N_PREFIX . 'device_delete_button'))
+                    ->label(t(self::DEVICES_I18N_PREFIX . 'actions.delete'))
                     ->style('danger')
                     ->enabled(!$isPaired)
                     ->action(self::DELETE_ACTION, [
@@ -299,7 +299,7 @@ class EditDevice extends Screen
 
         $rightButtons->add(
             UI::button('btn_save_device')
-                ->label(t(self::DEVICES_I18N_PREFIX . ($isEditing ? 'edit_button' : 'add_device')))
+                ->label(t(self::DEVICES_I18N_PREFIX . ($isEditing ? 'modal.update_button' : 'modal.add_button')))
                 ->style('primary')
                 ->action(self::DEFAULT_SUBMIT_ACTION)
         );
@@ -324,7 +324,7 @@ class EditDevice extends Screen
             : (is_string($params['name'] ?? null) ? $params['name'] : ''));
 
         if ($name === '') {
-            $message = t('validation.required', ['attribute' => t(self::DEVICES_I18N_PREFIX . 'device_name_label')]);
+            $message = t('validation.required', ['attribute' => t(self::DEVICES_I18N_PREFIX . 'fields.name.label')]);
             $this->toast($message, 'error');
             if (isset($this->lbl_edit_device_result)) {
                 $this->lbl_edit_device_result->text($message)->style('error');
@@ -356,7 +356,7 @@ class EditDevice extends Screen
         }
 
         if (empty($roles)) {
-            $message = t('validation.required', ['attribute' => t(self::DEVICES_I18N_PREFIX . 'device_roles_label')]);
+            $message = t('validation.required', ['attribute' => t(self::DEVICES_I18N_PREFIX . 'fields.roles.label')]);
             $this->toast($message, 'error');
             if (isset($this->lbl_edit_device_result)) {
                 $this->lbl_edit_device_result->text($message)->style('error');
@@ -375,11 +375,11 @@ class EditDevice extends Screen
 
         if ($deviceId) {
             $this->deviceService->updateDevice($deviceId, $devicePayload);
-            $message = t(self::DEVICES_I18N_PREFIX . 'device_updated');
+            $message = t(self::DEVICES_I18N_PREFIX . 'messages.updated');
             event(new UsimEvent('device_updated', ['device_id' => $deviceId, 'data' => $devicePayload, 'message' => $message]));
         } else {
             $createdDevice = $this->deviceService->createDevice($devicePayload);
-            $message = t(self::DEVICES_I18N_PREFIX . 'device_created');
+            $message = t(self::DEVICES_I18N_PREFIX . 'messages.created');
             event(new UsimEvent('device_created', ['device_id' => $createdDevice->id, 'data' => $devicePayload, 'message' => $message]));
         }
 
@@ -408,8 +408,8 @@ class EditDevice extends Screen
         ConfirmDialog::open(
             caller: $this,
             type: DialogType::WARNING,
-            title: t(self::DEVICES_I18N_PREFIX . 'device_delete_confirm_title'),
-            message: t(self::DEVICES_I18N_PREFIX . 'device_delete_confirm_msg', ['name' => $device->name]),
+            title: t(self::DEVICES_I18N_PREFIX . 'confirm_delete.title'),
+            message: t(self::DEVICES_I18N_PREFIX . 'confirm_delete.message', ['item' => $device->name]),
             confirmAction: 'confirm_delete_device',
             confirmParams: ['device_id' => $deviceId],
         );
@@ -430,7 +430,7 @@ class EditDevice extends Screen
 
         $deleted = $this->deviceService->deleteDevice($deviceId);
         if ($deleted) {
-            $message = t(self::DEVICES_I18N_PREFIX . 'device_deleted');
+            $message = t(self::DEVICES_I18N_PREFIX . 'messages.deleted');
             event(new UsimEvent('device_deleted', ['device_id' => $deviceId, 'message' => $message]));
         }
 
@@ -533,13 +533,13 @@ class EditDevice extends Screen
         $device = $this->resolveDevice($params['device'] ?? null, $params['device_id'] ?? null);
         $isPaired = $device !== null && $device->isPaired();
         $statusText = $isPaired
-            ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_paired')
-            : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_unpaired');
+            ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'status.paired')
+            : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'status.unpaired');
 
 
         $label = $isPaired ?
-            t(self::DEVICES_I18N_PREFIX . 'device_unpair_button') :
-            t(self::DEVICES_I18N_PREFIX . 'pair_device');
+            t(self::DEVICES_I18N_PREFIX . 'actions.unpair') :
+            t(self::DEVICES_I18N_PREFIX . 'actions.pair_device');
         $style = $isPaired ? "success" : "warning";
 
         $this->device_status_banner
@@ -567,12 +567,12 @@ class EditDevice extends Screen
         $device = $this->resolveDevice($params['device'] ?? null, $params['device_id'] ?? null);
         $isPaired = $device !== null && $device->isPaired();
         $statusText = $isPaired
-            ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_paired')
-            : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'devices_status_unpaired');
+            ? '✅ ' . t(self::DEVICES_I18N_PREFIX . 'status.paired')
+            : '⚠️ ' . t(self::DEVICES_I18N_PREFIX . 'status.unpaired');
 
         $label = $isPaired ?
-            t(self::DEVICES_I18N_PREFIX . 'device_unpair_button') :
-            t(self::DEVICES_I18N_PREFIX . 'pair_device');
+            t(self::DEVICES_I18N_PREFIX . 'actions.unpair') :
+            t(self::DEVICES_I18N_PREFIX . 'actions.pair_device');
         $style = $isPaired ? "success" : "warning";
 
         $this->device_status_banner

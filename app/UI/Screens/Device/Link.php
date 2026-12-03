@@ -24,7 +24,7 @@ class Link extends Screen
     public const DEFAULT_SUBMIT_ACTION = 'submit_approve_device_pairing';
     public const DEFAULT_CANCEL_ACTION = 'close_link_device';
 
-    private const DEVICES_I18N_PREFIX = 'screens.admin.users_manager.';
+    private const DEVICES_I18N_PREFIX = 'screens.admin.devices_manager.';
     private const CONTAINER_PADDING = 20;
     private const CONTENT_GAP = 16;
     private const BUTTONS_GAP = 8;
@@ -45,7 +45,7 @@ class Link extends Screen
 
     public static function getMenuLabel(): string
     {
-        return t(self::DEVICES_I18N_PREFIX . 'pair_device', [], 'Vincular Dispositivo');
+        return t(self::DEVICES_I18N_PREFIX . 'actions.pair_device', [], 'Vincular Dispositivo');
     }
 
     public static function getMenuIcon(): ?string
@@ -80,7 +80,7 @@ class Link extends Screen
 
         $header->add(
             UI::label('dialog_title')
-                ->text(t(self::DEVICES_I18N_PREFIX . 'device_pairing_title'))
+                ->text(t(self::DEVICES_I18N_PREFIX . 'modal.pairing_title'))
                 ->style('title')
         );
 
@@ -97,14 +97,14 @@ class Link extends Screen
 
         $card->add(
             UI::label('dialog_instruction')
-                ->text(t(self::DEVICES_I18N_PREFIX . 'device_pairing_instruction'))
+                ->text(t(self::DEVICES_I18N_PREFIX . 'labels.pairing_instruction'))
                 ->style('info')
         );
 
         if ($device) {
             $card->add(
                 UI::label('lbl_selected_device')
-                    ->text(t(self::DEVICES_I18N_PREFIX . 'devices_column_name') . ': ' . $device->name)
+                    ->text(t(self::DEVICES_I18N_PREFIX . 'table.name') . ': ' . $device->name)
                     ->style('secondary')
             );
 
@@ -121,7 +121,7 @@ class Link extends Screen
 
             $card->add(
                 UI::select('pairing_device_id')
-                    ->label(t(self::DEVICES_I18N_PREFIX . 'device_select_label'))
+                    ->label(t(self::DEVICES_I18N_PREFIX . 'modal.select_device'))
                     ->options($selectOptions)
                     ->value(!empty($selectOptions) ? (string) $selectOptions[0]['value'] : '')
                     ->required(true)
@@ -131,7 +131,7 @@ class Link extends Screen
 
         $card->add(
             UI::input('input_pin')
-                ->label(t(self::DEVICES_I18N_PREFIX . 'device_pin_label'))
+                ->label(t(self::DEVICES_I18N_PREFIX . 'fields.pin.label'))
                 ->placeholder('Ej: 4419')
                 ->value('')
                 ->required(true)
@@ -153,7 +153,7 @@ class Link extends Screen
 
         $buttonsContainer->add(
             UI::button('btn_submit_pairing')
-                ->label(t(self::DEVICES_I18N_PREFIX . 'pair_device'))
+                ->label(t(self::DEVICES_I18N_PREFIX . 'actions.pair_device'))
                 ->style('primary')
                 ->action(self::DEFAULT_SUBMIT_ACTION)
         );
@@ -172,13 +172,13 @@ class Link extends Screen
         $pin = trim($this->stringParamOrDefault($params, 'input_pin', $this->stringParamOrDefault($params, 'pin', '')));
 
         if (strlen($pin) !== 4) {
-            $this->toast(t(self::DEVICES_I18N_PREFIX . 'device_pin_length_error'), 'error');
+            $this->toast(t(self::DEVICES_I18N_PREFIX . 'messages.pin_length_error'), 'error');
             return;
         }
 
         $deviceId = is_numeric($pairingIdRaw) ? (int) $pairingIdRaw : null;
         if ($deviceId === null || $deviceId <= 0) {
-            $this->toast(t(self::DEVICES_I18N_PREFIX . 'device_select_label'), 'error');
+            $this->toast(t(self::DEVICES_I18N_PREFIX . 'modal.select_device'), 'error');
             return;
         }
 
@@ -243,7 +243,7 @@ class Link extends Screen
 
         if (empty($options)) {
             return [
-                ['value' => '', 'label' => '- ' . t(self::DEVICES_I18N_PREFIX . 'no_devices_available', [], 'No hay dispositivos registrados') . ' -'],
+                ['value' => '', 'label' => '- ' . t(self::DEVICES_I18N_PREFIX . 'modal.no_devices_available', [], 'No hay dispositivos registrados') . ' -'],
             ];
         }
 

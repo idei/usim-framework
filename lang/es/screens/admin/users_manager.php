@@ -1,18 +1,97 @@
 <?php
 
 return [
-    'menu_title' => 'Users Manager',
-    'icon' => '🛠️',
-    'add_user' => 'Agregar Usuario',
-    'edit_button' => 'Actualizar',
-    'edit_email_label' => 'Correo',
-    'edit_name_label' => 'Nombre Completo',
-    'edit_role_label' => 'Rol',
-    'edit_title' => 'Editar Usuario',
-    'edit_verified_label' => 'Correo Verificado',
-    'search_placeholder' => 'Buscar usuarios...',
-    'search_role_placeholder' => 'Buscar roles...',
-    'add_role' => 'Agregar Rol',
+    'title' => 'Usuarios',
+    'menu_title' => 'Usuarios',
+    'menu_label' => 'Usuarios',
+    'icon' => 'users',
+
+    'labels' => [
+        'master_title' => 'Usuarios',
+        'empty_title' => 'Ningún usuario seleccionado',
+        'empty_description' => 'Selecciona un usuario en el panel izquierdo para ver o editar su perfil, o crea uno nuevo.',
+        'lobby_banner' => '⚠️ Aprobación pendiente: este usuario se encuentra en Espera (Lobby) aguardando asignación a una unidad.',
+        'active_unit_badge' => 'Unidad activa: :unit',
+        'other_units_prefix' => 'Otras membresías',
+    ],
+
+    'actions' => [
+        'new' => 'Nuevo',
+        'empty_create' => 'Crear nuevo usuario',
+        'create' => 'Crear usuario',
+        'save' => 'Guardar cambios',
+        'cancel' => 'Restablecer',
+        'delete' => 'Eliminar',
+        'approve_in_unit' => 'Aprobar en :unit',
+        'approve_simple' => 'Aprobar usuario',
+    ],
+
+    'detail' => [
+        'empty_heading' => 'Gestión de Usuarios',
+        'creating_heading' => 'Nuevo usuario',
+        'editing_heading' => 'Editando: :item',
+        'viewing_heading' => 'Usuario: :item',
+    ],
+
+    'lists' => [
+        'items' => [
+            'search_placeholder' => 'Buscar usuarios...',
+            'empty_message' => 'No hay usuarios disponibles',
+            'no_results_message' => 'No se encontraron usuarios',
+        ],
+    ],
+
+    'fields' => [
+        'name' => [
+            'label' => 'Nombre completo',
+            'placeholder' => 'Ej: María Pérez',
+        ],
+        'email' => [
+            'label' => 'Correo electrónico',
+            'placeholder' => 'Ej: maria@ejemplo.com',
+        ],
+        'password' => [
+            'label' => 'Contraseña',
+            'placeholder' => 'Mínimo 8 caracteres',
+        ],
+        'password_confirmation' => [
+            'label' => 'Confirmar contraseña',
+            'placeholder' => 'Repite la contraseña',
+        ],
+        'roles' => [
+            'label' => 'Roles asignados',
+        ],
+        'send_reset_email' => [
+            'label' => 'Enviar correo de restablecimiento de contraseña',
+        ],
+        'send_verification_email' => [
+            'label' => 'Enviar correo de verificación',
+        ],
+    ],
+
+    'status' => [
+        'ready' => 'Selecciona un usuario para editar o haz clic en Nuevo',
+        'creating' => 'Creando nuevo usuario',
+        'selected' => ':name · :status',
+        'verified' => 'Correo verificado',
+        'unverified' => 'Correo sin verificar',
+        'unit' => 'Unidad: :unit',
+    ],
+
+    'confirm_delete' => [
+        'title' => 'Eliminar usuario',
+        'message' => '¿Seguro que deseas eliminar a ":item"? Esta acción no se puede deshacer.',
+    ],
+
+    'messages' => [
+        'created' => 'Usuario creado exitosamente.',
+        'updated' => 'Usuario actualizado exitosamente.',
+        'deleted' => 'Usuario eliminado exitosamente.',
+        'changes_discarded' => 'Se restablecieron los valores originales.',
+        'not_found' => 'El usuario solicitado ya no existe.',
+        'validation_error' => 'Revisa los campos marcados antes de continuar.',
+    ],
+
     'table' => [
         'email' => 'Correo',
         'name' => 'Nombre',
@@ -22,52 +101,4 @@ return [
         'updated' => 'Actualizado',
         'email_verified' => 'Verificado',
     ],
-    'title' => 'Gestión de Usuarios',
-    'menu_label' => 'Usuarios',
-    'user_created' => 'Usuario creado exitosamente',
-    'user_updated' => 'Usuario actualizado exitosamente',
-    'users_tab' => 'Usuarios',
-    'roles_tab' => 'Roles',
-    'permissions_tab' => 'Permisos',
-    'permissions_column_roles' => 'Roles',
-    'permissions_column_name' => 'Permisos del rol',
-    'permissions_column_description' => 'Descripción',
-    'roles_column_name' => 'Rol',
-    'roles_column_guard' => 'Guard',
-    'roles_column_home_screen' => 'Inicio',
-    'roles_column_priority' => 'Prioridad',
-    'role_selection_warning' => 'Primero debes seleccionar un rol',
-    'devices_tab' => 'Dispositivos',
-    'devices_search_placeholder' => 'Buscar dispositivos...',
-    'add_device' => 'Nuevo Dispositivo',
-    'pair_device' => 'Vincular con PIN',
-    'devices_column_name' => 'Dispositivo',
-    'devices_column_status' => 'Estado',
-    'devices_column_units' => 'Unidades',
-    'devices_column_roles' => 'Roles',
-    'devices_column_updated_at' => 'Actualizado',
-    'devices_status_paired' => 'Vinculado',
-    'devices_status_unpaired' => 'Sin vincular',
-    'device_pairing_title' => 'Vincular Dispositivo',
-    'device_pairing_instruction' => 'Ingresa el PIN de 4 dígitos que aparece en la pantalla del dispositivo.',
-    'device_pin_label' => 'PIN de Emparejamiento',
-    'device_select_label' => 'Seleccionar Dispositivo',
-    'device_name_label' => 'Nombre del Dispositivo',
-    'device_roles_label' => 'Roles del Dispositivo',
-    'device_units_label' => 'Unidades Asignadas',
-    'device_paired_success' => '¡El dispositivo ha sido vinculado exitosamente!',
-    'device_invalid_pin' => 'El PIN ingresado es incorrecto, expiró o no está esperando vinculación.',
-    'device_pin_length_error' => 'El PIN debe tener exactamente 4 dígitos.',
-    'device_created' => 'Dispositivo creado exitosamente',
-    'device_updated' => 'Dispositivo actualizado exitosamente',
-    'device_deleted' => 'Dispositivo eliminado exitosamente',
-    'device_unpaired' => 'Dispositivo desvinculado exitosamente',
-    'device_unpair_button' => 'Desvincular',
-    'device_delete_button' => 'Eliminar',
-    'device_delete_confirm_title' => 'Eliminar Dispositivo',
-    'device_delete_confirm_msg' => '¿Estás seguro de que deseas eliminar el dispositivo \':name\'?',
-    'edit_device_title' => 'Gestionar Dispositivo',
-    'create_device_title' => 'Nuevo Dispositivo',
-    'device_unit_institutional' => '🏛️ Institucional (Todos)',
-    'pair_new_device_option' => 'Registrar y vincular nuevo dispositivo...',
 ];

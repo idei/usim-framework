@@ -4,6 +4,7 @@ namespace App\Services\Role;
 
 use Idei\Usim\Models\UsimRole;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 class RoleService
 {
@@ -188,6 +189,45 @@ class RoleService
         $roleModel->unsetRelation('permissions');
 
         return true;
+    }
+
+    /**
+     * Synchronize the full set of permissions assigned to a role (filtered to the role's guard).
+     *
+     * @param  UsimRole|int|string  $role
+     * @param  list<int|string>  $permissionIds
+     * @return list<int>
+     */
+    public function syncPermissions(UsimRole|int|string $role, array $permissionIds): array
+    {
+        $roleModel = $this->findRole($role);
+        if (! $roleModel instanceof UsimRole) {
+            return [];
+        }
+
+        $numericIds = array_values(array_unique(array_filter(
+            array_map(static fn (int|string $id): int => is_numeric($id) ? (int) $id : 0, $permissionIds),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        $permissions = $numericIds !== []
+            ? Permission::query()
+                ->where('guard_name', $roleModel->guard_name)
+                ->whereIn('id', $numericIds)
+                ->get()
+            : collect();
+
+        $roleModel->syncPermissions($permissions);
+        $roleModel->unsetRelation('permissions');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        /** @var list<int> $synced */
+        $synced = array_values(array_map(
+            static fn (int|string $id): int => (int) $id,
+            $this->getPermissionIds($roleModel)
+        ));
+
+        return $synced;
     }
 
     /**
