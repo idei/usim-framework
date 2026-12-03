@@ -85,7 +85,7 @@ class EditUser extends Screen
         $hasOperationalUnits = ($user !== null) && ! empty($user['has_operational_units']);
         $activeUnit = $this->resolveActiveUnit($user, $hasOperationalUnits);
         $activeSlug = $activeUnit['slug'] ?? null;
-        $selectedRoles = $this->resolveSelectedRoles($user, $activeSlug, $isInLobby);
+        $selectedRoles = $this->resolveSelectedRoles($user, $activeSlug, $isInLobby, $hasOperationalUnits);
         $emailVerified = $this->isEmailVerified($user);
 
         $wrapper = UI::container('edit_user_wrapper')
@@ -718,14 +718,18 @@ class EditUser extends Screen
      * @param  array<string, mixed>|null  $user
      * @return list<string>
      */
-    private function resolveSelectedRoles(?array $user, ?string $activeSlug, bool $isInLobby): array
+    private function resolveSelectedRoles(?array $user, ?string $activeSlug, bool $isInLobby, bool $hasOperationalUnits = false): array
     {
         /** @var list<string> $selectedRoles */
         $selectedRoles = [];
 
         if ($user !== null) {
             $unitsWithRoles = $user['units_with_roles'] ?? null;
-            if ($activeSlug !== null && is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
+            if ($hasOperationalUnits && $activeSlug !== null) {
+                if (is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
+                    $selectedRoles = $this->normalizeStringList($unitsWithRoles[$activeSlug]);
+                }
+            } elseif ($activeSlug !== null && is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
                 $selectedRoles = $this->normalizeStringList($unitsWithRoles[$activeSlug]);
             } elseif (! $isInLobby && is_array($user['roles'] ?? null)) {
                 $selectedRoles = $this->extractRoleNames($user['roles']);

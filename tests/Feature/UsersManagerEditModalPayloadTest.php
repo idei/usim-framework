@@ -94,3 +94,67 @@ it('hydrates, preserves, and clears compact 1:1 profile_image via single Uploade
 
     $ui->assertNoIssues();
 });
+
+it('clears chk_roles when switching active unit to one where the user has no membership', function () {
+    /** @var \Tests\TestCase $this */
+    $rootUser = $this->createRootUser();
+
+    $idei = \Idei\Usim\Models\UsimUnit::firstOrCreate(
+        ['slug' => 'idei'],
+        ['type' => 'institute', 'translation_key' => 'units.idei']
+    );
+    $geology = \Idei\Usim\Models\UsimUnit::firstOrCreate(
+        ['slug' => 'geology'],
+        ['type' => 'institute', 'translation_key' => 'units.geology']
+    );
+
+    $memberRole = \Spatie\Permission\Models\Role::firstOrCreate([
+        'name' => 'member',
+        'guard_name' => 'web',
+    ]);
+
+    $ideiUser = \App\Models\User::factory()->create([
+        'name' => 'Idei User',
+        'email' => 'idei.unit.test@example.com',
+    ]);
+    $ideiUser->usimUnits()->sync([$idei->id]);
+    setPermissionsTeamId($idei->id);
+    $ideiUser->syncRoles([$memberRole->name]);
+    setPermissionsTeamId(null);
+
+    $this->actingAs($rootUser);
+
+    // 1. Active unit is idei -> Member is checked and other memberships is empty
+    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'idei');
+    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+
+    $ui->action('lst_items', 'item_selected', [
+        'selected' => [$ideiUser->id],
+    ])->assertOk();
+
+    expect($ui->component('chk_roles')->data()['selected_values'] ?? null)->toBe(['member']);
+    expect($ui->component('txt_other_units')->data()['value'] ?? '')->toBe('');
+
+    // 2. Switch active unit to geology in the same session via unit_changed -> Member MUST be unchecked
+    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'geology');
+    $ui->action('lst_items', 'unit_changed')->assertOk();
+
+    expect($ui->component('chk_roles')->data()['selected_values'] ?? null)->toBe([]);
+    expect((string) ($ui->component('txt_other_units')->data()['value'] ?? ''))->not->toBe('');
+
+    // 3. Saving profile edits while in geology with chk_roles=[] succeeds and does NOT attach geology
+    $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Idei User Renamed',
+        'input_email' => $ideiUser->email,
+        'chk_roles' => [],
+    ])->assertOk();
+
+    $ideiUser->refresh();
+    expect($ideiUser->name)->toBe('Idei User Renamed');
+    expect($ideiUser->usimUnits()->pluck('slug')->all())->toBe(['idei']);
+    setPermissionsTeamId($idei->id);
+    expect($ideiUser->fresh()->hasRole('member'))->toBeTrue();
+    setPermissionsTeamId(null);
+
+    $ui->assertNoIssues();
+});

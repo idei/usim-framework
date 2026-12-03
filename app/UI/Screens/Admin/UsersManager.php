@@ -172,6 +172,7 @@ class UsersManager extends MasterDetailScreen
         }
 
         if ($this->state_detail_mode === 'empty') {
+            $this->lbl_lobby_banner->visible(false);
             $this->updateStatusSummary(null);
         }
     }
@@ -198,12 +199,12 @@ class UsersManager extends MasterDetailScreen
             $this->input_email->error(t('validation.required', ['attribute' => $this->t('.fields.email.label')]));
             $hasClientErrors = true;
         }
-        if ($roles === []) {
-            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
-            $hasClientErrors = true;
-        }
-
         if ($this->state_detail_mode === 'creating') {
+            if ($roles === []) {
+                $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
+                $hasClientErrors = true;
+            }
+
             $password = $this->readStringParam($params, ['input_password', 'password']);
             $passwordConfirmation = $this->readStringParam($params, ['input_password_confirmation', 'password_confirmation']);
 
@@ -259,17 +260,26 @@ class UsersManager extends MasterDetailScreen
             return;
         }
 
+        if ($this->state_selected_id === null) {
+            return;
+        }
+
+        $current = $this->service->findDetail($this->state_selected_id);
+        $hasOtherMemberships = $current !== null
+            && ! $current->isInLobby
+            && $this->service->formatOtherMemberships($current->unitsWithRoles, $current->activeUnitSlug) !== [];
+
+        if ($roles === [] && ! $hasOtherMemberships) {
+            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
+            $hasClientErrors = true;
+        }
+
         if ($hasClientErrors) {
             $this->toast($this->t('.messages.validation_error'), 'error');
 
             return;
         }
 
-        if ($this->state_selected_id === null) {
-            return;
-        }
-
-        $current = $this->service->findDetail($this->state_selected_id);
         $resolvedProfileImage = $this->resolveUploadedImage($this->upl_profile_image, $params, $current?->profileImage);
 
         $dto = new UserDetailDTO(
@@ -358,6 +368,9 @@ class UsersManager extends MasterDetailScreen
             }
 
             $this->enterEmptyDetailState();
+        } elseif ($this->state_detail_mode === 'creating') {
+            $this->chk_roles->label($this->resolveRolesLabel($this->service->resolveActiveUnitLabel()));
+            $this->updateStatusSummary(null);
         } else {
             $this->updateStatusSummary(null);
         }

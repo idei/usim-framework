@@ -471,7 +471,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             ? $presented['units_with_roles']
             : [];
 
-        $selectedRoles = $this->resolveSelectedRoles($presented, $activeSlug, $isInLobby);
+        $selectedRoles = $this->resolveSelectedRoles($presented, $activeSlug, $isInLobby, $hasOperationalUnits);
 
         $rawId = $presented['id'] ?? null;
         $id = is_numeric($rawId) ? (int) $rawId : null;
@@ -531,13 +531,25 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
      * @param  array<string, mixed>  $presented
      * @return list<string>
      */
-    protected function resolveSelectedRoles(array $presented, ?string $activeSlug, bool $isInLobby): array
-    {
+    protected function resolveSelectedRoles(
+        array $presented,
+        ?string $activeSlug,
+        bool $isInLobby,
+        bool $hasOperationalUnits = false,
+    ): array {
         /** @var list<string> $selectedRoles */
         $selectedRoles = [];
 
         $unitsWithRoles = $presented['units_with_roles'] ?? null;
-        if ($activeSlug !== null && is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
+        if ($hasOperationalUnits && $activeSlug !== null) {
+            if (is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
+                foreach ($unitsWithRoles[$activeSlug] as $role) {
+                    if (is_string($role) && $role !== '') {
+                        $selectedRoles[] = $role;
+                    }
+                }
+            }
+        } elseif ($activeSlug !== null && is_array($unitsWithRoles) && isset($unitsWithRoles[$activeSlug]) && is_array($unitsWithRoles[$activeSlug])) {
             foreach ($unitsWithRoles[$activeSlug] as $role) {
                 if (is_string($role) && $role !== '') {
                     $selectedRoles[] = $role;

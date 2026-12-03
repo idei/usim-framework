@@ -98,7 +98,7 @@ class UserService implements UserMutationServiceInterface
     public function updateUser(Model $user, array $data): array
     {
         assert($user instanceof User);
-        $error = $this->validateUpdateData($data);
+        $error = $this->validateUpdateData($user, $data);
         if ($error) {
             return $error;
         }
@@ -234,16 +234,26 @@ class UserService implements UserMutationServiceInterface
             }
 
             if ($targetUnit) {
-                $user->usimUnits()->syncWithoutDetaching([$targetUnit->id]);
-            }
-
-            if ($targetUnit) {
-                setPermissionsTeamId($targetUnit->id);
-            }
-
-            $rolesError = $this->syncRoles($user, $roles);
-            if ($rolesError) {
-                return $rolesError;
+                if ($roles === [] && ! $isInLobby) {
+                    setPermissionsTeamId($targetUnit->id);
+                    $rolesError = $this->syncRoles($user, []);
+                    if ($rolesError) {
+                        return $rolesError;
+                    }
+                    $user->usimUnits()->detach($targetUnit->id);
+                } else {
+                    $user->usimUnits()->syncWithoutDetaching([$targetUnit->id]);
+                    setPermissionsTeamId($targetUnit->id);
+                    $rolesError = $this->syncRoles($user, $roles);
+                    if ($rolesError) {
+                        return $rolesError;
+                    }
+                }
+            } else {
+                $rolesError = $this->syncRoles($user, $roles);
+                if ($rolesError) {
+                    return $rolesError;
+                }
             }
         } finally {
             if (function_exists('setPermissionsTeamId')) {
@@ -261,7 +271,7 @@ class UserService implements UserMutationServiceInterface
      * @param  array<string, mixed>  $data
      * @return array{status: 'error', message: string, errors: array<string, string[]>}|null
      */
-    private function validateUpdateData(array $data): ?array
+    private function validateUpdateData(User $user, array $data): ?array
     {
         foreach (['name', 'email', 'password'] as $field) {
             if ($this->isNullOrEmpty($data, $field)) {
@@ -274,7 +284,11 @@ class UserService implements UserMutationServiceInterface
         }
 
         if (array_key_exists('roles', $data)) {
-            if ($data['roles'] === null || ! is_array($data['roles']) || $data['roles'] === []) {
+            if ($data['roles'] === null || ! is_array($data['roles'])) {
+                return $this->validationError('roles', 'The roles field must be a non-empty array.');
+            }
+
+            if ($data['roles'] === [] && ! $this->canClearRolesInTargetUnit($user, $data)) {
                 return $this->validationError('roles', 'The roles field must be a non-empty array.');
             }
 
@@ -286,6 +300,36 @@ class UserService implements UserMutationServiceInterface
         }
 
         return null;
+    }
+
+    /**
+     * Allow empty roles in the target unit when the user is not in lobby and holds
+     * at least one other non-lobby unit membership.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function canClearRolesInTargetUnit(User $user, array $data): bool
+    {
+        if (! config('permission.teams') || empty($data['target_unit'])) {
+            return false;
+        }
+
+        if ($user->usimUnits()->where('slug', 'lobby')->exists()) {
+            return false;
+        }
+
+        $targetUnit = is_numeric($data['target_unit'])
+            ? UsimUnit::find($data['target_unit'])
+            : UsimUnit::where('slug', $data['target_unit'])->first();
+
+        if (! $targetUnit) {
+            return false;
+        }
+
+        return $user->usimUnits()
+            ->where('usim_units.id', '!=', $targetUnit->id)
+            ->whereNotIn('slug', ['lobby', 'main'])
+            ->exists();
     }
 
     /**
