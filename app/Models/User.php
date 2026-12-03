@@ -21,7 +21,7 @@ class User extends Authenticatable implements MustVerifyEmail, CanResetPassword,
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, HasRoles, HasApiTokens;
-    protected $fillable = ['name', 'email', 'password', 'terms_accepted_at'];
+    protected $fillable = ['name', 'email', 'password', 'profile_image', 'terms_accepted_at'];
     protected $hidden = ['password', 'remember_token'];
     protected function casts(): array
     {

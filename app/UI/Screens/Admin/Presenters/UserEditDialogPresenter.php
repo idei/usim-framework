@@ -18,6 +18,7 @@ class UserEditDialogPresenter
      *     id: int|string,
      *     name: string,
      *     email: string,
+     *     profile_image?: ?string,
      *     roles?: list<array{name?: string}|string>,
      *     email_verified_at?: mixed,
      *     is_in_lobby?: bool,
@@ -42,6 +43,12 @@ class UserEditDialogPresenter
             'name' => $name,
             'email' => $email,
         ];
+
+        if (array_key_exists('profile_image', $user)) {
+            $modalUser['profile_image'] = is_string($user['profile_image']) && trim($user['profile_image']) !== ''
+                ? trim($user['profile_image'])
+                : null;
+        }
 
         if (array_key_exists('email_verified_at', $user)) {
             $modalUser['email_verified_at'] = $user['email_verified_at'];

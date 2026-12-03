@@ -174,12 +174,22 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $createdDto = null;
         $userId = $result->user?->getAuthIdentifier();
         if (is_int($userId) || (is_string($userId) && ctype_digit($userId))) {
-            $createdDto = $this->findDetail((int) $userId);
+            $numericUserId = (int) $userId;
+            if ($dto->profileImage !== null && trim($dto->profileImage) !== '') {
+                $createdUser = $this->mutationService->findUser($numericUserId);
+                if ($createdUser instanceof User) {
+                    $createdUser->profile_image = trim($dto->profileImage);
+                    $createdUser->save();
+                }
+            }
+
+            $createdDto = $this->findDetail($numericUserId);
         }
 
         if ($createdDto === null) {
             $createdDto = new UserDetailDTO(
                 id: is_numeric($userId) ? (int) $userId : null,
+                profileImage: $dto->profileImage,
                 name: $dto->name,
                 email: $dto->email,
                 roles: $roles,
@@ -239,6 +249,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $payload = [
             'name' => $dto->name,
             'email' => $dto->email,
+            'profile_image' => $dto->profileImage,
             'roles' => $dto->roles,
             'send_reset_email' => $dto->sendResetEmail,
             'send_verification_email' => $dto->sendVerificationEmail,
@@ -467,6 +478,9 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
         return new UserDetailDTO(
             id: $id,
+            profileImage: is_string($presented['profile_image'] ?? null) && trim($presented['profile_image']) !== ''
+                ? trim($presented['profile_image'])
+                : null,
             name: is_string($presented['name'] ?? null) ? $presented['name'] : '',
             email: is_string($presented['email'] ?? null) ? $presented['email'] : '',
             roles: $selectedRoles,

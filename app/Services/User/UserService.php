@@ -333,6 +333,15 @@ class UserService implements UserMutationServiceInterface
             $updateData['password'] = Hash::make($data['password']);
         }
 
+        if (array_key_exists('profile_image', $data)) {
+            if ($data['profile_image'] !== null && (! is_string($data['profile_image']) || strlen($data['profile_image']) > 500)) {
+                return $this->validationError('profile_image', 'The profile image must be a string with max 500 characters.');
+            }
+            $updateData['profile_image'] = is_string($data['profile_image']) && trim($data['profile_image']) !== ''
+                ? trim($data['profile_image'])
+                : null;
+        }
+
         return $updateData;
     }
 

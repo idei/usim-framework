@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace App\DTOs\Admin;
 
+use Idei\Usim\Attributes\Crud\CrudField;
+
 /**
  * Immutable Master-Detail DTO representing an administrable user.
  */
@@ -17,6 +19,8 @@ final readonly class UserDetailDTO
      */
     public function __construct(
         public ?int $id = null,
+        #[CrudField(type: 'image', storage: 'uploads/images', aspect: '1:1')]
+        public ?string $profileImage = null,
         public string $name = '',
         public string $email = '',
         public string $password = '',

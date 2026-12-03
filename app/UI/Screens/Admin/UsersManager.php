@@ -12,6 +12,8 @@ use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Checkbox;
 use Idei\Usim\Components\Input;
 use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Components\Textarea;
+use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\MasterDetail\Detailable;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
@@ -31,9 +33,9 @@ class UsersManager extends MasterDetailScreen
 
     protected NewLabel $lbl_lobby_banner;
 
-    protected NewLabel $lbl_active_unit;
+    protected Textarea $txt_other_units;
 
-    protected NewLabel $lbl_other_units;
+    protected Uploader $upl_profile_image;
 
     protected Input $input_name;
 
@@ -98,31 +100,22 @@ class UsersManager extends MasterDetailScreen
         $this->state_active_unit_id = $dto->activeUnitId;
         $this->state_editing_lobby_user = $dto->isInLobby;
 
+        $this->upl_profile_image->clear()->existingFile($dto->profileImage);
+
         $this->input_name->value($dto->name);
         $this->input_email->value($dto->email);
         $this->input_password->value('')->visible(false)->required(false);
         $this->input_password_confirmation->value('')->visible(false)->required(false);
 
-        $this->chk_roles->selectedValues($dto->roles);
+        $rolesUnitName = $dto->hasOperationalUnits ? $dto->activeUnitName : null;
+        $this->chk_roles
+            ->label($this->resolveRolesLabel($rolesUnitName))
+            ->selectedValues($dto->roles);
 
         $this->lbl_lobby_banner->visible($dto->isInLobby);
 
-        if ($dto->hasOperationalUnits && $dto->activeUnitName !== null && $dto->activeUnitName !== '') {
-            $this->lbl_active_unit
-                ->text($this->t('.labels.active_unit_badge', ['unit' => $dto->activeUnitName]))
-                ->visible(true);
-        } else {
-            $this->lbl_active_unit->visible(false);
-        }
-
         $otherMemberships = $this->service->formatOtherMemberships($dto->unitsWithRoles, $dto->activeUnitSlug);
-        if ($otherMemberships !== []) {
-            $this->lbl_other_units
-                ->text($this->t('.labels.other_units_prefix').': '.implode(' | ', $otherMemberships))
-                ->visible(true);
-        } else {
-            $this->lbl_other_units->visible(false);
-        }
+        $this->txt_other_units->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
 
         $this->chk_send_reset_email->checked(false)->visible(true);
         $this->chk_send_verification_email->checked(false)->visible(! $dto->emailVerified);
@@ -136,6 +129,8 @@ class UsersManager extends MasterDetailScreen
         $this->state_active_unit_id = null;
         $this->state_editing_lobby_user = false;
 
+        $this->upl_profile_image->clear();
+
         $this->input_name->value('');
         $this->input_email->value('');
         $this->input_password->value('')->visible(true)->required(true);
@@ -143,19 +138,13 @@ class UsersManager extends MasterDetailScreen
 
         $options = $this->service->getRoleOptions();
         $defaultRoles = $options !== [] ? [$options[0]['value']] : [];
-        $this->chk_roles->options($options)->selectedValues($defaultRoles);
+        $this->chk_roles
+            ->label($this->resolveRolesLabel($this->service->resolveActiveUnitLabel()))
+            ->options($options)
+            ->selectedValues($defaultRoles);
 
         $this->lbl_lobby_banner->visible(false);
-        $this->lbl_other_units->visible(false);
-
-        $activeUnitLabel = $this->service->resolveActiveUnitLabel();
-        if ($activeUnitLabel !== null) {
-            $this->lbl_active_unit
-                ->text($this->t('.labels.active_unit_badge', ['unit' => $activeUnitLabel]))
-                ->visible(true);
-        } else {
-            $this->lbl_active_unit->visible(false);
-        }
+        $this->txt_other_units->value('');
 
         $this->chk_send_reset_email->checked(false)->visible(false);
         $this->chk_send_verification_email->checked(true)->visible(true);
@@ -233,7 +222,10 @@ class UsersManager extends MasterDetailScreen
                 return;
             }
 
+            $resolvedProfileImage = $this->resolveUploadedImage($this->upl_profile_image, $params, null);
+
             $dto = new UserDetailDTO(
+                profileImage: $resolvedProfileImage,
                 name: $name,
                 email: $email,
                 password: $password,
@@ -277,8 +269,12 @@ class UsersManager extends MasterDetailScreen
             return;
         }
 
+        $current = $this->service->findDetail($this->state_selected_id);
+        $resolvedProfileImage = $this->resolveUploadedImage($this->upl_profile_image, $params, $current?->profileImage);
+
         $dto = new UserDetailDTO(
             id: (int) $this->state_selected_id,
+            profileImage: $resolvedProfileImage,
             name: $name,
             email: $email,
             roles: $roles,
@@ -505,5 +501,14 @@ class UsersManager extends MasterDetailScreen
         }
 
         return array_values(array_unique($roles));
+    }
+
+    protected function resolveRolesLabel(?string $unitName): string
+    {
+        if ($unitName !== null && trim($unitName) !== '') {
+            return $this->t('.fields.roles.label_in_unit', ['unit' => trim($unitName)]);
+        }
+
+        return $this->t('.fields.roles.label');
     }
 }

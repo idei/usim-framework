@@ -11,8 +11,6 @@ return [
         'empty_title' => 'No user selected',
         'empty_description' => 'Select a user from the left panel to inspect or edit their details, or create a new user.',
         'lobby_banner' => '⚠️ Pending approval: this user is currently in the Lobby waiting to be assigned to an operational unit.',
-        'active_unit_badge' => 'Active unit: :unit',
-        'other_units_prefix' => 'Other unit memberships',
     ],
 
     'actions' => [
@@ -42,6 +40,13 @@ return [
     ],
 
     'fields' => [
+        'other_units' => [
+            'label' => 'Other unit memberships',
+            'placeholder' => 'No other unit memberships',
+        ],
+        'profile_image' => [
+            'label' => 'Profile image',
+        ],
         'name' => [
             'label' => 'Full name',
             'placeholder' => 'e.g. Jane Doe',
@@ -60,6 +65,7 @@ return [
         ],
         'roles' => [
             'label' => 'Assigned roles',
+            'label_in_unit' => 'Roles in :unit',
         ],
         'send_reset_email' => [
             'label' => 'Send password reset email',

@@ -11,8 +11,6 @@ return [
         'empty_title' => 'Ningún usuario seleccionado',
         'empty_description' => 'Selecciona un usuario en el panel izquierdo para ver o editar su perfil, o crea uno nuevo.',
         'lobby_banner' => '⚠️ Aprobación pendiente: este usuario se encuentra en Espera (Lobby) aguardando asignación a una unidad.',
-        'active_unit_badge' => 'Unidad activa: :unit',
-        'other_units_prefix' => 'Otras membresías',
     ],
 
     'actions' => [
@@ -42,6 +40,13 @@ return [
     ],
 
     'fields' => [
+        'other_units' => [
+            'label' => 'Otras membresías',
+            'placeholder' => 'Sin otras membresías',
+        ],
+        'profile_image' => [
+            'label' => 'Imagen de perfil',
+        ],
         'name' => [
             'label' => 'Nombre completo',
             'placeholder' => 'Ej: María Pérez',
@@ -60,6 +65,7 @@ return [
         ],
         'roles' => [
             'label' => 'Roles asignados',
+            'label_in_unit' => 'Roles en :unit',
         ],
         'send_reset_email' => [
             'label' => 'Enviar correo de restablecimiento de contraseña',

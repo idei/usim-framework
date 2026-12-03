@@ -2437,7 +2437,7 @@ class UIRenderer {
                 }
             }
 
-            // Label / icon (buttons)
+            // Label / icon (buttons and fallback for labeled form components)
             if (changes.label !== undefined || changes.icon !== undefined || changes.icon_position !== undefined) {
                 const btnComponent = componentId ? this.components?.get(String(componentId)) : null;
                 if (btnComponent && typeof btnComponent._applyContent === 'function') {
@@ -2445,8 +2445,19 @@ class UIRenderer {
                     if (changes.icon !== undefined) btnComponent.config.icon = changes.icon;
                     if (changes.icon_position !== undefined) btnComponent.config.icon_position = changes.icon_position;
                     btnComponent._applyContent(element);
-                } else {
-                    element.textContent = changes.label ?? element.textContent;
+                } else if (!handledByComponentUpdate) {
+                    if (element.tagName === 'BUTTON') {
+                        element.textContent = changes.label ?? element.textContent;
+                    } else if (changes.label !== undefined) {
+                        const labelEl = element.querySelector(
+                            '.ui-checkbox-group-title, .ui-checkbox-label, .ui-input-label, .ui-select-label, .ui-textarea-label, .ui-uploader-label, label'
+                        );
+                        if (labelEl) {
+                            labelEl.textContent = changes.label ?? '';
+                        } else if (element.children.length === 0) {
+                            element.textContent = changes.label ?? element.textContent;
+                        }
+                    }
                 }
             }
 

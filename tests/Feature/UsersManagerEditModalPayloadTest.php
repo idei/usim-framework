@@ -32,3 +32,64 @@ it('populates the master-detail form when root selects a user in UsersManager', 
 
     $ui->assertNoIssues();
 });
+
+it('hydrates, preserves, and clears compact 1:1 profile_image via single Uploader in UsersManager', function () {
+    /** @var \Tests\TestCase $this */
+    $rootUser = $this->createRootUser();
+    $targetUser = $this->createDefaultUser();
+    $targetUser->profile_image = 'avatar-initial.png';
+    $targetUser->save();
+
+    $this->actingAs($rootUser);
+
+    $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
+
+    $ui->action('lst_items', 'item_selected', [
+        'selected' => [$targetUser->id],
+    ])->assertOk();
+
+    $uplData = $ui->component('upl_profile_image')->data();
+    expect($uplData['existing_file'] ?? null)->toContain('uploads/images/avatar-initial.png');
+    expect($uplData['aspect_ratio'] ?? null)->toBe('1:1');
+    expect($uplData['size_level'] ?? null)->toBe(1);
+    expect($uplData['remove_action'] ?? null)->toBe('clear_media');
+
+    // Saving without a new upload preserves the existing profile_image
+    $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Updated Name',
+        'input_email' => $targetUser->email,
+        'chk_roles' => ['user'],
+    ])->assertOk();
+
+    $targetUser->refresh();
+    expect($targetUser->name)->toBe('Updated Name');
+    expect($targetUser->profile_image)->toBe('avatar-initial.png');
+
+    // Clearing via remove_action + cancel restores preview without mutating DB
+    $ui->action('upl_profile_image', 'clear_media', [
+        'component' => 'upl_profile_image',
+    ])->assertOk();
+
+    expect($ui->component('upl_profile_image')->data()['existing_file'] ?? null)->toBeNull();
+
+    $ui->action('btn_cancel', 'cancel_detail')->assertOk();
+    expect($ui->component('upl_profile_image')->data()['existing_file'] ?? null)
+        ->toContain('uploads/images/avatar-initial.png');
+    expect($targetUser->fresh()->profile_image)->toBe('avatar-initial.png');
+
+    // Clearing via remove_action + save persists null profile_image
+    $ui->action('upl_profile_image', 'clear_media', [
+        'component' => 'upl_profile_image',
+    ])->assertOk();
+
+    $ui->action('btn_save', 'save_detail', [
+        'input_name' => 'Updated Name',
+        'input_email' => $targetUser->email,
+        'chk_roles' => ['user'],
+    ])->assertOk();
+
+    expect($targetUser->fresh()->profile_image)->toBeNull();
+    expect($ui->component('upl_profile_image')->data()['existing_file'] ?? null)->toBeNull();
+
+    $ui->assertNoIssues();
+});
