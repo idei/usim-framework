@@ -534,9 +534,6 @@ return [
             \App\UI\Screens\HolaContexto::class => [
                 'visible' => false,
             ],
-            \App\UI\Screens\Prueba::class => [
-                'visible' => false,
-            ],
             \App\UI\Screens\Demo\AddressForm::class => [
                 'visible' => false,
             ],
