@@ -12,6 +12,15 @@ class UploaderComponent extends UIComponent {
     constructor(id, config) {
         super(id, config);
         this.uploadedFiles = []; // Array de archivos subidos {temp_id, filename, size, type, ...}
+        this.dropzone = null;
+        this.fileList = null;
+        this.minimizedTrigger = null;
+        this.overlay = null;
+        this.overlayTitleEl = null;
+        this.overlayBody = null;
+        this.isOverlayOpen = false;
+        this._currentPreviewObjectUrl = null;
+        this._boundEscHandler = null;
 
         // Calcular dimensiones del dropzone según aspect_ratio y size_level
         this.dropzoneDimensions = this.calculateDropzoneDimensions();
@@ -75,9 +84,19 @@ class UploaderComponent extends UIComponent {
             dropzone.classList.add('ui-uploader-single-image-mode');
             dropzone.classList.add(this.config.aspect_ratio ? 'ui-uploader-fixed-aspect' : 'ui-uploader-free-aspect');
         }
-        container.appendChild(dropzone);
+        this.dropzone = dropzone;
 
-        // Input hidden para almacenar temp_ids
+        // Modo minimizado: mostrar botón compacto con miniatura que abre overlay JS con el uploader completo
+        if (this.config.minimized === true) {
+            container.classList.add('ui-uploader-minimized');
+            this.minimizedTrigger = this.createMinimizedTrigger();
+            container.appendChild(this.minimizedTrigger);
+            this.syncMinimizedTrigger();
+        } else {
+            container.appendChild(dropzone);
+        }
+
+        // Input hidden para almacenar temp_ids (siempre dentro del formulario para collectContextValues)
         const hiddenInput = document.createElement('input');
         hiddenInput.type = 'hidden';
         hiddenInput.name = this.config.name ? `${this.config.name}_temp_ids` : `uploader_${this.id}_temp_ids`;
@@ -86,6 +105,250 @@ class UploaderComponent extends UIComponent {
         container.appendChild(hiddenInput);
 
         return container;
+    }
+
+    createMinimizedTrigger() {
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'ui-uploader-minimized-trigger';
+        if (this.config.aspect_ratio) {
+            trigger.classList.add('ui-uploader-minimized-fixed-aspect');
+        }
+
+        const dims = this.calculateMinimizedDimensions();
+        trigger.style.width = `${dims.width}px`;
+        trigger.style.height = `${dims.height}px`;
+
+        const labelText = this.config.label || 'Upload';
+        trigger.title = labelText;
+        trigger.setAttribute('aria-label', labelText);
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        trigger.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.openOverlay();
+        });
+
+        return trigger;
+    }
+
+    calculateMinimizedDimensions() {
+        const baseHeight = 42;
+        const aspectRatio = this.config.aspect_ratio;
+
+        if (!aspectRatio) {
+            return { width: baseHeight, height: baseHeight };
+        }
+
+        const [wRatio, hRatio] = aspectRatio.split(':').map(Number);
+        if (!wRatio || !hRatio) {
+            return { width: baseHeight, height: baseHeight };
+        }
+
+        const computedWidth = Math.round(baseHeight * (wRatio / hRatio));
+        const clampedWidth = Math.max(36, Math.min(96, computedWidth));
+
+        return { width: clampedWidth, height: baseHeight };
+    }
+
+    ensureOverlay() {
+        if (this.overlay) {
+            return this.overlay;
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'ui-uploader-overlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('data-uploader-overlay-for', String(this.id));
+
+        const dialog = document.createElement('div');
+        dialog.className = 'ui-uploader-overlay-dialog';
+
+        const header = document.createElement('div');
+        header.className = 'ui-uploader-overlay-header';
+
+        const title = document.createElement('span');
+        title.className = 'ui-uploader-overlay-title';
+        title.textContent = this.config.label || '';
+        this.overlayTitleEl = title;
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'ui-uploader-overlay-close';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.closeOverlay();
+        });
+
+        header.appendChild(title);
+        header.appendChild(closeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'ui-uploader-overlay-body';
+        if (this.dropzone) {
+            body.appendChild(this.dropzone);
+        }
+        this.overlayBody = body;
+
+        dialog.appendChild(header);
+        dialog.appendChild(body);
+        overlay.appendChild(dialog);
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) {
+                this.closeOverlay();
+            }
+        });
+
+        this.overlay = overlay;
+        return overlay;
+    }
+
+    openOverlay() {
+        if (this.isOverlayOpen) {
+            return;
+        }
+
+        const overlay = this.ensureOverlay();
+        if (this.overlayTitleEl) {
+            this.overlayTitleEl.textContent = this.config.label || '';
+        }
+        if (this.dropzone && this.overlayBody && !this.overlayBody.contains(this.dropzone)) {
+            this.overlayBody.appendChild(this.dropzone);
+        }
+
+        if (!overlay.isConnected) {
+            document.body.appendChild(overlay);
+        }
+        overlay.classList.add('is-open');
+        this.isOverlayOpen = true;
+
+        if (this.minimizedTrigger) {
+            this.minimizedTrigger.setAttribute('aria-expanded', 'true');
+        }
+
+        this._boundEscHandler = (e) => {
+            if (e.key === 'Escape') {
+                // No cerrar si ImageCropEditor está abierto encima
+                if (document.querySelector('.crop-modal-overlay, .image-crop-overlay')) {
+                    return;
+                }
+                this.closeOverlay();
+            }
+        };
+        document.addEventListener('keydown', this._boundEscHandler);
+    }
+
+    closeOverlay() {
+        if (!this.isOverlayOpen) {
+            return;
+        }
+
+        this.isOverlayOpen = false;
+        if (this.overlay) {
+            this.overlay.classList.remove('is-open');
+            if (this.overlay.isConnected) {
+                this.overlay.remove();
+            }
+        }
+
+        if (this._boundEscHandler) {
+            document.removeEventListener('keydown', this._boundEscHandler);
+            this._boundEscHandler = null;
+        }
+
+        if (this.minimizedTrigger) {
+            this.minimizedTrigger.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    _setUploadedPreviewFromFile(file) {
+        this._revokeUploadedPreviewUrl();
+        if (file && typeof file.type === 'string' && file.type.startsWith('image/') && typeof URL?.createObjectURL === 'function') {
+            this._currentPreviewObjectUrl = URL.createObjectURL(file);
+        }
+    }
+
+    _revokeUploadedPreviewUrl() {
+        if (this._currentPreviewObjectUrl) {
+            if (typeof URL?.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this._currentPreviewObjectUrl);
+            }
+            this._currentPreviewObjectUrl = null;
+        }
+    }
+
+    _getActiveThumbnailUrl() {
+        if (this.uploadedFiles.length > 0) {
+            if (this._currentPreviewObjectUrl) {
+                return this._currentPreviewObjectUrl;
+            }
+            const last = this.uploadedFiles[this.uploadedFiles.length - 1];
+            if (last?.url || last?.preview_url) {
+                return last.url || last.preview_url;
+            }
+        }
+
+        if (typeof this.config.existing_file === 'string' && this.config.existing_file.trim() !== '') {
+            return this.config.existing_file;
+        }
+
+        return null;
+    }
+
+    syncMinimizedTrigger() {
+        if (!this.minimizedTrigger) {
+            return;
+        }
+
+        const labelText = this.config.label || 'Upload';
+        this.minimizedTrigger.title = labelText;
+        this.minimizedTrigger.setAttribute('aria-label', labelText);
+        this.minimizedTrigger.innerHTML = '';
+
+        const thumbUrl = this._getActiveThumbnailUrl();
+        if (thumbUrl) {
+            const img = document.createElement('img');
+            img.className = 'ui-uploader-minimized-thumb';
+            img.src = thumbUrl;
+            img.alt = labelText;
+            this.minimizedTrigger.appendChild(img);
+            this.minimizedTrigger.classList.add('has-preview');
+        } else {
+            const placeholder = document.createElement('span');
+            placeholder.className = 'ui-uploader-minimized-placeholder';
+            placeholder.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+            this.minimizedTrigger.appendChild(placeholder);
+            this.minimizedTrigger.classList.remove('has-preview');
+        }
+
+        if (!this.isSingleImageMode && this.uploadedFiles.length > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'ui-uploader-minimized-badge';
+            badge.textContent = String(this.uploadedFiles.length);
+            this.minimizedTrigger.appendChild(badge);
+        }
+    }
+
+    _getFileListElement() {
+        return this.fileList || document.querySelector(`[data-uploader-list="${this.id}"]`);
+    }
+
+    _getDropzoneContentElement() {
+        return this.dropzone?.querySelector('.ui-uploader-dropzone-content')
+            || document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+    }
+
+    destroy() {
+        this.closeOverlay();
+        this._revokeUploadedPreviewUrl();
+        this.overlay = null;
+        this.overlayBody = null;
+        this.overlayTitleEl = null;
     }
 
     createDropZone() {
@@ -130,6 +393,8 @@ class UploaderComponent extends UIComponent {
         fileList.className = 'ui-uploader-file-list';
         fileList.setAttribute('data-uploader-list', this.id);
         dropzone.appendChild(fileList);
+        this.fileList = fileList;
+        this.dropzone = dropzone;
 
         // Si hay archivo existente, mostrarlo
         if (this.config.existing_file) {
@@ -333,15 +598,17 @@ class UploaderComponent extends UIComponent {
 
         // Crear item en la lista (con estado "uploading")
         const fileItem = this.createFileItem(file, 'uploading');
-        const fileList = document.querySelector(`[data-uploader-list="${this.id}"]`);
+        const fileList = this._getFileListElement();
         if (this.isSingleImageMode && fileList) {
             fileList.innerHTML = '';
         }
-        fileList.appendChild(fileItem);
+        if (fileList) {
+            fileList.appendChild(fileItem);
+        }
 
         // Ocultar contenido del dropzone si es modo imagen única
         if (this.isSingleImageMode) {
-            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            const dropzoneContent = this._getDropzoneContentElement();
             if (dropzoneContent) {
                 dropzoneContent.style.display = 'none';
             }
@@ -384,7 +651,9 @@ class UploaderComponent extends UIComponent {
 
                 // Agregar a lista de archivos subidos
                 this.uploadedFiles.push(result.data);
+                this._setUploadedPreviewFromFile(file);
                 this.updateHiddenInput();
+                this.syncMinimizedTrigger();
             } else {
                 this.updateFileItem(fileItem, { original_filename: file.name }, 'error');
                 this.showError(result.message || 'Error al subir archivo');
@@ -599,11 +868,15 @@ class UploaderComponent extends UIComponent {
 
                 // Remover de array
                 this.uploadedFiles = this.uploadedFiles.filter(f => f.temp_id !== tempId);
+                if (this.uploadedFiles.length === 0) {
+                    this._revokeUploadedPreviewUrl();
+                }
                 this.updateHiddenInput();
+                this.syncMinimizedTrigger();
 
                 // Mostrar contenido del dropzone si es modo imagen única y no quedan archivos
                 if (this.isSingleImageMode && this.uploadedFiles.length === 0) {
-                    const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+                    const dropzoneContent = this._getDropzoneContentElement();
                     if (dropzoneContent) {
                         dropzoneContent.style.display = '';
                     }
@@ -646,7 +919,9 @@ class UploaderComponent extends UIComponent {
         error.className = 'ui-uploader-error';
         error.textContent = message;
 
-        const container = this.element || document.querySelector(`[data-component-id="${this.id}"]`);
+        const container = (this.isOverlayOpen && this.overlayBody)
+            ? this.overlayBody
+            : (this.element || document.querySelector(`[data-component-id="${this.id}"]`));
         if (container) {
             container.appendChild(error);
             setTimeout(() => error.remove(), 5000);
@@ -671,6 +946,10 @@ class UploaderComponent extends UIComponent {
             if (labelEl) {
                 labelEl.textContent = changes.label || '';
             }
+            if (this.overlayTitleEl) {
+                this.overlayTitleEl.textContent = changes.label || '';
+            }
+            this.syncMinimizedTrigger();
         }
 
         if (changes.existing_file !== undefined) {
@@ -681,18 +960,22 @@ class UploaderComponent extends UIComponent {
 
         if (changes.visible !== undefined && container) {
             container.style.display = changes.visible ? '' : 'none';
+            if (!changes.visible) {
+                this.closeOverlay();
+            }
         }
     }
 
     clearFiles() {
         // Limpiar array de archivos
         this.uploadedFiles = [];
+        this._revokeUploadedPreviewUrl();
 
         // Actualizar input hidden
         this.updateHiddenInput();
 
         // Limpiar lista visual
-        const fileList = document.querySelector(`[data-uploader-list="${this.id}"]`);
+        const fileList = this._getFileListElement();
         if (fileList) {
             fileList.innerHTML = '';
         }
@@ -701,11 +984,13 @@ class UploaderComponent extends UIComponent {
         if (this.config.existing_file && fileList) {
             this.showExistingFile(this.config.existing_file, fileList);
         } else {
-            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            const dropzoneContent = this._getDropzoneContentElement();
             if (dropzoneContent) {
                 dropzoneContent.style.display = '';
             }
         }
+
+        this.syncMinimizedTrigger();
 
         console.log(`🗑️ Uploader ${this.id} cleared`);
     }
@@ -746,8 +1031,7 @@ class UploaderComponent extends UIComponent {
 
         // Ocultar contenido del dropzone si es modo imagen única
         if (this.isSingleImageMode) {
-            const root = this.element || document.querySelector(`[data-component-id="${this.id}"]`);
-            const dropzoneContent = root?.querySelector('.ui-uploader-dropzone-content');
+            const dropzoneContent = this._getDropzoneContentElement();
             if (dropzoneContent) {
                 dropzoneContent.style.display = 'none';
             }
@@ -774,13 +1058,16 @@ class UploaderComponent extends UIComponent {
      */
     setExistingFile(url) {
         // Actualizar config
-        this.config.existing_file = url;        // Limpiar archivos subidos
+        this.config.existing_file = url;
+        // Limpiar archivos subidos
         this.uploadedFiles = [];
+        this._revokeUploadedPreviewUrl();
         this.updateHiddenInput();
 
         // Obtener fileList
-        const fileList = document.querySelector(`[data-uploader-list="${this.id}"]`);
+        const fileList = this._getFileListElement();
         if (!fileList) {
+            this.syncMinimizedTrigger();
             console.warn('⚠️ File list not found for uploader:', this.id);
             return;
         }
@@ -792,11 +1079,13 @@ class UploaderComponent extends UIComponent {
         if (url) {
             this.showExistingFile(url, fileList);
         } else {
-            const dropzoneContent = document.querySelector(`[data-component-id="${this.id}"] .ui-uploader-dropzone-content`);
+            const dropzoneContent = this._getDropzoneContentElement();
             if (dropzoneContent) {
                 dropzoneContent.style.display = '';
             }
         }
+
+        this.syncMinimizedTrigger();
     }    /**
      * Calcular dimensiones del dropzone según aspect_ratio y size_level
      */

@@ -1,6 +1,6 @@
 # Master-Detail CRUD & DTO Scaffolding (`usim:crud` & `usim:dto`) — AI Technical Reference & Guardrails
 
-Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.29.0+).
+Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.30.0+).
 
 ---
 
@@ -54,6 +54,7 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
     - **`image` fields (`#[CrudField(type: 'image', aspect: null|'W:H')]`, `--fields="photo:image?,avatar:image_1_1?,banner:image_16_9?,cover:image(16:9)?"`, or properties named `image`/`photo`/`avatar`/`thumbnail`/`cover`/`picture`):**
       - Default `aspect` is `null` (unconstrained proportions, `object-fit: contain`, no forced cropper). Passing `image_{x}_{y}` or `image(x:y)` (positive integers `1..100`) sets `aspect: '{x}:{y}'` (`object-fit: cover` + `ImageCropEditor`).
       - On mutable screens (`!$field->readonly`): renders **only** `protected Uploader $upl_<snake>` (`storage: uploads/images, remove_action: clear_media, allowed_types: ['image/*'], max_files: 1, multiple: false`), hydrated via `$this->upl_<snake>->clear()->existingFile($dto-><prop>)` (which resolves relative filenames via `ImageSourceResolver`). Clicking `×` on an existing preview dispatches USIM action `clear_media` (`onClearMedia(string $component)`), recording `$this->state_cleared_media[$name] = true` in the server snapshot without adding hidden DOM inputs and deferring physical `UploadService::deleteFile()` until `onSaveDetail()` (`$this->resolveUploadedImage($this->upl_<snake>, $request->all(), $current?-><prop>)`).
+      - Optional compact inline mode (`Uploader::minimized(true)` / YAML `minimized: true`, default `false`): renders a `42px`-tall aspect-aware thumbnail trigger button inside the form (keeping `<input type="hidden" name="*_temp_ids">` inside the form container so `Save` collects uploads normally) and opens the full dropzone inside a standalone client-side JS overlay (`z-index: 9000`, below `ImageCropEditor` at `10000`, independent of USIM's server modal state) with automatic `destroy()` cleanup. Ideal for inline avatars in compact grids (e.g. `cols: [1fr, 1fr, auto]`).
       - On read-only screens (or `readonly: true`): renders only `protected Image $img_<snake>` (no `Uploader` or `×` remove action).
 - **Extensible `CrudWidgetRegistry` (`Idei\Usim\Console\Commands\Support\Crud\Widgets\*`):**
   - Registered as a singleton in `UsimServiceProvider` and shared by `FieldSpecificationParser`, `CrudSchemaInspector`, and `CrudStubRenderer`.

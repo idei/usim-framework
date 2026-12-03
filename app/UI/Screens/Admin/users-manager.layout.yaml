@@ -30,15 +30,16 @@ grid:
         padding: l
         visible: false
         grid:
-          cols: [1fr, 1fr]
+          cols: [1fr, 1fr, auto]
           gap: m
-          default_span: 2
+          default_span: 3
           children:
-            - lbl_lobby_banner:            { span: 2, style: warning, visible: false }
+            - lbl_lobby_banner:            { span: 3, style: warning, visible: false }
             - input_name:                  { span: 1, required: true, autocomplete: off, width: full }
             - input_email:                 { span: 1, type: email, required: true, autocomplete: off, width: full }
+            - upl_profile_image:           { span: 1, minimized: true, label: .fields.profile_image.label, storage: uploads/images, remove_action: clear_media, aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
             - input_password:              { span: 1, type: password, autocomplete: new-password, width: full, visible: false }
-            - input_password_confirmation: { span: 1, type: password, autocomplete: new-password, width: full, visible: false }
+            - input_password_confirmation: { span: 2, type: password, autocomplete: new-password, width: full, visible: false }
             - cnt_roles_box:
                 span: 1
                 appearance: subtle
@@ -47,12 +48,11 @@ grid:
                   cols: [1fr]
                   children:
                     - chk_roles: { required: true, layout: vertical }
-            - txt_other_units:             { span: 1, readonly: true, width: full }
+            - txt_other_units:             { span: 2, readonly: true, width: full }
             - chk_send_reset_email:        { span: 1, visible: false }
-            - chk_send_verification_email: { span: 1, visible: false }
-            - upl_profile_image:           { span: 2, justify: center, label: .fields.profile_image.label, storage: uploads/images, remove_action: clear_media, aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 1 }
+            - chk_send_verification_email: { span: 2, visible: false }
             - cnt_form_actions:
-                span: 2
+                span: 3
                 grid:
                   cols: [auto, auto]
                   gap: s

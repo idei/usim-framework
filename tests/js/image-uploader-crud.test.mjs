@@ -377,3 +377,129 @@ test('UploaderComponent renders existing_file with remove button, dispatches rem
     const dropzoneContent = bannerDropzone.querySelector('.ui-uploader-dropzone-content');
     assert.equal(dropzoneContent.style.display, '');
 });
+
+test('UploaderComponent minimized mode renders compact thumbnail button, opens standalone JS overlay, and syncs previews across uploads and diffs', async () => {
+    const dom = createDomEnvironment(async (url, options) => {
+        if (String(url).includes('/api/upload/temporary') && options?.method === 'POST') {
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: () => 'application/json' },
+                json: async () => ({
+                    success: true,
+                    data: {
+                        temp_id: 'temp-min-001',
+                        filename: 'avatar-new.png',
+                    },
+                }),
+            };
+        }
+
+        return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ success: true, data: {} }),
+        };
+    });
+
+    const { document, UIRenderer, KeyboardEvent, File } = dom.window;
+    const renderer = new UIRenderer();
+
+    renderer.handleUIUpdate({
+        500: {
+            type: 'container',
+            parent: 'main',
+            name: 'cnt_detail_form',
+            _order: 1,
+        },
+        501: {
+            type: 'uploader',
+            parent: 500,
+            name: 'upl_profile_image',
+            label: 'Profile image',
+            allowed_types: ['image/*'],
+            accept: 'image/*',
+            max_files: 1,
+            multiple: false,
+            max_size: 5,
+            aspect_ratio: '1:1',
+            size_level: 2,
+            minimized: true,
+            remove_action: 'clear_media',
+            existing_file: 'http://localhost/files/uploads/images/avatar-1.png',
+            reset_version: 0,
+            _order: 1,
+        },
+    });
+
+    const group = document.querySelector('[data-component-id="501"]');
+    assert.ok(group?.classList.contains('ui-uploader-minimized'), 'Minimized class must be applied');
+    assert.equal(group.querySelector('.ui-uploader-dropzone'), null, 'Inline dropzone must not mount inside form when minimized');
+
+    const trigger = group.querySelector('.ui-uploader-minimized-trigger');
+    assert.ok(trigger, 'Compact minimized trigger button must render');
+    assert.equal(trigger.style.width, '42px');
+    assert.equal(trigger.style.height, '42px');
+    assert.equal(
+        trigger.querySelector('img.ui-uploader-minimized-thumb')?.getAttribute('src'),
+        'http://localhost/files/uploads/images/avatar-1.png'
+    );
+
+    // Hidden temp_ids input stays inside the form container for Save context collection
+    const hiddenInput = group.querySelector('input[type="hidden"][name="upl_profile_image_temp_ids"]');
+    assert.ok(hiddenInput, 'Hidden temp_ids input must stay inside the form container');
+    assert.equal(hiddenInput.value, '[]');
+
+    // Overlay is not in DOM until user clicks trigger
+    assert.equal(document.querySelector('.ui-uploader-overlay'), null);
+
+    // Clicking trigger opens standalone JS overlay with full dropzone inside
+    trigger.click();
+    const overlay = document.querySelector('.ui-uploader-overlay');
+    assert.ok(overlay?.classList.contains('is-open'), 'Overlay must open on click');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(overlay.querySelector('.ui-uploader-overlay-title')?.textContent, 'Profile image');
+
+    const dropzone = overlay.querySelector('.ui-uploader-dropzone');
+    assert.ok(dropzone, 'Full dropzone must render inside JS overlay');
+    assert.equal(dropzone.style.width, '192px');
+    assert.equal(dropzone.style.height, '192px');
+    assert.equal(
+        dropzone.querySelector('.ui-uploader-file-existing img')?.getAttribute('src'),
+        'http://localhost/files/uploads/images/avatar-1.png'
+    );
+
+    // Uploading a new file updates temp_ids in form AND updates minimized trigger thumbnail
+    const uploaderInstance = renderer.components.get('501');
+    const newImage = new File(['fake-png-bytes'], 'avatar-new.png', { type: 'image/png' });
+    await uploaderInstance.uploadFile(newImage);
+
+    assert.equal(hiddenInput.value, '["temp-min-001"]');
+    assert.equal(
+        trigger.querySelector('img.ui-uploader-minimized-thumb')?.getAttribute('src'),
+        'blob:http://localhost/fake-preview'
+    );
+
+    // Pressing Escape closes the overlay
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal(document.querySelector('.ui-uploader-overlay'), null);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+
+    // Server diff clearing existing_file while overlay is closed updates trigger to placeholder SVG
+    renderer.handleUIUpdate({
+        501: {
+            existing_file: null,
+            reset_version: 1,
+        },
+    });
+    assert.equal(hiddenInput.value, '[]');
+    assert.equal(trigger.querySelector('img.ui-uploader-minimized-thumb'), null);
+    assert.ok(trigger.querySelector('.ui-uploader-minimized-placeholder svg'), 'Placeholder SVG must show when empty');
+
+    // Re-opening overlay and calling destroy() cleans up overlay from document.body
+    trigger.click();
+    assert.ok(document.querySelector('.ui-uploader-overlay'));
+    uploaderInstance.destroy();
+    assert.equal(document.querySelector('.ui-uploader-overlay'), null);
+});

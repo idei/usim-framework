@@ -55,7 +55,7 @@ php artisan usim:crud Catalog/ProductManager \
 **¿Qué genera automáticamente `Catalog/ProductManager`?**
 1. **DTO tipado (`app/DTOs/Catalog/ProductDTO.php`):** Declara `#[CrudField(type: 'image', aspect: '1:1')] ?string $image`, `#[BelongsTo(CategoryService::class)] int|string|null $categoryId` y `#[BelongsToMany(TagService::class)] array $tagIds`.
 2. **Persistencia desacoplada:** Crea `ProductRepositoryInterface` y `JsonProductRepository` (`storage/app/usim/products.json`) junto con `ProductService`.
-3. **Un único `Uploader` inteligente (con relación de aspecto opcional):** En pantallas editables genera directamente `upl_image` (`storage: uploads/images, remove_action: clear_media, aspect: "1:1"`), que muestra la imagen existente si la hay, incluye el botón `×` para quitarla (con borrado físico diferido en servidor vía `state_cleared_media` recién al guardar, de modo que *Cancelar* restaura la imagen intacta) y abre el `ImageCropEditor` `1:1` al subir otra proporción. Si prefieres proporción libre sin recorte usa `image:image?`, o cualquier relación `image_{x}_{y}` / `image(x:y)` como `banner:image_16_9?`. En pantallas *read-only* genera únicamente el componente `Image`.
+3. **Un único `Uploader` inteligente (con relación de aspecto opcional y modo compacto `minimized`):** En pantallas editables genera directamente `upl_image` (`storage: uploads/images, remove_action: clear_media, aspect: "1:1"`), que muestra la imagen existente si la hay, incluye el botón `×` para quitarla (con borrado físico diferido en servidor vía `state_cleared_media` recién al guardar, de modo que *Cancelar* restaura la imagen intacta) y abre el `ImageCropEditor` `1:1` al subir otra proporción. Si prefieres proporción libre sin recorte usa `image:image?`, o cualquier relación `image_{x}_{y}` / `image(x:y)` como `banner:image_16_9?`. Para formularios compactos (por ejemplo, un avatar en línea junto a `input_name` / `input_email` en una grilla `cols: [1fr, 1fr, auto]`), añade `minimized: true` en el YAML (o `->minimized()` en PHP): renderiza un botón miniatura de `42px` de alto que, al hacer clic, abre el dropzone completo en un overlay JS independiente del protocolo de modales de USIM (`Escape`, clic fuera o `×` para cerrar), sincronizando la miniatura al instante. En pantallas *read-only* genera únicamente el componente `Image`.
 4. **Relaciones listas para usar:** Genera `sel_category_id` (`Select` hidratado desde `CategoryService` con validación inline de errores) y `lst_tag_ids` (`ItemList` múltiple buscable conectado a `TagService`), más `SaveProductManagerRequest` y el test en Pest.
 5. **Menú automático por carpeta:** Con `$menu->autoDiscover()` en `MainMenu`, el grupo dropdown **`Catalog`** aparece automáticamente en la Activity Bar (`left_panel`) y en `MenuDropdown` para todo usuario con permisos (personalizable en `config/usim.php['navigation']`, ver [NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)).
 
@@ -330,6 +330,17 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 | `tagIds:many(Catalog/TagService)` | `belongsToMany(...)`, `belongs_to_many(...)` | `array = []` | `ItemList` múltiple (`lst_*`, `#[BelongsToMany]`) | Sí (`sometimes\|array`) |
 
 > **Validación estricta del DSL:** `FieldSpecificationParser` rechaza tipos desconocidos o con typos (ej. `flaot`), nombres de propiedades PHP inválidos o duplicados, comas vacías/finales, paréntesis desbalanceados, `bool?`, `many(...)?` y sintaxis `?tipo` en lugar de `tipo?`.
+>
+> **Tip — `Uploader` compacto en línea (`minimized: true`, v2.30.0):** En formularios donde el avatar o imagen conviene alineado junto a otros inputs sin ocupar espacio vertical extra, agrega `minimized: true` en el `.layout.yaml` (o `->minimized()` en PHP). El componente muestra un botón miniatura de `42px` de alto que abre el dropzone completo en un overlay JS independiente del protocolo de modales de USIM:
+> ```yaml
+> grid:
+>   cols: [1fr, 1fr, auto]
+>   gap: m
+>   children:
+>     - input_name:        { span: 1, required: true, width: full }
+>     - input_email:       { span: 1, type: email, required: true, width: full }
+>     - upl_profile_image: { span: 1, minimized: true, storage: uploads/images, remove_action: clear_media, aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
+> ```
 
 ---
 

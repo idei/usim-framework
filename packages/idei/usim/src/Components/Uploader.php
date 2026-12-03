@@ -42,6 +42,7 @@ class Uploader extends UIComponent
             'remove_action' => null, // Action name al quitar existing_file
             'aspect_ratio' => null, // '1:1', '16:9', '9:16', '4:3', etc.
             'size_level' => 2, // 1-4 (1=128px, 2=192px, 3=256px, 4=320px base)
+            'minimized' => false, // Mostrar como botón compacto con miniatura que abre overlay JS
             'existing_file' => null, // URL o filename de archivo existente para mostrar en preview
             'reset_version' => 0, // Monotonic counter to force client-side uploader clear via diff
         ];
@@ -167,6 +168,15 @@ class Uploader extends UIComponent
         $level = max(1, min(4, $level)); // Clamp entre 1-4
 
         return $this->setConfig('size_level', $level);
+    }
+
+    /**
+     * Render the uploader as a compact thumbnail button that opens the full dropzone
+     * inside a lightweight client-side JS overlay on click.
+     */
+    public function minimized(bool $minimized = true): self
+    {
+        return $this->setConfig('minimized', $minimized);
     }
 
     // ========== SHORTCUTS ==========

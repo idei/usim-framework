@@ -6,6 +6,18 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v2.30.0)
+- **Minimized `Uploader` Mode with Standalone JS Overlay (`Uploader::minimized()`, `uploader/index.js`, `uploader/index.css`)**:
+  - Added `'minimized' => false` default config and fluent `Uploader::minimized(bool $minimized = true)` (usable declaratively in `.layout.yaml` as `minimized: true`).
+  - When enabled, renders a compact thumbnail button (`42px` height, aspect-aware width) inside the form—displaying the stored/uploaded image preview or a clean SVG placeholder—while keeping `<input type="hidden" name="*_temp_ids">` inside the form container so `collectContextValues()` submits pending uploads unchanged.
+  - Clicking the button opens a lightweight, client-side JS overlay (`z-index: 9000`, layered below `ImageCropEditor` at `10000` and completely independent of USIM's server-driven modal protocol) hosting the full dropzone (drag & drop, crop editor, preview, `remove_action`), with close via `×`, backdrop click, or `Escape` (guarded while `ImageCropEditor` is open), real-time thumbnail synchronization across uploads/removals/diffs, and DOM cleanup in `destroy()`.
+  - Adopted `minimized: true` in `UsersManager` (`app/UI/Screens/Admin/users-manager.layout.yaml`) using a 3-column grid (`cols: [1fr, 1fr, auto]`) with `upl_profile_image` aligned inline to the right of `input_email`, alongside always-visible `txt_other_units` and contextual `chk_roles` unit labels.
+
+### Fixed (v2.30.0)
+- **Incremental `label` diffs wiping out form component DOM & reactive `Checkbox` updates (`ui-renderer.js`, `checkbox/index.js`)**:
+  - Fixed `UIRenderer::updateComponent()` fallback for `changes.label`, which previously executed `element.textContent = changes.label` directly on non-button container elements (wiping out all child `<input type="checkbox">` elements when a checkbox group's label changed dynamically). It now skips components defining `update()` and otherwise targets only inner `<label>` elements.
+  - Implemented `UsimCheckboxComponent::update(changes)` supporting incremental diffs for `label`, `options`, `selected_values`, `value`, `checked`, `disabled`, `required`, `layout`, and `error_message` without destroying checkbox inputs (covered by `tests/js/checkbox-component.test.mjs`).
+
 ### Added (v2.29.0)
 - **Single-Component `Uploader` Media UX & Configurable Aspect Ratios in `usim:crud` / `usim:dto` (`Uploader`, `ImageWidget`, `FieldSpecificationParser`, `CrudField`, `InteractsWithMasterDetail`)**:
   - Replaced the composite `cnt_media_<field>` (`Image` + `Uploader` side-by-side) layout on mutable Master-Detail screens with a **single `Uploader` component** (`protected Uploader $upl_<snake>;`) that renders the stored image preview directly inside the dropzone (`existingFile($dto-><prop>)`), shows a `×` remove button (`e.stopPropagation()`), and reserves `Image` (`protected Image $img_<snake>;`) strictly for read-only explorers or `readonly: true` fields.

@@ -51,7 +51,8 @@ it('hydrates, preserves, and clears compact 1:1 profile_image via single Uploade
     $uplData = $ui->component('upl_profile_image')->data();
     expect($uplData['existing_file'] ?? null)->toContain('uploads/images/avatar-initial.png');
     expect($uplData['aspect_ratio'] ?? null)->toBe('1:1');
-    expect($uplData['size_level'] ?? null)->toBe(1);
+    expect($uplData['size_level'] ?? null)->toBe(2);
+    expect($uplData['minimized'] ?? null)->toBeTrue();
     expect($uplData['remove_action'] ?? null)->toBe('clear_media');
 
     // Saving without a new upload preserves the existing profile_image

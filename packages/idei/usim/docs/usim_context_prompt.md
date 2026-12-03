@@ -36,13 +36,13 @@ Created with fluent builders, for example:
 - `UI::textarea(...)` (plain multi-line text only; do NOT call removed `markdown()`/`plainText()`/`mode()` methods)
 - `UI::richText(...)` (WYSIWYG HTML editor powered by lazy-loaded SunEditor v3 with `basicToolbar()`/`standardToolbar()`/`fullToolbar()`, editable base64 or upload images, char/word counters, `rte_` YAML prefix, and automatic light/dark theme sync; see `RICH_TEXT_AI_REFERENCE.md`)
 - `UI::select(...)`
-- `UI::checkbox(...)`
+- `UI::checkbox(...)` (single checkbox or checkbox group via `options()`/`selectedValues()`; supports reactive incremental `update()` for dynamic `label`, `options`, `selected_values`, `checked`, `disabled`, `required`, and `error_message` without clobbering DOM inputs)
 - `UI::table(...)`
 - `UI::itemList(...)`
 - `UI::itemCard(...)` (preferred over deprecated `UI::card(...)`; first-class standardized card usable standalone or managed inside `CardGrid`, closed typed slots with no raw HTML, theme-safe `Style` borders, `icrd_` YAML prefix; see `CARD_GRID_AI_REFERENCE.md`)
 - `UI::cardGrid(...)` (pure server-driven responsive 2D card grid managing child `ItemCard` components with deterministic IDs `<grid>__card_<itemId>`, wired to `CardListable` or adapted `Listable` over `POST /api/ui-event` so `ComponentDiffer` natively diffs single-card mutations via `$grid->card($id)`, `removeCard()`, `prependCard()`, and `load_more` appends; `grd_` YAML prefix; see `CARD_GRID_AI_REFERENCE.md`)
 - `UI::image(...)`
-- `UI::uploader(...)`
+- `UI::uploader(...)` (supports `storage()`, `existingFile()`, `removeAction('clear_media')`, nullable `aspect()`, `size(1..4)`, and `minimized(true)` / YAML `minimized: true` compact `42px` thumbnail button opening the full dropzone in a standalone client-side JS overlay independent of USIM modals)
 - `UI::menuDropdown(...)` (supports `->floating(true)` and `right-top`/`top-left`/`top-right` viewport-portaled popovers)
 - `UI::navTree(...)` (vertical sidebar navigation with recursive inline collapsible accordions, `getItems()`/`setItems()`, and Activity Bar mode via `compact(true)` + `onGroupClick()` + `activeGroup()`; populated via `MenuBuilder::renderNavTree()`)
 - `UI::split(...)` (resizable/collapsible two-pane container; supports declarative `first:`/`second:` panes, `split_size_target` (`first`/`second`), `collapse_size`, and `hide_divider_when_collapsed` in `.layout.yaml`)
