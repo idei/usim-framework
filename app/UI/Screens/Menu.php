@@ -4,7 +4,6 @@ namespace App\UI\Screens;
 
 use App\Models\User;
 use App\Services\Auth\AuthSessionService;
-use App\Services\Units\UsimUnitsService;
 use App\UI\Navigation\Menus\MainMenu;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Profile;
@@ -13,6 +12,8 @@ use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Enums\AlignItems;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Enums\JustifyContent;
@@ -20,7 +21,6 @@ use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
-use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UIStateManager;
@@ -45,7 +45,7 @@ class Menu extends Screen
 
     public function __construct(
         protected AuthSessionService $authSessionService,
-        protected UsimUnitsService $usimUnitsService
+        protected UnitContextResolverInterface $unitContextResolver
     ) {}
 
     protected MenuDropdown $main_menu;
@@ -94,7 +94,7 @@ class Menu extends Screen
             ->action('toggleTheme')
             ->plain();
 
-        $units = Auth::check() ? $this->usimUnitsService->getAvailableUnits() : collect();
+        $units = $this->availableUnitsCollection();
         $this->unit_menu = $this->buildUnitMenu($units);
 
         $rightSection = UI::container('menu_right_section')
@@ -227,11 +227,14 @@ class Menu extends Screen
             return;
         }
 
-        /** @var User $user */
+        /** @var User|null $user */
         $user = Auth::user();
-        /** @var Collection<int, UsimUnit> $units */
-        $units = $this->usimUnitsService->getAvailableUnits();
-        /** @var UsimUnit|null $unit */
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $units = $this->availableUnitsCollection();
+        /** @var UnitRecord|null $unit */
         $unit = $unitId > 0
             ? $units->firstWhere('id', $unitId)
             : $units->firstWhere('slug', $unitSlug);
@@ -243,7 +246,7 @@ class Menu extends Screen
 
         UIStateManager::setActiveUnit($unit->slug);
 
-        setPermissionsTeamId($unit->id);
+        setPermissionsTeamId($unit->id ?? $unit->slug);
 
         event(new UsimEvent('unit_changed', [
             'unit_id' => $unit->id,
@@ -265,7 +268,19 @@ class Menu extends Screen
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @return Collection<int, UnitRecord>
+     */
+    private function availableUnitsCollection(): Collection
+    {
+        if (! Auth::check()) {
+            return collect();
+        }
+
+        return collect($this->unitContextResolver->availableOperationalUnits(Auth::user()));
+    }
+
+    /**
+     * @param  Collection<int, UnitRecord>  $units
      */
     private function buildUnitMenu(Collection $units): MenuDropdown
     {
@@ -279,7 +294,7 @@ class Menu extends Screen
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UnitRecord>  $units
      */
     private function populateUnitMenu(MenuDropdown $menu, Collection $units): void
     {
@@ -296,7 +311,7 @@ class Menu extends Screen
 
         $activeSlug = UIStateManager::getActiveUnit();
         $activeUnit = ($activeSlug !== null ? $units->firstWhere('slug', $activeSlug) : null) ?? $units->first();
-        if ($activeUnit instanceof UsimUnit) {
+        if ($activeUnit instanceof UnitRecord) {
             $menu->trigger('🏢 '.$this->getUnitDisplayName($activeUnit));
         }
 
@@ -310,7 +325,7 @@ class Menu extends Screen
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UnitRecord>  $units
      */
     private function initStoreUnit(Collection $units): void
     {
@@ -323,8 +338,8 @@ class Menu extends Screen
         $cachedUnit = UIStateManager::getActiveUnit();
         if ($cachedUnit !== null && $units->contains('slug', $cachedUnit)) {
             $unit = $units->firstWhere('slug', $cachedUnit);
-            if ($unit instanceof UsimUnit) {
-                setPermissionsTeamId($unit->id);
+            if ($unit instanceof UnitRecord) {
+                setPermissionsTeamId($unit->id ?? $unit->slug);
             }
 
             return;
@@ -334,7 +349,7 @@ class Menu extends Screen
             $teamId = getPermissionsTeamId();
             if ($teamId && $units->contains('id', (int) $teamId)) {
                 $unit = $units->firstWhere('id', (int) $teamId);
-                if ($unit instanceof UsimUnit) {
+                if ($unit instanceof UnitRecord) {
                     UIStateManager::setActiveUnit($unit->slug);
 
                     return;
@@ -344,7 +359,7 @@ class Menu extends Screen
 
         $first = $units->first();
         UIStateManager::setActiveUnit($first->slug);
-        setPermissionsTeamId($first->id);
+        setPermissionsTeamId($first->id ?? $first->slug);
     }
 
     private function updateUnitMenu(): void
@@ -360,17 +375,12 @@ class Menu extends Screen
             return;
         }
 
-        $this->populateUnitMenu($this->unit_menu, $this->usimUnitsService->getAvailableUnits());
+        $this->populateUnitMenu($this->unit_menu, $this->availableUnitsCollection());
     }
 
-    private function getUnitDisplayName(UsimUnit $unit): string
+    private function getUnitDisplayName(UnitRecord $unit): string
     {
-        $displayName = $unit->display_name;
-        if (empty($displayName) || $displayName === $unit->translation_key) {
-            return ucfirst($unit->slug);
-        }
-
-        return $displayName;
+        return $unit->resolvedDisplayName();
     }
 
     protected function postLoadUI(): void

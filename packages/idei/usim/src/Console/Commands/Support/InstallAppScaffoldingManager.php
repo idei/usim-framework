@@ -284,11 +284,6 @@ class InstallAppScaffoldingManager
         $this->installService('Auth/RegisterService.php.stub', 'RegisterService.php', 'Auth', $context, $publishStub, $line);
         $this->installService('Auth/PasswordService.php.stub', 'PasswordService.php', 'Auth', $context, $publishStub, $line);
         $this->installService('Auth/PasswordResetAction.php.stub', 'PasswordResetAction.php', 'Auth', $context, $publishStub, $line);
-        $this->installService('User/UserService.php.stub', 'UserService.php', 'User', $context, $publishStub, $line);
-        $this->installService('User/UsimUserService.php.stub', 'UsimUserService.php', 'User', $context, $publishStub, $line);
-        $this->installService('Role/RoleService.php.stub', 'RoleService.php', 'Role', $context, $publishStub, $line);
-        $this->installService('Units/UnitContextResolver.php.stub', 'UnitContextResolver.php', 'Units', $context, $publishStub, $line);
-        $this->installService('Units/UsimUnitsService.php.stub', 'UsimUnitsService.php', 'Units', $context, $publishStub, $line);
     }
 
     /**

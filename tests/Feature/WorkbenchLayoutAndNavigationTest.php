@@ -1,13 +1,11 @@
 <?php
 
 use App\Models\User;
-use App\Services\User\UsimUserService;
 use App\UI\Navigation\Menus\MainMenu;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Demo\RightPanelDemo;
 use App\UI\Screens\Demo\RightPanelInspector;
 use App\UI\Screens\Demo\SlotProjectionDemo;
-use App\UI\Screens\Device\DevicePairingScreen;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Components\Container;
@@ -26,6 +24,8 @@ use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Device\DevicePairingScreen;
+use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\SidebarSubmenuPanel;
 use Idei\Usim\Screens\StatusBar;
@@ -415,10 +415,9 @@ it('expands right_panel on showInto, collapses back to 0px on closeSlot, and sup
 
 it('switches operational unit from StatusBar, navigates to role home screen, and updates status bar message via UsimEvent', function () {
     /** @var TestCase $this */
-    $userService = app(UsimUserService::class);
     $oafaUnit = UsimUnit::firstOrCreate(['slug' => 'oafa'], ['type' => 'institute']);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
-    $user = $userService->provisionFromConfig('admin'); // oafa => admin, idei => translator
+    $user = $this->provisionConfiguredUser('admin'); // oafa => admin, idei => translator
     $this->actingAs($user);
 
     setPermissionsTeamId($oafaUnit->id);
@@ -1025,6 +1024,8 @@ it('resolves built-in package screen, layout, and modal contexts across fresh Co
         WorkbenchLayout::class,
         MainLayout::class,
         ConfirmDialog::class,
+        DevicePairingScreen::class,
+        KioskScreen::class,
     ];
 
     foreach ($classes as $class) {

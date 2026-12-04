@@ -1280,10 +1280,7 @@ app/
 ├── Models/
 │   └── User.php                     # Clean Laravel User + InteractsWithUsim trait
 ├── Services/                        # Scaffolded only when repositories.users === 'eloquent'
-│   ├── Auth/                        # Login, Register, Password & Session services
-│   ├── Role/RoleService.php
-│   ├── Units/                       # UnitContextResolver & UsimUnitsService
-│   └── User/                        # UserService & UsimUserService
+│   └── Auth/                        # Login, Register, Password & Session services
 └── UI/
     ├── Layouts/
     │   ├── MainLayout.php               # Classic top-bar layout (extends Idei\Usim\Layout\MainLayout)
@@ -1301,8 +1298,7 @@ app/
         ├── SidebarMenu.php              # Fixed 52px Activity Bar (WorkbenchLayout)
         ├── SidebarSubmenuPanel.php      # Collapsible left_panel submenu tree
         ├── StatusBar.php                # Bottom status bar with unit switcher & slots
-        ├── Auth/                        # Login, Register, Profile, Forgot/ResetPassword, EmailVerified, LegalTerms
-        └── Device/                      # KioskScreen & DevicePairingScreen
+        └── Auth/                        # Login, Register, Profile, Forgot/ResetPassword, EmailVerified, LegalTerms
 config/
 └── usim.php                         # USIM configuration (units, roles, permissions, repositories, i18n, navigation)
 database/
@@ -1311,7 +1307,7 @@ routes/
 └── web.php                          # Catch-all SPA route for USIM screens
 ```
 
-All built-in Admin Screens (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`), `UsimDevice`, POPO repositories, and modular migrations run directly from `vendor/idei/usim/` (or `packages/idei/usim/` during monorepo development).
+All built-in Admin & Device Screens (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`, `DevicePairingScreen`, `KioskScreen`), `UsimDevice`, POPO repositories, and modular migrations run directly from `vendor/idei/usim/` (or `packages/idei/usim/` during monorepo development).
 
 ---
 

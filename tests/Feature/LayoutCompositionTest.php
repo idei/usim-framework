@@ -1,12 +1,24 @@
 <?php
 
-use Idei\Usim\Layout\MainLayout;
-use App\UI\Screens\Admin\AdminMenu;
 use App\UI\Screens\Home;
-use App\UI\Screens\Testing\CustomAdminFramedScreen;
-use App\UI\Screens\Testing\CustomKioskScreen;
-use App\UI\Screens\Testing\CustomSlugFramedScreen;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ScreenRootRegistry;
+use Idei\Usim\UIChangesCollector;
+use Tests\Fixtures\Layout\Screens\Admin\AdminMenu;
+use Tests\Fixtures\Layout\Screens\Testing\CustomAdminFramedScreen;
+use Tests\Fixtures\Layout\Screens\Testing\CustomKioskScreen;
+use Tests\Fixtures\Layout\Screens\Testing\CustomSlugFramedScreen;
+
+beforeEach(function () {
+    ScreenRootRegistry::registerRoot(
+        'Tests\\Fixtures\\Layout\\Screens',
+        base_path('tests/Fixtures/Layout/Screens'),
+    );
+});
+
+afterEach(function () {
+    ScreenRootRegistry::clearAdditionalRoots();
+});
 
 it('frames standard screens with MainLayout and main_menu_container slot', function () {
     $ui = uiScenario($this, Home::class, ['reset' => true]);
@@ -30,7 +42,7 @@ it('frames standard screens with MainLayout and main_menu_container slot', funct
     $homeScreen = Home::make();
     $homeScreen->render(shouldReset: true);
     $root = null;
-    foreach (app(\Idei\Usim\UIChangesCollector::class)->all() as $comp) {
+    foreach (app(UIChangesCollector::class)->all() as $comp) {
         if (is_array($comp) && ($comp['root'] ?? false)) {
             $root = $comp;
             break;
@@ -48,8 +60,8 @@ it('renders screens without layout when layout is null (kiosk / standalone mode)
     $ui = uiScenario($this, CustomKioskScreen::class, ['reset' => true]);
 
     // Should NOT have layout slots
-    expect(fn () => $ui->component('main_menu_container'))->toThrow(\RuntimeException::class);
-    expect(fn () => $ui->component('main_menu'))->toThrow(\RuntimeException::class);
+    expect(fn () => $ui->component('main_menu_container'))->toThrow(RuntimeException::class);
+    expect(fn () => $ui->component('main_menu'))->toThrow(RuntimeException::class);
 
     // Should have its own content
     $title = $ui->component('kiosk_title');
@@ -133,5 +145,3 @@ it('preserves store_theme when navigating between screens with layout', function
     $nextStorage = json_decode($nextData['storage'][$storageKey] ?? '{}', true);
     expect($nextStorage['store_theme'] ?? null)->toBe('dark');
 });
-
-

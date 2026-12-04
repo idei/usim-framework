@@ -1,18 +1,37 @@
 <?php
+
 // @usim: feature="admin", type="service"
+
 namespace App\Services\Auth;
 
 use App\Models\User;
-use App\Services\Units\UnitContextResolver;
 use App\UI\Screens\Home;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Events\UsimEvent;
-use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Facades\Auth;
 
 class AuthSessionService
 {
+    private readonly UnitContextResolverInterface $unitContextResolver;
+
+    private readonly UnitRepositoryInterface $unitRepository;
+
+    private readonly RoleRepositoryInterface $roleRepository;
+
+    public function __construct(
+        ?UnitContextResolverInterface $unitContextResolver = null,
+        ?UnitRepositoryInterface $unitRepository = null,
+        ?RoleRepositoryInterface $roleRepository = null,
+    ) {
+        $this->unitContextResolver = $unitContextResolver ?? app(UnitContextResolverInterface::class);
+        $this->unitRepository = $unitRepository ?? app(UnitRepositoryInterface::class);
+        $this->roleRepository = $roleRepository ?? app(RoleRepositoryInterface::class);
+    }
+
     public function issueToken(User $user, bool $remember = false): string
     {
         $tokenName = $remember ? 'auth_token_remember' : 'auth_token';
@@ -47,21 +66,21 @@ class AuthSessionService
         $activeUnitSlug = $unit;
 
         if (config('permission.teams', false)) {
-            $resolvedUnit = UnitContextResolver::resolveAndApply($user, $unit);
-            if ($resolvedUnit) {
+            $resolvedUnit = $this->unitContextResolver->applyUserUnit($user, $unit);
+            if ($resolvedUnit !== null) {
                 $activeUnitSlug = $resolvedUnit->slug;
             } elseif (\is_string($unit) && $unit !== '') {
-                $fallbackUnit = UsimUnit::where('slug', $unit)->first();
-                if ($fallbackUnit) {
-                    setPermissionsTeamId($fallbackUnit->id);
+                $fallbackUnit = $this->unitRepository->findBySlug($unit);
+                if ($fallbackUnit !== null) {
+                    setPermissionsTeamId($fallbackUnit->id ?? $fallbackUnit->slug);
                     $activeUnitSlug = $fallbackUnit->slug;
                 }
             }
 
             if (getPermissionsTeamId() === null) {
-                $defaultUnit = UsimUnit::where('slug', 'main')->first();
-                if ($defaultUnit) {
-                    setPermissionsTeamId($defaultUnit->id);
+                $defaultUnit = $this->unitRepository->findBySlug('main');
+                if ($defaultUnit !== null) {
+                    setPermissionsTeamId($defaultUnit->id ?? $defaultUnit->slug);
                     $activeUnitSlug = $activeUnitSlug ?? 'main';
                 }
             }
@@ -87,8 +106,7 @@ class AuthSessionService
     /**
      * Terminate the user session, revoke auth tokens, and dispatch domain logout event.
      *
-     * @param User|null $user
-     * @return class-string<\Idei\Usim\Screen>
+     * @return class-string<Screen>
      */
     public function logout(?User $user = null): string
     {
@@ -108,7 +126,7 @@ class AuthSessionService
             setPermissionsTeamId(null);
         }
 
-        /** @var class-string<\Idei\Usim\Screen> $homeScreen */
+        /** @var class-string<Screen> $homeScreen */
         $homeScreen = Home::class;
 
         event(new UsimEvent('user_logged_out', [
@@ -136,19 +154,17 @@ class AuthSessionService
     /**
      * Resolve the home screen for a user based on their roles and unit context.
      *
-     * @param User $user
-     * @param string|null $unit
      * @return class-string<Screen>
      */
     public function resolveHomeScreen(User $user, ?string $unit = null): string
     {
         if (config('permission.teams', false)) {
             if ($unit !== null || getPermissionsTeamId() === null) {
-                $resolvedUnit = UnitContextResolver::resolveAndApply($user, $unit);
-                if (!$resolvedUnit && is_string($unit) && $unit !== '') {
-                    $fallbackUnit = UsimUnit::where('slug', $unit)->first();
-                    if ($fallbackUnit) {
-                        setPermissionsTeamId($fallbackUnit->id);
+                $resolvedUnit = $this->unitContextResolver->applyUserUnit($user, $unit);
+                if ($resolvedUnit === null && \is_string($unit) && $unit !== '') {
+                    $fallbackUnit = $this->unitRepository->findBySlug($unit);
+                    if ($fallbackUnit !== null) {
+                        setPermissionsTeamId($fallbackUnit->id ?? $fallbackUnit->slug);
                     }
                 }
                 $user->unsetRelation('roles');
@@ -157,7 +173,7 @@ class AuthSessionService
 
         $roleNames = $user->getRoleNames()->values()->toArray();
 
-        if ($user->isRoot() && !in_array('root', $roleNames, true)) {
+        if ($user->isRoot() && ! in_array('root', $roleNames, true)) {
             $roleNames[] = 'root';
         }
 
@@ -166,27 +182,18 @@ class AuthSessionService
         }
 
         $roleNames = array_values(array_unique(array_filter($roleNames, 'is_string')));
+        if ($roleNames === []) {
+            return Home::class;
+        }
 
-        // 1. Obtenemos los modelos de roles desde la base de datos junto con sus configuraciones
-        $roles = \Idei\Usim\Models\UsimRole::with('usimSetting')
-            ->whereIn('name', $roleNames)
-            ->get();
+        $allowedRoleMap = array_fill_keys($roleNames, true);
+        foreach ($this->roleRepository->all('web') as $role) {
+            if (! isset($allowedRoleMap[$role->name])) {
+                continue;
+            }
 
-        // 2. Ordenamos por la prioridad definida en la base de datos (usim_role_settings)
-        $sortedRoles = $roles->sortBy(function ($role) {
-            return $role->usimSetting ? $role->usimSetting->priority : 100;
-        });
-
-        // 3. Buscamos la primera pantalla de inicio válida según la prioridad
-        foreach ($sortedRoles as $role) {
-            $screenClass = $role->usimSetting ? $role->usimSetting->home_screen : null;
-
-            if (
-                \is_string($screenClass)
-                && $screenClass !== ''
-                && class_exists($screenClass)
-                && is_subclass_of($screenClass, Screen::class)
-            ) {
+            $screenClass = $role->homeScreen;
+            if (\is_string($screenClass) && $screenClass !== '' && class_exists($screenClass) && is_subclass_of($screenClass, Screen::class)) {
                 return $screenClass;
             }
         }

@@ -4,8 +4,7 @@ namespace Idei\Usim\Screens\Concerns;
 
 use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
-use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
-use Idei\Usim\Contracts\UnitsServiceInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Events\UsimEvent;
@@ -252,39 +251,12 @@ trait HandlesPackageShellActions
             return collect();
         }
 
-        if (app()->bound(UnitsServiceInterface::class)) {
-            /** @var UnitsServiceInterface $service */
-            $service = app(UnitsServiceInterface::class);
-            if (method_exists($service, 'getAvailableUnits')) {
-                /** @var Collection<int, UsimUnit|UnitRecord> $units */
-                $units = $service->getAvailableUnits();
+        /** @var UnitContextResolverInterface $resolver */
+        $resolver = app(UnitContextResolverInterface::class);
+        /** @var Collection<int, UsimUnit|UnitRecord> $units */
+        $units = collect($resolver->availableOperationalUnits(Auth::user()));
 
-                return $units;
-            }
-        }
-
-        if (class_exists('App\\Services\\Units\\UsimUnitsService')) {
-            /** @var object $service */
-            $service = app('App\\Services\\Units\\UsimUnitsService');
-            if (method_exists($service, 'getAvailableUnits')) {
-                /** @var Collection<int, UsimUnit|UnitRecord> $units */
-                $units = $service->getAvailableUnits();
-
-                return $units;
-            }
-        }
-
-        $user = Auth::user();
-        if ($user !== null && method_exists($user, 'isRoot') && $user->isRoot()) {
-            /** @var UnitRepositoryInterface $repository */
-            $repository = app(UnitRepositoryInterface::class);
-            /** @var Collection<int, UsimUnit|UnitRecord> $units */
-            $units = collect($repository->all(operationalOnly: true));
-
-            return $units;
-        }
-
-        return collect();
+        return $units;
     }
 
     /**

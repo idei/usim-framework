@@ -1,11 +1,13 @@
 <?php
 
 use App\Models\Device;
-use App\UI\Screens\Device\KioskScreen;
+use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Device\KioskScreen;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 beforeEach(function () {
     $prev = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
@@ -23,7 +25,7 @@ beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
-function createAuthenticatedKioskDevice(Tests\TestCase $test): Device
+function createAuthenticatedKioskDevice(TestCase $test): Device
 {
     $unit = UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
     setPermissionsTeamId($unit->id);
@@ -38,14 +40,14 @@ function createAuthenticatedKioskDevice(Tests\TestCase $test): Device
 }
 
 it('redirects unauthenticated client to device pairing screen', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $response = $this->getJson(screenApiUrl(KioskScreen::class, ['reset' => true]));
     $response->assertOk();
     expect($response->json('redirect'))->toBe(url('/device/device-pairing-screen'));
 });
 
 it('loads automated kiosk carousel screen without user interaction controls', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     createAuthenticatedKioskDevice($this);
 
     $ui = uiScenario($this, KioskScreen::class, ['reset' => true]);
@@ -71,7 +73,7 @@ it('loads automated kiosk carousel screen without user interaction controls', fu
 });
 
 it('automatically advances slides on timer tick in continuous loop', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     createAuthenticatedKioskDevice($this);
 
     $ui = uiScenario($this, KioskScreen::class, ['reset' => true]);
@@ -116,14 +118,14 @@ it('automatically advances slides on timer tick in continuous loop', function ()
 });
 
 it('declares store_token in screen storage variables', function () {
-    $screen = new KioskScreen();
+    $screen = new KioskScreen;
     $storage = $screen->getStorageVariables();
 
     expect(array_key_exists('store_token', $storage))->toBeTrue();
 });
 
 it('redirects to device pairing screen when device is unpaired during carousel polling', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $device = createAuthenticatedKioskDevice($this);
 
     $ui = uiScenario($this, KioskScreen::class, ['reset' => true]);
@@ -137,8 +139,8 @@ it('redirects to device pairing screen when device is unpaired during carousel p
         'current_index' => 0,
     ])->assertOk();
 
-    // Now unpair the device via DeviceService
-    $unpaired = app(\App\Services\Device\DeviceService::class)->unpairDevice($device->id);
+    // Now unpair the device via DeviceRepositoryInterface
+    $unpaired = app(DeviceRepositoryInterface::class)->clearPairingCredentials($device->id);
     expect($unpaired)->toBeTrue();
     expect($device->fresh()->isPaired())->toBeFalse();
 

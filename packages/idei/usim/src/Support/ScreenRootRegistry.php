@@ -16,9 +16,31 @@ final class ScreenRootRegistry
 {
     public const PACKAGE_SCREENS_NAMESPACE = 'Idei\\Usim\\Screens';
 
+    /** @var list<array{namespace: string, path: string, is_package: bool}> */
+    private static array $additionalRoots = [];
+
+    public static function registerRoot(string $namespace, string $path, bool $isPackage = false): void
+    {
+        $cleanNs = trim($namespace, '\\');
+        if ($cleanNs === '' || trim($path) === '') {
+            return;
+        }
+
+        self::$additionalRoots[] = [
+            'namespace' => $cleanNs,
+            'path' => $path,
+            'is_package' => $isPackage,
+        ];
+    }
+
+    public static function clearAdditionalRoots(): void
+    {
+        self::$additionalRoots = [];
+    }
+
     /**
      * Ordered Screen roots: consuming application root first (override priority),
-     * followed by the built-in USIM package Screen root when enabled.
+     * followed by any registered additional roots and the built-in USIM package Screen root when enabled.
      *
      * @return list<array{namespace: string, path: string, is_package: bool}>
      */
@@ -33,6 +55,7 @@ final class ScreenRootRegistry
                 'path' => $appPath,
                 'is_package' => false,
             ],
+            ...self::$additionalRoots,
         ];
 
         if (self::packageScreensEnabled()) {
@@ -92,8 +115,13 @@ final class ScreenRootRegistry
     public static function extractRelativeClass(string $screenClass, ?string $appNamespace = null): ?string
     {
         $trimmedClass = ltrim($screenClass, '\\');
+        $extraNamespaces = array_map(
+            static fn (array $root): string => $root['namespace'],
+            self::$additionalRoots,
+        );
         $namespaces = array_values(array_unique([
             trim($appNamespace ?? self::resolveAppNamespace(), '\\'),
+            ...$extraNamespaces,
             self::PACKAGE_SCREENS_NAMESPACE,
         ]));
 

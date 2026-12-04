@@ -6,16 +6,16 @@ namespace App\UI\Screens\Auth;
 
 use App\Models\User;
 use App\Services\Auth\AuthSessionService;
-use App\Services\Role\RoleService;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Label;
 use Idei\Usim\Contracts\RegisterActionInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\Enums\AlignItems;
 use Idei\Usim\Enums\JustifyContent;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
-use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\FakeDataHelper;
 use Idei\Usim\UI;
@@ -32,6 +32,7 @@ class Register extends Screen
     public static Visibility $visibility = Visibility::GUEST;
 
     protected Label $lbl_register_result;
+
     protected string $store_token = '';
 
     protected function buildBaseUI(Container $container, ...$params): void
@@ -47,11 +48,7 @@ class Register extends Screen
         $askForRole = (bool) ($params['askForRole'] ?? false);
 
         if ($fakeData) {
-            $roleService = app(RoleService::class);
-            $availableRoles = array_map(
-                static fn (UsimRole $role): string => $role->name,
-                $roleService->getAllowedRoles()
-            );
+            $availableRoles = $this->resolveAllowedRoleNames();
             if (empty($availableRoles)) {
                 $availableRoles = ['user', 'admin'];
             }
@@ -153,14 +150,13 @@ class Register extends Screen
         );
 
         if ($askForRole) {
-            $roleService = app(RoleService::class);
-            $roles = $roleService->getAllowedRoles();
+            $allowedNames = $this->resolveAllowedRoleNames();
 
             /** @var list<array{value: string, label: string}> $roleOptions */
-            $roleOptions = array_map(static fn (UsimRole $role): array => [
-                'value' => $role->name,
-                'label' => t("role.{$role->name}.name"),
-            ], $roles);
+            $roleOptions = array_map(static fn (string $roleName): array => [
+                'value' => $roleName,
+                'label' => t("role.{$roleName}.name"),
+            ], $allowedNames);
 
             if (empty($roleOptions)) {
                 $roleOptions = [
@@ -349,5 +345,20 @@ class Register extends Screen
 
             return;
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function resolveAllowedRoleNames(): array
+    {
+        $rawDefault = config('usim.default_registering_role', 'registered');
+        $defaultRole = \is_string($rawDefault) ? $rawDefault : 'registered';
+        $roles = app(RoleRepositoryInterface::class)->all('web');
+
+        return array_values(array_map(
+            static fn (RoleRecord $role): string => $role->name,
+            array_filter($roles, static fn (RoleRecord $role): bool => ! $role->isSystemRole($defaultRole)),
+        ));
     }
 }

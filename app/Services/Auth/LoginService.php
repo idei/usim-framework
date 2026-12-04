@@ -5,9 +5,8 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
-use App\Services\Units\UnitContextResolver;
-use App\Services\Units\UsimUnitsService;
 use Idei\Usim\Contracts\LoginActionInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\AuthResult;
 use Idei\Usim\DTOs\LoginCredentials;
 use Idei\Usim\Enums\AuthStatus;
@@ -17,10 +16,14 @@ use Illuminate\Support\Facades\Hash;
 
 class LoginService implements LoginActionInterface
 {
+    private readonly UnitContextResolverInterface $unitContextResolver;
+
     public function __construct(
         protected AuthSessionService $authSessionService,
-        protected UsimUnitsService $usimUnitsService
-    ) {}
+        ?UnitContextResolverInterface $unitContextResolver = null,
+    ) {
+        $this->unitContextResolver = $unitContextResolver ?? app(UnitContextResolverInterface::class);
+    }
 
     /**
      * @return array{
@@ -81,12 +84,12 @@ class LoginService implements LoginActionInterface
         $roles = $user->getRoleNames()->toArray();
 
         // Resolve units with roles
-        $unitsWithRoles = $this->usimUnitsService->getUserUnitsWithRoles($user);
+        $unitsWithRoles = $this->unitContextResolver->userUnitsWithRoles($user);
 
         // Resolve active unit context (fallback to first user unit if not specified)
         $activeUnit = $unit;
         if (config('permission.teams', false)) {
-            $resolvedUnit = UnitContextResolver::resolve($user, $unit);
+            $resolvedUnit = $this->unitContextResolver->resolveUserUnit($user, $unit);
             $activeUnit = $resolvedUnit?->slug;
         }
 

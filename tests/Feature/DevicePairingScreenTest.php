@@ -1,14 +1,15 @@
 <?php
 
 use App\Models\Device;
-use App\UI\Screens\Device\DevicePairingScreen;
-use App\UI\Screens\Device\KioskScreen;
+use Idei\Usim\Screens\Device\DevicePairingScreen;
+use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Support\DevicePairingManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
 
 it('loads device pairing screen and exposes pin with storage variables in initial payload', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
 
     $pinLabel = $ui->component('lbl_pin_display')->data();
@@ -27,7 +28,7 @@ it('loads device pairing screen and exposes pin with storage variables in initia
 });
 
 it('preserves existing active pairing session across reloads when storage is replayed', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
     $initialPin = $ui->component('lbl_pin_display')->data()['text'] ?? '';
     expect($initialPin)->not->toBeEmpty();
@@ -46,7 +47,7 @@ it('preserves existing active pairing session across reloads when storage is rep
 });
 
 it('handles onCheckStatus when authorization is still pending', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
 
     $response = $ui->action('tmr_pairing_poll', 'check_status');
@@ -62,7 +63,7 @@ it('handles onCheckStatus when authorization is still pending', function () {
 });
 
 it('completes pairing on check status when approved by administrator and redirects to kiosk', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
     $pin = $ui->component('lbl_pin_display')->data()['text'] ?? '';
     expect($pin)->not->toBeEmpty();
@@ -92,7 +93,7 @@ it('completes pairing on check status when approved by administrator and redirec
 });
 
 it('handles expired session during check status by redirecting to refresh', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
     $decoded = json_decode($ui->opaqueUsim(), true);
     $sessionToken = $decoded['store_session_token'];
@@ -106,4 +107,3 @@ it('handles expired session during check status by redirecting to refresh', func
     expect($response->json('redirect'))->toBe(DevicePairingScreen::getRoutePath());
     expect($response->json('toast.type'))->toBe('warning');
 });
-

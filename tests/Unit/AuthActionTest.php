@@ -9,12 +9,16 @@ use App\UI\Screens\Auth\ResetPassword;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\DTOs\AuthResult;
 use Idei\Usim\DTOs\LoginCredentials;
 use Idei\Usim\DTOs\PasswordResetResult;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Enums\AuthStatus;
+use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
 use Idei\Usim\Screen;
 
 it('allows Login screen to be tested in memory with mocked LoginActionInterface on success', function () {
@@ -27,7 +31,7 @@ it('allows Login screen to be tested in memory with mocked LoginActionInterface 
                 && $startSession === true;
         })
         ->andReturnUsing(function () {
-            event(new \Idei\Usim\Events\UsimEvent('logged_user', [
+            event(new UsimEvent('logged_user', [
                 'token' => 'mock-auth-token-123',
                 'message' => 'Inicio de sesión exitoso',
             ]));
@@ -64,7 +68,7 @@ it('allows Login screen to handle failure in memory with mocked LoginActionInter
     $loginActionMock->shouldReceive('execute')
         ->once()
         ->andReturnUsing(function () {
-            event(new \Idei\Usim\Events\UsimEvent('login_failed', [
+            event(new UsimEvent('login_failed', [
                 'message' => 'Credenciales inválidas',
             ]));
 
@@ -218,3 +222,20 @@ it('allows ResetPassword screen to be tested in memory with mocked PasswordReset
     expect($changes['redirect'])->toBe('/auth/login');
 });
 
+it('renders Register role options via RoleRepositoryInterface excluding system roles', function () {
+    $rolesRepo = new InMemoryRoleRepository;
+    $rolesRepo->upsert(new RoleRecord(name: 'root', guardName: 'web', id: 1));
+    $rolesRepo->upsert(new RoleRecord(name: 'registered', guardName: 'web', id: 2));
+    $rolesRepo->upsert(new RoleRecord(name: 'editor', guardName: 'web', id: 3));
+    app()->instance(RoleRepositoryInterface::class, $rolesRepo);
+
+    /** @var Register $screen */
+    $screen = Screen::make(Register::class);
+    $screen->render(buildParams: ['fakeData' => true, 'askForRole' => true]);
+    $payload = $screen->getUiChanges()->all();
+
+    $rolesCheckbox = findComponentByName($payload, 'roles');
+    expect($rolesCheckbox)->not->toBeNull();
+    $values = array_column($rolesCheckbox['options'] ?? [], 'value');
+    expect($values)->toBe(['editor']);
+});

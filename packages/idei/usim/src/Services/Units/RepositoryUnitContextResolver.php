@@ -10,6 +10,7 @@ use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * ORM-agnostic UnitContextResolverInterface backed by UnitRepositoryInterface and UserRepositoryInterface.
@@ -60,6 +61,50 @@ class RepositoryUnitContextResolver implements UnitContextResolverInterface
         }
 
         return $unit;
+    }
+
+    /**
+     * @return list<UnitRecord>
+     */
+    public function availableOperationalUnits(?Authenticatable $user = null): array
+    {
+        $targetUser = $user ?? (Auth::check() ? Auth::user() : null);
+        if ($targetUser === null) {
+            return [];
+        }
+
+        $nonSystemUnits = array_values(array_filter(
+            $this->units->all(operationalOnly: false),
+            static fn (UnitRecord $unit): bool => $unit->type !== 'system',
+        ));
+        if (method_exists($targetUser, 'isRoot') && $targetUser->isRoot()) {
+            return $nonSystemUnits;
+        }
+
+        $allowedSlugs = $this->resolveUserAllowedSlugs($targetUser);
+        if ($allowedSlugs === []) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $nonSystemUnits,
+            static fn (UnitRecord $unit): bool => isset($allowedSlugs[$unit->slug]),
+        ));
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function userUnitsWithRoles(Authenticatable $user): array
+    {
+        $authId = $user->getAuthIdentifier();
+        if (! is_int($authId) && ! is_string($authId)) {
+            return [];
+        }
+
+        $record = $this->users->find($authId);
+
+        return $record !== null ? $record->unitRoles : [];
     }
 
     /**
@@ -142,7 +187,7 @@ class RepositoryUnitContextResolver implements UnitContextResolverInterface
                 continue;
             }
             $firstAny ??= $unit;
-            if ($unit->isOperational()) {
+            if ($unit->type !== 'system') {
                 return $unit;
             }
         }

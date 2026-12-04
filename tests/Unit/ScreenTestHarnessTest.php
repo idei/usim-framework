@@ -1,20 +1,28 @@
 <?php
 
-use App\Models\User;
-use App\UI\Screens\Admin\EditUser;
 use App\UI\Screens\Auth\ForgotPassword;
 use App\UI\Screens\Auth\LegalTerms;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Register;
+use Idei\Usim\Components\CardGrid;
+use Idei\Usim\Components\Container;
+use Idei\Usim\Components\ItemCard;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
-use Idei\Usim\Contracts\UserMutationServiceInterface;
+use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\DTOs\AuthResult;
+use Idei\Usim\DTOs\CardActionDTO;
+use Idei\Usim\DTOs\CardItemDTO;
 use Idei\Usim\DTOs\PasswordResetResult;
+use Idei\Usim\DTOs\RegisterData;
+use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Enums\AuthStatus;
+use Idei\Usim\Enums\Style;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Testing\ScreenTestHarness;
+use Idei\Usim\UI;
 
 it('navigates via redirect using direct Screen and custom expectations', function () {
     /** @var Login $screen */
@@ -133,37 +141,27 @@ it('handles validation failure on Login submission', function () {
     expect($harness)->toContainToast(type: 'error');
 });
 
-it('tests EditUser submission in memory using ScreenTestHarness and UserMutationServiceInterface mock', function () {
-    $user = new User([
-        'name' => 'Jane Doe',
-        'email' => 'jane@example.com',
-    ]);
-    $user->id = 15;
-
-    $mutationService = Mockery::mock(UserMutationServiceInterface::class);
-    $mutationService->shouldReceive('findUser')
+it('tests UsersManager creation in memory using ScreenTestHarness and RegisterActionInterface mock', function () {
+    $registerAction = Mockery::mock(RegisterActionInterface::class);
+    $registerAction->shouldReceive('execute')
         ->once()
-        ->with(15)
-        ->andReturn($user);
+        ->with(Mockery::type(RegisterData::class))
+        ->andReturn(RegistrationResult::success('User created successfully'));
 
-    $mutationService->shouldReceive('updateUser')
-        ->once()
-        ->with($user, Mockery::type('array'))
-        ->andReturn([
-            'status' => 'success',
-            'message' => 'User updated successfully',
-        ]);
+    app()->instance(RegisterActionInterface::class, $registerAction);
 
-    app()->instance(UserMutationServiceInterface::class, $mutationService);
-
-    $harness = testScreen(EditUser::class);
-    $harness->submit_update_user([
-        'user_id' => 15,
-        'name' => 'Jane Updated',
+    $harness = testScreen(UsersManager::class);
+    $harness->call('start_create');
+    $harness->call('save_detail', [
+        'input_name' => 'Jane Created',
+        'input_email' => 'jane.created@example.com',
+        'input_password' => 'secret123',
+        'input_password_confirmation' => 'secret123',
+        'chk_roles' => ['member'],
     ]);
 
-    $harness->assertToast('User updated successfully', 'success');
-    expect($harness)->toContainToast('User updated successfully', 'success');
+    $harness->assertToast('User created successfully', 'success');
+    expect($harness)->toContainToast('User created successfully', 'success');
 });
 
 it('persists and asserts incoming storage values in harness', function () {
@@ -195,39 +193,39 @@ it('asserts modal opening and closing', function () {
 it('provides CardGrid and ItemCard inspection, assertion, and click helpers in ScreenTestHarness and Container::findByName', function () {
     $screen = new class extends Screen
     {
-        protected \Idei\Usim\Components\CardGrid $posts_grid;
+        protected CardGrid $posts_grid;
 
-        protected function buildBaseUI(\Idei\Usim\Components\Container $container, ...$params): void
+        protected function buildBaseUI(Container $container, ...$params): void
         {
-            $this->posts_grid = \Idei\Usim\UI::cardGrid('posts_grid')
+            $this->posts_grid = UI::cardGrid('posts_grid')
                 ->onCardClick('open_post')
                 ->items([
-                    \Idei\Usim\DTOs\CardItemDTO::make(
+                    CardItemDTO::make(
                         id: 42,
                         title: 'Primer Post',
                         badge: '🟡 En revisión',
-                        badgeStyle: \Idei\Usim\Enums\Style::WARNING,
+                        badgeStyle: Style::WARNING,
                         actions: [
-                            \Idei\Usim\DTOs\CardActionDTO::make(
+                            CardActionDTO::make(
                                 label: 'Aprobar',
                                 action: 'approve_post',
                                 parameters: ['source' => 'card'],
-                                style: \Idei\Usim\Enums\Style::SUCCESS,
+                                style: Style::SUCCESS,
                             ),
-                            \Idei\Usim\DTOs\CardActionDTO::make(
+                            CardActionDTO::make(
                                 label: '',
                                 action: 'delete_post',
                                 icon: 'trash',
-                                style: \Idei\Usim\Enums\Style::DANGER,
+                                style: Style::DANGER,
                                 tooltip: 'Eliminar post',
                             ),
                         ],
                     ),
-                    \Idei\Usim\DTOs\CardItemDTO::make(
+                    CardItemDTO::make(
                         id: 99,
                         title: 'Segundo Post',
                         badge: '🟢 Publicado',
-                        badgeStyle: \Idei\Usim\Enums\Style::SUCCESS,
+                        badgeStyle: Style::SUCCESS,
                     ),
                 ]);
 
@@ -243,7 +241,7 @@ it('provides CardGrid and ItemCard inspection, assertion, and click helpers in S
             $source = (string) ($params['source'] ?? '');
             $this->posts_grid->patchCard($id, [
                 'badge' => '🟢 Publicado',
-                'badgeStyle' => \Idei\Usim\Enums\Style::SUCCESS,
+                'badgeStyle' => Style::SUCCESS,
             ]);
             $this->toast("Post {$id} aprobado ({$source})", 'success');
         }
@@ -272,8 +270,8 @@ it('provides CardGrid and ItemCard inspection, assertion, and click helpers in S
 
     // Container::findByName() & findById() locate mounted child ItemCards inside CardGrid
     $cardByName = $harness->findComponent('posts_grid__card_42');
-    expect($cardByName)->toBeInstanceOf(\Idei\Usim\Components\ItemCard::class);
-    assert($cardByName instanceof \Idei\Usim\Components\ItemCard);
+    expect($cardByName)->toBeInstanceOf(ItemCard::class);
+    assert($cardByName instanceof ItemCard);
     expect($harness->getContainer()?->findById($cardByName->getId()))->toBe($cardByName);
 
     // ScreenTestHarness CardGrid / ItemCard assertions
@@ -281,7 +279,7 @@ it('provides CardGrid and ItemCard inspection, assertion, and click helpers in S
         ->assertCardCount('posts_grid', 2)
         ->assertHasCard('posts_grid', 42)
         ->assertMissingCard('posts_grid', 777)
-        ->assertCardBadge('posts_grid', 42, '🟡 En revisión', \Idei\Usim\Enums\Style::WARNING)
+        ->assertCardBadge('posts_grid', 42, '🟡 En revisión', Style::WARNING)
         ->assertCardHasAction('posts_grid', 42, 'approve_post')
         ->assertCardHasAction('posts_grid', 42, 'delete_post')
         ->assertCardMissingAction('posts_grid', 99, 'delete_post');
@@ -292,7 +290,7 @@ it('provides CardGrid and ItemCard inspection, assertion, and click helpers in S
     // Clicking a card action merges configured parameters + item id automatically
     $harness->clickCardAction('posts_grid', 42, 'approve_post')
         ->assertToast('Post 42 aprobado (card)', 'success')
-        ->assertCardBadge('posts_grid', 42, '🟢 Publicado', \Idei\Usim\Enums\Style::SUCCESS);
+        ->assertCardBadge('posts_grid', 42, '🟢 Publicado', Style::SUCCESS);
 
     // Clicking the card body invokes click_action with default id
     $harness->clickCard('posts_grid', 99)

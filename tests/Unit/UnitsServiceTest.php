@@ -1,8 +1,8 @@
 <?php
 
-use App\Services\Units\UnitsService;
-use App\Services\Units\UnitTranslationGenerator;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Services\Units\UnitsSyncService as UnitsService;
+use Idei\Usim\Services\Units\UnitTranslationGenerator;
 use Illuminate\Filesystem\Filesystem;
 
 beforeEach(function () {

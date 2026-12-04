@@ -1,8 +1,9 @@
 <?php
 
-use App\UI\Screens\Device\DevicePairingScreen;
 use Idei\Usim\Components\Timer;
+use Idei\Usim\Screens\Device\DevicePairingScreen;
 use Idei\Usim\UI;
+use Tests\TestCase;
 
 it('creates a timer component with default configuration', function () {
     $timer = UI::timer('test_timer');
@@ -72,7 +73,7 @@ it('deserializes timer component properly from json array', function () {
 });
 
 it('exposes timer component in device pairing screen tree', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);
 
     $timerData = $ui->component('tmr_pairing_poll')->data();
@@ -82,4 +83,3 @@ it('exposes timer component in device pairing screen tree', function () {
     expect($timerData['repeat'] ?? null)->toBeTrue();
     expect($timerData['enabled'] ?? null)->toBeTrue();
 });
-

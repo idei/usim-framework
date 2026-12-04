@@ -1,12 +1,12 @@
 <?php
 
-use App\UI\Screens\Device\KioskScreen;
 use App\UI\Screens\Home;
 use App\UI\Screens\Registered;
 use Idei\Usim\Models\UsimDevice;
 use Idei\Usim\Models\UsimUser;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
 
 return [

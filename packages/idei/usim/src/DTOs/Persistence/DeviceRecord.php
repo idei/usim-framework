@@ -44,6 +44,22 @@ final readonly class DeviceRecord
         return $this->unitSlugs === [] || in_array('main', $this->unitSlugs, true);
     }
 
+    public function isVisibleInUnit(int|string|null $unitIdOrSlug): bool
+    {
+        $needle = trim((string) $unitIdOrSlug);
+        if ($unitIdOrSlug === null || $needle === '') {
+            return true;
+        }
+
+        if ($this->isPublic()) {
+            return true;
+        }
+
+        $unitIdStrings = array_map(static fn (int|string $id): string => (string) $id, $this->unitIds);
+
+        return in_array($needle, $unitIdStrings, true) || in_array($needle, $this->unitSlugs, true);
+    }
+
     /**
      * @return array{
      *     id: int|string|null,

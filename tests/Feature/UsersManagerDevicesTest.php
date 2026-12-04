@@ -1,14 +1,13 @@
 <?php
 
 use App\Models\Device;
-use App\Services\Device\DeviceListingService;
-use App\Services\Device\DeviceService;
-use App\UI\Screens\Admin\TableModels\DeviceTableModel;
+use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\DeviceRecord;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\DevicesManager;
+use Idei\Usim\Services\Admin\DeviceMasterDetailService;
 use Idei\Usim\Support\DevicePairingManager;
-use Idei\Usim\UI;
 use Tests\TestCase;
 
 beforeEach(function () {
@@ -211,7 +210,7 @@ it('unpairs and deletes a device in DevicesManager', function () {
     expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
 });
 
-it('isolates devices by active unit and includes institutional devices', function () {
+it('isolates devices by unit filter and includes institutional devices via DeviceRepositoryInterface', function () {
     /** @var TestCase $this */
     $this->loginAs('root');
 
@@ -219,47 +218,33 @@ it('isolates devices by active unit and includes institutional devices', functio
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
     $ingeoUnit = UsimUnit::firstOrCreate(['slug' => 'ingeo'], ['type' => 'institute']);
 
-    $deviceService = app(DeviceService::class);
-    $deviceListing = app(DeviceListingService::class);
+    $deviceRepo = app(DeviceRepositoryInterface::class);
 
-    $tvIdei = $deviceService->createDevice([
-        'name' => 'TV Consulta Idei',
-        'unit_id' => $ideiUnit->id,
-        'roles' => ['smart_tv'],
-    ]);
+    $tvIdei = $deviceRepo->upsert(new DeviceRecord(
+        name: 'TV Consulta Idei',
+        unitIds: [$ideiUnit->id],
+        roles: ['smart_tv'],
+    ));
 
-    $sensorIngeo = $deviceService->createDevice([
-        'name' => 'Sensor Entrada Ingeo',
-        'unit_id' => $ingeoUnit->id,
-        'roles' => ['sensor'],
-    ]);
+    $sensorIngeo = $deviceRepo->upsert(new DeviceRecord(
+        name: 'Sensor Entrada Ingeo',
+        unitIds: [$ingeoUnit->id],
+        roles: ['sensor'],
+    ));
 
-    $totemMain = $deviceService->createDevice([
-        'name' => 'Totem Campus Principal',
-        'unit_id' => $mainUnit->id,
-        'roles' => ['smart_tv'],
-    ]);
+    $totemMain = $deviceRepo->upsert(new DeviceRecord(
+        name: 'Totem Campus Principal',
+        unitIds: [$mainUnit->id],
+        roles: ['smart_tv'],
+    ));
 
-    // Active context: Idei
-    setPermissionsTeamId($ideiUnit->id);
-    session()->put('current_unit_id', $ideiUnit->id);
-    $deviceListing->setUnitContext($ideiUnit->id);
-
-    $ideiDevices = collect($deviceListing->all());
-    $ideiDeviceIds = $ideiDevices->pluck('id')->all();
-
+    $masterDetail = app(DeviceMasterDetailService::class);
+    $ideiDeviceIds = $masterDetail->list(context: ['unit_id' => $ideiUnit->id])->pluck('id')->all();
     expect($ideiDeviceIds)->toContain($tvIdei->id);
     expect($ideiDeviceIds)->toContain($totemMain->id);
     expect($ideiDeviceIds)->not->toContain($sensorIngeo->id);
 
-    // Active context: Ingeo
-    setPermissionsTeamId($ingeoUnit->id);
-    session()->put('current_unit_id', $ingeoUnit->id);
-    $deviceListing->setUnitContext($ingeoUnit->id);
-
-    $ingeoDevices = collect($deviceListing->all());
-    $ingeoDeviceIds = $ingeoDevices->pluck('id')->all();
-
+    $ingeoDeviceIds = $masterDetail->list(context: ['unit_id' => $ingeoUnit->id])->pluck('id')->all();
     expect($ingeoDeviceIds)->toContain($sensorIngeo->id);
     expect($ingeoDeviceIds)->toContain($totemMain->id);
     expect($ingeoDeviceIds)->not->toContain($tvIdei->id);
@@ -273,32 +258,22 @@ it('handles shared devices across multiple units', function () {
     $ingeoUnit = UsimUnit::firstOrCreate(['slug' => 'ingeo'], ['type' => 'institute']);
     $oafaUnit = UsimUnit::firstOrCreate(['slug' => 'oafa'], ['type' => 'institute']);
 
-    $deviceService = app(DeviceService::class);
-    $deviceListing = app(DeviceListingService::class);
+    $deviceRepo = app(DeviceRepositoryInterface::class);
 
-    $sharedSensor = $deviceService->createDevice([
-        'name' => 'Sensor Hall Interdepartamental',
-        'unit_ids' => [$ingeoUnit->id, $oafaUnit->id],
-        'roles' => ['sensor'],
-    ]);
+    $sharedSensor = $deviceRepo->upsert(new DeviceRecord(
+        name: 'Sensor Hall Interdepartamental',
+        unitIds: [$ingeoUnit->id, $oafaUnit->id],
+        roles: ['sensor'],
+    ));
 
-    expect($sharedSensor->isShared())->toBeTrue();
-    expect($sharedSensor->isPublic())->toBeFalse();
+    $eloquentDevice = Device::findOrFail($sharedSensor->id);
+    expect($eloquentDevice->isShared())->toBeTrue();
+    expect($eloquentDevice->isPublic())->toBeFalse();
 
-    // Context: Ingeo -> Visible
-    $deviceListing->setUnitContext($ingeoUnit->id);
-    setPermissionsTeamId($ingeoUnit->id);
-    expect(collect($deviceListing->all())->pluck('id'))->toContain($sharedSensor->id);
-
-    // Context: Oafa -> Visible
-    $deviceListing->setUnitContext($oafaUnit->id);
-    setPermissionsTeamId($oafaUnit->id);
-    expect(collect($deviceListing->all())->pluck('id'))->toContain($sharedSensor->id);
-
-    // Context: Idei -> Not visible
-    $deviceListing->setUnitContext($ideiUnit->id);
-    setPermissionsTeamId($ideiUnit->id);
-    expect(collect($deviceListing->all())->pluck('id'))->not->toContain($sharedSensor->id);
+    $masterDetail = app(DeviceMasterDetailService::class);
+    expect($masterDetail->list(context: ['unit_id' => $ingeoUnit->id])->pluck('id')->all())->toContain($sharedSensor->id);
+    expect($masterDetail->list(context: ['unit_id' => $oafaUnit->id])->pluck('id')->all())->toContain($sharedSensor->id);
+    expect($masterDetail->list(context: ['unit_id' => $ideiUnit->id])->pluck('id')->all())->not->toContain($sharedSensor->id);
 });
 
 it('saves device with multiple units in DevicesManager', function () {
@@ -325,7 +300,7 @@ it('saves device with multiple units in DevicesManager', function () {
     expect($device->usimUnits->pluck('id')->all())->toContain($ingeoUnit->id);
 });
 
-it('shows both area devices and public main devices in DeviceListingService and DeviceTableModel', function () {
+it('shows both area devices and public main devices in DeviceMasterDetailService', function () {
     /** @var TestCase $this */
     $this->loginAs('root');
 
@@ -333,62 +308,38 @@ it('shows both area devices and public main devices in DeviceListingService and 
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
     $ingeoUnit = UsimUnit::firstOrCreate(['slug' => 'ingeo'], ['type' => 'institute']);
 
-    $deviceService = app(DeviceService::class);
+    $deviceRepo = app(DeviceRepositoryInterface::class);
 
-    $tvIdei = $deviceService->createDevice([
-        'name' => 'TV Sala Idei Area',
-        'unit_ids' => [$ideiUnit->id],
-        'roles' => ['smart_tv'],
-    ]);
+    $tvIdei = $deviceRepo->upsert(new DeviceRecord(
+        name: 'TV Sala Idei Area',
+        unitIds: [$ideiUnit->id],
+        roles: ['smart_tv'],
+    ));
 
-    $publicTotem = $deviceService->createDevice([
-        'name' => 'Totem Hall Publico Main',
-        'unit_ids' => [$mainUnit->id],
-        'roles' => ['smart_tv'],
-    ]);
+    $publicTotem = $deviceRepo->upsert(new DeviceRecord(
+        name: 'Totem Hall Publico Main',
+        unitIds: [$mainUnit->id],
+        roles: ['smart_tv'],
+    ));
 
-    $tvIngeo = $deviceService->createDevice([
-        'name' => 'TV Privada Ingeo Area',
-        'unit_ids' => [$ingeoUnit->id],
-        'roles' => ['smart_tv'],
-    ]);
+    $tvIngeo = $deviceRepo->upsert(new DeviceRecord(
+        name: 'TV Privada Ingeo Area',
+        unitIds: [$ingeoUnit->id],
+        roles: ['smart_tv'],
+    ));
 
     $unassignedDevice = Device::create([
         'name' => 'Tablet Global Sin Asignar',
     ]);
     $unassignedDevice->syncRoles(['smart_tv']);
 
-    // Set active unit context to Idei
-    setPermissionsTeamId($ideiUnit->id);
-    session()->put('current_unit_id', $ideiUnit->id);
-
-    $deviceListing = app(DeviceListingService::class);
-    $deviceListing->setUnitContext($ideiUnit->id);
-    $devicesInIdei = collect($deviceListing->all());
-    $deviceIds = $devicesInIdei->pluck('id')->all();
-
+    $masterDetail = app(DeviceMasterDetailService::class);
+    $deviceIds = $masterDetail->list(context: ['unit_id' => $ideiUnit->id])->pluck('id')->all();
     expect($deviceIds)->toContain($tvIdei->id);
     expect($deviceIds)->toContain($publicTotem->id);
     expect($deviceIds)->toContain($unassignedDevice->id);
     expect($deviceIds)->not->toContain($tvIngeo->id);
 
-    // Format units check
-    $table = UI::table('devices_table');
-    $tableModel = new DeviceTableModel($table);
-    $reflection = new ReflectionClass($tableModel);
-    $method = $reflection->getMethod('formatRow');
-    $method->setAccessible(true);
-
-    /** @var array{units: string} $publicRow */
-    $publicRow = $method->invoke($tableModel, $publicTotem);
-    expect($publicRow['units'])->toContain('🏛️');
-
-    /** @var array{units: string} $unassignedRow */
-    $unassignedRow = $method->invoke($tableModel, $unassignedDevice);
-    expect($unassignedRow['units'])->toContain('🏛️');
-
-    /** @var array{units: string} $ideiRow */
-    $ideiRow = $method->invoke($tableModel, $tvIdei);
-    expect($ideiRow['units'])->not->toContain('🏛️');
-    expect($ideiRow['units'])->toContain('Informatics');
+    $allItems = $masterDetail->list()->keyBy('id');
+    expect($allItems->get($tvIdei->id)?->subtitle ?? '')->toContain('Informatics');
 });

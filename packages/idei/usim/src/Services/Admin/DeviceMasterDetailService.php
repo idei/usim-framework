@@ -12,6 +12,7 @@ use Idei\Usim\Contracts\MasterDetail\UpdatableDetail;
 use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Admin\DeviceDetailDTO;
 use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\DTOs\Persistence\DeviceRecord;
@@ -57,8 +58,14 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
      */
     public function list(string $search = '', array $context = []): Collection
     {
+        $rawUnitFilter = $context['unit_id'] ?? $context['unit'] ?? null;
+        $unitFilter = is_int($rawUnitFilter) || is_string($rawUnitFilter) ? $rawUnitFilter : null;
+
         $items = [];
         foreach ($this->devices->all(search: trim($search), sortBy: 'name', sortDirection: 'asc') as $device) {
+            if (! $device->isVisibleInUnit($unitFilter)) {
+                continue;
+            }
             $items[] = $this->toListItem($device);
         }
 
@@ -322,22 +329,15 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
         $user = Auth::user();
         $isRoot = $user !== null && method_exists($user, 'isRoot') && $user->isRoot();
 
-        if (! $isRoot && class_exists('App\\Services\\Units\\UsimUnitsService')
-            && config('usim.repositories.units', 'eloquent') === 'eloquent'
-        ) {
-            /** @var object $legacy */
-            $legacy = app('App\\Services\\Units\\UsimUnitsService');
-            if (method_exists($legacy, 'getAvailableUnits')) {
-                /** @var Collection<int, UsimUnit> $userUnits */
-                $userUnits = $legacy->getAvailableUnits();
-                foreach ($userUnits as $u) {
-                    if ($u->slug !== 'main') {
-                        $items[] = $u;
-                    }
+        if (! $isRoot && $user !== null && app()->bound(UnitContextResolverInterface::class)) {
+            $userUnits = app(UnitContextResolverInterface::class)->availableOperationalUnits($user);
+            foreach ($userUnits as $u) {
+                if ($u->slug !== 'main') {
+                    $items[] = $u;
                 }
-
-                return $items;
             }
+
+            return $items;
         }
 
         foreach ($this->units->all(operationalOnly: true) as $unit) {

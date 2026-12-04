@@ -35,8 +35,6 @@ use Idei\Usim\Contracts\UIDifferInterface;
 use Idei\Usim\Contracts\UIStateRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Contracts\UnitsServiceInterface;
-use Idei\Usim\Contracts\UserListingServiceInterface;
-use Idei\Usim\Contracts\UserMutationServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
@@ -276,23 +274,11 @@ class UsimServiceProvider extends ServiceProvider
             ManifestScreenCandidateSource::class
         );
 
-        $this->app->scoped(UnitContextResolverInterface::class, function ($app): UnitContextResolverInterface {
-            $unitsDriver = $app['config']->get('usim.repositories.units', 'eloquent');
-            if (($unitsDriver === 'eloquent' || $unitsDriver === null || $unitsDriver === '')
-                && class_exists('App\\Services\\Units\\UnitContextResolver')
-            ) {
-                return $app->make('App\\Services\\Units\\UnitContextResolver');
-            }
-
+        $this->app->scoped(UnitContextResolverInterface::class, static function ($app): UnitContextResolverInterface {
             return $app->make(RepositoryUnitContextResolver::class);
         });
 
-        $this->app->bind(
-            UnitsServiceInterface::class,
-            class_exists('App\\Services\\Units\\UnitsService')
-                ? 'App\\Services\\Units\\UnitsService'
-                : UnitsSyncService::class
-        );
+        $this->app->bind(UnitsServiceInterface::class, UnitsSyncService::class);
 
         if (class_exists('App\\Services\\Auth\\LoginService')) {
             $this->app->bind(
@@ -319,25 +305,7 @@ class UsimServiceProvider extends ServiceProvider
             );
         }
 
-        if (class_exists('App\\Services\\User\\UserListingService')) {
-            $this->app->bind(
-                UserListingServiceInterface::class,
-                'App\\Services\\User\\UserListingService'
-            );
-        }
-
-        if (class_exists('App\\Services\\User\\UserService')) {
-            $this->app->bind(
-                UserMutationServiceInterface::class,
-                'App\\Services\\User\\UserService'
-            );
-        }
-
-        $this->app->scoped(DeviceSecurityGuardInterface::class, function ($app): DeviceSecurityGuardInterface {
-            if (class_exists('App\\Services\\Device\\DeviceSecurityGuard')) {
-                return $app->make('App\\Services\\Device\\DeviceSecurityGuard');
-            }
-
+        $this->app->scoped(DeviceSecurityGuardInterface::class, static function ($app): DeviceSecurityGuardInterface {
             return $app->make(DeviceSecurityGuard::class);
         });
 

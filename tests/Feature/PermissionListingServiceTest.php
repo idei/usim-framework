@@ -1,75 +1,31 @@
 <?php
 
-use App\Services\Permissions\PermissionListingService;
+use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Screens\Admin\RolesManager;
+use Idei\Usim\Services\Admin\PermissionItemListService;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-it('filters permissions by role_id and does not filter when role_id is null', function () {
-    $roleA = Role::findOrCreate('role_a_test');
-    $roleB = Role::findOrCreate('role_b_test');
+it('lists and searches permissions scoped by guard in PermissionRepositoryInterface and PermissionItemListService', function () {
+    Permission::findOrCreate('z_perm_sort_test', 'web');
+    Permission::findOrCreate('a_perm_sort_test', 'web');
+    Permission::findOrCreate('m_perm_sort_test', 'web');
+    Permission::findOrCreate('device_only_perm_test', 'device');
 
-    $perm1 = Permission::findOrCreate('perm_1_test');
-    $perm2 = Permission::findOrCreate('perm_2_test');
-    $perm3 = Permission::findOrCreate('perm_3_test');
+    $repo = app(PermissionRepositoryInterface::class);
+    $webNames = array_values(array_map(
+        static fn ($p) => $p->name,
+        array_filter($repo->all('web'), static fn ($p): bool => str_ends_with($p->name, '_perm_sort_test')),
+    ));
+    expect($webNames)->toBe(['a_perm_sort_test', 'm_perm_sort_test', 'z_perm_sort_test']);
 
-    $roleA->syncPermissions([$perm1, $perm2]);
-    $roleB->syncPermissions([$perm2, $perm3]);
+    $listService = app(PermissionItemListService::class);
+    $webItems = $listService->list('_test', ['guard_name' => 'web']);
+    $badges = $webItems->pluck('badge')->all();
 
-    $service = app(PermissionListingService::class);
-
-    // Filter by roleA
-    $filteredA = $service->filter(['role_id' => $roleA->id]);
-    $namesA = array_map(fn (Permission $p) => $p->name, $filteredA);
-    sort($namesA);
-    expect($namesA)->toBe(['perm_1_test', 'perm_2_test']);
-
-    // Filter by roleB
-    $filteredB = $service->filter(['role_id' => $roleB->id]);
-    $namesB = array_map(fn (Permission $p) => $p->name, $filteredB);
-    sort($namesB);
-    expect($namesB)->toBe(['perm_2_test', 'perm_3_test']);
-
-    // When role_id is null, it does not filter anything
-    $allWithoutFilter = $service->filter(['role_id' => null]);
-    $allNames = array_map(fn (Permission $p) => $p->name, $allWithoutFilter);
-    expect($allNames)->toContain('perm_1_test', 'perm_2_test', 'perm_3_test');
-
-    // Paginate with role_id filter
-    $paginatedA = $service->paginate(page: 1, perPage: 10, filters: ['role_id' => $roleA->id]);
-    expect($paginatedA['total'])->toBe(2);
-    $paginatedNamesA = array_map(fn (Permission $p) => $p->name, $paginatedA['items']);
-    sort($paginatedNamesA);
-    expect($paginatedNamesA)->toBe(['perm_1_test', 'perm_2_test']);
-
-    // Paginate with role_id = null
-    $paginatedNull = $service->paginate(page: 1, perPage: 50, filters: ['role_id' => null]);
-    $paginatedNullNames = array_map(fn (Permission $p) => $p->name, $paginatedNull['items']);
-    expect($paginatedNullNames)->toContain('perm_1_test', 'perm_2_test', 'perm_3_test');
-
-    // Count matching
-    expect($service->countMatching(filters: ['role_id' => $roleA->id]))->toBe(2);
-    expect($service->countMatching(filters: ['role_id' => null]))->toBeGreaterThanOrEqual(3);
-});
-
-it('correctly sorts permissions by name in PermissionListingService', function () {
-    Permission::findOrCreate('a_perm_sort_test');
-    Permission::findOrCreate('m_perm_sort_test');
-    Permission::findOrCreate('z_perm_sort_test');
-
-    $service = app(PermissionListingService::class);
-
-    // ASC
-    $ascResult = $service->paginate(page: 1, perPage: 10, search: '_perm_sort_test', sortField: 'name', sortDirection: 'asc');
-    $namesAsc = array_map(fn (Permission $p) => $p->name, $ascResult['items']);
-    expect($namesAsc)->toBe(['a_perm_sort_test', 'm_perm_sort_test', 'z_perm_sort_test']);
-
-    // DESC
-    $descResult = $service->paginate(page: 1, perPage: 10, search: '_perm_sort_test', sortField: 'name', sortDirection: 'desc');
-    $namesDesc = array_map(fn (Permission $p) => $p->name, $descResult['items']);
-    expect($namesDesc)->toBe(['z_perm_sort_test', 'm_perm_sort_test', 'a_perm_sort_test']);
+    expect($badges)->toContain('a_perm_sort_test', 'm_perm_sort_test', 'z_perm_sort_test')
+        ->not->toContain('device_only_perm_test');
 });
 
 it('syncs multi-selected permissions for a role in RolesManager screen', function () {

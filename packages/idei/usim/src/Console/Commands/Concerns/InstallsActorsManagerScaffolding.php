@@ -9,9 +9,6 @@ trait InstallsActorsManagerScaffolding
     protected function installActorsManagerScaffolding(): void
     {
         $this->newLine();
-        $this->info('Users, Devices, Roles & Units Managers are served natively from idei/usim (zero admin scaffolding required).');
-
-        $this->installScreen('Device/DevicePairingScreen.php.stub', 'DevicePairingScreen.php', 'Device');
-        $this->installScreen('Device/KioskScreen.php.stub', 'KioskScreen.php', 'Device');
+        $this->info('Users, Devices, Roles, Units & Kiosk Screens are served natively from idei/usim (zero scaffolding required).');
     }
 }

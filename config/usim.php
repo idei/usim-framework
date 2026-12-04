@@ -6,7 +6,6 @@ use App\UI\Screens\About;
 use App\UI\Screens\Demo\AddressForm;
 use App\UI\Screens\Demo\DemoUi;
 use App\UI\Screens\Demo\HelloWorld;
-use App\UI\Screens\Device\KioskScreen;
 use App\UI\Screens\HolaContexto;
 use App\UI\Screens\Home;
 use App\UI\Screens\Registered;
@@ -18,6 +17,7 @@ use Idei\Usim\Screens\Admin\RolesManager;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UnitsManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
 

@@ -3,7 +3,6 @@
 // @usim: feature="core", type="test"
 
 use App\Models\User;
-use App\Services\User\UsimUserService;
 use App\UI\Screens\Auth\Profile;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
@@ -265,8 +264,7 @@ it('allows switching units when user has multiple units', function () {
 
 it('allows root to switch to operational unit comunicacion and does not retain store_unit in storage payload', function () {
     /** @var TestCase $this */
-    $userService = app(UsimUserService::class);
-    $rootUser = $userService->provisionFromConfig('root');
+    $rootUser = $this->provisionConfiguredUser('root');
     $this->actingAs($rootUser);
 
     $unit1 = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'department']);
@@ -290,12 +288,11 @@ it('allows root to switch to operational unit comunicacion and does not retain s
 
 it('redirects to role default home screen on unit change based on unit roles', function () {
     /** @var TestCase $this */
-    $userService = app(UsimUserService::class);
     $oafaUnit = UsimUnit::firstOrCreate(['slug' => 'oafa'], ['type' => 'institute']);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
 
     if (config('usim.users.admin')) {
-        $user = $userService->provisionFromConfig('admin');
+        $user = $this->provisionConfiguredUser('admin');
     } else {
         $user = User::factory()->create(['name' => 'Admin User', 'email' => 'admin@example.com']);
         $user->usimUnits()->sync([$oafaUnit->id, $ideiUnit->id]);
@@ -334,11 +331,10 @@ it('redirects to role default home screen on unit change based on unit roles', f
 
 it('redirects to highest priority role home screen when unit has multiple roles', function () {
     /** @var TestCase $this */
-    $userService = app(UsimUserService::class);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
 
     if (config('usim.users.test')) {
-        $user = $userService->provisionFromConfig('test'); // has idei => ['admin', 'translator']
+        $user = $this->provisionConfiguredUser('test'); // has idei => ['admin', 'translator']
     } else {
         $user = User::factory()->create(['name' => 'Test User', 'email' => 'test@example.com']);
         $user->usimUnits()->sync([$ideiUnit->id]);

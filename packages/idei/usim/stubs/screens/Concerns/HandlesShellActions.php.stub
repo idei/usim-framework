@@ -6,16 +6,16 @@ namespace {{ namespace }};
 
 use {{ userModel }};
 use App\Services\Auth\AuthSessionService;
-use App\Services\Units\UsimUnitsService;
 use {{ screensNamespace }}\Auth\Login;
 use {{ screensNamespace }}\Auth\Profile;
 use {{ screensNamespace }}\Auth\Register;
 use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
-use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UIStateManager;
@@ -154,7 +154,7 @@ trait HandlesShellActions
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UnitRecord>  $units
      */
     protected function populateUnitDropdown(MenuDropdown $menu, Collection $units): void
     {
@@ -171,7 +171,7 @@ trait HandlesShellActions
 
         $activeSlug = UIStateManager::getActiveUnit();
         $activeUnit = ($activeSlug !== null ? $units->firstWhere('slug', $activeSlug) : null) ?? $units->first();
-        if ($activeUnit instanceof UsimUnit) {
+        if ($activeUnit instanceof UnitRecord) {
             $menu->trigger('🏢 '.$this->getUnitDisplayName($activeUnit));
         }
 
@@ -185,7 +185,7 @@ trait HandlesShellActions
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UnitRecord>  $units
      */
     protected function initActiveUnit(Collection $units): void
     {
@@ -198,8 +198,8 @@ trait HandlesShellActions
         $cachedUnit = UIStateManager::getActiveUnit();
         if ($cachedUnit !== null && $units->contains('slug', $cachedUnit)) {
             $unit = $units->firstWhere('slug', $cachedUnit);
-            if ($unit instanceof UsimUnit) {
-                setPermissionsTeamId($unit->id);
+            if ($unit instanceof UnitRecord) {
+                setPermissionsTeamId($unit->id ?? $unit->slug);
             }
 
             return;
@@ -209,7 +209,7 @@ trait HandlesShellActions
             $teamId = getPermissionsTeamId();
             if ($teamId && $units->contains('id', (int) $teamId)) {
                 $unit = $units->firstWhere('id', (int) $teamId);
-                if ($unit instanceof UsimUnit) {
+                if ($unit instanceof UnitRecord) {
                     UIStateManager::setActiveUnit($unit->slug);
 
                     return;
@@ -219,10 +219,10 @@ trait HandlesShellActions
 
         $first = $units->first();
         UIStateManager::setActiveUnit($first->slug);
-        setPermissionsTeamId($first->id);
+        setPermissionsTeamId($first->id ?? $first->slug);
     }
 
-    protected function getUnitDisplayName(UsimUnit $unit): string
+    protected function getUnitDisplayName(UnitRecord $unit): string
     {
         return $unit->resolvedDisplayName();
     }
@@ -247,7 +247,7 @@ trait HandlesShellActions
      */
     protected function executeUnitSwitch(
         array $params,
-        UsimUnitsService $usimUnitsService,
+        UnitContextResolverInterface $unitContextResolver,
         AuthSessionService $authSessionService,
         callable $onUpdated
     ): void {
@@ -263,9 +263,8 @@ trait HandlesShellActions
             return;
         }
 
-        /** @var Collection<int, UsimUnit> $units */
-        $units = $usimUnitsService->getAvailableUnits();
-        /** @var UsimUnit|null $unit */
+        $units = collect($unitContextResolver->availableOperationalUnits($user));
+        /** @var UnitRecord|null $unit */
         $unit = $unitId > 0
             ? $units->firstWhere('id', $unitId)
             : $units->firstWhere('slug', $unitSlug);
@@ -276,7 +275,7 @@ trait HandlesShellActions
         }
 
         UIStateManager::setActiveUnit($unit->slug);
-        setPermissionsTeamId($unit->id);
+        setPermissionsTeamId($unit->id ?? $unit->slug);
 
         event(new UsimEvent('unit_changed', [
             'unit_id' => $unit->id,

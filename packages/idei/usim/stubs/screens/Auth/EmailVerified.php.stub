@@ -2,11 +2,11 @@
 // @usim: feature="admin", type="screen"
 namespace {{ namespace }};
 
-use App\Services\User\UserService;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Auth\EmailVerificationService;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
@@ -16,7 +16,7 @@ class EmailVerified extends Screen
     public static Visibility $visibility = Visibility::PUBLIC;
 
     public function __construct(
-        protected UserService $userService
+        protected EmailVerificationService $emailVerificationService
     ) {
     }
 
@@ -83,7 +83,7 @@ class EmailVerified extends Screen
 
         // Verificación a través del servicio
         try {
-            $result = $this->userService->verifyEmail($id, $hash);
+            $result = $this->emailVerificationService->verify($id, $hash);
 
             if (!$result['success']) {
                 $this->errorMessage = $result['message'];

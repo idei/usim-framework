@@ -150,10 +150,6 @@ class PrepareUIContext
         $unitSlug = UIStateManager::getActiveUnit();
         if (app()->bound(UnitContextResolverInterface::class)) {
             app(UnitContextResolverInterface::class)->applyUserUnit($effectiveUser, $unitSlug);
-        } elseif (class_exists('App\\Services\\Units\\UnitContextResolver')) {
-            /** @var class-string $legacyResolver */
-            $legacyResolver = 'App\\Services\\Units\\UnitContextResolver';
-            $legacyResolver::resolveAndApply($effectiveUser, $unitSlug);
         }
     }
 

@@ -66,6 +66,8 @@ Todas las pantallas administrativas del framework se sirven **nativamente desde 
 | Unidades | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | `admin.units_manager.access` |
 | Idiomas | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | `admin.languages_manager.access` |
 | Traducciones | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | `admin.translate_manager.access` |
+| Vinculación TV/Kiosk | `Idei\Usim\Screens\Device\DevicePairingScreen` | `/device/device-pairing-screen` | Público |
+| Pantalla Kiosk | `Idei\Usim\Screens\Device\KioskScreen` | `/device/kiosk-screen` | `device.kiosk_screen.access` (guard `device`) |
 
 > **Override por convención:** Si en algún proyecto necesitas personalizar cualquiera de estas pantallas, basta con crear la clase homónima en tu aplicación (por ejemplo `App\UI\Screens\Admin\UsersManager`) y ejecutar `php artisan usim:discover`. `ScreenRootRegistry` prioriza automáticamente el namespace `App\UI\Screens` sobre `Idei\Usim\Screens`.
 

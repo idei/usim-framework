@@ -22,4 +22,18 @@ interface UnitContextResolverInterface
      * Resolve the unit context for the given user and apply it as the current permissions team.
      */
     public function applyUserUnit(?Authenticatable $user, ?string $slug): UsimUnit|UnitRecord|null;
+
+    /**
+     * Return operational units accessible by the given user (or currently authenticated user when null).
+     *
+     * @return list<UnitRecord>
+     */
+    public function availableOperationalUnits(?Authenticatable $user = null): array;
+
+    /**
+     * Return the unit slugs and assigned role names for the given user.
+     *
+     * @return array<string, list<string>>
+     */
+    public function userUnitsWithRoles(Authenticatable $user): array;
 }

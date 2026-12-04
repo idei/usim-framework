@@ -1,26 +1,29 @@
 <?php
+
 // @usim: feature="admin", type="screen"
+
 namespace App\UI\Screens\Auth;
 
-use App\Services\User\UserService;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Auth\EmailVerificationService;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
+use Illuminate\Support\Facades\Log;
 
 class EmailVerified extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
     public function __construct(
-        protected UserService $userService
-    ) {
-    }
+        protected EmailVerificationService $emailVerificationService
+    ) {}
 
     protected string $verificationStatus = 'loading';
+
     protected string $errorMessage = '';
 
     protected function buildBaseUI(Container $container, ...$params): void
@@ -47,9 +50,8 @@ class EmailVerified extends Screen
             case 'error':
                 $this->buildErrorUI($container);
                 break;
-    }
         }
-
+    }
 
     protected function postLoadUI(): void
     {
@@ -68,6 +70,7 @@ class EmailVerified extends Screen
             $this->verificationStatus = 'error';
             $this->container->clear();
             $this->buildBaseUI($this->container);
+
             return;
         }
 
@@ -78,14 +81,15 @@ class EmailVerified extends Screen
             $this->verificationStatus = 'error';
             $this->container->clear();
             $this->buildBaseUI($this->container);
+
             return;
         }
 
         // Verificación a través del servicio
         try {
-            $result = $this->userService->verifyEmail($id, $hash);
+            $result = $this->emailVerificationService->verify($id, $hash);
 
-            if (!$result['success']) {
+            if (! $result['success']) {
                 $this->errorMessage = $result['message'];
                 $this->verificationStatus = $result['status'] === 'invalid' ? 'error' : $result['status'];
             } else {
@@ -93,7 +97,7 @@ class EmailVerified extends Screen
             }
 
         } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Email verification failed', [
+            Log::error('Email verification failed', [
                 'message' => $e->getMessage(),
                 'exception' => get_class($e),
             ]);

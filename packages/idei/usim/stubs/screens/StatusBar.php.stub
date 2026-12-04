@@ -5,12 +5,12 @@
 namespace {{ namespace }};
 
 use App\Services\Auth\AuthSessionService;
-use App\Services\Units\UsimUnitsService;
 use {{ screensNamespace }}\Concerns\HandlesShellActions;
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Enums\AlignItems;
 use Idei\Usim\Enums\JustifyContent;
 use Idei\Usim\Enums\LayoutType;
@@ -40,7 +40,7 @@ class StatusBar extends Screen
 
     public function __construct(
         protected AuthSessionService $authSessionService,
-        protected UsimUnitsService $usimUnitsService,
+        protected UnitContextResolverInterface $unitContextResolver,
     ) {}
 
     protected MenuDropdown $unit_menu;
@@ -76,7 +76,7 @@ class StatusBar extends Screen
             ->width(Size::px(220))
             ->customClass('usim-statusbar-unit');
 
-        $units = Auth::check() ? $this->usimUnitsService->getAvailableUnits() : collect();
+        $units = Auth::check() ? collect($this->unitContextResolver->availableOperationalUnits(Auth::user())) : collect();
         $this->populateUnitDropdown($this->unit_menu, $units);
         $left->add($this->unit_menu);
 
@@ -156,7 +156,7 @@ class StatusBar extends Screen
     protected function postLoadUI(): void
     {
         if (Auth::check()) {
-            $this->populateUnitDropdown($this->unit_menu, $this->usimUnitsService->getAvailableUnits());
+            $this->populateUnitDropdown($this->unit_menu, collect($this->unitContextResolver->availableOperationalUnits(Auth::user())));
         } else {
             $this->unit_menu->clearItems();
             $this->unit_menu->visible(false);
@@ -170,10 +170,10 @@ class StatusBar extends Screen
     {
         $this->executeUnitSwitch(
             params: $params,
-            usimUnitsService: $this->usimUnitsService,
+            unitContextResolver: $this->unitContextResolver,
             authSessionService: $this->authSessionService,
             onUpdated: function (): void {
-                $this->populateUnitDropdown($this->unit_menu, $this->usimUnitsService->getAvailableUnits());
+                $this->populateUnitDropdown($this->unit_menu, collect($this->unitContextResolver->availableOperationalUnits(Auth::user())));
             }
         );
     }
@@ -206,7 +206,7 @@ class StatusBar extends Screen
     public function onUnitChanged(array $params): void
     {
         if (Auth::check()) {
-            $this->populateUnitDropdown($this->unit_menu, $this->usimUnitsService->getAvailableUnits());
+            $this->populateUnitDropdown($this->unit_menu, collect($this->unitContextResolver->availableOperationalUnits(Auth::user())));
         }
     }
 
@@ -221,7 +221,7 @@ class StatusBar extends Screen
         }
 
         if (Auth::check()) {
-            $this->populateUnitDropdown($this->unit_menu, $this->usimUnitsService->getAvailableUnits());
+            $this->populateUnitDropdown($this->unit_menu, collect($this->unitContextResolver->availableOperationalUnits(Auth::user())));
         }
     }
 
