@@ -140,13 +140,13 @@ it('successfully approves a lobby user into main in Simple Mode via UserMasterDe
 
     expect($result->isSuccess())->toBeTrue();
 
-    $freshUser = $user->fresh();
-    expect($freshUser->usimUnits->contains('slug', 'lobby'))->toBeFalse();
-    expect($freshUser->usimUnits->contains('slug', 'main'))->toBeTrue();
+    $user->refresh();
+    expect($user->usimUnits->contains('slug', 'lobby'))->toBeFalse();
+    expect($user->usimUnits->contains('slug', 'main'))->toBeTrue();
 
     setPermissionsTeamId($mainUnit->id);
-    expect($freshUser->hasRole('member'))->toBeTrue();
-    expect($freshUser->hasRole('registered'))->toBeFalse();
+    expect($user->hasRole('member'))->toBeTrue();
+    expect($user->hasRole('registered'))->toBeFalse();
     setPermissionsTeamId(null);
 });
 
@@ -177,13 +177,13 @@ it('successfully approves a lobby user into chosen operational unit in Multi-Uni
 
     expect($result->isSuccess())->toBeTrue();
 
-    $freshUser = $user->fresh();
-    expect($freshUser->usimUnits->contains('slug', 'lobby'))->toBeFalse();
-    expect($freshUser->usimUnits->contains('slug', 'idei'))->toBeTrue();
+    $user->refresh();
+    expect($user->usimUnits->contains('slug', 'lobby'))->toBeFalse();
+    expect($user->usimUnits->contains('slug', 'idei'))->toBeTrue();
 
     setPermissionsTeamId($ideiUnit->id);
-    expect($freshUser->hasRole('admin'))->toBeTrue();
-    expect($freshUser->hasRole('registered'))->toBeFalse();
+    expect($user->hasRole('admin'))->toBeTrue();
+    expect($user->hasRole('registered'))->toBeFalse();
     setPermissionsTeamId(null);
 });
 

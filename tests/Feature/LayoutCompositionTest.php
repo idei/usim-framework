@@ -8,6 +8,7 @@ use Tests\Fixtures\Layout\Screens\Admin\AdminMenu;
 use Tests\Fixtures\Layout\Screens\Testing\CustomAdminFramedScreen;
 use Tests\Fixtures\Layout\Screens\Testing\CustomKioskScreen;
 use Tests\Fixtures\Layout\Screens\Testing\CustomSlugFramedScreen;
+use Tests\TestCase;
 
 beforeEach(function () {
     ScreenRootRegistry::registerRoot(
@@ -21,6 +22,7 @@ afterEach(function () {
 });
 
 it('frames standard screens with MainLayout and main_menu_container slot', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $mainMenuContainer = $ui->component('main_menu_container');
@@ -54,6 +56,7 @@ it('frames standard screens with MainLayout and main_menu_container slot', funct
 });
 
 it('renders screens without layout when layout is null (kiosk / standalone mode)', function () {
+    /** @var TestCase $this */
     expect(CustomKioskScreen::hasLayout())->toBeFalse();
     expect(CustomKioskScreen::getLayoutClass())->toBeNull();
 
@@ -70,6 +73,7 @@ it('renders screens without layout when layout is null (kiosk / standalone mode)
 });
 
 it('supports custom menu screen by class string in layout composition', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, CustomAdminFramedScreen::class, ['reset' => true]);
 
     // Has layout slots
@@ -80,13 +84,15 @@ it('supports custom menu screen by class string in layout composition', function
     $adminMenu = $ui->component('admin_menu');
     expect($adminMenu)->not->toBeNull();
     expect($adminMenu->data()['type'])->toBe('menudropdown');
-    expect($adminMenu->data()['trigger']['label'] ?? '')->toBe('⚡ Admin');
+    $trigger = is_array($adminMenu->data()['trigger'] ?? null) ? $adminMenu->data()['trigger'] : [];
+    expect($trigger['label'] ?? '')->toBe('⚡ Admin');
 
     // Screen content
     expect($ui->component('admin_screen_title')->data()['text'])->toBe('Admin Screen Content');
 });
 
 it('supports custom menu screen by route slug in layout composition', function () {
+    /** @var TestCase $this */
     $resolved = Screen::resolveScreenClassFromSlug('admin/admin-menu');
     expect($resolved)->toBe(AdminMenu::class);
 
@@ -94,7 +100,8 @@ it('supports custom menu screen by route slug in layout composition', function (
 
     $adminMenu = $ui->component('admin_menu');
     expect($adminMenu)->not->toBeNull();
-    expect($adminMenu->data()['trigger']['label'] ?? '')->toBe('⚡ Admin');
+    $trigger = is_array($adminMenu->data()['trigger'] ?? null) ? $adminMenu->data()['trigger'] : [];
+    expect($trigger['label'] ?? '')->toBe('⚡ Admin');
 });
 
 it('resolves screen slug bidirectionally', function () {
@@ -104,16 +111,22 @@ it('resolves screen slug bidirectionally', function () {
 });
 
 it('preserves store_theme and initializes embedded menu with dark theme when incoming storage is dark', function () {
+    /** @var TestCase $this */
     $response = $this->getJson(
         screenApiUrl(Home::class, ['reset' => true]),
         ['X-USIM-Storage' => (string) json_encode(['store_theme' => 'dark'])]
     );
 
     $response->assertOk();
+    /** @var array<string, mixed> $data */
     $data = $response->json();
 
-    $storageKey = config('usim.front_store_key', 'my-app');
-    $storage = json_decode($data['storage'][$storageKey] ?? '{}', true);
+    $rawStorageKey = config('usim.front_store_key', 'my-app');
+    $storageKey = is_string($rawStorageKey) ? $rawStorageKey : 'my-app';
+    $storageBag = is_array($data['storage'] ?? null) ? $data['storage'] : [];
+    $rawStorageJson = is_string($storageBag[$storageKey] ?? null) ? $storageBag[$storageKey] : '{}';
+    $decoded = json_decode($rawStorageJson, true);
+    $storage = is_array($decoded) ? $decoded : [];
 
     expect($storage['store_theme'] ?? null)->toBe('dark');
 
@@ -123,7 +136,9 @@ it('preserves store_theme and initializes embedded menu with dark theme when inc
 });
 
 it('preserves store_theme when navigating between screens with layout', function () {
-    $storageKey = config('usim.front_store_key', 'my-app');
+    /** @var TestCase $this */
+    $rawStorageKey = config('usim.front_store_key', 'my-app');
+    $storageKey = is_string($rawStorageKey) ? $rawStorageKey : 'my-app';
 
     // 1. Initial screen (Home) requested with dark theme
     $homeResponse = $this->getJson(
@@ -131,17 +146,25 @@ it('preserves store_theme when navigating between screens with layout', function
         ['X-USIM-Storage' => (string) json_encode(['store_theme' => 'dark'])]
     );
     $homeResponse->assertOk();
+    /** @var array<string, mixed> $homeData */
     $homeData = $homeResponse->json();
-    $homeStorage = json_decode($homeData['storage'][$storageKey] ?? '{}', true);
+    $homeBag = is_array($homeData['storage'] ?? null) ? $homeData['storage'] : [];
+    $homeJson = is_string($homeBag[$storageKey] ?? null) ? $homeBag[$storageKey] : '{}';
+    $decodedHome = json_decode($homeJson, true);
+    $homeStorage = is_array($decodedHome) ? $decodedHome : [];
     expect($homeStorage['store_theme'] ?? null)->toBe('dark');
 
     // 2. Next screen (CustomSlugFramedScreen) requested with the storage from previous response
     $nextResponse = $this->getJson(
         screenApiUrl(CustomSlugFramedScreen::class),
-        ['X-USIM-Storage' => (string) json_encode(['store_theme' => $homeStorage['store_theme']])]
+        ['X-USIM-Storage' => (string) json_encode(['store_theme' => $homeStorage['store_theme'] ?? 'dark'])]
     );
     $nextResponse->assertOk();
+    /** @var array<string, mixed> $nextData */
     $nextData = $nextResponse->json();
-    $nextStorage = json_decode($nextData['storage'][$storageKey] ?? '{}', true);
+    $nextBag = is_array($nextData['storage'] ?? null) ? $nextData['storage'] : [];
+    $nextJson = is_string($nextBag[$storageKey] ?? null) ? $nextBag[$storageKey] : '{}';
+    $decodedNext = json_decode($nextJson, true);
+    $nextStorage = is_array($decodedNext) ? $decodedNext : [];
     expect($nextStorage['store_theme'] ?? null)->toBe('dark');
 });

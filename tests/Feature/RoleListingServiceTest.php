@@ -17,17 +17,20 @@ it('returns all permission IDs associated with a role by id, string id and name 
     $expectedIds = [(int) $perm1->id, (int) $perm3->id];
     sort($expectedIds);
 
-    $byIntId = $repo->find((int) $role->id)?->permissionIds ?? [];
-    sort($byIntId);
-    expect($byIntId)->toBe($expectedIds);
+    $byIntId = $repo->find((int) $role->id);
+    $intPerms = $byIntId !== null ? $byIntId->permissionIds : [];
+    sort($intPerms);
+    expect($intPerms)->toBe($expectedIds);
 
-    $byStringId = $repo->find((string) $role->id)?->permissionIds ?? [];
-    sort($byStringId);
-    expect($byStringId)->toBe($expectedIds);
+    $byStringId = $repo->find((string) $role->id);
+    $stringPerms = $byStringId !== null ? $byStringId->permissionIds : [];
+    sort($stringPerms);
+    expect($stringPerms)->toBe($expectedIds);
 
-    $byName = $repo->findByName('test_perm_role')?->permissionIds ?? [];
-    sort($byName);
-    expect($byName)->toBe($expectedIds);
+    $byName = $repo->findByName('test_perm_role');
+    $namePerms = $byName !== null ? $byName->permissionIds : [];
+    sort($namePerms);
+    expect($namePerms)->toBe($expectedIds);
 
     expect($repo->find(999999))->toBeNull();
     expect($repo->findByName('non_existent_role_xyz'))->toBeNull();

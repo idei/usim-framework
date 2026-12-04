@@ -13,7 +13,7 @@ parameters:
     level: 9
     scanDirectories:
         - tests/Support
-        - tests/Fixtures
+        - tests/Fixtures/Layout
     databaseMigrationsPath:
         - database/migrations
         - packages/idei/usim/database/migrations/core

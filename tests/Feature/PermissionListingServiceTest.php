@@ -24,8 +24,8 @@ it('lists and searches permissions scoped by guard in PermissionRepositoryInterf
     $webItems = $listService->list('_test', ['guard_name' => 'web']);
     $badges = $webItems->pluck('badge')->all();
 
-    expect($badges)->toContain('a_perm_sort_test', 'm_perm_sort_test', 'z_perm_sort_test')
-        ->not->toContain('device_only_perm_test');
+    expect($badges)->toContain('a_perm_sort_test', 'm_perm_sort_test', 'z_perm_sort_test');
+    expect($badges)->not->toContain('device_only_perm_test');
 });
 
 it('syncs multi-selected permissions for a role in RolesManager screen', function () {
@@ -47,9 +47,10 @@ it('syncs multi-selected permissions for a role in RolesManager screen', functio
     $resRole->assertOk();
 
     // Permissions list is scoped to the role's guard ('web')
-    $permIdsInList = array_column($ui->component('lst_permissions')->data()['items'] ?? [], 'id');
-    expect($permIdsInList)->toContain($perm1->id, $perm2->id)
-        ->not->toContain($devicePerm->id);
+    $rawItems = $ui->component('lst_permissions')->data()['items'] ?? [];
+    $permIdsInList = is_array($rawItems) ? array_column($rawItems, 'id') : [];
+    expect($permIdsInList)->toContain($perm1->id, $perm2->id);
+    expect($permIdsInList)->not->toContain($devicePerm->id);
 
     // 2. Select perm1 and perm2 in multi-select ItemList and save
     $ui->action('lst_permissions', 'permissions_selected', [
@@ -63,8 +64,9 @@ it('syncs multi-selected permissions for a role in RolesManager screen', functio
     ]);
     $saveRes->assertOk();
 
-    expect($role->fresh()->hasPermissionTo($perm1))->toBeTrue();
-    expect($role->fresh()->hasPermissionTo($perm2))->toBeTrue();
+    $role->refresh();
+    expect($role->hasPermissionTo($perm1))->toBeTrue();
+    expect($role->hasPermissionTo($perm2))->toBeTrue();
 
     // 3. Remove perm1, keep only perm2 and save
     $saveRes2 = $ui->action('btn_save', 'save_detail', [
@@ -72,8 +74,9 @@ it('syncs multi-selected permissions for a role in RolesManager screen', functio
     ]);
     $saveRes2->assertOk();
 
-    expect($role->fresh()->hasPermissionTo($perm1))->toBeFalse();
-    expect($role->fresh()->hasPermissionTo($perm2))->toBeTrue();
+    $role->refresh();
+    expect($role->hasPermissionTo($perm1))->toBeFalse();
+    expect($role->hasPermissionTo($perm2))->toBeTrue();
     $ui->component('lst_permissions')->expect('selected_items')->not->toContain($perm1->id);
     $ui->component('lst_permissions')->expect('selected_items')->toContain($perm2->id);
 
