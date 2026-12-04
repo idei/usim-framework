@@ -3,6 +3,7 @@
 namespace Idei\Usim\Console\Commands\Support;
 
 use Illuminate\Filesystem\Filesystem;
+use Spatie\Permission\PermissionRegistrar;
 
 class InstallScaffoldingManager
 {
@@ -18,6 +19,121 @@ class InstallScaffoldingManager
         ]);
 
         $line('  <fg=green>✓</> Config published');
+
+        $this->ensureSpatiePermissionConfig($line, $callSilently);
+    }
+
+    /**
+     * Ensures Spatie Permission configuration is published and configured for USIM units
+     * (`teams => true`, `team_foreign_key => 'usim_unit_id'`) before migrations and seeding run.
+     */
+    public function ensureSpatiePermissionConfig(
+        callable $line,
+        callable $callSilently,
+        ?string $permissionConfigPath = null,
+    ): void {
+        $configPath = $permissionConfigPath ?? config_path('permission.php');
+        $publishedNow = false;
+
+        if (! $this->files->exists($configPath)) {
+            if (! $this->publishSpatiePermissionConfig($configPath, $line, $callSilently)) {
+                return;
+            }
+
+            $publishedNow = true;
+            $line('  <fg=green>✓</> config/permission.php published');
+        }
+
+        $contents = $this->files->get($configPath);
+        [$updated, $teamsUpdated, $foreignKeyUpdated] = $this->applyUsimSpatieDefaults($contents);
+
+        if ($updated !== $contents) {
+            $this->files->put($configPath, $updated);
+            $this->syncRuntimePermissionConfig($teamsUpdated, $foreignKeyUpdated);
+            $line('  <fg=green>✓</> config/permission.php configured for USIM units (teams=true, team_foreign_key=usim_unit_id)');
+
+            return;
+        }
+
+        if ($publishedNow) {
+            $this->syncRuntimePermissionConfig(true, true);
+        }
+
+        $line('  <fg=blue>→</> config/permission.php already configured');
+    }
+
+    private function publishSpatiePermissionConfig(
+        string $configPath,
+        callable $line,
+        callable $callSilently,
+    ): bool {
+        if (! class_exists('Spatie\\Permission\\PermissionServiceProvider')) {
+            $line('  <fg=yellow>!</> Spatie Permission package not installed; skipping config/permission.php');
+
+            return false;
+        }
+
+        $callSilently('vendor:publish', [
+            '--provider' => 'Spatie\\Permission\\PermissionServiceProvider',
+            '--tag' => 'permission-config',
+        ]);
+
+        if (! $this->files->exists($configPath)) {
+            $line('  <fg=yellow>!</> Could not publish config/permission.php; skipping Spatie teams configuration');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array{0: string, 1: bool, 2: bool}
+     */
+    private function applyUsimSpatieDefaults(string $contents): array
+    {
+        $teamsCount = 0;
+        $updated = preg_replace(
+            "/('teams'\s*=>\s*)false\b/",
+            '${1}true',
+            $contents,
+            1,
+            $teamsCount
+        ) ?? $contents;
+
+        $foreignKeyCount = 0;
+        $updated = preg_replace(
+            "/('team_foreign_key'\s*=>\s*)(['\"])team_id\\2/",
+            "\${1}'usim_unit_id'",
+            $updated,
+            1,
+            $foreignKeyCount
+        ) ?? $updated;
+
+        return [$updated, $teamsCount > 0, $foreignKeyCount > 0];
+    }
+
+    private function syncRuntimePermissionConfig(bool $syncTeams, bool $syncForeignKey): void
+    {
+        $overrides = [];
+
+        if ($syncTeams) {
+            $overrides['permission.teams'] = true;
+        }
+
+        if ($syncForeignKey) {
+            $overrides['permission.column_names.team_foreign_key'] = 'usim_unit_id';
+        }
+
+        if ($overrides === []) {
+            return;
+        }
+
+        config($overrides);
+
+        if (class_exists(PermissionRegistrar::class) && app()->resolved(PermissionRegistrar::class)) {
+            app(PermissionRegistrar::class)->initializeCache();
+        }
     }
 
     public function publishAssets(callable $info, callable $line, callable $callSilently): void

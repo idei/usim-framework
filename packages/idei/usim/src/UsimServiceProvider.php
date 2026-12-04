@@ -441,9 +441,13 @@ class UsimServiceProvider extends ServiceProvider
     protected function injectUsimAuthGuards(): void
     {
         $configured = config('usim.models.device', UsimDevice::class);
-        $deviceClass = is_string($configured) && class_exists($configured)
+        $deviceClass = is_string($configured) && $configured !== ''
             ? $configured
             : UsimDevice::class;
+
+        if ($deviceClass !== UsimDevice::class && ! class_exists($deviceClass)) {
+            $deviceClass = UsimDevice::class;
+        }
 
         config([
             'auth.providers.devices' => [

@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v3.0.1)
+- **Clean-install `Trait "Spatie\Permission\Traits\HasRoles" not found` during `composer require idei/usim` (`packages/idei/usim/composer.json`, `UsimServiceProvider`, `config/usim.php`)**:
+  - Declared `"spatie/laravel-permission": "^6.0|^7.0|^8.0"` in `packages/idei/usim/composer.json` (matching supported Laravel `10.x`–`13.x` versions) and updated `README.md` requirements.
+  - Updated `UsimServiceProvider::injectUsimAuthGuards()` to avoid invoking `class_exists(UsimDevice::class)` during `boot()` when the default package device model is used.
+  - Replaced `class_exists('App\Models\User')` / `class_exists('App\Models\Device')` in `packages/idei/usim/config/usim.php` with `is_file(app_path(...))` so `App\Models\User` is not autoloaded before `usim:install` attaches `InteractsWithUsim` in the same process.
+- **Missing Spatie `teams` / `usim_unit_id` configuration on fresh `php artisan usim:install` (`InstallScaffoldingManager`)**:
+  - Updated `InstallScaffoldingManager::publishConfig()` to publish `config/permission.php` (`permission-config`) when missing, configure `'teams' => true` and `'team_foreign_key' => 'usim_unit_id'` (preserving any custom foreign key), and synchronize runtime `config('permission.*')` + `PermissionRegistrar::initializeCache()` prior to running package migrations and access seeding.
+
 ### Added (v3.0.0)
 - **Hexagonal Persistence Ports & Multi-Driver Adapters across All 7 Framework Aggregates (`Idei\Usim\Contracts\Repositories\*`, `Idei\Usim\DTOs\Persistence\*`, `Idei\Usim\Persistence\{Eloquent,File,Memory}\*`, `config/usim.php['repositories']`)**:
   - Defined pure POPO repository contracts (`LanguageRepositoryInterface`, `TranslationRepositoryInterface`, `UnitRepositoryInterface`, `PermissionRepositoryInterface`, `RoleRepositoryInterface`, `UserRepositoryInterface`, `DeviceRepositoryInterface`) exchanging immutable `readonly` records (`LanguageRecord`, `TranslationKeyRecord`, `TranslationValueRecord`, `TranslationEntryRecord`, `UnitRecord`, `PermissionRecord`, `RoleRecord`, `UserRecord`, `DeviceRecord` with extensible `$attributes`).

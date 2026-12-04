@@ -169,8 +169,8 @@ return [
     | Define the paths for the models used by the application and the framework.
     */
     'models' => [
-        'user' => class_exists('App\\Models\\User') ? 'App\\Models\\User' : UsimUser::class,
-        'device' => class_exists('App\\Models\\Device') ? 'App\\Models\\Device' : UsimDevice::class,
+        'user' => is_file(app_path('Models/User.php')) ? 'App\\Models\\User' : UsimUser::class,
+        'device' => is_file(app_path('Models/Device.php')) ? 'App\\Models\\Device' : UsimDevice::class,
     ],
 
     /*

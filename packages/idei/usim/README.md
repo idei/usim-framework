@@ -52,7 +52,7 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 | PHP | `^8.5` |
 | Laravel | `10.x` / `11.x` / `12.x` / `13.x` |
 | laravel/sanctum | `^3.0` / `^4.0` |
-| spatie/laravel-permission | `^6.0` |
+| spatie/laravel-permission | `^6.0` / `^7.0` / `^8.0` |
 | symfony/finder | `^6.0` / `^7.0` / `^8.0` |
 | symfony/yaml | `^6.0` / `^7.0` / `^8.0` |
 | nikic/php-parser | `^5.7` |

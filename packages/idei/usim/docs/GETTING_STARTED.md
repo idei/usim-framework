@@ -34,7 +34,7 @@ php artisan usim:install
 
 ### ¿Qué hace `php artisan usim:install` por ti?
 
-1. **Publica configuración y assets**: crea `config/usim.php` y publica JS/CSS e íconos SVG en `public/vendor/idei/usim/`.
+1. **Publica configuración y assets**: crea `config/usim.php`, publica y configura `config/permission.php` con soporte de unidades (`teams => true`, `team_foreign_key => 'usim_unit_id'`), y publica JS/CSS e íconos SVG en `public/vendor/idei/usim/`.
 2. **Instala únicamente las pantallas de entrada de tu app**: `Home`, `Registered`, `Auth/*` (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `EmailVerified`, `LegalTerms`), `Device/KioskScreen` + `DevicePairingScreen`, y los layouts base (`WorkbenchLayout` y `MainLayout`).
 3. **Equipa `app/Models/User.php` de forma quirúrgica (sin clonar métodos)**: añade el trait `Idei\Usim\Models\Concerns\InteractsWithUsim` y las interfaces de actor (`UsimUserInterface`, `AuthorizableActorInterface`, `MustVerifyEmail`, `CanResetPassword`).
    - Gracias al hook de ciclo de vida `initializeInteractsWithUsim()`, los campos `profile_image` y `terms_accepted_at`, sus `casts`, las notificaciones y las relaciones (`usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`) se inyectan dinámicamente desde el paquete. Tu modelo `User` permanece limpio para que agregues tus propios atributos y relaciones de dominio.
