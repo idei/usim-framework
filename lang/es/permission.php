@@ -78,6 +78,18 @@ return [
                 'description' => 'Permite acceder a la pantalla Admin Edit Translation Dialog.',
             ],
         ],
+        'languages_manager' => [
+            'access' => [
+                'name' => 'Acceder a Admin Languages Manager',
+                'description' => 'Permite acceder a la pantalla Admin Languages Manager.',
+            ],
+        ],
+        'units_manager' => [
+            'access' => [
+                'name' => 'Acceder a Admin Units Manager',
+                'description' => 'Permite acceder a la pantalla Admin Units Manager.',
+            ],
+        ],
     ],
     'home' => [
         'access' => [

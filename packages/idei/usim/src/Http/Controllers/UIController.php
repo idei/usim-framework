@@ -3,6 +3,7 @@
 namespace Idei\Usim\Http\Controllers;
 
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UIIdGenerator;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\UIChangesCollector;
@@ -133,6 +134,11 @@ class UIController extends Controller
      */
     private function resolveScreenClass(string $screenRoute): string
     {
+        $resolved = ScreenRootRegistry::resolveScreenClass($screenRoute);
+        if ($resolved !== null) {
+            return $resolved;
+        }
+
         $screenNameSegments = collect(explode('/', $screenRoute))
             ->map(fn (string $segment) => Str::studly($segment))
             ->join('\\');

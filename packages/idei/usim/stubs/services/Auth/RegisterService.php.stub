@@ -39,6 +39,7 @@ class RegisterService implements RegisterActionInterface
         array $roles = ['user'],
         ?string $unit = null,
         bool $sendVerificationEmail = true,
+        ?string $profileImage = null,
     ): array {
         $validator = Validator::make([
             'name' => $name,
@@ -59,14 +60,24 @@ class RegisterService implements RegisterActionInterface
             ];
         }
 
+        $normalizedProfileImage = is_string($profileImage) && trim($profileImage) !== ''
+            ? trim($profileImage)
+            : null;
+
         // Operación atómica de base de datos
-        $user = DB::transaction(function () use ($name, $email, $password, $roles, $unit) {
-            $user = User::create([
+        $user = DB::transaction(function () use ($name, $email, $password, $roles, $unit, $normalizedProfileImage) {
+            $attributes = [
                 'name' => $name,
                 'email' => $email,
                 'password' => Hash::make($password),
                 'terms_accepted_at' => now(),
-            ]);
+            ];
+
+            if ($normalizedProfileImage !== null) {
+                $attributes['profile_image'] = $normalizedProfileImage;
+            }
+
+            $user = User::create($attributes);
 
             // Asignación de unidad y contexto de Spatie si Teams está activo
             if (config('permission.teams')) {
@@ -121,6 +132,7 @@ class RegisterService implements RegisterActionInterface
             roles: $data->roles,
             unit: $data->unit,
             sendVerificationEmail: $data->sendVerificationEmail,
+            profileImage: $data->profileImage,
         );
 
         if ($response['status'] !== 'success') {

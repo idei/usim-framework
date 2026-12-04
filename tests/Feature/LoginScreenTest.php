@@ -1,16 +1,21 @@
 <?php
+
 // @usim: feature="admin", type="test"
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Registered;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 beforeEach(function () {
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
 });
 
 it('loads login screen with expected components and actions', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $ui = uiScenario($this, Login::class, ['reset' => true]);
 
     $emailInput = $ui->component('login_email');
@@ -31,7 +36,7 @@ it('loads login screen with expected components and actions', function () {
 });
 
 it('authenticates configured root user and returns redirect contract', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $result = $this->loginAs('root');
     /** @var User $adminUser */
     $adminUser = $result['user'];
@@ -45,7 +50,7 @@ it('authenticates configured root user and returns redirect contract', function 
 
 it('authenticates configured default registering user role and returns redirect contract', function () {
     $defaultRegisteringRole = config('usim.default_registering_role', 'user');
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $result = $this->loginAs($defaultRegisteringRole);
     /** @var User $regularUser */
     $regularUser = $result['user'];
@@ -58,25 +63,25 @@ it('authenticates configured default registering user role and returns redirect 
 });
 
 it('authenticates configured test user with multiple units and returns redirect contract', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $testConfig = config('usim.users.test') ?? [
         'first_name' => 'Test',
         'last_name' => 'User',
         'email' => 'test@example.com',
         'password' => '11111111',
     ];
-    $unitMain = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'main']);
-    $unitIdei = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'idei']);
+    $unitMain = UsimUnit::firstOrCreate(['slug' => 'main']);
+    $unitIdei = UsimUnit::firstOrCreate(['slug' => 'idei']);
 
     $user = User::factory()->create([
-        'name' => $testConfig['first_name'] . ' ' . $testConfig['last_name'],
+        'name' => $testConfig['first_name'].' '.$testConfig['last_name'],
         'email' => $testConfig['email'],
         'password' => bcrypt($testConfig['password']),
     ]);
     $user->usimUnits()->sync([$unitMain->id, $unitIdei->id]);
 
-    $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
-    $roleTranslator = \Spatie\Permission\Models\Role::findOrCreate('translator', 'web');
+    $roleAdmin = Role::findOrCreate('admin', 'web');
+    $roleTranslator = Role::findOrCreate('translator', 'web');
 
     setPermissionsTeamId($unitMain->id);
     $user->assignRole($roleAdmin);
@@ -105,9 +110,9 @@ it('authenticates configured test user with multiple units and returns redirect 
 });
 
 it('authenticates registered user and redirects directly to Registered screen contract', function () {
-    /** @var \Tests\TestCase $this */
-    $lobbyUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'lobby']);
-    $roleRegistered = \Spatie\Permission\Models\Role::findOrCreate('registered', 'web');
+    /** @var TestCase $this */
+    $lobbyUnit = UsimUnit::firstOrCreate(['slug' => 'lobby']);
+    $roleRegistered = Role::findOrCreate('registered', 'web');
 
     $user = User::factory()->create([
         'name' => 'Registered Tester',
@@ -143,10 +148,10 @@ it('authenticates registered user and redirects directly to Registered screen co
 });
 
 it('redirects to the role screen with highest priority when user has multiple roles', function () {
-    /** @var \Tests\TestCase $this */
-    $mainUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'main']);
-    $roleRegistered = \Spatie\Permission\Models\Role::findOrCreate('registered', 'web');
-    $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    /** @var TestCase $this */
+    $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main']);
+    $roleRegistered = Role::findOrCreate('registered', 'web');
+    $roleAdmin = Role::findOrCreate('admin', 'web');
 
     $user = User::factory()->create([
         'name' => 'Multi Role User',
@@ -182,4 +187,3 @@ it('redirects to the role screen with highest priority when user has multiple ro
     expect($response->json('navigate.url') ?? $response->json('redirect'))->toBe(UsersManager::getRoutePath());
     $this->assertAuthenticatedAs($user);
 });
-

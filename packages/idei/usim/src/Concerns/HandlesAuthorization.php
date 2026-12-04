@@ -3,8 +3,10 @@
 namespace Idei\Usim\Concerns;
 
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screen;
@@ -156,8 +158,6 @@ trait HandlesAuthorization
      * Determine if the user is authorized to access this screen.
      *
      * Override this method in child classes to customize authorization logic.
-     *
-     * @return bool
      */
     public static function authorize(): bool
     {
@@ -167,16 +167,15 @@ trait HandlesAuthorization
         if (static::$visibility === Visibility::GUEST) {
             return ! self::requireAuth();
         }
-        $screenAccessPermission = self::getScreenSlug() . '.access';
+        $screenAccessPermission = self::getScreenSlug().'.access';
+
         return self::requirePermission($screenAccessPermission);
     }
 
     /**
      * Determine if the current user can access this screen.
-     *
-     * @return bool
      */
-    public static function canAccess() : bool
+    public static function canAccess(): bool
     {
         return static::checkAccess()['allowed'];
     }
@@ -212,10 +211,14 @@ trait HandlesAuthorization
     }
 
     /**
-     * Resolve a unit ID from an instance, integer ID, or slug.
+     * Resolve a unit identifier from an instance, integer ID, or slug via UnitRepositoryInterface.
      */
-    protected static function resolveUnitId(mixed $unit): ?int
+    protected static function resolveUnitId(mixed $unit): int|string|null
     {
+        if ($unit instanceof UnitRecord) {
+            return $unit->id ?? $unit->slug;
+        }
+
         if ($unit instanceof UsimUnit) {
             return (int) $unit->id;
         }
@@ -225,6 +228,10 @@ trait HandlesAuthorization
         }
 
         if (is_string($unit) && $unit !== '') {
+            if (app()->bound(UnitRepositoryInterface::class)) {
+                return app(UnitRepositoryInterface::class)->findBySlug($unit)?->id;
+            }
+
             $id = UsimUnit::where('slug', $unit)->value('id');
 
             return is_numeric($id) ? (int) $id : null;
@@ -236,7 +243,7 @@ trait HandlesAuthorization
     /**
      * Get the active organizational unit for the current user and context.
      */
-    public function getActiveUnit(): ?UsimUnit
+    public function getActiveUnit(): UsimUnit|UnitRecord|null
     {
         $user = Auth::user();
         $slug = UIStateManager::getActiveUnit();
@@ -250,8 +257,8 @@ trait HandlesAuthorization
             return $fallbackResolver::resolve($user, $slug);
         }
 
-        if ($slug !== null) {
-            return UsimUnit::where('slug', $slug)->first();
+        if ($slug !== null && app()->bound(UnitRepositoryInterface::class)) {
+            return app(UnitRepositoryInterface::class)->findBySlug($slug);
         }
 
         return null;
@@ -280,6 +287,10 @@ trait HandlesAuthorization
 
         if (method_exists($user, 'isRoot') && $user->isRoot()) {
             return true;
+        }
+
+        if (app()->bound(ScreenAuthorizerInterface::class)) {
+            return app(ScreenAuthorizerInterface::class)->hasRole($user, $roles, $unit);
         }
 
         $targetUnitId = self::resolveUnitId($unit);
@@ -327,6 +338,19 @@ trait HandlesAuthorization
             return true;
         }
 
+        if (app()->bound(ScreenAuthorizerInterface::class)) {
+            /** @var ScreenAuthorizerInterface $authorizer */
+            $authorizer = app(ScreenAuthorizerInterface::class);
+            $candidates = is_array($permissions) ? $permissions : [$permissions];
+            foreach ($candidates as $perm) {
+                if (is_string($perm) && $perm !== '' && $authorizer->can($user, $perm, $unit)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         $targetUnitId = self::resolveUnitId($unit);
 
         if ($targetUnitId !== null && function_exists('getPermissionsTeamId') && function_exists('setPermissionsTeamId')) {
@@ -357,7 +381,7 @@ trait HandlesAuthorization
         $segments = explode('\\', $cleanPath);
 
         return collect($segments)
-            ->map(fn($segment) => Str::snake(Str::replaceLast('Screen', '', $segment)))
+            ->map(fn ($segment) => Str::snake(Str::replaceLast('Screen', '', $segment)))
             ->implode('.');
     }
 
@@ -432,7 +456,7 @@ trait HandlesAuthorization
         }
 
         if (! str_contains($permission, '.')) {
-            $permission = static::getScreenSlug() . '.' . $permission;
+            $permission = static::getScreenSlug().'.'.$permission;
         }
 
         if (app()->bound(ScreenAuthorizerInterface::class)) {

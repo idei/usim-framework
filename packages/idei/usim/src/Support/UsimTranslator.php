@@ -28,17 +28,22 @@ class UsimTranslator implements UsimTranslatorInterface
 
     protected function getTranslationService(): ?TranslationService
     {
-        if ($this->translationService === null && app()->bound(TranslationService::class)) {
-            try {
-                /** @var TranslationService $service */
-                $service = app(TranslationService::class);
-                $this->translationService = $service;
-            } catch (Throwable) {
-                return null;
-            }
+        if ($this->translationService !== null) {
+            return $this->translationService;
         }
 
-        return $this->translationService;
+        if (! app()->bound(TranslationService::class)) {
+            return null;
+        }
+
+        try {
+            /** @var TranslationService $service */
+            $service = app(TranslationService::class);
+
+            return $service;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**

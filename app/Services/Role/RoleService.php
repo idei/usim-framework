@@ -1,45 +1,60 @@
 <?php
+
+declare(strict_types=1);
+
 // @usim: feature="admin", type="service"
+
 namespace App\Services\Role;
 
+use App\Models\Device;
+use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\PermissionRecord;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Support\UsimConfig;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
 
 class RoleService
 {
     protected RoleListingService $roleListingService;
+
+    protected RoleRepositoryInterface $roleRepository;
+
+    protected PermissionRepositoryInterface $permissionRepository;
+
     public function __construct(
-        ?RoleListingService $roleListingService = null
+        ?RoleListingService $roleListingService = null,
+        ?RoleRepositoryInterface $roleRepository = null,
+        ?PermissionRepositoryInterface $permissionRepository = null,
     ) {
         $this->roleListingService = $roleListingService ?? app(RoleListingService::class);
+        $this->roleRepository = $roleRepository ?? app(RoleRepositoryInterface::class);
+        $this->permissionRepository = $permissionRepository ?? app(PermissionRepositoryInterface::class);
     }
 
     /**
-     * Return all allowed roles.
-     *
-     * @param bool $excludeSystemRoles Whether to exclude the 'root', 'guest' and 'default registering' roles
-     * @param array<string> $excludedGuards A list of excluded guards
+     * @param  array<string>  $excludedGuards
      * @return list<UsimRole>
      */
     public function getAllowedRoles(
         bool $excludeSystemRoles = true,
-        array $excludedGuards = []
+        array $excludedGuards = [],
     ): array {
         $systemRoles = ['root', 'guest', config('usim.default_registering_role')];
         $roles = $this->roleListingService->sortBy('priority');
 
-        if (!empty($excludedGuards)) {
+        if ($excludedGuards !== []) {
             $roles = array_values(array_filter(
                 $roles,
-                static fn(UsimRole $role): bool => !\in_array($role->guard_name, $excludedGuards, true)
+                static fn (UsimRole $role): bool => ! in_array($role->guard_name, $excludedGuards, true)
             ));
         }
 
         if ($excludeSystemRoles) {
             $roles = array_values(array_filter(
                 $roles,
-                static fn(UsimRole $role): bool => !\in_array($role->name, $systemRoles, true)
+                static fn (UsimRole $role): bool => ! in_array($role->name, $systemRoles, true)
             ));
         }
 
@@ -47,34 +62,28 @@ class RoleService
     }
 
     /**
-     * Devuelve los roles permitidos para una clase de actor específica ('web' para User, 'device' para Device).
-     *
-     * @param string $actorClass FQCN del modelo (ej. User::class o Device::class)
-     * @param bool $excludeSystemRoles
      * @return list<UsimRole>
      */
     public function getRolesForActor(string $actorClass, bool $excludeSystemRoles = true): array
     {
         $targetGuard = match ($actorClass) {
-            \App\Models\Device::class => 'device',
+            Device::class => 'device',
             default => 'web',
         };
 
-        $roles = $this->roleListingService->sortBy('priority');
-
         $filtered = array_filter(
-            $roles,
-            static fn(UsimRole $role): bool => $role->guard_name === $targetGuard
+            $this->roleListingService->sortBy('priority'),
+            static fn (UsimRole $role): bool => $role->guard_name === $targetGuard
         );
 
         if ($excludeSystemRoles) {
-            /** @var \Idei\Usim\Support\UsimConfig $usimConfig */
-            $usimConfig = app(\Idei\Usim\Support\UsimConfig::class);
+            /** @var UsimConfig $usimConfig */
+            $usimConfig = app(UsimConfig::class);
             $systemRoles = ['root', 'guest', $usimConfig->defaultRegisteringRole];
 
             $filtered = array_filter(
                 $filtered,
-                static fn(UsimRole $role): bool => !\in_array($role->name, $systemRoles, true)
+                static fn (UsimRole $role): bool => ! in_array($role->name, $systemRoles, true)
             );
         }
 
@@ -82,160 +91,105 @@ class RoleService
     }
 
     /**
-     * Return all permission IDs associated with a role.
-     *
-     * @param UsimRole|int|string $role
      * @return list<int|string>
      */
-    public function getPermissionIds(UsimRole|int|string $role): array
+    public function getPermissionIds(UsimRole|RoleRecord|int|string $role): array
     {
-        $roleModel = $this->findRole($role);
-
-        if (!$roleModel instanceof UsimRole) {
-            return [];
-        }
-
-        if ($roleModel->relationLoaded('permissions')) {
-            /** @var list<int|string> $ids */
-            $ids = $roleModel->permissions
+        if ($role instanceof UsimRole && $role->relationLoaded('permissions')) {
+            /** @var list<int|string> $loadedIds */
+            $loadedIds = $role->permissions
                 ->pluck('id')
-                ->map(static fn(mixed $id): int|string => is_numeric($id) ? (int) $id : (is_string($id) ? $id : ''))
+                ->map(static fn (mixed $id): int|string => is_numeric($id) ? (int) $id : (is_string($id) ? $id : ''))
                 ->values()
                 ->toArray();
 
-            return $ids;
+            return $loadedIds;
         }
 
-        /** @var list<int|string> $ids */
-        $ids = $roleModel->permissions()
-            ->pluck('permissions.id')
-            ->map(static fn(mixed $id): int|string => is_numeric($id) ? (int) $id : (is_string($id) ? $id : ''))
-            ->values()
-            ->toArray();
+        $record = $this->resolveRoleRecord($role);
 
-        return $ids;
+        return $record !== null ? $record->permissionIds : [];
     }
 
-    /**
-     * Toggle a permission for a role (attach if absent, detach if present).
-     *
-     * @param UsimRole|int|string $role Role instance, ID, or name
-     * @param Permission|int|string $permission Permission instance, ID, or name
-     * @return bool True if permission is now attached, false if detached or not found
-     */
-    public function togglePermission(UsimRole|int|string $role, Permission|int|string $permission): bool
-    {
-        $roleModel = $this->findRole($role);
-        $permissionModel = $this->findPermission($permission);
+    public function togglePermission(
+        UsimRole|RoleRecord|int|string $role,
+        Permission|PermissionRecord|int|string $permission,
+    ): bool {
+        $roleRecord = $this->resolveRoleRecord($role);
+        $permRecord = $this->resolvePermissionRecord($permission, $roleRecord?->guardName);
 
-        if (!$roleModel instanceof UsimRole || !$permissionModel instanceof Permission) {
+        if ($roleRecord === null || $permRecord === null) {
             return false;
         }
 
-        $hasPermission = $roleModel->permissions()->where('permissions.id', $permissionModel->id)->exists();
+        $hasPermission = in_array($permRecord->name, $roleRecord->permissionNames, true);
+        $nextPermissions = $hasPermission
+            ? array_values(array_filter($roleRecord->permissionNames, static fn (string $n): bool => $n !== $permRecord->name))
+            : array_values(array_unique([...$roleRecord->permissionNames, $permRecord->name]));
 
-        if ($hasPermission) {
-            $roleModel->revokePermissionTo($permissionModel);
-            $roleModel->unsetRelation('permissions');
+        $this->roleRepository->syncPermissions($roleRecord->identifier(), $nextPermissions, $roleRecord->guardName);
+        $this->refreshRoleModelRelation($role);
 
+        return ! $hasPermission;
+    }
+
+    public function addPermission(
+        UsimRole|RoleRecord|int|string $role,
+        Permission|PermissionRecord|int|string $permission,
+    ): bool {
+        $roleRecord = $this->resolveRoleRecord($role);
+        $permRecord = $this->resolvePermissionRecord($permission, $roleRecord?->guardName);
+
+        if ($roleRecord === null || $permRecord === null) {
             return false;
         }
 
-        $roleModel->givePermissionTo($permissionModel);
-        $roleModel->unsetRelation('permissions');
+        $nextPermissions = array_values(array_unique([...$roleRecord->permissionNames, $permRecord->name]));
+        $this->roleRepository->syncPermissions($roleRecord->identifier(), $nextPermissions, $roleRecord->guardName);
+        $this->refreshRoleModelRelation($role);
+
+        return true;
+    }
+
+    public function removePermission(
+        UsimRole|RoleRecord|int|string $role,
+        Permission|PermissionRecord|int|string $permission,
+    ): bool {
+        $roleRecord = $this->resolveRoleRecord($role);
+        $permRecord = $this->resolvePermissionRecord($permission, $roleRecord?->guardName);
+
+        if ($roleRecord === null || $permRecord === null) {
+            return false;
+        }
+
+        $nextPermissions = array_values(array_filter(
+            $roleRecord->permissionNames,
+            static fn (string $n): bool => $n !== $permRecord->name
+        ));
+
+        $this->roleRepository->syncPermissions($roleRecord->identifier(), $nextPermissions, $roleRecord->guardName);
+        $this->refreshRoleModelRelation($role);
 
         return true;
     }
 
     /**
-     * Add a permission to a role.
-     *
-     * @param UsimRole|int|string $role Role instance, ID, or name
-     * @param Permission|int|string $permission Permission instance, ID, or name
-     * @return bool True if successful, false if role or permission not found
-     */
-    public function addPermission(UsimRole|int|string $role, Permission|int|string $permission): bool
-    {
-        $roleModel = $this->findRole($role);
-        $permissionModel = $this->findPermission($permission);
-
-        if (!$roleModel instanceof UsimRole || !$permissionModel instanceof Permission) {
-            return false;
-        }
-
-        $roleModel->givePermissionTo($permissionModel);
-        $roleModel->unsetRelation('permissions');
-
-        return true;
-    }
-
-    /**
-     * Remove a permission from a role.
-     *
-     * @param UsimRole|int|string $role Role instance, ID, or name
-     * @param Permission|int|string $permission Permission instance, ID, or name
-     * @return bool True if successful, false if role or permission not found
-     */
-    public function removePermission(UsimRole|int|string $role, Permission|int|string $permission): bool
-    {
-        $roleModel = $this->findRole($role);
-        $permissionModel = $this->findPermission($permission);
-
-        if (!$roleModel instanceof UsimRole || !$permissionModel instanceof Permission) {
-            return false;
-        }
-
-        $roleModel->revokePermissionTo($permissionModel);
-        $roleModel->unsetRelation('permissions');
-
-        return true;
-    }
-
-    /**
-     * Synchronize the full set of permissions assigned to a role (filtered to the role's guard).
-     *
-     * @param  UsimRole|int|string  $role
      * @param  list<int|string>  $permissionIds
-     * @return list<int>
+     * @return list<int|string>
      */
-    public function syncPermissions(UsimRole|int|string $role, array $permissionIds): array
+    public function syncPermissions(UsimRole|RoleRecord|int|string $role, array $permissionIds): array
     {
-        $roleModel = $this->findRole($role);
-        if (! $roleModel instanceof UsimRole) {
+        $roleRecord = $this->resolveRoleRecord($role);
+        if ($roleRecord === null) {
             return [];
         }
 
-        $numericIds = array_values(array_unique(array_filter(
-            array_map(static fn (int|string $id): int => is_numeric($id) ? (int) $id : 0, $permissionIds),
-            static fn (int $id): bool => $id > 0
-        )));
+        $updated = $this->roleRepository->syncPermissions($roleRecord->identifier(), $permissionIds, $roleRecord->guardName);
+        $this->refreshRoleModelRelation($role);
 
-        $permissions = $numericIds !== []
-            ? Permission::query()
-                ->where('guard_name', $roleModel->guard_name)
-                ->whereIn('id', $numericIds)
-                ->get()
-            : collect();
-
-        $roleModel->syncPermissions($permissions);
-        $roleModel->unsetRelation('permissions');
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-        /** @var list<int> $synced */
-        $synced = array_values(array_map(
-            static fn (int|string $id): int => (int) $id,
-            $this->getPermissionIds($roleModel)
-        ));
-
-        return $synced;
+        return $updated !== null ? $updated->permissionIds : [];
     }
 
-    /**
-     * Find a role instance by model, ID, or name.
-     *
-     * @param UsimRole|int|string $role
-     * @return UsimRole|null
-     */
     public function findRole(UsimRole|int|string $role): ?UsimRole
     {
         if ($role instanceof UsimRole) {
@@ -248,12 +202,6 @@ class RoleService
         return $found;
     }
 
-    /**
-     * Find a permission instance by model, ID, or name.
-     *
-     * @param Permission|int|string $permission
-     * @return Permission|null
-     */
     public function findPermission(Permission|int|string $permission): ?Permission
     {
         if ($permission instanceof Permission) {
@@ -264,5 +212,46 @@ class RoleService
         $found = Permission::find($permission) ?? Permission::query()->where('name', (string) $permission)->first();
 
         return $found;
+    }
+
+    private function resolveRoleRecord(UsimRole|RoleRecord|int|string $role): ?RoleRecord
+    {
+        if ($role instanceof RoleRecord) {
+            return $this->roleRepository->find($role->identifier(), $role->guardName);
+        }
+
+        if ($role instanceof UsimRole) {
+            $key = $role->getKey();
+            $roleId = is_numeric($key) ? (int) $key : (string) $role->name;
+
+            return $this->roleRepository->find($roleId, (string) $role->guard_name);
+        }
+
+        return $this->roleRepository->find($role);
+    }
+
+    private function resolvePermissionRecord(
+        Permission|PermissionRecord|int|string $permission,
+        ?string $guardName = null,
+    ): ?PermissionRecord {
+        if ($permission instanceof PermissionRecord) {
+            return $this->permissionRepository->find($permission->identifier(), $permission->guardName);
+        }
+
+        if ($permission instanceof Permission) {
+            $key = $permission->getKey();
+            $permId = is_numeric($key) ? (int) $key : (string) $permission->name;
+
+            return $this->permissionRepository->find($permId, (string) $permission->guard_name);
+        }
+
+        return $this->permissionRepository->find($permission, $guardName);
+    }
+
+    private function refreshRoleModelRelation(UsimRole|RoleRecord|int|string $role): void
+    {
+        if ($role instanceof UsimRole) {
+            $role->unsetRelation('permissions');
+        }
     }
 }

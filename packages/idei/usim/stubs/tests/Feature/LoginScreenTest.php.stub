@@ -1,9 +1,9 @@
 <?php
 // @usim: feature="admin", type="test"
 use {{ userModel }};
-use {{ screensNamespace }}\Admin\UsersManager;
 use {{ screensNamespace }}\Auth\Login;
 use {{ screensNamespace }}\Registered;
+use Idei\Usim\Screens\Admin\UsersManager;
 
 beforeEach(function () {
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();

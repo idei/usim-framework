@@ -1,9 +1,9 @@
 <?php
 
-use App\UI\Screens\Admin\AdminDevicePairingScreen;
-use App\UI\Screens\Admin\DevicesManager;
-use App\UI\Screens\Admin\RolesManager;
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\AdminDevicePairingScreen;
+use Idei\Usim\Screens\Admin\DevicesManager;
+use Idei\Usim\Screens\Admin\RolesManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 
 it('assigns distinct access permissions to UsersManager, DevicesManager, and RolesManager', function () {
     expect(array_keys(UsersManager::resolvedPermissions()))->toBe(['admin.users_manager.access'])

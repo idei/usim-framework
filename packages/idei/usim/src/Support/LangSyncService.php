@@ -1,29 +1,38 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Support;
 
-use Idei\Usim\Models\UsimLanguage;
+use Idei\Usim\Contracts\LangSyncResult;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\LanguageRecord;
+use Idei\Usim\Persistence\Support\PhpArrayFileExporter;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 
 class LangSyncService
 {
-    public function __construct(protected UsimConfig $usimConfig, protected ?string $baseLangPath = null) {}
+    private readonly LanguageRepositoryInterface $languageRepository;
 
-    public function sync(): \Idei\Usim\Contracts\LangSyncResult
+    public function __construct(
+        protected UsimConfig $usimConfig,
+        protected ?string $baseLangPath = null,
+        ?LanguageRepositoryInterface $languageRepository = null,
+    ) {
+        $this->languageRepository = $languageRepository ?? app(LanguageRepositoryInterface::class);
+    }
+
+    public function sync(): LangSyncResult
     {
         $stats = [
             'languages_created' => 0,
             'languages_updated' => 0,
         ];
 
-        DB::transaction(function () use (&$stats): void {
-            $this->upsertLanguages($stats);
-            $this->upsertRoleAndPermissionTranslations();
-        });
+        $this->upsertLanguages($stats);
+        $this->upsertRoleAndPermissionTranslations();
 
-        return new \Idei\Usim\Contracts\LangSyncResult(
+        return new LangSyncResult(
             languagesCreated: $stats['languages_created'],
             languagesUpdated: $stats['languages_updated']
         );
@@ -34,131 +43,115 @@ class LangSyncService
      */
     private function upsertLanguages(array &$stats): void
     {
-        $i18nConfig = $this->usimConfig->i18n;
-        $configuredLanguages = $i18nConfig->languages;
-
-        $fallbackCode = trim($i18nConfig->fallbackLocale);
-        if ($fallbackCode === '') {
-            $appFallback = config('app.fallback_locale', 'en');
-            $fallbackCode = \is_string($appFallback) && trim($appFallback) !== '' ? trim($appFallback) : 'en';
-        }
-
+        $fallbackCode = $this->resolveFallbackCode();
         $touchedFallback = false;
 
-        foreach ($configuredLanguages as $languageConfig) {
+        foreach ($this->usimConfig->i18n->languages as $languageConfig) {
             $code = trim($languageConfig->code);
             if ($code === '') {
                 continue;
             }
 
-            $name = trim($languageConfig->name);
-            $name = $name !== '' ? $name : strtoupper($code);
-
-            $nativeName = trim($languageConfig->nativeName);
-            $nativeName = $nativeName !== '' ? $nativeName : null;
-
-            $isActive = $languageConfig->active;
+            $rawName = trim($languageConfig->name);
+            $rawNative = trim($languageConfig->nativeName);
             $isFallback = $code === $fallbackCode;
 
-            $language = UsimLanguage::query()->where('code', $code)->first();
-            $created = false;
-
-            if ($language === null) {
-                $language = new UsimLanguage;
-                $language->code = $code;
-                $created = true;
-            }
-
-            $language->name = $name;
-            $language->native_name = $nativeName;
-            $language->is_active = $isActive;
-            $language->is_fallback = $isFallback;
-            $language->save();
+            $existed = $this->languageRepository->findByCode($code) !== null;
+            $this->languageRepository->upsert(new LanguageRecord(
+                code: $code,
+                name: $rawName !== '' ? $rawName : strtoupper($code),
+                nativeName: $rawNative !== '' ? $rawNative : null,
+                isActive: $languageConfig->active,
+                isFallback: $isFallback,
+            ));
 
             if ($isFallback) {
                 $touchedFallback = true;
             }
 
-            if ($created) {
-                $stats['languages_created']++;
-            } else {
+            if ($existed) {
                 $stats['languages_updated']++;
+            } else {
+                $stats['languages_created']++;
             }
         }
 
         if (! $touchedFallback) {
-            $fallbackLanguage = UsimLanguage::query()->firstOrNew(['code' => $fallbackCode]);
-            $created = ! $fallbackLanguage->exists;
-            $fallbackLanguage->name = $fallbackLanguage->name ?: strtoupper($fallbackCode);
-            $fallbackLanguage->native_name = $fallbackLanguage->native_name ?: strtoupper($fallbackCode);
-            $fallbackLanguage->is_active = true;
-            $fallbackLanguage->is_fallback = true;
-            $fallbackLanguage->save();
+            $this->ensureFallbackLanguage($fallbackCode, $stats);
+        }
+    }
 
-            if ($created) {
-                $stats['languages_created']++;
-            } else {
-                $stats['languages_updated']++;
-            }
+    /**
+     * @param  array{languages_created: int, languages_updated: int}  $stats
+     */
+    private function ensureFallbackLanguage(string $fallbackCode, array &$stats): void
+    {
+        $existing = $this->languageRepository->findByCode($fallbackCode);
+        $defaultLabel = strtoupper($fallbackCode);
+
+        $this->languageRepository->upsert(new LanguageRecord(
+            code: $fallbackCode,
+            name: $existing !== null && $existing->name !== '' ? $existing->name : $defaultLabel,
+            nativeName: $existing->nativeName ?? $defaultLabel,
+            isActive: true,
+            isFallback: true,
+            id: $existing?->id,
+        ));
+
+        if ($existing !== null) {
+            $stats['languages_updated']++;
+        } else {
+            $stats['languages_created']++;
+        }
+    }
+
+    private function resolveFallbackCode(): string
+    {
+        $fallbackCode = trim($this->usimConfig->i18n->fallbackLocale);
+        if ($fallbackCode !== '') {
+            return $fallbackCode;
         }
 
-        UsimLanguage::query()
-            ->where('code', '!=', $fallbackCode)
-            ->update(['is_fallback' => false]);
+        $appFallback = config('app.fallback_locale', 'en');
+
+        return is_string($appFallback) && trim($appFallback) !== '' ? trim($appFallback) : 'en';
     }
 
     private function upsertRoleAndPermissionTranslations(): void
     {
         $prefixes = $this->usimConfig->i18n->keyPrefixes;
-
         $rolePrefix = $this->normalizeTranslationPrefix($prefixes['role'] ?? 'role.');
         $permissionPrefix = $this->normalizeTranslationPrefix($prefixes['permission'] ?? 'permission.');
 
-        foreach ($this->usimConfig->roles as $roleName => $roleConfig) {
-            $roleName = trim((string) $roleName);
-            if ($roleName === '') {
+        $this->syncCatalogTranslations($this->usimConfig->roles, $rolePrefix);
+        $this->syncCatalogTranslations($this->usimConfig->permissions, $permissionPrefix);
+    }
+
+    /**
+     * @param  array<string, object{defaultTranslations: array<string, array{display_name: string, description: string}>}>  $catalog
+     */
+    private function syncCatalogTranslations(array $catalog, string $prefix): void
+    {
+        foreach ($catalog as $rawName => $entryConfig) {
+            $name = trim((string) $rawName);
+            if ($name === '') {
                 continue;
             }
 
-            foreach ($roleConfig->defaultTranslations as $locale => $meta) {
-                $locale = trim((string) $locale);
+            foreach ($entryConfig->defaultTranslations as $rawLocale => $meta) {
+                $locale = trim((string) $rawLocale);
                 if ($locale === '') {
                     continue;
                 }
 
                 $this->upsertLangValueByKey(
                     $locale,
-                    $rolePrefix.$roleName.'.name',
-                    $meta['display_name'] !== '' ? $meta['display_name'] : $roleName
+                    $prefix.$name.'.name',
+                    $meta['display_name'] !== '' ? $meta['display_name'] : $name
                 );
                 $this->upsertLangValueByKey(
                     $locale,
-                    $rolePrefix.$roleName.'.description',
-                    $meta['description']
-                );
-            }
-        }
-
-        foreach ($this->usimConfig->permissions as $permissionName => $permissionConfig) {
-            $permissionName = trim((string) $permissionName);
-            if ($permissionName === '') {
-                continue;
-            }
-
-            foreach ($permissionConfig->defaultTranslations as $locale => $meta) {
-                $locale = trim((string) $locale);
-                if ($locale === '') {
-                    continue;
-                }
-
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $permissionPrefix.$permissionName.'.name',
-                    $meta['display_name'] !== '' ? $meta['display_name'] : $permissionName
-                );
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $permissionPrefix.$permissionName.'.description',
+                    $prefix.$name.'.description',
                     $meta['description']
                 );
             }
@@ -167,89 +160,38 @@ class LangSyncService
 
     private function normalizeTranslationPrefix(string $prefix): string
     {
-        $prefix = trim($prefix);
-        if ($prefix === '') {
+        $trimmed = trim($prefix);
+        if ($trimmed === '') {
             return '';
         }
 
-        return str_ends_with($prefix, '.') ? $prefix : $prefix.'.';
+        return str_ends_with($trimmed, '.') ? $trimmed : $trimmed.'.';
     }
 
     private function upsertLangValueByKey(string $locale, string $translationKey, string $value): void
     {
-        $locale = trim($locale);
-        $translationKey = trim($translationKey);
-
-        if ($locale === '' || $translationKey === '') {
+        $normalizedLocale = trim($locale);
+        $normalizedKey = trim($translationKey);
+        if ($normalizedLocale === '' || $normalizedKey === '') {
             return;
         }
 
-        $segments = array_values(array_filter(explode('.', $translationKey), static fn (string $segment): bool => $segment !== ''));
+        $segments = array_values(array_filter(
+            explode('.', $normalizedKey),
+            static fn (string $segment): bool => $segment !== ''
+        ));
         if (count($segments) < 2) {
             return;
         }
 
         $file = array_shift($segments);
         $langDir = $this->baseLangPath !== null
-            ? rtrim($this->baseLangPath, '/\\').DIRECTORY_SEPARATOR.$locale
-            : lang_path($locale);
+            ? rtrim($this->baseLangPath, '/\\').DIRECTORY_SEPARATOR.$normalizedLocale
+            : lang_path($normalizedLocale);
         $langFile = $langDir.DIRECTORY_SEPARATOR.$file.'.php';
 
-        $payload = $this->loadLangArrayFile($langFile);
+        $payload = PhpArrayFileExporter::load($langFile);
         Arr::set($payload, implode('.', $segments), $value);
-
-        if (! File::exists($langDir)) {
-            File::makeDirectory($langDir, 0755, true);
-        }
-
-        $content = "<?php\n\nreturn ".$this->exportPhpArrayShort($payload).";\n";
-        File::put($langFile, $content);
-    }
-
-    /**
-     * @param  array<mixed>  $payload
-     */
-    private function exportPhpArrayShort(array $payload, int $indentLevel = 0): string
-    {
-        if ($payload === []) {
-            return '[]';
-        }
-
-        $indent = str_repeat('    ', $indentLevel);
-        $itemIndent = str_repeat('    ', $indentLevel + 1);
-
-        $lines = ['['];
-
-        foreach ($payload as $key => $value) {
-            $serializedKey = is_int($key) ? (string) $key : var_export((string) $key, true);
-            $serializedValue = is_array($value)
-                ? $this->exportPhpArrayShort($value, $indentLevel + 1)
-                : var_export($value, true);
-
-            $lines[] = $itemIndent.$serializedKey.' => '.$serializedValue.',';
-        }
-
-        $lines[] = $indent.']';
-
-        return implode("\n", $lines);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function loadLangArrayFile(string $path): array
-    {
-        if (! is_file($path)) {
-            return [];
-        }
-
-        $loaded = require $path;
-
-        if (! is_array($loaded)) {
-            return [];
-        }
-
-        /** @var array<string, mixed> $loaded */
-        return $loaded;
+        PhpArrayFileExporter::write($langFile, $payload);
     }
 }

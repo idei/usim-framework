@@ -78,6 +78,18 @@ return [
                 'description' => 'Permission to access Admin Edit Translation Dialog.',
             ],
         ],
+        'languages_manager' => [
+            'access' => [
+                'name' => 'Access Admin Languages Manager',
+                'description' => 'Permission to access Admin Languages Manager.',
+            ],
+        ],
+        'units_manager' => [
+            'access' => [
+                'name' => 'Access Admin Units Manager',
+                'description' => 'Permission to access Admin Units Manager.',
+            ],
+        ],
     ],
     'home' => [
         'access' => [

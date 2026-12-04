@@ -5,8 +5,9 @@ use App\Services\Units\UnitContextResolver;
 use App\Services\User\UserService;
 use App\UI\Screens\Admin\EditUser;
 use App\UI\Screens\Admin\TableModels\UserTableModel;
-use App\UI\Screens\Admin\UsersManager;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\UI;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -340,14 +341,12 @@ it('resolves the operational unit selected in UIStateManager for root user in Us
     expect($resolved->slug)->toBe('idei');
 
     // Inside UserMasterDetailService context with active unit in UIStateManager
-    \Idei\Usim\Support\UIStateManager::setActiveUnit('idei');
+    UIStateManager::setActiveUnit('idei');
 
-    $service = app(\App\Services\User\UserMasterDetailService::class);
+    $service = app(UserMasterDetailService::class);
     $activeUnit = $service->resolveActiveUnit();
 
     expect($activeUnit)->not->toBeNull();
     expect($activeUnit->slug)->toBe('idei');
     expect($activeUnit->slug)->not->toBe('main');
 });
-
-

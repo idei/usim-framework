@@ -1,39 +1,56 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Support;
 
-use Idei\Usim\Models\UsimLanguage;
-use Idei\Usim\Models\UsimTextKey;
-use Idei\Usim\Models\UsimTextValue;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\LanguageRecord;
+use Idei\Usim\DTOs\Persistence\RepositoryPageResult;
+use Idei\Usim\DTOs\Persistence\TranslationKeyRecord;
+use Idei\Usim\DTOs\Persistence\TranslationQueryCriteria;
+use Idei\Usim\DTOs\Persistence\TranslationValueRecord;
 use Idei\Usim\Support\Translation\TranslationDatasetQuery;
 use Idei\Usim\Support\Translation\TranslationKeyManager;
 use Idei\Usim\Support\Translation\TranslationValueResolver;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\QueryException;
+use Throwable;
 
 class TranslationService
 {
     public function __construct(
         private readonly TranslationKeyManager $keyManager,
         private readonly TranslationDatasetQuery $datasetQuery,
-        private readonly TranslationValueResolver $valueResolver
+        private readonly TranslationValueResolver $valueResolver,
+        private readonly ?LanguageRepositoryInterface $languageRepository = null,
+        private readonly ?TranslationRepositoryInterface $translationRepository = null,
     ) {}
 
     public function upsertLanguage(
         string $code,
         string $name,
         ?string $nativeName = null,
-        bool $isActive = true
-    ): UsimLanguage {
+        bool $isActive = true,
+    ): LanguageRecord {
         $isFallback = config('usim.i18n.fallback_locale') === $code;
 
         return $this->keyManager->upsertLanguage($code, $name, $nativeName, $isActive, $isFallback);
     }
 
     /**
+     * @return list<LanguageRecord>
+     */
+    public function listLanguages(bool $activeOnly = false): array
+    {
+        $repo = $this->languageRepository ?? app(LanguageRepositoryInterface::class);
+
+        return $repo->all($activeOnly);
+    }
+
+    /**
      * @param  array<string, mixed>  $attributes
      */
-    public function createOrUpdateKey(string $key, array $attributes = []): UsimTextKey
+    public function createOrUpdateKey(string $key, array $attributes = []): TranslationKeyRecord
     {
         return $this->keyManager->createOrUpdateKey($key, $attributes);
     }
@@ -47,8 +64,10 @@ class TranslationService
         ?string $text,
         ?string $mediaUrl = null,
         ?array $mediaMeta = null,
-        ?bool $needsReview = null
-    ): UsimTextValue {
+        ?bool $needsReview = null,
+    ): TranslationValueRecord {
+        $this->keyManager->ensureLanguageExists($languageCode);
+
         return $this->keyManager->upsertValue($key, $languageCode, $text, $mediaUrl, $mediaMeta, $needsReview);
     }
 
@@ -60,12 +79,11 @@ class TranslationService
         ?string $text,
         ?string $mediaUrl = null,
         ?array $mediaMeta = null,
-        ?bool $needsReview = null
-    ): UsimTextValue {
-        /** @var string|null $fallbackLocale */
+        ?bool $needsReview = null,
+    ): TranslationValueRecord {
         $fallbackLocale = config('usim.i18n.fallback_locale', 'en');
-        $fallbackLanguageCode = is_string($fallbackLocale) ? $fallbackLocale : 'en';
-        $group = $this->inferGroupFromKey($key);
+        $fallbackLanguageCode = is_string($fallbackLocale) && $fallbackLocale !== '' ? $fallbackLocale : 'en';
+        $group = TranslationKeyRecord::inferGroup($key);
 
         $this->keyManager->ensureLanguageExists($fallbackLanguageCode);
         $this->createOrUpdateKey($key, ['group' => $group]);
@@ -84,20 +102,30 @@ class TranslationService
     }
 
     /**
-     * @return LengthAwarePaginator<int, UsimTextKey>
+     * @return RepositoryPageResult<TranslationKeyRecord>
      */
-    public function listKeys(?string $search = null, int $perPage = 50): LengthAwarePaginator
+    public function paginateKeys(TranslationQueryCriteria $criteria): RepositoryPageResult
     {
-        return $this->keyManager->listKeys($search, $perPage);
+        $repo = $this->translationRepository ?? app(TranslationRepositoryInterface::class);
+
+        return $repo->paginate($criteria);
+    }
+
+    /**
+     * @return RepositoryPageResult<TranslationKeyRecord>
+     */
+    public function listKeys(?string $search = null, int $perPage = 50, int $page = 1): RepositoryPageResult
+    {
+        return $this->keyManager->listKeys($search, $perPage, $page);
     }
 
     /**
      * @return array{items: list<array<string, mixed>>}
      */
-    public function listLanguagesDataset(): array
+    public function listLanguagesDataset(bool $includeInactive = false): array
     {
         /** @var array{items: list<array<string, mixed>>} $dataset */
-        $dataset = $this->datasetQuery->listLanguagesDataset();
+        $dataset = $this->datasetQuery->listLanguagesDataset($includeInactive);
 
         return $dataset;
     }
@@ -123,7 +151,7 @@ class TranslationService
         string $sortBy = 'key',
         string $sortDirection = 'asc',
         int $perPage = 50,
-        int $page = 1
+        int $page = 1,
     ): array {
         /** @var array{items: list<array<string, mixed>>, meta?: array<string, mixed>} $dataset */
         $dataset = $this->datasetQuery->listKeysByLanguageDataset(
@@ -170,7 +198,7 @@ class TranslationService
     {
         try {
             return $this->getValue($key, $params, $languageCode);
-        } catch (QueryException) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -183,35 +211,21 @@ class TranslationService
 
         try {
             $this->createOrUpdateKey($key, [
-                'group' => $this->inferGroupFromKey($key),
+                'group' => TranslationKeyRecord::inferGroup($key),
                 'is_active' => true,
             ]);
-        } catch (QueryException) {
-            // Ignore writes when translation tables are unavailable.
+        } catch (Throwable) {
+            // Ignore writes when backing store is read-only or unavailable.
         }
     }
 
     private function shouldRegisterMissingKey(string $key): bool
     {
         $normalizedKey = trim($key);
-
         if ($normalizedKey === '' || str_contains($normalizedKey, ' ')) {
             return false;
         }
 
         return str_contains($normalizedKey, '.');
-    }
-
-    private function inferGroupFromKey(string $key): ?string
-    {
-        $segments = array_values(array_filter(explode('.', $key), static fn (string $segment): bool => $segment !== ''));
-
-        if (count($segments) < 2) {
-            return null;
-        }
-
-        array_pop($segments);
-
-        return implode('.', $segments);
     }
 }

@@ -1,5 +1,7 @@
 <?php
+
 // @usim: feature="admin", type="screen"
+
 namespace App\UI\Screens\Admin\Presenters;
 
 use Idei\Usim\Models\UsimUnit;
@@ -12,8 +14,7 @@ class UserEditDialogPresenter
     /**
      * Format and normalize user array structure for EditUserDialog.
      *
-     * @param array<string, mixed> $user
-     * @param UsimUnit|null $activeUnit
+     * @param  array<string, mixed>  $user
      * @return array{
      *     id: int|string,
      *     name: string,
@@ -34,7 +35,7 @@ class UserEditDialogPresenter
         $name = $user['name'] ?? null;
         $email = $user['email'] ?? null;
 
-        if ((!is_int($id) && !is_string($id)) || !is_string($name) || !is_string($email)) {
+        if ((! is_int($id) && ! is_string($id)) || ! is_string($name) || ! is_string($email)) {
             return null;
         }
 
@@ -75,7 +76,7 @@ class UserEditDialogPresenter
         if (isset($user['operational_units']) && is_array($user['operational_units'])) {
             $operationalUnits = [];
             foreach ($user['operational_units'] as $unit) {
-                if (!is_array($unit)) {
+                if (! is_array($unit)) {
                     continue;
                 }
 
@@ -92,7 +93,7 @@ class UserEditDialogPresenter
         if (isset($user['units_with_roles']) && is_array($user['units_with_roles'])) {
             $unitsWithRoles = [];
             foreach ($user['units_with_roles'] as $slug => $unitRoles) {
-                if (!is_string($slug) || !is_array($unitRoles)) {
+                if (! is_string($slug) || ! is_array($unitRoles)) {
                     continue;
                 }
 
@@ -105,13 +106,10 @@ class UserEditDialogPresenter
             $modalUser['active_unit'] = [
                 'id' => $activeUnit->id,
                 'slug' => $activeUnit->slug,
-                'name' => ($activeUnit->display_name !== $activeUnit->translation_key)
-                    ? $activeUnit->display_name
-                    : ucfirst($activeUnit->slug),
+                'name' => $activeUnit->resolvedDisplayName(),
             ];
         }
 
         return $modalUser;
     }
 }
-

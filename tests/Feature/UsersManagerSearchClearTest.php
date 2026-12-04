@@ -1,9 +1,10 @@
 <?php
 
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Tests\TestCase;
 
 it('handles users ItemList search clear after a non-empty term', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);

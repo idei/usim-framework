@@ -1,15 +1,16 @@
 <?php
 
-use App\UI\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Support\UIStateManager;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 it('prioritizes X-UI-Client-Id header over cookie in UIStateManager', function () {
-    $cookieClientId = 'cookie-client-' . Str::uuid();
-    $headerClientId = 'tab-client-' . Str::uuid();
+    $cookieClientId = 'cookie-client-'.Str::uuid();
+    $headerClientId = 'tab-client-'.Str::uuid();
 
-    $request = \Illuminate\Http\Request::create('/api/test', 'GET', [], [UIStateManager::CLIENT_ID_COOKIE => $cookieClientId], [], [
+    $request = Request::create('/api/test', 'GET', [], [UIStateManager::CLIENT_ID_COOKIE => $cookieClientId], [], [
         'HTTP_X_UI_CLIENT_ID' => $headerClientId,
     ]);
     app()->instance('request', $request);
@@ -18,9 +19,9 @@ it('prioritizes X-UI-Client-Id header over cookie in UIStateManager', function (
 });
 
 it('falls back to cookie when X-UI-Client-Id header is absent', function () {
-    $cookieClientId = 'cookie-client-' . Str::uuid();
+    $cookieClientId = 'cookie-client-'.Str::uuid();
 
-    $request = \Illuminate\Http\Request::create('/api/test', 'GET', [], [UIStateManager::CLIENT_ID_COOKIE => $cookieClientId]);
+    $request = Request::create('/api/test', 'GET', [], [UIStateManager::CLIENT_ID_COOKIE => $cookieClientId]);
     app()->instance('request', $request);
 
     expect(UIStateManager::getOrCreateClientId())->toBe($cookieClientId);
@@ -42,9 +43,9 @@ it('treats a tab without store_token as guest even if browser has authenticated 
     $rawStorage = $storagePayload[$storageKey] ?? '';
     expect($rawStorage)->toContain('store_token');
 
-    $browserCookieId = 'browser-' . (string) Str::uuid();
-    $tabAId = 'tab-a-' . (string) Str::uuid();
-    $tabBId = 'tab-b-' . (string) Str::uuid();
+    $browserCookieId = 'browser-'.(string) Str::uuid();
+    $tabAId = 'tab-a-'.(string) Str::uuid();
+    $tabBId = 'tab-b-'.(string) Str::uuid();
 
     // 2. Tab A sends its store_token: should be authenticated and access TranslateManager
     $responseTabA = $test
@@ -86,10 +87,10 @@ it('isolates state across multiple tabs sharing the same browser cookie via X-UI
     expect($rawStorage)->toContain('store_token');
 
     // Simulates a single browser: same cookie client ID shared across tabs
-    $browserCookieId = 'browser-' . (string) Str::uuid();
+    $browserCookieId = 'browser-'.(string) Str::uuid();
 
-    $tabAId = 'tab-a-' . (string) Str::uuid();
-    $tabBId = 'tab-b-' . (string) Str::uuid();
+    $tabAId = 'tab-a-'.(string) Str::uuid();
+    $tabBId = 'tab-b-'.(string) Str::uuid();
 
     // 1. Initialize Tab A with its token
     $initialTabA = $test
@@ -116,7 +117,7 @@ it('isolates state across multiple tabs sharing the same browser cookie via X-UI
     $searchBId = (int) ($searchB['_json_key'] ?? 0);
 
     // 3. Mutate Tab A
-    $searchValA = 'query_for_tab_a_' . Str::random(5);
+    $searchValA = 'query_for_tab_a_'.Str::random(5);
     $test
         ->withCookie(UIStateManager::CLIENT_ID_COOKIE, $browserCookieId)
         ->withHeader(UIStateManager::CLIENT_ID_HEADER, $tabAId)
@@ -130,7 +131,7 @@ it('isolates state across multiple tabs sharing the same browser cookie via X-UI
         ->assertOk();
 
     // 4. Mutate Tab B with a different query
-    $searchValB = 'query_for_tab_b_' . Str::random(5);
+    $searchValB = 'query_for_tab_b_'.Str::random(5);
     $test
         ->withCookie(UIStateManager::CLIENT_ID_COOKIE, $browserCookieId)
         ->withHeader(UIStateManager::CLIENT_ID_HEADER, $tabBId)

@@ -1,0 +1,168 @@
+# 🚀 Getting Started con USIM Framework
+
+Esta guía te lleva paso a paso desde una aplicación **Laravel limpia** hasta una aplicación **Server-Driven UI (SPA)** completa con autenticación, unidades organizacionales, control de acceso, internacionalización y suite administrativa lista para usar, **con o sin base de datos SQL**.
+
+---
+
+## 1. Requisitos previos
+
+| Dependencia | Versión |
+|---|---|
+| PHP | `^8.5` |
+| Laravel | `10.x` / `11.x` / `12.x` / `13.x` |
+| Composer | `2.x` |
+
+---
+
+## 2. Instalación rápida (Modo Estándar con Eloquent)
+
+En una aplicación Laravel recién creada, solo necesitas **3 pasos**:
+
+```bash
+# 1. Crear proyecto Laravel (si aún no tienes uno)
+composer create-project laravel/laravel mi-app
+cd mi-app
+
+# 2. Instalar USIM (UsimServiceProvider se registra automáticamente)
+composer require idei/usim
+
+# 3. Ejecutar el instalador
+php artisan usim:install
+```
+
+*(Asegúrate antes del paso 3 de que la conexión de base de datos en `.env` sea accesible; en instalaciones nuevas de Laravel con SQLite ya viene lista).*
+
+### ¿Qué hace `php artisan usim:install` por ti?
+
+1. **Publica configuración y assets**: crea `config/usim.php` y publica JS/CSS e íconos SVG en `public/vendor/idei/usim/`.
+2. **Instala únicamente las pantallas de entrada de tu app**: `Home`, `Registered`, `Auth/*` (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `EmailVerified`, `LegalTerms`), `Device/KioskScreen` + `DevicePairingScreen`, y los layouts base (`WorkbenchLayout` y `MainLayout`).
+3. **Equipa `app/Models/User.php` de forma quirúrgica (sin clonar métodos)**: añade el trait `Idei\Usim\Models\Concerns\InteractsWithUsim` y las interfaces de actor (`UsimUserInterface`, `AuthorizableActorInterface`, `MustVerifyEmail`, `CanResetPassword`).
+   - Gracias al hook de ciclo de vida `initializeInteractsWithUsim()`, los campos `profile_image` y `terms_accepted_at`, sus `casts`, las notificaciones y las relaciones (`usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`) se inyectan dinámicamente desde el paquete. Tu modelo `User` permanece limpio para que agregues tus propios atributos y relaciones de dominio.
+4. **Ejecuta las migraciones modulares directo desde `vendor/`**: no copia decenas de migraciones a `database/migrations/`; ejecuta `php artisan migrate` cargando desde `vendor/idei/usim/database/migrations/` solo los módulos cuyos repositorios usen `eloquent`.
+5. **Configura `root` y sincroniza catálogos iniciales**: solicita (o genera en `--no-interaction`) las credenciales del superusuario `root` en `.env`, sincroniza permisos, roles, unidades e idiomas, y genera el manifiesto de pantallas con `php artisan usim:discover`.
+
+### Levantar el entorno de desarrollo
+
+```bash
+php artisan serve
+# o con RoadRunner / Laravel Octane:
+./start.sh
+```
+
+Abre `http://localhost:8000` e inicia sesión con las credenciales `ROOT_EMAIL` / `ROOT_PASSWORD` configuradas en tu `.env`.
+
+---
+
+## 3. Suite Administrativa Vendor-First (Zero-Copy)
+
+Todas las pantallas administrativas del framework se sirven **nativamente desde `vendor/idei/usim`** sin copiar código a `app/`:
+
+| Pantalla | Clase en el paquete | Ruta SPA | Permiso requerido |
+|---|---|---|---|
+| Usuarios | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | `admin.users_manager.access` |
+| Dispositivos | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | `admin.devices_manager.access` |
+| Vinculación PIN | `Idei\Usim\Screens\Admin\AdminDevicePairingScreen` | `/admin/admin-device-pairing-screen` | `admin.admin_device_pairing_screen.access` |
+| Roles y Permisos | `Idei\Usim\Screens\Admin\RolesManager` | `/admin/roles-manager` | `admin.roles_manager.access` |
+| Unidades | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | `admin.units_manager.access` |
+| Idiomas | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | `admin.languages_manager.access` |
+| Traducciones | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | `admin.translate_manager.access` |
+
+> **Override por convención:** Si en algún proyecto necesitas personalizar cualquiera de estas pantallas, basta con crear la clase homónima en tu aplicación (por ejemplo `App\UI\Screens\Admin\UsersManager`) y ejecutar `php artisan usim:discover`. `ScreenRootRegistry` prioriza automáticamente el namespace `App\UI\Screens` sobre `Idei\Usim\Screens`.
+
+---
+
+## 4. Arquitectura Hexagonal: Drivers `eloquent`, `file`, `memory` o Propios
+
+USIM desacopla sus 7 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
+
+| Dominio | Puerto (`Idei\Usim\Contracts\Repositories\*`) | Variable `.env` | Drivers incluidos |
+|---|---|---|---|
+| Idiomas | `LanguageRepositoryInterface` | `USIM_LANGUAGES_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Traducciones | `TranslationRepositoryInterface` | `USIM_TRANSLATIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Unidades | `UnitRepositoryInterface` | `USIM_UNITS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Permisos | `PermissionRepositoryInterface` | `USIM_PERMISSIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Roles | `RoleRepositoryInterface` | `USIM_ROLES_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Usuarios | `UserRepositoryInterface` | `USIM_USERS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Dispositivos | `DeviceRepositoryInterface` | `USIM_DEVICES_REPOSITORY` | `eloquent`, `file`, `memory` |
+
+### Instalar o ejecutar USIM sin base de datos SQL (o en modo híbrido)
+
+Antes de ejecutar `php artisan usim:install`, define en tu `.env` los drivers deseados:
+
+```dotenv
+# Ejemplo 100% basado en archivos JSON/PHP (cero tablas SQL de USIM)
+USIM_LANGUAGES_REPOSITORY=file
+USIM_TRANSLATIONS_REPOSITORY=file
+USIM_UNITS_REPOSITORY=file
+USIM_PERMISSIONS_REPOSITORY=file
+USIM_ROLES_REPOSITORY=file
+USIM_USERS_REPOSITORY=file
+USIM_DEVICES_REPOSITORY=file
+```
+
+O bien un **modo híbrido** muy habitual (usuarios y roles en SQL, traducciones e idiomas versionados en Git como archivos PHP/JSON):
+
+```dotenv
+USIM_LANGUAGES_REPOSITORY=file
+USIM_TRANSLATIONS_REPOSITORY=file
+```
+
+Luego ejecuta normalmente:
+
+```bash
+php artisan usim:install
+```
+
+`PackageMigrationPathResolver` registrará **únicamente** las migraciones SQL de los dominios que usen `eloquent` (y si `users` no usa `eloquent`, ni siquiera modificará `app/Models/User.php`).
+
+### Conectar tu propio ORM o API externa
+
+En `config/usim.php`, reemplaza el string `'eloquent'` por el `::class` de tu adaptador:
+
+```php
+'repositories' => [
+    'users' => \App\Persistence\LdapUserRepository::class,
+    'translations' => 'file',
+    // ...
+],
+```
+
+---
+
+## 5. Crear tu primera funcionalidad de negocio
+
+Una vez instalado USIM, puedes generar pantallas declarativas o módulos CRUD Master-Detail completos en segundos:
+
+```bash
+# A) Pantalla declarativa con WorkbenchLayout, slots, i18n y test Pest
+php artisan usim:screen Dashboard/MetricsOverview \
+  --layout=workbench \
+  --slots=top_bar,right_panel \
+  --visibility=authenticated \
+  --i18n --test --discover
+
+# B) Módulo Master-Detail CRUD completo sin base de datos (prototipado JSON)
+php artisan usim:crud Catalog/ProductManager \
+  --with-stack=json \
+  --fields="image:image_1_1?,sku:string,name:string,price:float,active:bool" \
+  --discover
+
+# C) Módulo Master-Detail CRUD conectado a un modelo Eloquent existente
+php artisan usim:crud --model=Product --discover
+```
+
+Cada vez que agregues nuevas clases `Screen` manualmente o modifiques `config/usim.php` (roles, permisos, unidades, usuarios o dispositivos semilla), sincroniza con:
+
+```bash
+php artisan usim:discover
+php artisan usim:sync
+```
+
+---
+
+## 6. Próximos pasos recomendados
+
+- **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).
+- **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** — Sintaxis `.layout.yaml`, CSS Grid, proyección de `slots:` e internacionalización en dos niveles.
+- **[NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** — Cómo organizar carpetas, íconos y permisos en el menú lateral y superior.
+- **[SCREEN_TESTING_GUIDE.md](SCREEN_TESTING_GUIDE.md)** — Cómo escribir tests rápidos de UI en Pest con `uiScenario()`.

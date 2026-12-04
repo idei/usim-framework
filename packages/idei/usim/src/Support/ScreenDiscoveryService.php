@@ -2,14 +2,12 @@
 
 namespace Idei\Usim\Support;
 
+use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
-use Illuminate\Database\Eloquent\Collection;
+use Idei\Usim\Persistence\Support\PhpArrayFileExporter;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
 
 class ScreenDiscoveryService
 {
@@ -17,9 +15,14 @@ class ScreenDiscoveryService
 
     protected ScreenDiscoveryScannerInterface $scanner;
 
-    public function __construct(?ScreenDiscoveryScannerInterface $scanner = null)
-    {
+    protected PermissionRepositoryInterface $permissionRepository;
+
+    public function __construct(
+        ?ScreenDiscoveryScannerInterface $scanner = null,
+        ?PermissionRepositoryInterface $permissionRepository = null,
+    ) {
         $this->scanner = $scanner ?? app(ScreenDiscoveryScannerInterface::class);
+        $this->permissionRepository = $permissionRepository ?? app(PermissionRepositoryInterface::class);
     }
 
     public function getLastPrunedCount(): int
@@ -81,19 +84,16 @@ class ScreenDiscoveryService
      */
     private function createOrUpdateSpatiePermissions(array $permissions): void
     {
-        if (! class_exists(Permission::class)) {
-            return;
+        $uniquePermissions = [];
+        foreach ($permissions as $permission) {
+            $trimmed = trim((string) $permission);
+            if ($trimmed !== '') {
+                $uniquePermissions[$trimmed] = true;
+            }
         }
 
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        $allPermissions = collect($permissions)
-            ->filter(static fn ($permission): bool => \trim($permission) !== '')
-            ->map(static fn ($permission): string => \trim((string) $permission))
-            ->unique();
-
-        foreach ($allPermissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission]);
+        foreach (array_keys($uniquePermissions) as $permissionName) {
+            $this->permissionRepository->ensure($permissionName, 'web');
         }
     }
 
@@ -267,27 +267,7 @@ class ScreenDiscoveryService
      */
     private function exportPhpArrayShort(array $payload, int $indentLevel = 0): string
     {
-        if ($payload === []) {
-            return '[]';
-        }
-
-        $indent = \str_repeat('    ', $indentLevel);
-        $itemIndent = \str_repeat('    ', $indentLevel + 1);
-
-        $lines = ['['];
-
-        foreach ($payload as $key => $value) {
-            $serializedKey = \is_int($key) ? (string) $key : \var_export((string) $key, true);
-            $serializedValue = \is_array($value)
-                ? $this->exportPhpArrayShort($value, $indentLevel + 1)
-                : \var_export($value, true);
-
-            $lines[] = "{$itemIndent}{$serializedKey} => {$serializedValue},";
-        }
-
-        $lines[] = "$indent]";
-
-        return implode("\n", $lines);
+        return PhpArrayFileExporter::export($payload, $indentLevel);
     }
 
     /**
@@ -338,64 +318,69 @@ class ScreenDiscoveryService
     }
 
     /**
-     * Remove screen permissions from Spatie and translation files that are no longer declared by active screens.
+     * Remove screen permissions from the active repository and translation files that are no longer declared by active screens.
      *
      * @param  array<int, string>  $activePermissions
      */
     public function pruneOrphanedPermissions(array $activePermissions): int
     {
-        if (! class_exists(Permission::class)) {
-            return 0;
-        }
-
-        $activeMap = array_fill_keys(array_map('trim', $activePermissions), true);
-
-        // Protect permissions explicitly configured in config('usim')
-        $rawUsimConfig = config('usim', []);
-        $usimConfig = \is_array($rawUsimConfig) ? $rawUsimConfig : [];
-
-        $rawPermissions = $usimConfig['permissions'] ?? null;
-        $configPermissions = \is_array($rawPermissions) ? array_keys($rawPermissions) : [];
-        foreach ($configPermissions as $perm) {
-            $activeMap[trim((string) $perm)] = true;
-        }
-
-        $rawRoles = $usimConfig['roles'] ?? null;
-        $rolesConfig = \is_array($rawRoles) ? $rawRoles : [];
-        foreach ($rolesConfig as $role) {
-            if (\is_array($role) && isset($role['permissions']) && \is_array($role['permissions'])) {
-                foreach ($role['permissions'] as $perm) {
-                    if (\is_string($perm)) {
-                        $activeMap[trim($perm)] = true;
-                    }
-                }
-            }
-        }
-
-        /** @var Collection<int, Permission> $orphaned */
-        $orphaned = Permission::query()
-            ->where('name', 'like', '%.access')
-            ->get()
-            ->filter(static fn (Permission $p): bool => ! isset($activeMap[$p->name]));
+        $activeMap = $this->buildProtectedPermissionMap($activePermissions);
 
         $prunedCount = 0;
         $prunedNames = [];
 
-        foreach ($orphaned as $perm) {
-            DB::table('role_has_permissions')->where('permission_id', $perm->id)->delete();
-            $perm->delete();
-            $prunedCount++;
-            $prunedNames[] = $perm->name;
+        foreach ($this->permissionRepository->all() as $perm) {
+            if (! str_ends_with($perm->name, '.access') || isset($activeMap[$perm->name])) {
+                continue;
+            }
+
+            if ($this->permissionRepository->delete($perm->name, $perm->guardName)) {
+                $prunedCount++;
+                $prunedNames[] = $perm->name;
+            }
         }
 
         if ($prunedCount > 0) {
-            app()[PermissionRegistrar::class]->forgetCachedPermissions();
-            $this->prunePermissionTranslations($prunedNames);
+            $this->prunePermissionTranslations(array_values(array_unique($prunedNames)));
         }
 
         $this->lastPrunedCount = $prunedCount;
 
         return $prunedCount;
+    }
+
+    /**
+     * @param  array<int, string>  $activePermissions
+     * @return array<string, bool>
+     */
+    private function buildProtectedPermissionMap(array $activePermissions): array
+    {
+        $activeMap = array_fill_keys(array_map('trim', $activePermissions), true);
+
+        $rawUsimConfig = config('usim', []);
+        $usimConfig = \is_array($rawUsimConfig) ? $rawUsimConfig : [];
+
+        $rawPermissions = $usimConfig['permissions'] ?? null;
+        if (\is_array($rawPermissions)) {
+            foreach (array_keys($rawPermissions) as $perm) {
+                $activeMap[trim((string) $perm)] = true;
+            }
+        }
+
+        $rawRoles = $usimConfig['roles'] ?? null;
+        if (\is_array($rawRoles)) {
+            foreach ($rawRoles as $role) {
+                if (\is_array($role) && \is_array($role['permissions'] ?? null)) {
+                    foreach ($role['permissions'] as $perm) {
+                        if (\is_string($perm)) {
+                            $activeMap[trim($perm)] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $activeMap;
     }
 
     /**

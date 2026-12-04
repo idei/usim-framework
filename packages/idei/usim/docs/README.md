@@ -14,6 +14,7 @@ Eso publicará todas estas guías en `docs/usim/` para consulta local del equipo
 
 | Documento | Descripción |
 |---|---|
+| **[GETTING_STARTED.md](GETTING_STARTED.md)** | Guía de inicio rápido en proyectos Laravel nuevos: instalación en 3 pasos (`usim:install`), evolución limpia de `User` con `InteractsWithUsim`, suite administrativa Vendor-First (`Idei\Usim\Screens\Admin\*`), y configuración de drivers de persistencia `eloquent`, `file`, `memory` o híbridos |
 | **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** | Referencia completa de `.layout.yaml`, CSS Grid, slots, proyección declarativa `slots:`, escala `Spacing`, `Size`, `Screen::layoutContainer()`, `startingUI()` opcional e i18n en dos niveles (`t:` / `.clave` + `i18n: auto`) |
 | **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** | Guía y tutorial *Getting Started* de `php artisan usim:crud` y `php artisan usim:dto`: arquitectura `Screen ➔ Service ➔ Repository` con `DTOs`, `CrudWidgetRegistry` extensible (`richtext`, `NewLabel`/`badge`, `date`, `url`, `BackedEnum`, `image`, `1:N` `#[BelongsTo]`, `M:N` `#[BelongsToMany]`), exploradores *read-only*, mocks `json`/`session`/`memory` y stubs publicables (`--tag=usim-crud-stubs`) |
 | **[LAYOUTS_COMPOSITION_GUIDE.md](LAYOUTS_COMPOSITION_GUIDE.md)** | Catálogo práctico con ejemplos de todas las posibilidades de layouts: grids 12-col y `[1fr, auto]`, `at:`/`span:`, sub-grids *inline*, `include:`/`layout_file:`, proyección de `slots:` hacia paneles/StatusBar, `embedToSlot()` y `AbstractLayout` |

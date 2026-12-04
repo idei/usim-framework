@@ -19,6 +19,7 @@ use Idei\Usim\Console\Commands\Support\InstallStubPublisher;
 use Idei\Usim\Console\Commands\Support\InstallWorkflowBuilder;
 use Idei\Usim\Console\Commands\Support\MissingDatabaseException;
 use Idei\Usim\Console\Commands\Support\SeedAccessControl;
+use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Throwable;
@@ -391,6 +392,11 @@ class InstallCommand extends Command
 
     protected function assertDatabaseReachableForInstall(): void
     {
+        $repositories = config('usim.repositories', []);
+        if (! PackageMigrationPathResolver::hasAnyEloquentDriver(is_array($repositories) ? $repositories : [])) {
+            return;
+        }
+
         $connectivity = $this->installMigrationStatusChecker->assessConnectivity();
 
         if (! $connectivity['exists']) {
@@ -589,7 +595,7 @@ class InstallCommand extends Command
         $steps[] = "Run <fg=yellow>./start.sh [-r]</> to start the development server.\n".
             '     <fg=gray>Note: -r option removes database and starts fresh)</fg=gray>';
         $steps[] = "Installer state is tracked at <fg=yellow>{$this->installStateManager->getPath()}</>";
-        $steps[] = "Framework docs are available in <fg=yellow>vendor/idei/usim/docs/README.md</> (publish to <fg=yellow>docs/usim/</> with <fg=gray>php artisan vendor:publish --tag=usim-docs --force</fg=gray>)";
+        $steps[] = 'Framework docs are available in <fg=yellow>vendor/idei/usim/docs/README.md</> (publish to <fg=yellow>docs/usim/</> with <fg=gray>php artisan vendor:publish --tag=usim-docs --force</fg=gray>)';
         $unitsCount = $this->syncStats['units_total'] ?? 0;
         $unitsCreated = $this->syncStats['units_created'] ?? 0;
         $unitsUpdated = $this->syncStats['units_updated'] ?? 0;

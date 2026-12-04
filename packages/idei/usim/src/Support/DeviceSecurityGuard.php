@@ -4,6 +4,7 @@ namespace Idei\Usim\Support;
 
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Contracts\PairableActorInterface;
+use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -55,13 +56,24 @@ class DeviceSecurityGuard implements DeviceSecurityGuardInterface
      */
     public function resolveDeviceByToken(string $token): ?PairableActorInterface
     {
-        if (! class_exists(PersonalAccessToken::class)) {
-            return null;
+        if (class_exists(PersonalAccessToken::class)) {
+            try {
+                $tokenModel = PersonalAccessToken::findToken($token);
+                if ($tokenModel !== null && $tokenModel->tokenable instanceof PairableActorInterface) {
+                    return $tokenModel->tokenable;
+                }
+            } catch (\Throwable) {
+                // Fall back to DeviceRepositoryInterface when personal_access_tokens table is not used
+            }
         }
 
-        $tokenModel = PersonalAccessToken::findToken($token);
-        if ($tokenModel !== null && $tokenModel->tokenable instanceof PairableActorInterface) {
-            return $tokenModel->tokenable;
+        if (app()->bound(DeviceRepositoryInterface::class)) {
+            /** @var DeviceRepositoryInterface $repo */
+            $repo = app(DeviceRepositoryInterface::class);
+            $record = $repo->findByToken($token);
+            if ($record !== null) {
+                return $repo->findAuthenticatable($record->identifier());
+            }
         }
 
         return null;

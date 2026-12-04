@@ -1,10 +1,13 @@
 <?php
 
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Device\KioskScreen;
 use App\UI\Screens\Home;
 use App\UI\Screens\Registered;
+use Idei\Usim\Models\UsimDevice;
+use Idei\Usim\Models\UsimUser;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
 
 return [
 
@@ -166,8 +169,8 @@ return [
     | Define the paths for the models used by the application and the framework.
     */
     'models' => [
-        'user' => \App\Models\User::class,
-        'device' => \App\Models\Device::class,
+        'user' => class_exists('App\\Models\\User') ? 'App\\Models\\User' : UsimUser::class,
+        'device' => class_exists('App\\Models\\Device') ? 'App\\Models\\Device' : UsimDevice::class,
     ],
 
     /*
@@ -291,7 +294,13 @@ return [
             ],
             'priority' => 1,
             'home_screen' => UsersManager::class,
-            'permissions' => ['admin.users_manager.access', 'manage.roles'],
+            'permissions' => [
+                'admin.users_manager.access',
+                'admin.roles_manager.access',
+                'admin.units_manager.access',
+                'admin.languages_manager.access',
+                'manage.roles',
+            ],
         ],
         'admin' => [
             'default_translations' => [
@@ -317,6 +326,7 @@ return [
             'home_screen' => TranslateManager::class,
             'permissions' => [
                 'admin.translate_manager.access',
+                'admin.languages_manager.access',
                 'admin.edit_translation_dialog.access',
             ],
         ],
@@ -385,6 +395,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Persistence Drivers & Repositories
+    |--------------------------------------------------------------------------
+    |
+    | Configure backing repository implementations per domain ('eloquent',
+    | 'file', 'memory', or any custom class implementing the repository port).
+    |
+    */
+    'repositories' => [
+        'languages' => env('USIM_LANGUAGES_REPOSITORY', 'eloquent'),
+        'translations' => env('USIM_TRANSLATIONS_REPOSITORY', 'eloquent'),
+        'units' => env('USIM_UNITS_REPOSITORY', 'eloquent'),
+        'permissions' => env('USIM_PERMISSIONS_REPOSITORY', 'eloquent'),
+        'roles' => env('USIM_ROLES_REPOSITORY', 'eloquent'),
+        'users' => env('USIM_USERS_REPOSITORY', 'eloquent'),
+        'devices' => env('USIM_DEVICES_REPOSITORY', 'eloquent'),
+        'options' => [
+            'lang_path' => null,
+            'storage_path' => null,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Internationalization (i18n)
     |--------------------------------------------------------------------------
     |
@@ -429,7 +462,7 @@ return [
             'enabled' => env('USIM_IMAGE_PLACEHOLDER_ENABLED', true),
             'generator' => env(
                 'USIM_IMAGE_PLACEHOLDER_GENERATOR',
-                \Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator::class
+                SvgImagePlaceholderGenerator::class
             ),
             'width' => (int) env('USIM_IMAGE_PLACEHOLDER_WIDTH', 640),
             'height' => (int) env('USIM_IMAGE_PLACEHOLDER_HEIGHT', 360),

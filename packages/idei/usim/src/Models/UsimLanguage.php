@@ -5,7 +5,18 @@ namespace Idei\Usim\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $code
+ * @property string $name
+ * @property string|null $native_name
+ * @property bool $is_active
+ * @property bool $is_fallback
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class UsimLanguage extends Model
 {
     protected $table = 'usim_languages';

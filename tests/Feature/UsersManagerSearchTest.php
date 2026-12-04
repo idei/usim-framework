@@ -1,10 +1,11 @@
 <?php
 
-use App\Services\User\UserMasterDetailService;
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Tests\TestCase;
 
 it('filters users via ItemList data endpoint without backend errors', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);

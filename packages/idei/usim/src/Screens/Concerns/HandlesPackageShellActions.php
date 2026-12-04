@@ -3,11 +3,13 @@
 namespace Idei\Usim\Screens\Concerns;
 
 use Idei\Usim\Components\MenuDropdown;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\UnitsServiceInterface;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
-use Idei\Usim\Models\UsimLanguage;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Navigation\AutoDiscoveredMenuProvider;
 use Idei\Usim\Navigation\Contracts\MenuProviderInterface;
@@ -242,7 +244,7 @@ trait HandlesPackageShellActions
     }
 
     /**
-     * @return Collection<int, UsimUnit>
+     * @return Collection<int, UsimUnit|UnitRecord>
      */
     protected function getAvailableOperationalUnits(): Collection
     {
@@ -254,7 +256,7 @@ trait HandlesPackageShellActions
             /** @var UnitsServiceInterface $service */
             $service = app(UnitsServiceInterface::class);
             if (method_exists($service, 'getAvailableUnits')) {
-                /** @var Collection<int, UsimUnit> $units */
+                /** @var Collection<int, UsimUnit|UnitRecord> $units */
                 $units = $service->getAvailableUnits();
 
                 return $units;
@@ -265,18 +267,28 @@ trait HandlesPackageShellActions
             /** @var object $service */
             $service = app('App\\Services\\Units\\UsimUnitsService');
             if (method_exists($service, 'getAvailableUnits')) {
-                /** @var Collection<int, UsimUnit> $units */
+                /** @var Collection<int, UsimUnit|UnitRecord> $units */
                 $units = $service->getAvailableUnits();
 
                 return $units;
             }
         }
 
+        $user = Auth::user();
+        if ($user !== null && method_exists($user, 'isRoot') && $user->isRoot()) {
+            /** @var UnitRepositoryInterface $repository */
+            $repository = app(UnitRepositoryInterface::class);
+            /** @var Collection<int, UsimUnit|UnitRecord> $units */
+            $units = collect($repository->all(operationalOnly: true));
+
+            return $units;
+        }
+
         return collect();
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UsimUnit|UnitRecord>  $units
      */
     protected function populateUnitDropdown(MenuDropdown $menu, Collection $units): void
     {
@@ -293,7 +305,7 @@ trait HandlesPackageShellActions
 
         $activeSlug = UIStateManager::getActiveUnit();
         $activeUnit = ($activeSlug !== null ? $units->firstWhere('slug', $activeSlug) : null) ?? $units->first();
-        if ($activeUnit instanceof UsimUnit) {
+        if ($activeUnit instanceof UsimUnit || $activeUnit instanceof UnitRecord) {
             $menu->trigger($this->getUnitDisplayName($activeUnit), 'layout-grid');
         }
 
@@ -307,7 +319,7 @@ trait HandlesPackageShellActions
     }
 
     /**
-     * @param  Collection<int, UsimUnit>  $units
+     * @param  Collection<int, UsimUnit|UnitRecord>  $units
      */
     protected function initActiveUnit(Collection $units): void
     {
@@ -320,7 +332,7 @@ trait HandlesPackageShellActions
         $cachedUnit = UIStateManager::getActiveUnit();
         if ($cachedUnit !== null && $units->contains('slug', $cachedUnit)) {
             $unit = $units->firstWhere('slug', $cachedUnit);
-            if ($unit instanceof UsimUnit && function_exists('setPermissionsTeamId')) {
+            if (($unit instanceof UsimUnit || $unit instanceof UnitRecord) && function_exists('setPermissionsTeamId')) {
                 setPermissionsTeamId($unit->id);
             }
 
@@ -329,9 +341,9 @@ trait HandlesPackageShellActions
 
         if (function_exists('getPermissionsTeamId')) {
             $teamId = getPermissionsTeamId();
-            if ($teamId && $units->contains('id', (int) $teamId)) {
-                $unit = $units->firstWhere('id', (int) $teamId);
-                if ($unit instanceof UsimUnit) {
+            if ($teamId && $units->contains('id', is_numeric($teamId) ? (int) $teamId : $teamId)) {
+                $unit = $units->firstWhere('id', is_numeric($teamId) ? (int) $teamId : $teamId);
+                if ($unit instanceof UsimUnit || $unit instanceof UnitRecord) {
                     UIStateManager::setActiveUnit($unit->slug);
 
                     return;
@@ -346,27 +358,24 @@ trait HandlesPackageShellActions
         }
     }
 
-    protected function getUnitDisplayName(UsimUnit $unit): string
+    protected function getUnitDisplayName(UsimUnit|UnitRecord $unit): string
     {
-        $displayName = $unit->display_name;
-        if (empty($displayName) || $displayName === $unit->translation_key) {
-            return ucfirst($unit->slug);
-        }
-
-        return $displayName;
+        return $unit->resolvedDisplayName();
     }
 
     protected function populateLangDropdown(MenuDropdown $menu, string $activeLang): void
     {
         $menu->clearItems();
         try {
-            $languages = UsimLanguage::where('is_active', true)->orderBy('name')->get();
+            /** @var LanguageRepositoryInterface $repository */
+            $repository = app(LanguageRepositoryInterface::class);
+            $languages = $repository->all(activeOnly: true);
         } catch (\Throwable) {
             return;
         }
 
         foreach ($languages as $lang) {
-            $label = $lang->native_name ?: $lang->name;
+            $label = $lang->displayLabel();
             if ($lang->code === $activeLang) {
                 $label = "✓ {$label}";
             }
@@ -392,7 +401,7 @@ trait HandlesPackageShellActions
         }
 
         $units = $this->getAvailableOperationalUnits();
-        /** @var UsimUnit|null $unit */
+        /** @var UsimUnit|UnitRecord|null $unit */
         $unit = $unitId > 0
             ? $units->firstWhere('id', $unitId)
             : $units->firstWhere('slug', $unitSlug);

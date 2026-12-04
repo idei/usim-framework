@@ -3,12 +3,12 @@
 
 use {{ userModel }};
 use App\Services\User\UsimUserService;
-use {{ screensNamespace }}\Admin\TranslateManager;
-use {{ screensNamespace }}\Admin\UsersManager;
 use {{ screensNamespace }}\Auth\Profile;
 use {{ screensNamespace }}\Home;
 use {{ screensNamespace }}\Menu;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 
 beforeEach(function () {
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();

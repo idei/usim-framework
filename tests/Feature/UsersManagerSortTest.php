@@ -1,11 +1,12 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 it('completes Master-Detail create, update, reset, and delete workflow in UsersManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
     Role::findOrCreate('member', 'web');
 

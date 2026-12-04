@@ -1,29 +1,39 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Console\Commands\Support;
 
-use Idei\Usim\Models\UsimLanguage;
-use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\LanguageRecord;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
+use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
+use Idei\Usim\Persistence\Support\PhpArrayFileExporter;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
+/**
+ * Driver-aware installer access-control seeder supporting both Eloquent models and POPO repositories.
+ */
 class SeedAccessControl
 {
     /**
-     * Sincroniza roles, permisos, usuarios y unidades desde la configuración de USIM hacia la base de datos.
-     *
      * @param  array<string, string>  $rootUserEnvValues
      * @return array{permissions_created:int,permissions_total:int,roles_created:int,roles_total:int,users_created:int,users_updated:int,languages_created:int,languages_updated:int}
      */
-    public function seed(array $rootUserEnvValues, string $userModelClass, ?callable $line = null): array
+    public function seed(array $rootUserEnvValues, string $userModelClass = '', ?callable $line = null): array
     {
-        /** @var array{permissions_created:int, permissions_total:int, roles_created:int, roles_total:int, users_created:int, users_updated:int, languages_created:int, languages_updated:int} $stats */
         $stats = [
             'permissions_created' => 0,
             'permissions_total' => 0,
@@ -35,58 +45,84 @@ class SeedAccessControl
             'languages_updated' => 0,
         ];
 
-        DB::transaction(function () use (&$stats, $rootUserEnvValues, $userModelClass, $line): void {
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
-            $guardName = $this->resolveGuardNameForUserModel($userModelClass);
+        $isEloquentUsers = PackageMigrationPathResolver::isEloquentDriver(
+            config('usim.repositories.users', 'eloquent')
+        );
 
-            if (is_callable($line)) {
-                $line('  ↳ Synchronizing roles and permissions...');
+        $runner = function () use (&$stats, $rootUserEnvValues, $userModelClass, $line, $isEloquentUsers): void {
+            if ($isEloquentUsers) {
+                app(PermissionRegistrar::class)->forgetCachedPermissions();
             }
 
-            // Delegamos la carga dura al nuevo servicio
-            $roleSyncService = app(RoleAndPermissionSyncService::class);
-            $roleStats = $roleSyncService->sync($guardName);
+            $guardName = $isEloquentUsers
+                ? $this->resolveGuardNameForUserModel($userModelClass)
+                : $this->resolveAuthGuardName();
 
-            $stats['permissions_created'] = $roleStats->permissionsCreated;
-            $stats['roles_created'] = $roleStats->rolesCreated;
-
-            $usimConfig = $this->loadUsimConfig();
-            $rolesConfig = is_array($usimConfig['roles'] ?? null) ? $usimConfig['roles'] : (is_array(config('usim.roles')) ? config('usim.roles') : []);
-            $permissionsConfig = is_array($usimConfig['permissions'] ?? null) ? $usimConfig['permissions'] : (is_array(config('usim.permissions')) ? config('usim.permissions') : []);
-            $stats['roles_total'] = count($rolesConfig);
-            $stats['permissions_total'] = count($permissionsConfig);
-
-            if (is_callable($line)) {
-                $line('    ✓ Roles and permissions synchronized via service.');
-            }
-
-            $this->upsertUnits($stats, $line);
-            $this->upsertRootUser($stats, $rootUserEnvValues, $userModelClass, $guardName);
-            $this->upsertConfiguredUsers($stats, $userModelClass, $guardName);
+            $this->syncRolesAndPermissions($stats, $guardName, $line);
+            $this->upsertUnits($line);
+            $this->upsertRootUser($stats, $rootUserEnvValues, $userModelClass, $guardName, $isEloquentUsers);
+            $this->upsertConfiguredUsers($stats, $userModelClass, $guardName, $isEloquentUsers);
             $this->upsertLanguages($stats);
             $this->upsertRoleAndPermissionTranslations($line);
-        });
+        };
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        if ($isEloquentUsers) {
+            DB::transaction($runner);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        } else {
+            $runner();
+        }
 
-        return $this->normalizeSeedStats($stats);
+        return [
+            'permissions_created' => (int) ($stats['permissions_created'] ?? 0),
+            'permissions_total' => (int) ($stats['permissions_total'] ?? 0),
+            'roles_created' => (int) ($stats['roles_created'] ?? 0),
+            'roles_total' => (int) ($stats['roles_total'] ?? 0),
+            'users_created' => (int) ($stats['users_created'] ?? 0),
+            'users_updated' => (int) ($stats['users_updated'] ?? 0),
+            'languages_created' => (int) ($stats['languages_created'] ?? 0),
+            'languages_updated' => (int) ($stats['languages_updated'] ?? 0),
+        ];
     }
 
     /**
      * @param  array<string, int>  $stats
      */
-    private function upsertUnits(array &$stats, ?callable $line = null): void
+    private function syncRolesAndPermissions(array &$stats, string $guardName, ?callable $line): void
     {
-        if (! config('permission.teams')) {
+        if (is_callable($line)) {
+            $line('  ↳ Synchronizing roles and permissions...');
+        }
+
+        $roleStats = app(RoleAndPermissionSyncService::class)->sync($guardName);
+        $stats['permissions_created'] = $roleStats->permissionsCreated;
+        $stats['roles_created'] = $roleStats->rolesCreated;
+
+        $usimConfig = $this->loadUsimConfig();
+        $rolesConfig = $usimConfig['roles'] ?? config('usim.roles', []);
+        $permissionsConfig = $usimConfig['permissions'] ?? config('usim.permissions', []);
+
+        $stats['roles_total'] = is_array($rolesConfig) ? count($rolesConfig) : 0;
+        $stats['permissions_total'] = is_array($permissionsConfig) ? count($permissionsConfig) : 0;
+
+        if (is_callable($line)) {
+            $line('    ✓ Roles and permissions synchronized via service.');
+        }
+    }
+
+    private function upsertUnits(?callable $line): void
+    {
+        if (! (bool) config('permission.teams', false)) {
             return;
         }
 
         $usimConfig = $this->loadUsimConfig();
         $unitsConfig = $usimConfig['units'] ?? config('usim.units', []);
-        $structure = \is_array($unitsConfig) ?
-            ($unitsConfig['structure'] ?? []) : [];
+        $structure = is_array($unitsConfig) && is_array($unitsConfig['structure'] ?? null)
+            ? $unitsConfig['structure']
+            : [];
 
-        if (! is_array($structure) || empty($structure)) {
+        if ($structure === []) {
             return;
         }
 
@@ -94,59 +130,26 @@ class SeedAccessControl
             $line('  ↳ Synchronizing organizational units...');
         }
 
-        // 1. Crear o actualizar unidades básicas
+        /** @var UnitRepositoryInterface $unitRepo */
+        $unitRepo = app(UnitRepositoryInterface::class);
+
         foreach ($structure as $slug => $data) {
             if (! is_string($slug) || trim($slug) === '') {
                 continue;
             }
-
-            $type = is_array($data) && isset($data['type']) && is_string($data['type'])
-                ? $data['type']
-                : null;
-
-            UsimUnit::updateOrCreate(
-                ['slug' => $slug],
-                ['type' => $type]
-            );
+            $type = is_array($data) && is_string($data['type'] ?? null) ? $data['type'] : null;
+            $unitRepo->upsert(new UnitRecord(slug: trim($slug), type: $type));
         }
 
-        // 2. Resolver jerarquía padre-hijo
         foreach ($structure as $slug => $data) {
-            if (! is_string($slug) || ! is_array($data)) {
+            if (! is_string($slug) || trim($slug) === '' || ! is_array($data)) {
                 continue;
             }
-
-            $parentId = null;
-            if (! empty($data['parent']) && is_string($data['parent'])) {
-                $parentId = UsimUnit::where('slug', $data['parent'])->value('id');
-            }
-
-            UsimUnit::where('slug', $slug)->update(['parent_id' => $parentId]);
-        }
-
-        // 3. Sincronizar traducciones de unidades en los archivos de idioma
-        foreach ($structure as $slug => $data) {
-            if (! is_string($slug) || ! is_array($data)) {
-                continue;
-            }
-
-            $translations = $this->normalizeDefaultTranslations($data['default_translations'] ?? null);
-            foreach ($translations as $locale => $meta) {
-                if (isset($meta['display_name'])) {
-                    $this->upsertLangValueByKey(
-                        $locale,
-                        "unit.{$slug}.display_name",
-                        $meta['display_name']
-                    );
-                }
-                if (isset($meta['description'])) {
-                    $this->upsertLangValueByKey(
-                        $locale,
-                        "unit.{$slug}.description",
-                        $meta['description']
-                    );
-                }
-            }
+            $cleanSlug = trim($slug);
+            $type = is_string($data['type'] ?? null) ? $data['type'] : null;
+            $parent = is_string($data['parent'] ?? null) && trim($data['parent']) !== '' ? trim($data['parent']) : null;
+            $unitRepo->upsert(new UnitRecord(slug: $cleanSlug, type: $type, parentSlug: $parent));
+            $this->syncUnitDefaultTranslations($cleanSlug, $data['default_translations'] ?? null);
         }
 
         if (is_callable($line)) {
@@ -154,23 +157,37 @@ class SeedAccessControl
         }
     }
 
+    private function syncUnitDefaultTranslations(string $slug, mixed $rawTranslations): void
+    {
+        foreach ($this->normalizeDefaultTranslations($rawTranslations) as $locale => $meta) {
+            if (isset($meta['display_name'])) {
+                $this->upsertLangValueByKey($locale, "unit.{$slug}.display_name", $meta['display_name']);
+            }
+            if (isset($meta['description'])) {
+                $this->upsertLangValueByKey($locale, "unit.{$slug}.description", $meta['description']);
+            }
+        }
+    }
+
     /**
      * @param  array<string, int>  $stats
      * @param  array<string, string>  $rootUserEnvValues
      */
-    private function upsertRootUser(array &$stats, array $rootUserEnvValues, string $userModelClass, string $guardName): void
-    {
-        if (! class_exists($userModelClass) || ! is_subclass_of($userModelClass, Model::class)) {
-            throw new \RuntimeException("Configured user model [{$userModelClass}] is invalid.");
+    private function upsertRootUser(
+        array &$stats,
+        array $rootUserEnvValues,
+        string $userModelClass,
+        string $guardName,
+        bool $isEloquentUsers,
+    ): void {
+        if ($isEloquentUsers) {
+            $this->assertValidEloquentUserModel($userModelClass);
         }
 
-        $usimConfig = $this->loadUsimConfig();
-        $usersConfig = $usimConfig['users'] ?? config('usim.users', []);
-        $usersConfig = \is_array($usersConfig) ? $usersConfig : [];
-
-        /** @var array<string, mixed> $rootConfig */
-        $rootConfig = \is_array($usersConfig['root'] ?? null) ? $usersConfig['root'] : [];
-        $rootUnitRoles = $rootConfig['unit_roles'] ?? ($rootConfig['units_roles'] ?? config('usim.users.root.unit_roles', config('usim.users.root.units_roles')));
+        $usersConfig = $this->resolveUsersConfig();
+        $rootConfig = is_array($usersConfig['root'] ?? null) ? $usersConfig['root'] : [];
+        $rootUnitRoles = $rootConfig['unit_roles']
+            ?? ($rootConfig['units_roles'] ?? config('usim.users.root.unit_roles', config('usim.users.root.units_roles')));
 
         $rootValues = $rootUserEnvValues !== []
             ? $rootUserEnvValues
@@ -182,60 +199,55 @@ class SeedAccessControl
                 'unit' => $this->normalizeStringConfigValue($rootConfig['unit'] ?? config('usim.users.root.unit', 'main'), 'main'),
             ];
 
-        $rootEnv = [
-            'first_name' => (string) ($rootValues['first_name'] ?? 'Root'),
-            'last_name' => (string) ($rootValues['last_name'] ?? 'User'),
-            'email' => (string) ($rootValues['email'] ?? ''),
-            'password' => (string) ($rootValues['password'] ?? ''),
+        $rootPayload = [
+            'first_name' => $rootValues['first_name'] ?? 'Root',
+            'last_name' => $rootValues['last_name'] ?? 'User',
+            'email' => $rootValues['email'] ?? '',
+            'password' => $rootValues['password'] ?? '',
             'unit' => $rootValues['unit'] ?? 'main',
             'unit_roles' => $rootUnitRoles ?? ['main' => ['root']],
         ];
 
-        $this->upsertSingleUser(
-            stats: $stats,
-            userModelClass: $userModelClass,
-            key: 'root',
-            userConfig: $rootEnv,
-            fallbackRole: 'root',
-            forceRootRules: true,
-            guardName: $guardName
-        );
+        $this->upsertSingleUser($stats, $userModelClass, 'root', $rootPayload, 'root', true, $guardName, $isEloquentUsers);
     }
 
     /**
      * @param  array<string, int>  $stats
      */
-    private function upsertConfiguredUsers(array &$stats, string $userModelClass, string $guardName): void
-    {
-        if (! class_exists($userModelClass) || ! is_subclass_of($userModelClass, Model::class)) {
-            throw new \RuntimeException("Configured user model [{$userModelClass}] is invalid.");
+    private function upsertConfiguredUsers(
+        array &$stats,
+        string $userModelClass,
+        string $guardName,
+        bool $isEloquentUsers,
+    ): void {
+        if ($isEloquentUsers) {
+            $this->assertValidEloquentUserModel($userModelClass);
         }
 
-        $usimConfig = $this->loadUsimConfig();
-        $usersConfig = $usimConfig['users'] ?? config('usim.users', []);
-        $usersConfig = is_array($usersConfig) ? $usersConfig : [];
-
-        /** @var array<string, array<string, mixed>> $usersConfig */
-        foreach ($usersConfig as $key => $userConfig) {
-            if ($key === '' || $key === 'root' || $key === 'roles') {
+        foreach ($this->resolveUsersConfig() as $rawKey => $userConfig) {
+            $key = (string) $rawKey;
+            if ($key === '' || $key === 'root' || $key === 'roles' || ! is_array($userConfig)) {
                 continue;
             }
 
-            $this->upsertSingleUser(
-                stats: $stats,
-                userModelClass: $userModelClass,
-                key: $key,
-                userConfig: $userConfig,
-                fallbackRole: $key,
-                forceRootRules: false,
-                guardName: $guardName
-            );
+            /** @var array<string, mixed> $userConfig */
+            $this->upsertSingleUser($stats, $userModelClass, $key, $userConfig, $key, false, $guardName, $isEloquentUsers);
         }
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function resolveUsersConfig(): array
+    {
+        $usimConfig = $this->loadUsimConfig();
+        $usersConfig = $usimConfig['users'] ?? config('usim.users', []);
+
+        return is_array($usersConfig) ? $usersConfig : [];
+    }
+
+    /**
      * @param  array<string, int>  $stats
-     * @param  class-string<Model>  $userModelClass
      * @param  array<string, mixed>  $userConfig
      */
     private function upsertSingleUser(
@@ -245,17 +257,43 @@ class SeedAccessControl
         array $userConfig,
         string $fallbackRole,
         bool $forceRootRules,
-        string $guardName
+        string $guardName,
+        bool $isEloquentUsers,
     ): void {
-        $email = isset($userConfig['email']) && is_string($userConfig['email']) ? trim($userConfig['email']) : '';
-        $password = isset($userConfig['password']) && is_string($userConfig['password']) ? trim($userConfig['password']) : '';
+        $credentials = $this->validateCredentials($userConfig, $forceRootRules);
+        if ($credentials === null) {
+            return;
+        }
+
+        [$email, $password] = $credentials;
+        $name = $this->resolveUserFullName($userConfig, $key);
+        $rawUnitRoles = $this->extractRawUnitRoles($userConfig, $fallbackRole);
+
+        if ($isEloquentUsers) {
+            /** @var class-string<Model> $userModelClass */
+            $created = $this->persistEloquentUser($userModelClass, $email, $password, $name, $rawUnitRoles, $forceRootRules, $guardName);
+        } else {
+            $created = $this->persistRepositoryUser($email, $password, $name, $rawUnitRoles, $forceRootRules, $guardName);
+        }
+
+        $stats[$created ? 'users_created' : 'users_updated']++;
+    }
+
+    /**
+     * @param  array<string, mixed>  $userConfig
+     * @return array{0: string, 1: string}|null
+     */
+    private function validateCredentials(array $userConfig, bool $forceRootRules): ?array
+    {
+        $email = is_string($userConfig['email'] ?? null) ? trim($userConfig['email']) : '';
+        $password = is_string($userConfig['password'] ?? null) ? trim($userConfig['password']) : '';
 
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             if ($forceRootRules) {
                 throw new \RuntimeException('ROOT_EMAIL must be a valid email to install USIM.');
             }
 
-            return;
+            return null;
         }
 
         if ($password === '' || strtoupper($password) === 'CHANGE_ME') {
@@ -263,35 +301,52 @@ class SeedAccessControl
                 throw new \RuntimeException('ROOT_PASSWORD must be set (not CHANGE_ME) to install USIM.');
             }
 
-            return;
+            return null;
         }
 
-        $firstName = isset($userConfig['first_name']) && is_string($userConfig['first_name'])
-            ? trim($userConfig['first_name'])
-            : ucfirst($key);
-        $lastName = isset($userConfig['last_name']) && is_string($userConfig['last_name'])
-            ? trim($userConfig['last_name'])
-            : 'User';
-        $name = trim($firstName.' '.$lastName);
+        return [$email, $password];
+    }
 
+    /**
+     * @param  array<string, mixed>  $userConfig
+     */
+    private function resolveUserFullName(array $userConfig, string $key): string
+    {
+        $firstName = is_string($userConfig['first_name'] ?? null) ? trim($userConfig['first_name']) : ucfirst($key);
+        $lastName = is_string($userConfig['last_name'] ?? null) ? trim($userConfig['last_name']) : 'User';
+        $combined = trim("{$firstName} {$lastName}");
+
+        return $combined !== '' ? $combined : ucfirst($key);
+    }
+
+    /**
+     * @param  class-string<Model>  $userModelClass
+     * @param  array<string, list<string>>  $unitRoles
+     */
+    private function persistEloquentUser(
+        string $userModelClass,
+        string $email,
+        string $password,
+        string $name,
+        array $unitRoles,
+        bool $forceRootRules,
+        string $guardName,
+    ): bool {
         /** @var Model|null $user */
         $user = $userModelClass::query()->where('email', $email)->first();
-        $created = false;
+        $created = $user === null;
 
         if ($user === null) {
             $user = new $userModelClass;
-            $created = true;
             $user->setAttribute('email', $email);
             $user->setAttribute('remember_token', Str::random(10));
         }
 
-        $user->setAttribute('name', $name !== '' ? $name : ucfirst($key));
+        $user->setAttribute('name', $name);
         $user->setAttribute('password', bcrypt($password));
-
         if ($user->getAttribute('email_verified_at') === null) {
             $user->setAttribute('email_verified_at', now());
         }
-
         $user->save();
 
         if (! method_exists($user, 'syncRoles')) {
@@ -299,9 +354,21 @@ class SeedAccessControl
         }
 
         $effectiveGuard = $this->resolveGuardNameForUser($user, $guardName);
-        $unitRoles = $this->normalizeUserUnitRoles($userConfig, $fallbackRole);
+        $this->syncEloquentUserUnitsAndRoles($user, $unitRoles, $forceRootRules, $effectiveGuard);
 
-        if (config('permission.teams')) {
+        return $created;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $unitRoles
+     */
+    private function syncEloquentUserUnitsAndRoles(
+        Model $user,
+        array $unitRoles,
+        bool $forceRootRules,
+        string $guardName,
+    ): void {
+        if ((bool) config('permission.teams', false)) {
             foreach ($unitRoles as $unitSlug => $roles) {
                 $unitModel = UsimUnit::firstOrCreate(['slug' => $unitSlug]);
                 setPermissionsTeamId($unitModel->id);
@@ -312,128 +379,151 @@ class SeedAccessControl
                     $user->units()->syncWithoutDetaching([$unitModel->id]);
                 }
 
-                if ($forceRootRules) {
-                    UsimRole::findOrCreate('root', $effectiveGuard);
-                    $user->syncRoles(['root']);
-                } else {
-                    $resolvedRoles = $this->ensureRolesExist($roles, $effectiveGuard, $fallbackRole);
-                    $user->syncRoles($resolvedRoles);
-                }
+                $effectiveRoles = $forceRootRules ? ['root'] : $roles;
+                $this->ensureRepositoryRoles($effectiveRoles, $guardName);
+                $this->invokeSyncRoles($user, $effectiveRoles);
             }
-        } else {
-            $allRoles = [];
-            foreach ($unitRoles as $roles) {
-                $allRoles = array_merge($allRoles, $roles);
-            }
-            $allRoles = array_values(array_unique($allRoles));
 
-            if ($forceRootRules) {
-                UsimRole::findOrCreate('root', $effectiveGuard);
-                $user->syncRoles(['root']);
-            } else {
-                $resolvedRoles = $this->ensureRolesExist($allRoles, $effectiveGuard, $fallbackRole);
-                $user->syncRoles($resolvedRoles);
+            return;
+        }
+
+        $merged = [];
+        foreach ($unitRoles as $roles) {
+            foreach ($roles as $r) {
+                $merged[$r] = true;
+            }
+        }
+        $effectiveRoles = $forceRootRules ? ['root'] : array_keys($merged);
+        $this->ensureRepositoryRoles($effectiveRoles, $guardName);
+        $this->invokeSyncRoles($user, $effectiveRoles);
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    private function invokeSyncRoles(Model $user, array $roles): void
+    {
+        $callable = [$user, 'syncRoles'];
+        if (is_callable($callable)) {
+            $callable($roles);
+        }
+    }
+
+    /**
+     * @param  array<string, list<string>>  $rawUnitRoles
+     */
+    private function persistRepositoryUser(
+        string $email,
+        string $password,
+        string $name,
+        array $rawUnitRoles,
+        bool $forceRootRules,
+        string $guardName,
+    ): bool {
+        /** @var UnitRepositoryInterface $unitRepo */
+        $unitRepo = app(UnitRepositoryInterface::class);
+        $preparedUnitRoles = [];
+        $globalRoles = [];
+
+        foreach ($rawUnitRoles as $unitSlug => $roles) {
+            if ((bool) config('permission.teams', false) && $unitRepo->findBySlug($unitSlug) === null) {
+                $unitRepo->upsert(new UnitRecord(
+                    slug: $unitSlug,
+                    type: in_array($unitSlug, ['main', 'lobby'], true) ? 'system' : null,
+                ));
+            }
+
+            $effectiveRoles = $forceRootRules ? ['root'] : $roles;
+            $this->ensureRepositoryRoles($effectiveRoles, $guardName);
+            $preparedUnitRoles[$unitSlug] = $effectiveRoles;
+            foreach ($effectiveRoles as $r) {
+                $globalRoles[$r] = true;
             }
         }
 
-        if ($created) {
-            $stats['users_created']++;
-        } else {
-            $stats['users_updated']++;
+        /** @var UserRepositoryInterface $userRepo */
+        $userRepo = app(UserRepositoryInterface::class);
+        $existing = $userRepo->findByEmail($email);
+
+        $verifiedAt = $existing !== null && $existing->emailVerifiedAt !== null
+            ? $existing->emailVerifiedAt
+            : now()->toAtomString();
+
+        $userRepo->upsert(new UserRecord(
+            name: $name,
+            email: $email,
+            passwordHash: Hash::make($password),
+            profileImage: $existing?->profileImage,
+            emailVerifiedAt: $verifiedAt,
+            termsAcceptedAt: $existing?->termsAcceptedAt,
+            unitRoles: (bool) config('permission.teams', false) ? $preparedUnitRoles : [],
+            globalRoles: array_keys($globalRoles),
+            attributes: $existing !== null ? $existing->attributes : [],
+            id: $existing?->id,
+        ));
+
+        return $existing === null;
+    }
+
+    /**
+     * @param  list<string>  $roleNames
+     */
+    private function ensureRepositoryRoles(array $roleNames, string $guardName): void
+    {
+        /** @var RoleRepositoryInterface $roleRepo */
+        $roleRepo = app(RoleRepositoryInterface::class);
+
+        foreach ($roleNames as $roleName) {
+            if ($roleRepo->findByName($roleName, $guardName) === null) {
+                $roleRepo->upsert(new RoleRecord(
+                    name: $roleName,
+                    guardName: $guardName,
+                    priority: 100,
+                    homeScreen: 'welcome',
+                ));
+            }
         }
     }
 
     /**
      * @param  array<string, mixed>  $userConfig
-     * @return array<string, array<int, string>>
+     * @return array<string, list<string>>
      */
-    private function normalizeUserUnitRoles(array $userConfig, string $fallbackRole): array
+    private function extractRawUnitRoles(array $userConfig, string $fallbackRole): array
     {
         $rawUnitRoles = $userConfig['unit_roles'] ?? ($userConfig['units_roles'] ?? null);
-
         if (is_array($rawUnitRoles) && $rawUnitRoles !== []) {
             $normalized = [];
             foreach ($rawUnitRoles as $unitSlug => $roles) {
                 $cleanUnit = is_string($unitSlug) && trim($unitSlug) !== '' ? trim($unitSlug) : 'main';
-                $roleList = is_array($roles) ? $roles : (is_string($roles) ? [$roles] : []);
-                $cleanRoles = [];
-                foreach ($roleList as $r) {
-                    if (is_string($r) && trim($r) !== '') {
-                        $cleanRoles[] = trim($r);
-                    }
-                }
-                if ($cleanRoles === []) {
-                    $cleanRoles = [$fallbackRole];
-                }
-                $normalized[$cleanUnit] = array_values(array_unique($cleanRoles));
+                $normalized[$cleanUnit] = $this->cleanRoleList($roles, $fallbackRole);
             }
 
             return $normalized;
         }
 
-        $unitSlug = isset($userConfig['unit']) && is_string($userConfig['unit']) && trim($userConfig['unit']) !== ''
+        $unitSlug = is_string($userConfig['unit'] ?? null) && trim($userConfig['unit']) !== ''
             ? trim($userConfig['unit'])
             : 'main';
 
-        $roles = $userConfig['roles'] ?? [$fallbackRole];
-        if (is_string($roles)) {
-            $roles = [$roles];
-        }
-        if (! is_array($roles) || $roles === []) {
-            $roles = [$fallbackRole];
-        }
-
-        $cleanRoles = [];
-        foreach ($roles as $r) {
-            if (is_string($r) && trim($r) !== '') {
-                $cleanRoles[] = trim($r);
-            }
-        }
-        if ($cleanRoles === []) {
-            $cleanRoles = [$fallbackRole];
-        }
-
-        return [$unitSlug => array_values(array_unique($cleanRoles))];
+        return [$unitSlug => $this->cleanRoleList($userConfig['roles'] ?? [$fallbackRole], $fallbackRole)];
     }
 
     /**
-     * @param  array<int, string>  $roles
-     * @return array<int, string>
+     * @return list<string>
      */
-    private function ensureRolesExist(array $roles, string $guardName, string $fallbackRole = 'registered'): array
+    private function cleanRoleList(mixed $rawRoles, string $fallbackRole): array
     {
-        $normalized = [];
-        foreach ($roles as $roleName) {
-            $roleName = trim($roleName);
-            if ($roleName !== '') {
-                $normalized[] = $roleName;
+        $items = is_array($rawRoles) ? $rawRoles : (is_string($rawRoles) ? [$rawRoles] : []);
+        $clean = [];
+
+        foreach ($items as $item) {
+            if (is_string($item) && trim($item) !== '') {
+                $clean[trim($item)] = true;
             }
         }
 
-        if ($normalized === []) {
-            $normalized = [$fallbackRole];
-        }
-
-        $normalized = array_values(array_unique($normalized));
-
-        foreach ($normalized as $roleName) {
-            $exists = UsimRole::query()
-                ->where('name', $roleName)
-                ->where('guard_name', $guardName)
-                ->exists();
-
-            if (! $exists) {
-                // Esto asegura que pase por tu pipeline limpio de UsimRole
-                UsimRole::createWithHome(
-                    name: $roleName,
-                    homeScreenSlug: 'welcome',
-                    priority: 100,
-                    guardName: $guardName
-                );
-            }
-        }
-
-        return $normalized;
+        return $clean !== [] ? array_keys($clean) : [$fallbackRole];
     }
 
     /**
@@ -442,159 +532,94 @@ class SeedAccessControl
     private function upsertLanguages(array &$stats): void
     {
         $usimConfig = $this->loadUsimConfig();
-        $i18nConfig = $usimConfig['i18n'] ?? [];
-        if (! is_array($i18nConfig)) {
-            $i18nConfig = [];
-        }
+        $i18n = is_array($usimConfig['i18n'] ?? null) ? $usimConfig['i18n'] : [];
+        $languages = $i18n['languages'] ?? config('usim.i18n.languages', []);
+        $languages = is_array($languages) ? $languages : [];
 
-        $configuredLanguages = $i18nConfig['languages'] ?? config('usim.i18n.languages', []);
-        if (! is_array($configuredLanguages)) {
-            $configuredLanguages = [];
-        }
+        $rawFallback = $i18n['fallback_locale'] ?? config('usim.i18n.fallback_locale', config('app.fallback_locale', 'en'));
+        $fallbackCode = is_string($rawFallback) && trim($rawFallback) !== '' ? trim($rawFallback) : 'en';
 
-        $fallbackCode = $i18nConfig['fallback_locale'] ?? config('usim.i18n.fallback_locale', config('app.fallback_locale', 'en'));
-        $fallbackCode = is_string($fallbackCode) && trim($fallbackCode) !== '' ? trim($fallbackCode) : 'en';
-
+        /** @var LanguageRepositoryInterface $langRepo */
+        $langRepo = app(LanguageRepositoryInterface::class);
         $touchedFallback = false;
 
-        foreach ($configuredLanguages as $languageConfig) {
-            if (! is_array($languageConfig)) {
+        foreach ($languages as $item) {
+            if (! is_array($item) || ! is_string($item['code'] ?? null) || trim($item['code']) === '') {
                 continue;
             }
 
-            $code = isset($languageConfig['code']) && is_string($languageConfig['code']) ? trim($languageConfig['code']) : '';
-            if ($code === '') {
-                continue;
-            }
-
-            $name = isset($languageConfig['name']) && is_string($languageConfig['name'])
-                ? trim($languageConfig['name'])
-                : strtoupper($code);
-            $nativeName = isset($languageConfig['native_name']) && is_string($languageConfig['native_name'])
-                ? trim($languageConfig['native_name'])
-                : null;
-            $isActive = array_key_exists('active', $languageConfig)
-                ? (bool) $languageConfig['active']
-                : true;
+            $code = trim($item['code']);
+            $name = is_string($item['name'] ?? null) && trim($item['name']) !== '' ? trim($item['name']) : strtoupper($code);
+            $native = is_string($item['native_name'] ?? null) ? trim($item['native_name']) : null;
+            $active = array_key_exists('active', $item) ? (bool) $item['active'] : true;
             $isFallback = $code === $fallbackCode;
 
-            $language = UsimLanguage::query()->where('code', $code)->first();
-            $created = false;
+            $existed = $langRepo->findByCode($code) !== null;
+            $langRepo->upsert(new LanguageRecord(code: $code, name: $name, nativeName: $native, isActive: $active, isFallback: $isFallback));
 
-            if ($language === null) {
-                $language = new UsimLanguage;
-                $language->code = $code;
-                $created = true;
-            }
-
-            $language->name = $name !== '' ? $name : strtoupper($code);
-            $language->native_name = $nativeName;
-            $language->is_active = $isActive;
-            $language->is_fallback = $isFallback;
-            $language->save();
-
-            if ($isFallback) {
-                $touchedFallback = true;
-            }
-
-            if ($created) {
-                $stats['languages_created']++;
-            } else {
-                $stats['languages_updated']++;
-            }
+            $touchedFallback = $touchedFallback || $isFallback;
+            $stats[$existed ? 'languages_updated' : 'languages_created']++;
         }
 
         if (! $touchedFallback) {
-            $fallbackLanguage = UsimLanguage::query()->firstOrNew(['code' => $fallbackCode]);
-            $created = ! $fallbackLanguage->exists;
-            $fallbackLanguage->name = $fallbackLanguage->name ?: strtoupper($fallbackCode);
-            $fallbackLanguage->native_name = $fallbackLanguage->native_name ?: strtoupper($fallbackCode);
-            $fallbackLanguage->is_active = true;
-            $fallbackLanguage->is_fallback = true;
-            $fallbackLanguage->save();
-
-            if ($created) {
-                $stats['languages_created']++;
-            } else {
-                $stats['languages_updated']++;
-            }
+            $existing = $langRepo->findByCode($fallbackCode);
+            $langRepo->upsert(new LanguageRecord(
+                code: $fallbackCode,
+                name: $existing !== null && $existing->name !== '' ? $existing->name : strtoupper($fallbackCode),
+                nativeName: $existing !== null && $existing->nativeName !== null && $existing->nativeName !== ''
+                    ? $existing->nativeName
+                    : strtoupper($fallbackCode),
+                isActive: true,
+                isFallback: true,
+                id: $existing?->id,
+            ));
+            $stats[$existing !== null ? 'languages_updated' : 'languages_created']++;
         }
-
-        UsimLanguage::query()
-            ->where('code', '!=', $fallbackCode)
-            ->update(['is_fallback' => false]);
     }
 
-    private function upsertRoleAndPermissionTranslations(?callable $line = null): void
+    private function upsertRoleAndPermissionTranslations(?callable $line): void
     {
         $usimConfig = $this->loadUsimConfig();
-        $i18nConfig = $usimConfig['i18n'] ?? [];
-        if (! is_array($i18nConfig)) {
-            $i18nConfig = [];
-        }
-
-        $prefixes = $i18nConfig['i18n_key_prefixes'] ?? config('usim.i18n.i18n_key_prefixes', []);
+        $i18n = is_array($usimConfig['i18n'] ?? null) ? $usimConfig['i18n'] : [];
+        $prefixes = $i18n['i18n_key_prefixes'] ?? config('usim.i18n.i18n_key_prefixes', []);
         $prefixes = is_array($prefixes) ? $prefixes : [];
 
-        $rolePrefix = $this->normalizeTranslationPrefix($prefixes['role'] ?? 'role.');
-        $permissionPrefix = $this->normalizeTranslationPrefix($prefixes['permission'] ?? 'permission.');
+        $rolePrefix = $this->normalizeTranslationPrefix(
+            array_key_exists('role', $prefixes) ? $prefixes['role'] : 'role.'
+        );
+        $permPrefix = $this->normalizeTranslationPrefix(
+            array_key_exists('permission', $prefixes) ? $prefixes['permission'] : 'permission.'
+        );
 
-        // Leemos los roles directamente de la configuración
         $roles = $usimConfig['roles'] ?? config('usim.roles', []);
-        if (! is_array($roles)) {
-            $roles = [];
-        }
-
-        foreach ($roles as $roleName => $roleMeta) {
-            // Validación que antes hacía normalizeRolesConfig
-            if (! is_string($roleName) || trim($roleName) === '' || ! is_array($roleMeta)) {
-                continue;
-            }
-
-            $translations = $this->normalizeDefaultTranslations($roleMeta['default_translations'] ?? null);
-
-            foreach ($translations as $locale => $meta) {
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $rolePrefix.$roleName.'.name',
-                    $meta['display_name'] ?? $roleName
-                );
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $rolePrefix.$roleName.'.description',
-                    $meta['description'] ?? ''
-                );
+        if (is_array($roles)) {
+            foreach ($roles as $roleName => $roleMeta) {
+                if (is_string($roleName) && trim($roleName) !== '' && is_array($roleMeta)) {
+                    $this->writeEntityTranslations($rolePrefix.trim($roleName), trim($roleName), $roleMeta['default_translations'] ?? null);
+                }
             }
         }
 
         $permissions = $usimConfig['permissions'] ?? config('usim.permissions', []);
-        $permissions = is_array($permissions) ? $permissions : [];
-
-        foreach ($permissions as $permissionName => $permissionMeta) {
-            if (! is_string($permissionName) || trim($permissionName) === '') {
-                continue;
-            }
-
-            $permissionName = trim($permissionName);
-            $permissionMeta = is_array($permissionMeta) ? $permissionMeta : [];
-            $translations = $this->normalizeDefaultTranslations($permissionMeta['default_translations'] ?? null);
-
-            foreach ($translations as $locale => $meta) {
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $permissionPrefix.$permissionName.'.name',
-                    $meta['display_name'] ?? $permissionName
-                );
-                $this->upsertLangValueByKey(
-                    $locale,
-                    $permissionPrefix.$permissionName.'.description',
-                    $meta['description'] ?? ''
-                );
+        if (is_array($permissions)) {
+            foreach ($permissions as $permName => $permMeta) {
+                if (is_string($permName) && trim($permName) !== '') {
+                    $meta = is_array($permMeta) ? ($permMeta['default_translations'] ?? null) : null;
+                    $this->writeEntityTranslations($permPrefix.trim($permName), trim($permName), $meta);
+                }
             }
         }
 
         if (is_callable($line)) {
             $line('  ↳ Role and permission default translations synced into lang files.');
+        }
+    }
+
+    private function writeEntityTranslations(string $baseKey, string $fallbackLabel, mixed $rawTranslations): void
+    {
+        foreach ($this->normalizeDefaultTranslations($rawTranslations) as $locale => $meta) {
+            $this->upsertLangValueByKey($locale, "{$baseKey}.name", $meta['display_name'] ?? $fallbackLabel);
+            $this->upsertLangValueByKey($locale, "{$baseKey}.description", $meta['description'] ?? '');
         }
     }
 
@@ -612,16 +637,13 @@ class SeedAccessControl
             if (! is_string($locale) || trim($locale) === '' || ! is_array($meta)) {
                 continue;
             }
-
-            $locale = trim($locale);
-            $normalized[$locale] = [];
-
-            if (isset($meta['display_name']) && is_string($meta['display_name'])) {
-                $normalized[$locale]['display_name'] = $meta['display_name'];
+            $cleanLocale = trim($locale);
+            $normalized[$cleanLocale] = [];
+            if (is_string($meta['display_name'] ?? null)) {
+                $normalized[$cleanLocale]['display_name'] = $meta['display_name'];
             }
-
-            if (isset($meta['description']) && is_string($meta['description'])) {
-                $normalized[$locale]['description'] = $meta['description'];
+            if (is_string($meta['description'] ?? null)) {
+                $normalized[$cleanLocale]['description'] = $meta['description'];
             }
         }
 
@@ -634,27 +656,9 @@ class SeedAccessControl
             return '';
         }
 
-        $prefix = trim($prefix);
+        $trimmed = trim($prefix);
 
-        return str_ends_with($prefix, '.') ? $prefix : $prefix.'.';
-    }
-
-    /**
-     * @param  array<string, int>  $stats
-     * @return array{permissions_created:int, permissions_total:int, roles_created:int, roles_total:int, users_created:int, users_updated:int, languages_created:int, languages_updated:int}
-     */
-    private function normalizeSeedStats(array $stats): array
-    {
-        return [
-            'permissions_created' => (int) ($stats['permissions_created'] ?? 0),
-            'permissions_total' => (int) ($stats['permissions_total'] ?? 0),
-            'roles_created' => (int) ($stats['roles_created'] ?? 0),
-            'roles_total' => (int) ($stats['roles_total'] ?? 0),
-            'users_created' => (int) ($stats['users_created'] ?? 0),
-            'users_updated' => (int) ($stats['users_updated'] ?? 0),
-            'languages_created' => (int) ($stats['languages_created'] ?? 0),
-            'languages_updated' => (int) ($stats['languages_updated'] ?? 0),
-        ];
+        return str_ends_with($trimmed, '.') ? $trimmed : $trimmed.'.';
     }
 
     private function normalizeStringConfigValue(mixed $value, string $default): string
@@ -672,73 +676,25 @@ class SeedAccessControl
 
     private function upsertLangValueByKey(string $locale, string $translationKey, string $value): void
     {
-        $locale = trim($locale);
-        $translationKey = trim($translationKey);
-
-        if ($locale === '' || $translationKey === '') {
-            return;
-        }
-
-        $segments = array_values(array_filter(explode('.', $translationKey), static fn ($segment): bool => $segment !== ''));
-        if (count($segments) < 2) {
+        $cleanLocale = trim($locale);
+        $segments = array_values(array_filter(explode('.', trim($translationKey)), static fn (string $s): bool => $s !== ''));
+        if ($cleanLocale === '' || count($segments) < 2) {
             return;
         }
 
         $file = array_shift($segments);
-        $langDir = lang_path($locale);
-        $langFile = $langDir.'/'.$file.'.php';
+        $langFile = lang_path($cleanLocale).'/'.$file.'.php';
 
-        $payload = $this->loadLangArrayFile($langFile);
+        $payload = PhpArrayFileExporter::load($langFile);
         Arr::set($payload, implode('.', $segments), $value);
-
-        if (! File::exists($langDir)) {
-            File::makeDirectory($langDir, 0755, true);
-        }
-
-        $content = "<?php\n\nreturn ".$this->exportPhpArrayShort($payload).";\n";
-        File::put($langFile, $content);
+        PhpArrayFileExporter::write($langFile, $payload);
     }
 
-    /**
-     * @param  array<mixed>  $payload
-     */
-    private function exportPhpArrayShort(array $payload, int $indentLevel = 0): string
+    private function assertValidEloquentUserModel(string $userModelClass): void
     {
-        if ($payload === []) {
-            return '[]';
+        if (! class_exists($userModelClass) || ! is_subclass_of($userModelClass, Model::class)) {
+            throw new \RuntimeException("Configured user model [{$userModelClass}] is invalid.");
         }
-
-        $indent = str_repeat('    ', $indentLevel);
-        $itemIndent = str_repeat('    ', $indentLevel + 1);
-
-        $lines = ['['];
-
-        foreach ($payload as $key => $value) {
-            $serializedKey = is_int($key) ? (string) $key : var_export((string) $key, true);
-            $serializedValue = is_array($value)
-                ? $this->exportPhpArrayShort($value, $indentLevel + 1)
-                : var_export($value, true);
-
-            $lines[] = $itemIndent.$serializedKey.' => '.$serializedValue.',';
-        }
-
-        $lines[] = $indent.']';
-
-        return implode("\n", $lines);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function loadLangArrayFile(string $path): array
-    {
-        if (! is_file($path)) {
-            return [];
-        }
-
-        $loaded = require $path;
-
-        return is_array($loaded) ? $loaded : [];
     }
 
     private function resolveAuthGuardName(): string
@@ -751,7 +707,6 @@ class SeedAccessControl
     private function resolveGuardNameForUserModel(string $userModelClass): string
     {
         $defaultGuard = $this->resolveAuthGuardName();
-
         if (! class_exists($userModelClass) || ! is_subclass_of($userModelClass, Model::class)) {
             return $defaultGuard;
         }
@@ -759,11 +714,8 @@ class SeedAccessControl
         try {
             /** @var Model $user */
             $user = new $userModelClass;
-            $guard = method_exists($user, 'getDefaultGuardName')
-                ? $user->getDefaultGuardName()
-                : $defaultGuard;
 
-            return is_string($guard) && trim($guard) !== '' ? trim($guard) : $defaultGuard;
+            return $this->resolveGuardNameForUser($user, $defaultGuard);
         } catch (\Throwable) {
             return $defaultGuard;
         }
@@ -787,25 +739,12 @@ class SeedAccessControl
      */
     private function loadUsimConfig(): array
     {
-        $packageConfig = $this->loadConfigFile(dirname(__DIR__, 4).'/config/usim.php');
-        $publishedConfig = $this->loadConfigFile(config_path('usim.php'));
+        $packageConfig = PhpArrayFileExporter::load(dirname(__DIR__, 4).'/config/usim.php');
+        $publishedConfig = PhpArrayFileExporter::load(config_path('usim.php'));
 
+        /** @var array<string, mixed> $merged */
         $merged = array_replace_recursive($packageConfig, $publishedConfig);
 
         return $merged;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function loadConfigFile(string $path): array
-    {
-        if (! is_file($path)) {
-            return [];
-        }
-
-        $loaded = require $path;
-
-        return \is_array($loaded) ? $loaded : [];
     }
 }

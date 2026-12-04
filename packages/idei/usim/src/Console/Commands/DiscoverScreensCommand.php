@@ -3,6 +3,7 @@
 namespace Idei\Usim\Console\Commands;
 
 use Idei\Usim\Support\ScreenDiscoveryService;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
@@ -49,7 +50,7 @@ class DiscoverScreensCommand extends Command
         $screensNamespace = $usimConfig->screensNamespace;
 
         foreach (array_keys($screens) as $screenClass) {
-            if (trim($screenClass) === '') {
+            if (trim($screenClass) === '' || ScreenRootRegistry::isPackageScreen($screenClass)) {
                 continue;
             }
 

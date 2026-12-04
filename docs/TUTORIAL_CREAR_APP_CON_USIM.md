@@ -44,7 +44,7 @@ php artisan usim:install --force --no-interaction
 > Este script crea automáticamente el entorno `dev/`, inicializa Laravel Octane con Roadrunner y enlaza el paquete local `@dev` de USIM.
 
 > [!NOTE]
-> Durante la ejecución de `php artisan usim:install`, USIM publica automáticamente varias migraciones necesarias para el sistema, incluyendo `add_profile_image_to_users_table`, que añade el campo `profile_image` a la tabla `users` para soportar la carga de avatares.
+> Durante la ejecución de `php artisan usim:install`, USIM equipa automáticamente `app/Models/User.php` con el trait `Idei\Usim\Models\Concerns\InteractsWithUsim` (que incorpora `profile_image` y `terms_accepted_at` sin necesidad de clonar métodos ni tocar `$fillable`) y ejecuta directamente las migraciones modulares del paquete desde `vendor/idei/usim/database/migrations/`.
 
 ### 1.2 Configurar el idioma Español en `.env`
 
@@ -55,16 +55,6 @@ APP_NAME="USIM Gestor de Posts"
 APP_LOCALE=es
 APP_FALLBACK_LOCALE=es
 ```
-
-### 1.3 Habilitar `profile_image` en el modelo `User.php`
-
-Para que el modelo `User` pueda asignar y persistir de forma segura la imagen de perfil subida por el usuario en la pantalla `Profile`, asegúrate de incluir `'profile_image'` en los atributos asignables de `app/Models/User.php`:
-
-```php
-#[Fillable(['name', 'email', 'password', 'profile_image'])]
-class User extends Authenticatable implements ...
-```
-*(O mediante la propiedad protegida `$fillable = ['name', 'email', 'password', 'profile_image'];` según tu versión de Laravel).*
 
 ---
 
@@ -134,7 +124,7 @@ return [
     */
     'models' => [
         'user' => \App\Models\User::class,
-        'device' => \App\Models\Device::class,
+        'device' => \Idei\Usim\Models\UsimDevice::class,
     ],
 
     /*
@@ -1024,7 +1014,7 @@ namespace App\UI\Screens;
 
 use App\Contracts\PostServiceInterface;
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Register;
 use Idei\Usim\Components\Container;
@@ -1453,7 +1443,7 @@ namespace App\UI\Screens;
 use App\Models\User;
 use App\Services\Auth\AuthSessionService;
 use App\Services\Units\UsimUnitsService;
-use App\UI\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Profile;
 use App\UI\Screens\Auth\Register;

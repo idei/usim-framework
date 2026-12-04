@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Support;
 
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
@@ -12,6 +14,8 @@ class FileScreenDiscoveryScanner implements ScreenDiscoveryScannerInterface
 {
     /**
      * Scan the filesystem for instantiable Screen classes.
+     * When $path and $namespace are both omitted, scans all registered Screen roots
+     * (application screens first, built-in package screens second) deduplicated by relative path.
      *
      * @param  string|null  $path  Directory path to scan
      * @param  string|null  $namespace  Base namespace for discovered screens
@@ -19,16 +23,34 @@ class FileScreenDiscoveryScanner implements ScreenDiscoveryScannerInterface
      */
     public function scan(?string $path = null, ?string $namespace = null): array
     {
-        $rawScreensPath = $path ?? config('usim.screens_path', app_path('UI/Screens'));
-        $screensPath = is_string($rawScreensPath) ? $rawScreensPath : app_path('UI/Screens');
+        if ($path !== null || $namespace !== null) {
+            $rawScreensPath = $path ?? config('usim.screens_path', app_path('UI/Screens'));
+            $screensPath = is_string($rawScreensPath) ? $rawScreensPath : app_path('UI/Screens');
 
+            $rawNamespace = $namespace ?? config('usim.screens_namespace', 'App\\UI\\Screens');
+            $screensNamespace = is_string($rawNamespace) ? $rawNamespace : 'App\\UI\\Screens';
+
+            return $this->scanDirectory($screensPath, rtrim($screensNamespace, '\\'));
+        }
+
+        $discovered = [];
+        foreach (ScreenRootRegistry::roots() as $root) {
+            foreach ($this->scanDirectory($root['path'], rtrim($root['namespace'], '\\')) as $class) {
+                $discovered[] = $class;
+            }
+        }
+
+        return ScreenRootRegistry::deduplicateByRelativePath($discovered);
+    }
+
+    /**
+     * @return list<class-string<Screen>>
+     */
+    protected function scanDirectory(string $screensPath, string $screensNamespace): array
+    {
         if (! is_dir($screensPath)) {
             return [];
         }
-
-        $rawNamespace = $namespace ?? config('usim.screens_namespace', 'App\\UI\\Screens');
-        $screensNamespace = is_string($rawNamespace) ? $rawNamespace : 'App\\UI\\Screens';
-        $screensNamespace = rtrim($screensNamespace, '\\');
 
         $finder = new Finder;
         $finder->files()->in($screensPath)->name('*.php');
@@ -38,7 +60,6 @@ class FileScreenDiscoveryScanner implements ScreenDiscoveryScannerInterface
 
         foreach ($finder as $file) {
             $className = $this->getClassNameFromFile($file, $screensNamespace);
-
             if ($className !== null && $this->isValidScreenClass($className)) {
                 $screens[] = $className;
             }
@@ -54,7 +75,7 @@ class FileScreenDiscoveryScanner implements ScreenDiscoveryScannerInterface
     {
         $relativePath = $file->getRelativePathname();
 
-        return $namespace.'\\'.str_replace(['/', '.php'], ['\\', ''], $relativePath);
+        return $namespace.'\\'.str_replace(['/', '\\', '.php'], ['\\', '\\', ''], $relativePath);
     }
 
     /**
@@ -73,4 +94,3 @@ class FileScreenDiscoveryScanner implements ScreenDiscoveryScannerInterface
         return $reflection->isSubclassOf(Screen::class) && ! $reflection->isAbstract();
     }
 }
-

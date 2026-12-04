@@ -2,12 +2,14 @@
 
 namespace App\UI\Navigation\Menus;
 
-use App\UI\Screens\Admin\DevicesManager;
-use App\UI\Screens\Admin\RolesManager;
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
 use Idei\Usim\Navigation\Contracts\MenuProviderInterface;
 use Idei\Usim\Navigation\MenuBuilder;
+use Idei\Usim\Screens\Admin\DevicesManager;
+use Idei\Usim\Screens\Admin\LanguagesManager;
+use Idei\Usim\Screens\Admin\RolesManager;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UnitsManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 
 class AdminMenuProvider implements MenuProviderInterface
 {
@@ -17,6 +19,8 @@ class AdminMenuProvider implements MenuProviderInterface
         $menu->screenShow(UsersManager::class);
         $menu->screenShow(DevicesManager::class);
         $menu->screenShow(RolesManager::class);
+        $menu->screenShow(UnitsManager::class);
+        $menu->screenShow(LanguagesManager::class);
         $menu->screenShow(TranslateManager::class);
         $menu->separator();
         $menu->action(t('screens.menu.items.about'), 'show_about_info', [], 'ℹ️');

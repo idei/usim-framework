@@ -1,6 +1,6 @@
 <?php
 
-use App\UI\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -62,7 +62,7 @@ it('isolates translation screen state across concurrent browser clients', functi
             'client_id' => $clientId,
             'search_component_id' => $searchComponentId,
             'language_filter_component_id' => $languageFilterComponentId,
-            'search_value' => "client_{$index}_" . Str::lower(Str::random(6)),
+            'search_value' => "client_{$index}_".Str::lower(Str::random(6)),
             'language_filter_value' => $languageFilterValue,
         ];
     }
@@ -126,14 +126,14 @@ function pickLanguageFilterValue(array $languageFilter, int $index): string
 {
     $options = $languageFilter['options'] ?? [];
 
-    if (!is_array($options) || count($options) === 0) {
+    if (! is_array($options) || count($options) === 0) {
         return 'all';
     }
 
     $values = [];
 
     foreach ($options as $option) {
-        if (!is_array($option)) {
+        if (! is_array($option)) {
             continue;
         }
 
@@ -150,7 +150,7 @@ function pickLanguageFilterValue(array $languageFilter, int $index): string
     }
 
     // Prefer non-default values when available so each client exercises a real action path.
-    $preferred = array_values(array_filter($values, static fn(string $value): bool => $value !== 'all'));
+    $preferred = array_values(array_filter($values, static fn (string $value): bool => $value !== 'all'));
     $pool = count($preferred) > 0 ? $preferred : $values;
     $position = ($index - 1) % count($pool);
 

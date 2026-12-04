@@ -4,21 +4,24 @@ namespace Tests\Feature;
 
 use App\Models\Device;
 use App\Models\User;
-use App\UI\Screens\Admin\AdminDevicePairingScreen;
+use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Admin\AdminDevicePairingScreen;
 use Idei\Usim\Support\DevicePairingManager;
 use Idei\Usim\Support\UIIdGenerator;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 it('approves pairing when valid 4-digit pin is submitted via ApprovePairingRequest', function () {
     /** @var TestCase $this */
-    $unit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'lobby']);
+    $unit = UsimUnit::firstOrCreate(['slug' => 'lobby']);
     setPermissionsTeamId($unit->id);
 
     $admin = User::factory()->create();
     $admin->usimUnits()->sync([$unit->id]);
-    $perm = \Spatie\Permission\Models\Permission::findOrCreate('admin.admin_device_pairing.access', 'web');
-    $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    $perm = Permission::findOrCreate('admin.admin_device_pairing.access', 'web');
+    $roleAdmin = Role::findOrCreate('admin', 'web');
     $roleAdmin->givePermissionTo($perm);
     $admin->assignRole($roleAdmin);
     $this->actingAs($admin);
@@ -57,13 +60,13 @@ it('approves pairing when valid 4-digit pin is submitted via ApprovePairingReque
 
 it('rejects invalid pin and auto-binds error on input_pin component via ApprovePairingRequest', function () {
     /** @var TestCase $this */
-    $unit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'lobby']);
+    $unit = UsimUnit::firstOrCreate(['slug' => 'lobby']);
     setPermissionsTeamId($unit->id);
 
     $admin = User::factory()->create();
     $admin->usimUnits()->sync([$unit->id]);
-    $perm = \Spatie\Permission\Models\Permission::findOrCreate('admin.admin_device_pairing.access', 'web');
-    $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+    $perm = Permission::findOrCreate('admin.admin_device_pairing.access', 'web');
+    $roleAdmin = Role::findOrCreate('admin', 'web');
     $roleAdmin->givePermissionTo($perm);
     $admin->assignRole($roleAdmin);
     $this->actingAs($admin);

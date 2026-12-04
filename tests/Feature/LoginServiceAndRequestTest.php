@@ -3,14 +3,17 @@
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Services\Auth\LoginService;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Support\UIStateManager;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 beforeEach(function () {
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
 });
 
 it('validates login request data using LoginRequest::validateData', function () {
@@ -89,11 +92,11 @@ it('establishes session when LoginService::login is called with startSession: tr
     expect($response['status'])->toBe('success');
     expect(auth()->check())->toBeTrue();
     expect(auth()->id())->toBe($user->id);
-    expect(\Idei\Usim\Support\UIStateManager::getAuthToken())->toBe($response['token']);
+    expect(UIStateManager::getAuthToken())->toBe($response['token']);
 });
 
 it('returns 422 when API login fails FormRequest validation', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $response = $this->postJson('/api/login', [
         'email' => 'invalid-email',
         'password' => '',
@@ -104,7 +107,7 @@ it('returns 422 when API login fails FormRequest validation', function () {
 });
 
 it('returns enriched payload with units and home_screen on successful API login', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create([
         'email' => 'api-success@example.com',
         'password' => bcrypt('password123'),
@@ -131,7 +134,7 @@ it('returns enriched payload with units and home_screen on successful API login'
 });
 
 it('handles validation error gracefully on UI Login screen', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $uiResponse = getScreenJson($this, Login::class);
     $uiResponse->assertOk();
     $componentId = serviceRootComponentId($uiResponse->json());

@@ -119,14 +119,25 @@ In addition to component diffs, backend may return meta keys such as:
 
 When implementing features, preserve these contracts and avoid introducing breaking payload shape changes.
 
-## 4) Authentication and Security Patterns
+## 4) Hexagonal Persistence Ports, Built-in Admin Suite & `InteractsWithUsim`
+
+- **Vendor-First Built-in Admin Suite (do NOT scaffold or duplicate `Admin/*` screens in `app/` unless explicitly overriding one):** `Idei\Usim\Screens\Admin\{UsersManager,DevicesManager,AdminDevicePairingScreen,RolesManager,UnitsManager,LanguagesManager,TranslateManager}` (+ their `.layout.yaml`, `Services\Admin\*`, `DTOs\Admin\*`, and EN/ES translations) run directly from `idei/usim`. `ScreenRootRegistry` gives automatic precedence to `App\UI\Screens\*` when an app explicitly overrides a built-in screen.
+- **Hexagonal Persistence Ports (`Idei\Usim\Contracts\Repositories\*` + `Idei\Usim\DTOs\Persistence\*`):**
+  - All 7 framework aggregates (`languages`, `translations`, `units`, `permissions`, `roles`, `users`, `devices`) resolve through `config('usim.repositories.*')` supporting `'eloquent'` (default), `'file'` (JSON/PHP manifests in `storage/app/usim/` and `lang/`), `'memory'` (ephemeral in-memory), or any custom `class-string`.
+  - Never hardcode `UsimUnit::query()`, `UsimRole::query()`, `UsimLanguage::query()`, or `App\Models\User::query()` inside framework/shared services when a repository port (`UnitRepositoryInterface`, `RoleRepositoryInterface`, `PermissionRepositoryInterface`, `LanguageRepositoryInterface`, `TranslationRepositoryInterface`, `UserRepositoryInterface`, `DeviceRepositoryInterface`) exists.
+- **`User` & `Device` Models & Driver-Aware Migrations:**
+  - `App\Models\User` uses `Idei\Usim\Models\Concerns\InteractsWithUsim` (which merges `profile_image` and `terms_accepted_at` into `$fillable` and `$casts` via `initializeInteractsWithUsim()` and includes `HasRoles`, `HasApiTokens`, `usimUnits()`, `globalRoles()`, and notifications—never clone those methods into `app/Models/User.php`).
+  - `Idei\Usim\Models\UsimDevice` provides the default Eloquent device actor, while `Idei\Usim\Auth\{UsimUserActor,UsimDeviceActor}` back non-Eloquent `'file'`/`'memory'` runtimes.
+  - Package SQL migrations live in `packages/idei/usim/database/migrations/` and are selectively registered via `PackageMigrationPathResolver` only for domains using `'eloquent'`.
+
+## 5) Authentication and Security Patterns
 
 Typical stack used with USIM projects:
 
-- Laravel Sanctum for tokens.
-- Spatie Permission for roles/permissions.
-- Auth screens like login/profile/recovery may be scaffolded.
-- Email verification and password reset may use signed and expiring URLs.
+- Laravel Sanctum for tokens (when using Eloquent actors) or POPO actors (`UsimUserActor` / `UsimDeviceActor`) via `ScreenAuthorizerInterface` & `DeviceSecurityGuardInterface`.
+- Spatie Permission or `RoleRepositoryInterface` / `PermissionRepositoryInterface` for roles and permissions.
+- Auth entry screens (`Login`, `Register`, `Profile`, password recovery) live in `App\UI\Screens\Auth\*`.
+- Email verification and password reset use signed and expiring URLs.
 
 When adding auth features:
 - keep validation backend-first,
@@ -134,7 +145,7 @@ When adding auth features:
 - ensure tokens/links can expire,
 - avoid exposing sensitive internal state.
 
-## 5) Development Workflow Expectations
+## 6) Development Workflow Expectations
 
 When implementing or modifying features:
 
@@ -144,7 +155,7 @@ When implementing or modifying features:
 4. Prefer incremental diffs and minimal side effects.
 5. Keep backward compatibility when possible (especially for payload contracts).
 
-## 6) Testing Strategy (Important)
+## 7) Testing Strategy (Important)
 
 Preferred test style is screen-contract testing with Pest:
 

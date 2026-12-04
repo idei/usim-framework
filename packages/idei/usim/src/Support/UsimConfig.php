@@ -196,18 +196,7 @@ final class UsimConfig
      */
     public function resolveScreenClass(string $screenRoute): ?string
     {
-        $screenNameSegments = collect(explode('/', trim($screenRoute, '/')))
-            ->map(fn (string $segment) => Str::studly($segment))
-            ->join('\\');
-
-        $screenClass = "{$this->screensNamespace}\\{$screenNameSegments}";
-
-        if (class_exists($screenClass) && is_subclass_of($screenClass, Screen::class)) {
-            /** @var class-string<Screen> $screenClass */
-            return $screenClass;
-        }
-
-        return null;
+        return ScreenRootRegistry::resolveScreenClass($screenRoute, $this);
     }
 
     /**
@@ -219,8 +208,8 @@ final class UsimConfig
             return ltrim($screenClass::getRoutePath(), '/');
         }
 
-        if (str_starts_with($screenClass, $this->screensNamespace)) {
-            $relative = substr($screenClass, strlen($this->screensNamespace));
+        $relative = ScreenRootRegistry::extractRelativeClass($screenClass, $this->screensNamespace);
+        if ($relative !== null && trim($relative, '\\') !== '') {
             $segments = explode('\\', trim($relative, '\\'));
             $urlSegments = array_map(fn ($s) => Str::kebab($s), $segments);
 

@@ -1,0 +1,99 @@
+name: languages_manager_wrapper
+appearance: plain
+width: full
+padding: l
+i18n: auto
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+  padding: s
+
+  children:
+    - cnt_empty_state:
+        appearance: card
+        max_width: 640
+        center_horizontal: true
+        padding: xl
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - lbl_empty_title:       { size: xl, font_weight: bold, text_align: center }
+            - lbl_empty_description: { style: secondary, text_align: center }
+            - btn_empty_create:      { style: primary, icon: plus, justify: center, action: start_create }
+
+    - cnt_detail_form:
+        appearance: card
+        max_width: 820
+        center_horizontal: true
+        padding: l
+        visible: false
+        grid:
+          cols: [1fr, 1fr]
+          gap: m
+          default_span: 2
+          children:
+            - lbl_fallback_notice: { span: 2, style: info, size: small, visible: false }
+            - input_code:          { span: 1, required: true, autocomplete: off, width: full }
+            - input_name:          { span: 1, required: true, autocomplete: off, width: full }
+            - input_native_name:   { span: 2, autocomplete: off, width: full }
+            - chk_is_active:       { span: 1 }
+            - chk_is_fallback:     { span: 1 }
+            - cnt_form_actions:
+                span: 2
+                grid:
+                  cols: [auto, auto]
+                  gap: s
+                  justify: end
+                  children:
+                    - btn_cancel: { style: secondary, action: cancel_detail }
+                    - btn_save:   { style: primary, icon: save, action: save_detail }
+
+slots:
+  top_bar:
+    open: true
+    fallback: inline_top
+    appearance: plain
+    padding: s
+    grid:
+      cols: [1fr, auto]
+      gap: s
+      align: center
+      children:
+        - lbl_detail_heading: { font_weight: bold, size: large }
+        - btn_delete:         { style: danger, size: small, icon: trash, action: request_delete, visible: false }
+
+  left_panel:
+    open: true
+    size: 320px
+    fallback: inline_top
+    appearance: subtle
+    padding: m
+    grid:
+      cols: [1fr]
+      gap: s
+      children:
+        - cnt_master_header:
+            grid:
+              cols: [1fr, auto]
+              gap: s
+              align: center
+              children:
+                - lbl_master_title: { font_weight: bold }
+                - btn_new:          { style: primary, size: xs, icon: plus, action: start_create }
+        - lst_items:
+            service: Idei\Usim\Services\Admin\LanguageMasterDetailService
+            searchable: true
+            debounce: 250
+            keep_selected_visible: true
+            selection_mode: single
+            variant: plain
+            max_height: 560
+            scrollbar: auto
+            on_select: item_selected
+
+  status_bar:
+    children:
+      - lbl_status_summary: { size: small, style: secondary }

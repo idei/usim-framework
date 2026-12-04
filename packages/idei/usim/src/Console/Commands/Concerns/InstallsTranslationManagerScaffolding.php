@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Console\Commands\Concerns;
 
 trait InstallsTranslationManagerScaffolding
@@ -7,10 +9,6 @@ trait InstallsTranslationManagerScaffolding
     protected function installTranslationManagerScaffolding(): void
     {
         $this->newLine();
-        $this->info('Installing Translation Manager scaffolding...');
-
-        $this->installScreen('Admin/TranslateManager.php.stub', 'TranslateManager.php', 'Admin');
-        $this->installScreen('Admin/EditTranslationDialog.php.stub', 'EditTranslationDialog.php', 'Admin');
-        $this->installScreen('Admin/TableModels/TranslationKeysTableModel.php.stub', 'TranslationKeysTableModel.php', 'Admin/TableModels');
+        $this->info('Languages & Translation Manager screens are served natively from idei/usim (zero app scaffolding required).');
     }
 }

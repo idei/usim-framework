@@ -2,9 +2,9 @@
 
 namespace Idei\Usim\Support\Translation;
 
+use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Http\Requests\UIRequest;
-use Idei\Usim\Models\UsimTextValue;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UsimTranslator;
 use Illuminate\Contracts\Translation\Translator as LaravelTranslator;
@@ -290,23 +290,39 @@ class TranslationResolver
             $candidates[] = $remaining === [] ? $filePath : $filePath.'.'.implode('.', $remaining);
         }
 
-        /** @var array<string, mixed> $tree */
-        $tree = [];
+        /** @var array<string, mixed> $pkgTree */
+        $pkgTree = [];
+        /** @var array<string, mixed> $appTree */
+        $appTree = [];
 
         foreach ($candidates as $candidate) {
+            try {
+                $pkgResult = $translator->get('usim::'.$candidate, [], $locale);
+                if (is_array($pkgResult)) {
+                    /** @var array<string, mixed> $typedPkg */
+                    $typedPkg = $pkgResult;
+                    $pkgTree = array_replace_recursive($pkgTree, $typedPkg);
+                }
+            } catch (Throwable) {
+                // Ignore missing package lang candidate
+            }
+
             try {
                 $result = $translator->get($candidate, [], $locale);
                 if (is_array($result)) {
                     /** @var array<string, mixed> $typedResult */
                     $typedResult = $result;
-                    $tree = array_replace_recursive($tree, $typedResult);
+                    $appTree = array_replace_recursive($appTree, $typedResult);
                 }
             } catch (Throwable) {
                 // Ignore missing lang file candidate
             }
         }
 
-        return $tree;
+        /** @var array<string, mixed> $merged */
+        $merged = array_replace_recursive($pkgTree, $appTree);
+
+        return $merged;
     }
 
     /**
@@ -318,48 +334,32 @@ class TranslationResolver
         $dbTree = [];
 
         try {
+            if (! app()->bound(TranslationRepositoryInterface::class)) {
+                return [];
+            }
+
             $rawFallback = config('usim.i18n.fallback_locale', 'en');
             $fallbackLocale = is_string($rawFallback) && $rawFallback !== '' ? $rawFallback : 'en';
             $locales = array_values(array_unique([$fallbackLocale, $targetLocale]));
 
-            $rows = UsimTextValue::query()
-                ->whereNotNull('text_value')
-                ->where('text_value', '!=', '')
-                ->whereHas('textKey', function ($query) use ($prefix): void {
-                    $query->where('key', 'like', $prefix.'.%')
-                        ->where('is_active', true);
-                })
-                ->whereHas('language', function ($query) use ($locales): void {
-                    $query->whereIn('code', $locales)
-                        ->where('is_active', true);
-                })
-                ->with(['textKey', 'language'])
-                ->get();
-
+            /** @var TranslationRepositoryInterface $repository */
+            $repository = app(TranslationRepositoryInterface::class);
+            $records = $repository->findByPrefix($prefix, $locales, activeOnly: true);
             $prefixDotLen = strlen($prefix) + 1;
 
             foreach ([$fallbackLocale, $targetLocale] as $langCode) {
-                foreach ($rows as $row) {
-                    $rowLang = $row->language?->code;
-                    $fullKey = $row->textKey?->key;
-                    $textValue = $row->text_value;
-
-                    if (
-                        $rowLang === $langCode
-                        && is_string($fullKey)
-                        && is_string($textValue)
-                        && $textValue !== ''
-                        && str_starts_with($fullKey, $prefix.'.')
-                    ) {
-                        $subKey = substr($fullKey, $prefixDotLen);
+                foreach ($records as $record) {
+                    $value = $record->valueFor($langCode);
+                    if ($value !== null && $value->text !== null && $value->text !== '' && str_starts_with($record->key, $prefix.'.')) {
+                        $subKey = substr($record->key, $prefixDotLen);
                         if ($subKey !== '') {
-                            Arr::set($dbTree, $subKey, $textValue);
+                            Arr::set($dbTree, $subKey, $value->text);
                         }
                     }
                 }
             }
         } catch (Throwable) {
-            // DB unavailable or tables not migrated in isolated unit tests
+            // Backing repository unavailable in isolated unit environments
         }
 
         return $dbTree;
@@ -404,11 +404,22 @@ class TranslationResolver
                 : "{$filePath}.".implode('.', $remaining);
         }
 
-        // Support package namespace fallback: usim.dialog.button.ok -> usim::dialog/button.ok
+        // Support package namespace fallback:
+        // 1. Explicit usim.* keys (usim.dialog.button.ok -> usim::dialog/button.ok)
         if ($segments[0] === 'usim' && $segmentCount >= 4) {
             $pkgFilePath = implode('/', array_slice($segments, 1, 2));
             $pkgRemaining = array_slice($segments, 3);
             $candidates[] = 'usim::'.$pkgFilePath.'.'.implode('.', $pkgRemaining);
+        } elseif ($segments[0] !== 'usim' && $segmentCount >= 2) {
+            // 2. Built-in package Screen / DataTable / Modal fallback (app lang/ always takes precedence above)
+            $candidates[] = 'usim::'.$key;
+            for ($i = 2; $i <= $segmentCount; $i++) {
+                $filePath = implode('/', array_slice($segments, 0, $i));
+                $remaining = array_slice($segments, $i);
+                $candidates[] = empty($remaining)
+                    ? "usim::{$filePath}.value"
+                    : "usim::{$filePath}.".implode('.', $remaining);
+            }
         }
 
         if (str_contains($key, '_request.')) {

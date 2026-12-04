@@ -1,10 +1,16 @@
 <?php
 
-use App\UI\Screens\Admin\UsersManager;
+use App\Models\User;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Support\UIStateManager;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 it('populates the master-detail form when root selects a user in UsersManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $rootUser = $this->createRootUser();
+    Role::findOrCreate('user', 'web');
     $targetUser = $this->createDefaultUser();
 
     $this->actingAs($rootUser);
@@ -34,8 +40,9 @@ it('populates the master-detail form when root selects a user in UsersManager', 
 });
 
 it('hydrates, preserves, and clears compact 1:1 profile_image via single Uploader in UsersManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $rootUser = $this->createRootUser();
+    Role::findOrCreate('user', 'web');
     $targetUser = $this->createDefaultUser();
     $targetUser->profile_image = 'avatar-initial.png';
     $targetUser->save();
@@ -96,24 +103,24 @@ it('hydrates, preserves, and clears compact 1:1 profile_image via single Uploade
 });
 
 it('clears chk_roles when switching active unit to one where the user has no membership', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $rootUser = $this->createRootUser();
 
-    $idei = \Idei\Usim\Models\UsimUnit::firstOrCreate(
+    $idei = UsimUnit::firstOrCreate(
         ['slug' => 'idei'],
         ['type' => 'institute', 'translation_key' => 'units.idei']
     );
-    $geology = \Idei\Usim\Models\UsimUnit::firstOrCreate(
+    $geology = UsimUnit::firstOrCreate(
         ['slug' => 'geology'],
         ['type' => 'institute', 'translation_key' => 'units.geology']
     );
 
-    $memberRole = \Spatie\Permission\Models\Role::firstOrCreate([
+    $memberRole = Role::firstOrCreate([
         'name' => 'member',
         'guard_name' => 'web',
     ]);
 
-    $ideiUser = \App\Models\User::factory()->create([
+    $ideiUser = User::factory()->create([
         'name' => 'Idei User',
         'email' => 'idei.unit.test@example.com',
     ]);
@@ -125,7 +132,7 @@ it('clears chk_roles when switching active unit to one where the user has no mem
     $this->actingAs($rootUser);
 
     // 1. Active unit is idei -> Member is checked and other memberships is empty
-    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'idei');
+    UIStateManager::storeKeyValue('active_unit', 'idei');
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
 
     $ui->action('lst_items', 'item_selected', [
@@ -136,7 +143,7 @@ it('clears chk_roles when switching active unit to one where the user has no mem
     expect($ui->component('txt_other_units')->data()['value'] ?? '')->toBe('');
 
     // 2. Switch active unit to geology in the same session via unit_changed -> Member MUST be unchecked
-    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'geology');
+    UIStateManager::storeKeyValue('active_unit', 'geology');
     $ui->action('lst_items', 'unit_changed')->assertOk();
 
     expect($ui->component('chk_roles')->data()['selected_values'] ?? null)->toBe([]);

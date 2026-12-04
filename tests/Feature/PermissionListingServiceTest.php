@@ -1,10 +1,11 @@
 <?php
 
 use App\Services\Permissions\PermissionListingService;
-use App\UI\Screens\Admin\RolesManager;
 use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Screens\Admin\RolesManager;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 it('filters permissions by role_id and does not filter when role_id is null', function () {
     $roleA = Role::findOrCreate('role_a_test');
@@ -78,7 +79,7 @@ it('syncs multi-selected permissions for a role in RolesManager screen', functio
     $perm2 = Permission::findOrCreate('custom_perm_test_2', 'web');
     $devicePerm = Permission::findOrCreate('custom_device_perm_test', 'device');
 
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, RolesManager::class, ['reset' => true]);

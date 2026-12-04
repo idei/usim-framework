@@ -3,11 +3,13 @@
 use App\Models\Device;
 use App\Services\Device\DeviceListingService;
 use App\Services\Device\DeviceService;
-use App\UI\Screens\Admin\DevicesManager;
+use App\UI\Screens\Admin\TableModels\DeviceTableModel;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\DevicesManager;
 use Idei\Usim\Support\DevicePairingManager;
 use Idei\Usim\UI;
+use Tests\TestCase;
 
 beforeEach(function () {
     $prev = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
@@ -22,7 +24,7 @@ beforeEach(function () {
 });
 
 it('renders Master-Detail list and empty state in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
@@ -35,7 +37,7 @@ it('renders Master-Detail list and empty state in DevicesManager', function () {
 });
 
 it('filters devices via ItemList search endpoint in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     Device::create(['name' => 'Smart TV Sala Principal']);
@@ -60,7 +62,7 @@ it('filters devices via ItemList search endpoint in DevicesManager', function ()
 });
 
 it('enters create mode and creates and updates a device in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
@@ -97,7 +99,7 @@ it('enters create mode and creates and updates a device in DevicesManager', func
 });
 
 it('rejects saving a device without a selected role in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, DevicesManager::class, ['reset' => true]);
@@ -115,7 +117,7 @@ it('rejects saving a device without a selected role in DevicesManager', function
 });
 
 it('pairs a device successfully using integrated PIN workflow in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $device = Device::create(['name' => 'Smart TV Auditorio']);
@@ -154,7 +156,7 @@ it('pairs a device successfully using integrated PIN workflow in DevicesManager'
 });
 
 it('rejects pairing with invalid or wrong PIN in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $device = Device::create(['name' => 'Smart TV Auditorio']);
@@ -175,7 +177,7 @@ it('rejects pairing with invalid or wrong PIN in DevicesManager', function () {
 });
 
 it('unpairs and deletes a device in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $device = Device::create(['name' => 'Dispositivo de Prueba']);
@@ -210,7 +212,7 @@ it('unpairs and deletes a device in DevicesManager', function () {
 });
 
 it('isolates devices by active unit and includes institutional devices', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
@@ -264,7 +266,7 @@ it('isolates devices by active unit and includes institutional devices', functio
 });
 
 it('handles shared devices across multiple units', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
@@ -300,7 +302,7 @@ it('handles shared devices across multiple units', function () {
 });
 
 it('saves device with multiple units in DevicesManager', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
@@ -324,7 +326,7 @@ it('saves device with multiple units in DevicesManager', function () {
 });
 
 it('shows both area devices and public main devices in DeviceListingService and DeviceTableModel', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
@@ -372,7 +374,7 @@ it('shows both area devices and public main devices in DeviceListingService and 
 
     // Format units check
     $table = UI::table('devices_table');
-    $tableModel = new \App\UI\Screens\Admin\TableModels\DeviceTableModel($table);
+    $tableModel = new DeviceTableModel($table);
     $reflection = new ReflectionClass($tableModel);
     $method = $reflection->getMethod('formatRow');
     $method->setAccessible(true);

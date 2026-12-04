@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Support\Config;
 
+use Idei\Usim\Support\ScreenRootRegistry;
+
 /**
  * Typed configuration for USIM's permission-aware navigation auto-discovery.
  */
@@ -144,12 +146,8 @@ final readonly class NavigationConfig
 
     public static function extractRelativePath(string $screenClass, string $screensNamespace): string
     {
-        $trimmedClass = ltrim($screenClass, '\\');
-        $prefix = trim($screensNamespace, '\\').'\\';
-
-        $relative = str_starts_with($trimmedClass, $prefix)
-            ? substr($trimmedClass, strlen($prefix))
-            : class_basename($trimmedClass);
+        $relative = ScreenRootRegistry::extractRelativeClass($screenClass, $screensNamespace)
+            ?? class_basename(ltrim($screenClass, '\\'));
 
         return str_replace('\\', '/', $relative);
     }

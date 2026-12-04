@@ -6,6 +6,14 @@ use Idei\Usim\Contracts\ComponentIdGeneratorInterface;
 use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
 use Idei\Usim\Modals\ConfirmDialog;
+use Idei\Usim\Screens\Admin\AdminDevicePairingScreen;
+use Idei\Usim\Screens\Admin\DevicesManager;
+use Idei\Usim\Screens\Admin\EditTranslationDialog;
+use Idei\Usim\Screens\Admin\LanguagesManager;
+use Idei\Usim\Screens\Admin\RolesManager;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UnitsManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\SidebarSubmenuPanel;
 use Idei\Usim\Screens\StatusBar;
@@ -31,6 +39,14 @@ class ComponentIdGenerator implements ComponentIdGeneratorInterface
         WorkbenchLayout::class,
         MainLayout::class,
         ConfirmDialog::class,
+        AdminDevicePairingScreen::class,
+        DevicesManager::class,
+        LanguagesManager::class,
+        RolesManager::class,
+        TranslateManager::class,
+        UnitsManager::class,
+        UsersManager::class,
+        EditTranslationDialog::class,
     ];
 
     /** @var array<string, int> Auto-increment counter per context */

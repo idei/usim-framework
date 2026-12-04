@@ -1,0 +1,110 @@
+name: users_manager_wrapper
+appearance: plain
+width: full
+padding: l
+i18n: auto
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+  padding: s
+
+  children:
+    - cnt_empty_state:
+        appearance: card
+        max_width: 640
+        center_horizontal: true
+        padding: xl
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - lbl_empty_title:       { size: xl, font_weight: bold, text_align: center }
+            - lbl_empty_description: { style: secondary, text_align: center }
+            - btn_empty_create:      { style: primary, icon: plus, justify: center, action: start_create }
+
+    - cnt_detail_form:
+        appearance: card
+        width: full
+        center_horizontal: true
+        padding: l
+        visible: false
+        grid:
+          cols: [1fr, 1fr, auto]
+          gap: m
+          default_span: 3
+          children:
+            - input_name:                  { span: 1, required: true, autocomplete: off, width: full }
+            - input_email:                 { span: 1, type: email, required: true, autocomplete: off, width: full }
+            - upl_profile_image:           { span: 1, minimized: true, label: .fields.profile_image.label, storage: uploads/images, remove_action: clear_media, aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
+            - input_password:              { span: 1, type: password, autocomplete: new-password, width: full, visible: false }
+            - input_password_confirmation: { span: 2, type: password, autocomplete: new-password, width: full, visible: false }
+            - cnt_roles_box:
+                span: 1
+                appearance: subtle
+                padding: m
+                grid:
+                  cols: [1fr]
+                  children:
+                    - chk_roles: { required: true, layout: vertical }
+            - txt_other_units:             { span: 2, readonly: true, width: full }
+            - chk_send_reset_email:        { span: 1, visible: false }
+            - chk_send_verification_email: { span: 2, visible: false }
+            - cnt_form_actions:
+                span: 3
+                grid:
+                  cols: [auto, auto]
+                  gap: s
+                  justify: end
+                  children:
+                    - btn_cancel: { style: secondary, action: cancel_detail }
+                    - btn_save:   { style: primary, icon: save, action: save_detail }
+
+slots:
+  top_bar:
+    open: true
+    fallback: inline_top
+    appearance: plain
+    padding: s
+    grid:
+      cols: [1fr, auto, auto]
+      gap: m
+      align: center
+      children:
+        - lbl_detail_heading: { font_weight: bold, size: large }
+        - lbl_lobby_banner:   { style: warning, size: small, visible: false }
+        - btn_delete:         { style: danger, size: small, icon: trash, action: request_delete, visible: false }
+
+  left_panel:
+    open: true
+    size: 320px
+    fallback: inline_top
+    appearance: subtle
+    padding: m
+    grid:
+      cols: [1fr]
+      gap: s
+      children:
+        - cnt_master_header:
+            grid:
+              cols: [1fr, auto]
+              gap: s
+              align: center
+              children:
+                - lbl_master_title: { font_weight: bold }
+                - btn_new:          { style: primary, size: xs, icon: plus, action: start_create }
+        - lst_items:
+            service: Idei\Usim\Services\Admin\UserMasterDetailService
+            searchable: true
+            debounce: 250
+            keep_selected_visible: true
+            selection_mode: single
+            variant: plain
+            max_height: 560
+            scrollbar: auto
+            on_select: item_selected
+
+  status_bar:
+    children:
+      - lbl_status_summary: { size: small, style: secondary }

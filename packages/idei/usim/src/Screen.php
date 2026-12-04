@@ -11,8 +11,13 @@ use Idei\Usim\Concerns\HandlesScreenProperties;
 use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
 use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Layout\AbstractLayout;
+use Idei\Usim\Layout\MainLayout;
+use Idei\Usim\Layout\WorkbenchLayout;
+use Idei\Usim\Screens\SidebarMenu;
+use Idei\Usim\Screens\StatusBar;
 use Idei\Usim\Support\ContainerLayoutLoader;
 use Idei\Usim\Support\MethodParameterResolver;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\Translation\TranslationResolver;
 use Idei\Usim\Support\UIIdGenerator;
 use Idei\Usim\Support\UIStateManager;
@@ -150,7 +155,7 @@ abstract class Screen
     public function getContextIdentifier(): string
     {
         if ($this->modalLayerIndex > 0) {
-            return static::class . '@' . $this->modalLayerIndex;
+            return static::class.'@'.$this->modalLayerIndex;
         }
 
         return static::class;
@@ -281,10 +286,10 @@ abstract class Screen
         $normalized = ltrim($trimmed, '\\');
         $layoutsNamespace = self::resolveLayoutsNamespace($usimConfig);
         if ($normalized === 'App\\UI\\Layouts\\WorkbenchLayout' || $normalized === $layoutsNamespace.'\\WorkbenchLayout') {
-            return \Idei\Usim\Layout\WorkbenchLayout::class;
+            return WorkbenchLayout::class;
         }
         if ($normalized === 'App\\UI\\Layouts\\MainLayout' || $normalized === $layoutsNamespace.'\\MainLayout') {
-            return \Idei\Usim\Layout\MainLayout::class;
+            return MainLayout::class;
         }
 
         return null;
@@ -299,8 +304,8 @@ abstract class Screen
     {
         $normalized = strtolower(trim($alias));
         $map = [
-            'workbench' => ['WorkbenchLayout', \Idei\Usim\Layout\WorkbenchLayout::class],
-            'main' => ['MainLayout', \Idei\Usim\Layout\MainLayout::class],
+            'workbench' => ['WorkbenchLayout', WorkbenchLayout::class],
+            'main' => ['MainLayout', MainLayout::class],
         ];
 
         if (! isset($map[$normalized])) {
@@ -342,12 +347,12 @@ abstract class Screen
             'sidebar' => [
                 'usim.default_sidebar_menu_screen',
                 $usimConfig->defaultSidebarMenuScreen,
-                \Idei\Usim\Screens\SidebarMenu::class,
+                SidebarMenu::class,
             ],
             'status_bar' => [
                 'usim.default_status_bar_screen',
                 $usimConfig->defaultStatusBarScreen,
-                \Idei\Usim\Screens\StatusBar::class,
+                StatusBar::class,
             ],
             default => [null, null, null],
         };
@@ -567,7 +572,7 @@ abstract class Screen
      */
     public static function getMenuLabel(): string
     {
-        return t('screens.' . static::getScreenSlug() . '.menu_title');
+        return t('screens.'.static::getScreenSlug().'.menu_title');
     }
 
     /**
@@ -580,7 +585,7 @@ abstract class Screen
             return trim(static::$menuIcon);
         }
 
-        return t('screens.' . static::getScreenSlug() . '.icon');
+        return t('screens.'.static::getScreenSlug().'.icon');
     }
 
     /**
@@ -592,7 +597,7 @@ abstract class Screen
     {
         if (str_starts_with($key, '.')) {
             $prefix = TranslationResolver::resolveClassPrefix(static::class);
-            $key = $prefix !== null ? $prefix . $key : $key;
+            $key = $prefix !== null ? $prefix.$key : $key;
         }
 
         return t($key, $params, $language);
@@ -605,19 +610,10 @@ abstract class Screen
      */
     public static function getRoutePath(): string
     {
-        $class = static::class;
         $prefixConfig = config('usim.screens_namespace', 'App\\UI\\Screens');
         $prefix = \is_string($prefixConfig) ? $prefixConfig : 'App\\UI\\Screens';
 
-        if (str_starts_with($class, $prefix)) {
-            $relative = substr($class, strlen($prefix));
-            $segments = explode('\\', trim($relative, '\\'));
-            $urlSegments = array_map(fn($s) => Str::kebab($s), $segments);
-
-            return '/' . implode('/', $urlSegments);
-        }
-
-        return '/';
+        return ScreenRootRegistry::resolveRoutePath(static::class, $prefix);
     }
 
     /**
@@ -1135,7 +1131,7 @@ abstract class Screen
             return $action;
         }
 
-        return 'on' . Str::studly($action);
+        return 'on'.Str::studly($action);
     }
 
     /**
@@ -1152,13 +1148,13 @@ abstract class Screen
             return $studlyAction;
         }
 
-        $legacyAction = 'on' . Str::studly($action);
+        $legacyAction = 'on'.Str::studly($action);
         if (method_exists($this, $legacyAction)) {
             return $legacyAction;
         }
 
         throw new \BadMethodCallException(
-            "Action [{$action}] (or method [{$studlyAction}]) does not exist on screen [" . static::class . '].'
+            "Action [{$action}] (or method [{$studlyAction}]) does not exist on screen [".static::class.'].'
         );
     }
 
@@ -1192,7 +1188,7 @@ abstract class Screen
 
         $candidateMethod = method_exists($this, $name) ? $name : static::actionToMethodName($name);
         if (! method_exists($this, $candidateMethod)) {
-            $candidateMethod = 'on' . Str::studly($name);
+            $candidateMethod = 'on'.Str::studly($name);
         }
 
         if (method_exists($this, $candidateMethod)) {
@@ -1211,7 +1207,7 @@ abstract class Screen
             );
         }
 
-        throw new \BadMethodCallException("Method [{$name}] does not exist on screen [" . static::class . '].');
+        throw new \BadMethodCallException("Method [{$name}] does not exist on screen [".static::class.'].');
     }
 
     /**

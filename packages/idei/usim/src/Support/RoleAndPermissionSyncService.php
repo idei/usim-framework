@@ -1,135 +1,155 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Support;
 
-use Idei\Usim\Models\UsimRole;
-use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
+use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\Contracts\RoleSyncResult;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
 
+/**
+ * Synchronizes configured roles and permissions into the active access-control repositories.
+ */
 class RoleAndPermissionSyncService
 {
+    private readonly PermissionRepositoryInterface $permissions;
+
+    private readonly RoleRepositoryInterface $roles;
+
+    public function __construct(
+        ?PermissionRepositoryInterface $permissions = null,
+        ?RoleRepositoryInterface $roles = null,
+    ) {
+        $this->permissions = $permissions ?? app(PermissionRepositoryInterface::class);
+        $this->roles = $roles ?? app(RoleRepositoryInterface::class);
+    }
+
     /**
-     * Sincroniza roles y permisos desde config('usim') hacia la base de datos.
-     *
-     * @param  string  $defaultGuard  El guard a usar si la configuración omite uno.
+     * Synchronize roles and permissions from config('usim') into the configured repositories.
      */
-    public function sync(string $defaultGuard = 'web'): \Idei\Usim\Contracts\RoleSyncResult
+    public function sync(string $defaultGuard = 'web'): RoleSyncResult
     {
-        $stats = ['permissions_created' => 0, 'roles_created' => 0, 'roles_updated' => 0];
-
-        /** @var array<string, mixed> $usimConfig */
         $usimConfig = config('usim', []);
+        $resolvedConfig = is_array($usimConfig) ? $usimConfig : [];
 
-        /** @var array<string, mixed> $permissionsConfig */
-        $permissionsConfig = is_array($usimConfig['permissions'] ?? null) ? $usimConfig['permissions'] : [];
+        $definedPermissions = $this->extractDefinedPermissionNames($resolvedConfig['permissions'] ?? null);
+        $rolesConfig = is_array($resolvedConfig['roles'] ?? null) ? $resolvedConfig['roles'] : [];
 
-        /** @var list<string> $definedPermissions */
-        $definedPermissions = [];
-        foreach (array_keys($permissionsConfig) as $permissionName) {
-            $definedPermissions[] = $permissionName;
-        }
+        $permissionsCreated = 0;
+        $rolesCreated = 0;
+        $rolesUpdated = 0;
 
-        /** @var array<string, mixed> $rolesConfig */
-        $rolesConfig = is_array($usimConfig['roles'] ?? null) ? $usimConfig['roles'] : [];
-
-        DB::beginTransaction();
-        try {
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-            foreach ($rolesConfig as $roleName => $roleMeta) {
-                if (trim($roleName) === '') {
-                    continue;
-                }
-
-                if (! is_array($roleMeta)) {
-                    continue;
-                }
-
-                $guardName = $this->normalizeStringValue($roleMeta['guard_name'] ?? null, $defaultGuard);
-                $homeScreen = $this->normalizeStringValue($roleMeta['home_screen'] ?? 'welcome', 'welcome');
-
-                $priorityValue = $roleMeta['priority'] ?? 100;
-                $priority = is_int($priorityValue) ? $priorityValue : (is_numeric($priorityValue) ? (int) $priorityValue : 100);
-
-                // 1. Resolver permisos requeridos por este rol
-                /** @var list<string> $rolePermissions */
-                $rolePermissions = $roleName === 'root'
-                    ? $definedPermissions // Root hereda todos los permisos declarados
-                    : [];
-
-                if (\is_array($roleMeta['permissions'] ?? null)) {
-                    foreach ($roleMeta['permissions'] as $permName) {
-                        if (\is_string($permName)) {
-                            $rolePermissions[] = trim($permName);
-                        }
-                    }
-                }
-
-                /** @var list<string> $validPermissions */
-                $validPermissions = [];
-
-                // 2. Crear permisos inexistentes para el Guard actual
-                foreach ($rolePermissions as $permName) {
-                    $permName = trim($permName);
-                    if ($permName === '' || \in_array($permName, $validPermissions, true)) {
-                        continue;
-                    }
-
-                    $validPermissions[] = $permName;
-
-                    $perm = Permission::firstOrCreate([
-                        'name' => $permName,
-                        'guard_name' => $guardName,
-                    ]);
-
-                    if ($perm->wasRecentlyCreated) {
-                        $stats['permissions_created']++;
-                    }
-                }
-
-                // 3. Crear o Actualizar el Rol (incluyendo configuración extendida)
-                /** @var UsimRole|null $role */
-                $role = UsimRole::query()
-                    ->where('name', $roleName)
-                    ->where('guard_name', $guardName)
-                    ->first();
-
-                if (! $role) {
-                    $role = UsimRole::createWithHome($roleName, $homeScreen, $priority, $guardName);
-                    $stats['roles_created']++;
-                } else {
-                    // Actualizamos la configuración a través de la relación directamente,
-                    // evitando ensuciar el modelo base y el $role->save()
-                    $role->usimSetting()->updateOrCreate(
-                        [],
-                        [
-                            'home_screen' => $homeScreen,
-                            'priority' => $priority,
-                        ]
-                    );
-                    $stats['roles_updated']++;
-                }
-
-                // 4. Sincronizar (atar) los permisos al rol
-                if (! empty($validPermissions)) {
-                    $role->syncPermissions($validPermissions);
-                }
+        foreach ($rolesConfig as $rawRoleName => $roleMeta) {
+            $roleName = trim((string) $rawRoleName);
+            if ($roleName === '' || ! is_array($roleMeta)) {
+                continue;
             }
 
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-            throw $e;
+            $outcome = $this->syncSingleRole($roleName, $roleMeta, $definedPermissions, $defaultGuard);
+            $permissionsCreated += $outcome['permissions_created'];
+            $rolesCreated += $outcome['created'] ? 1 : 0;
+            $rolesUpdated += $outcome['created'] ? 0 : 1;
         }
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-        return new \Idei\Usim\Contracts\RoleSyncResult(
-            permissionsCreated: $stats['permissions_created'],
-            rolesCreated: $stats['roles_created'],
-            rolesUpdated: $stats['roles_updated']
+        return new RoleSyncResult(
+            permissionsCreated: $permissionsCreated,
+            rolesCreated: $rolesCreated,
+            rolesUpdated: $rolesUpdated,
         );
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $roleMeta
+     * @param  list<string>  $definedPermissions
+     * @return array{permissions_created: int, created: bool}
+     */
+    private function syncSingleRole(
+        string $roleName,
+        array $roleMeta,
+        array $definedPermissions,
+        string $defaultGuard,
+    ): array {
+        $guardName = $this->normalizeStringValue($roleMeta['guard_name'] ?? null, $defaultGuard);
+        $homeScreen = $this->normalizeStringValue($roleMeta['home_screen'] ?? 'welcome', 'welcome');
+        $priority = $this->normalizePriority($roleMeta['priority'] ?? 100);
+
+        $targetPermissions = $this->collectRolePermissionNames($roleName, $roleMeta, $definedPermissions);
+        $permissionsCreated = 0;
+
+        foreach ($targetPermissions as $permName) {
+            $ensured = $this->permissions->ensure($permName, $guardName);
+            if ($ensured['created']) {
+                $permissionsCreated++;
+            }
+        }
+
+        $existing = $this->roles->findByName($roleName, $guardName);
+        $this->roles->upsert(new RoleRecord(
+            name: $roleName,
+            guardName: $guardName,
+            homeScreen: $homeScreen,
+            priority: $priority,
+        ));
+
+        if ($targetPermissions !== []) {
+            $this->roles->syncPermissions($roleName, $targetPermissions, $guardName);
+        }
+
+        return [
+            'permissions_created' => $permissionsCreated,
+            'created' => $existing === null,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractDefinedPermissionNames(mixed $permissionsConfig): array
+    {
+        if (! is_array($permissionsConfig)) {
+            return [];
+        }
+
+        $names = [];
+        foreach (array_keys($permissionsConfig) as $rawName) {
+            $trimmed = trim((string) $rawName);
+            if ($trimmed !== '') {
+                $names[] = $trimmed;
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $roleMeta
+     * @param  list<string>  $definedPermissions
+     * @return list<string>
+     */
+    private function collectRolePermissionNames(string $roleName, array $roleMeta, array $definedPermissions): array
+    {
+        $candidates = $roleName === 'root' ? $definedPermissions : [];
+
+        if (is_array($roleMeta['permissions'] ?? null)) {
+            foreach ($roleMeta['permissions'] as $permName) {
+                if (is_string($permName) && trim($permName) !== '') {
+                    $candidates[] = trim($permName);
+                }
+            }
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    private function normalizePriority(mixed $value): int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        return is_numeric($value) ? (int) $value : 100;
     }
 
     private function normalizeStringValue(mixed $value, string $fallback): string

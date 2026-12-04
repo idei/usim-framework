@@ -1,17 +1,22 @@
 <?php
+
 // @usim: feature="core", type="test"
 
 use App\Models\User;
 use App\Services\User\UsimUserService;
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Profile;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Support\UIStateManager;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 beforeEach(function () {
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
 });
 
 it('returns home screen with expected core components', function () {
@@ -112,7 +117,7 @@ it('returns menu screen for authenticated users with user trigger and logout opt
     foreach (['en', 'es'] as $locale) {
         app()->setLocale($locale);
 
-        /** @var \Tests\TestCase $this */
+        /** @var TestCase $this */
         /** @var User $user */
         $user = User::factory()->create([
             'name' => 'Menu Tester',
@@ -138,7 +143,7 @@ it('returns menu screen for authenticated users with user trigger and logout opt
 });
 
 it('shows profile, logout and admin dashboard items after admin login', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
@@ -154,7 +159,7 @@ it('shows profile, logout and admin dashboard items after admin login', function
 
 it('shows profile/logout and hides admin dashboard after regular user login', function () {
     $defaultRegisteringRole = config('usim.default_registering_role', 'user');
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs($defaultRegisteringRole);
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
@@ -177,7 +182,7 @@ it('hides unit dropdown for guests', function () {
 });
 
 it('hides unit dropdown for authenticated user with no units', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'No Units User']);
     $this->actingAs($user);
 
@@ -189,7 +194,7 @@ it('hides unit dropdown for authenticated user with no units', function () {
 });
 
 it('hides unit dropdown for authenticated user with only system unit', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $unit = UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
     $unit->update(['type' => 'system']);
     $user = User::factory()->create(['name' => 'Single Unit User']);
@@ -204,7 +209,7 @@ it('hides unit dropdown for authenticated user with only system unit', function 
 });
 
 it('shows unit dropdown for authenticated user with single operational unit', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $unit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
     $unit->update(['type' => 'institute']);
     $user = User::factory()->create(['name' => 'Single Operational Unit User']);
@@ -215,12 +220,12 @@ it('shows unit dropdown for authenticated user with single operational unit', fu
     $data = $ui->component('unit_menu')->data();
     expect($data['visible'] ?? true)->toBeTrue();
     expect($data['trigger']['label'] ?? '')->toContain('🏢');
-    expect(menuItemsContainLabel($data['items'] ?? [], '✓ ' . ($unit->display_name ?: 'Idei')))->toBeTrue();
+    expect(menuItemsContainLabel($data['items'] ?? [], '✓ '.($unit->display_name ?: 'Idei')))->toBeTrue();
     $ui->assertNoIssues();
 });
 
 it('includes unit dropdown when authenticated user has multiple units', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $unit1 = UsimUnit::firstOrCreate(['slug' => 'main']);
     $unit1->update(['type' => 'department']);
     $unit2 = UsimUnit::firstOrCreate(['slug' => 'accounting'], ['type' => 'department']);
@@ -235,14 +240,14 @@ it('includes unit dropdown when authenticated user has multiple units', function
     $data = $unitMenu->data();
     expect($data['type'] ?? null)->toBe('menudropdown');
     expect($data['trigger']['label'] ?? '')->toContain('🏢');
-    expect(menuItemsContainLabel($data['items'] ?? [], '✓ ' . ($unit1->display_name ?: 'Main')))->toBeTrue();
+    expect(menuItemsContainLabel($data['items'] ?? [], '✓ '.($unit1->display_name ?: 'Main')))->toBeTrue();
     expect(menuItemsContainLabel($data['items'] ?? [], 'Accounting'))->toBeTrue();
 
     $ui->assertNoIssues();
 });
 
 it('allows switching units when user has multiple units', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $unit1 = UsimUnit::firstOrCreate(['slug' => 'main']);
     $unit1->update(['type' => 'department']);
     $unit2 = UsimUnit::firstOrCreate(['slug' => 'finance'], ['type' => 'department']);
@@ -254,12 +259,12 @@ it('allows switching units when user has multiple units', function () {
     expect($ui->component('unit_menu'))->not->toBeNull();
 
     $ui->action('unit_menu', 'changeUnit', ['unit' => 'finance', 'unit_id' => $unit2->id]);
-    expect(\Idei\Usim\Support\UIStateManager::getKeyValue('active_unit'))->toBe('finance');
+    expect(UIStateManager::getKeyValue('active_unit'))->toBe('finance');
     expect(getPermissionsTeamId())->toBe($unit2->id);
 });
 
 it('allows root to switch to operational unit comunicacion and does not retain store_unit in storage payload', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $userService = app(UsimUserService::class);
     $rootUser = $userService->provisionFromConfig('root');
     $this->actingAs($rootUser);
@@ -271,10 +276,10 @@ it('allows root to switch to operational unit comunicacion and does not retain s
     $response = $ui->action('unit_menu', 'changeUnit', ['unit' => 'comunicación', 'unit_id' => $comUnit->id]);
     $response->assertOk();
 
-    expect(\Idei\Usim\Support\UIStateManager::getKeyValue('active_unit'))->toBe('comunicación');
+    expect(UIStateManager::getKeyValue('active_unit'))->toBe('comunicación');
     expect(getPermissionsTeamId())->toBe($comUnit->id);
 
-    expect(\Idei\Usim\Support\UIStateManager::getActiveUnit())->toBe('comunicación');
+    expect(UIStateManager::getActiveUnit())->toBe('comunicación');
 
     $storagePayload = $response->json('storage.usim-framework');
     if ($storagePayload !== null) {
@@ -284,7 +289,7 @@ it('allows root to switch to operational unit comunicacion and does not retain s
 });
 
 it('redirects to role default home screen on unit change based on unit roles', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $userService = app(UsimUserService::class);
     $oafaUnit = UsimUnit::firstOrCreate(['slug' => 'oafa'], ['type' => 'institute']);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
@@ -294,8 +299,8 @@ it('redirects to role default home screen on unit change based on unit roles', f
     } else {
         $user = User::factory()->create(['name' => 'Admin User', 'email' => 'admin@example.com']);
         $user->usimUnits()->sync([$oafaUnit->id, $ideiUnit->id]);
-        $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
-        $roleTranslator = \Spatie\Permission\Models\Role::findOrCreate('translator', 'web');
+        $roleAdmin = Role::findOrCreate('admin', 'web');
+        $roleTranslator = Role::findOrCreate('translator', 'web');
         setPermissionsTeamId($oafaUnit->id);
         $user->assignRole($roleAdmin);
         setPermissionsTeamId($ideiUnit->id);
@@ -305,7 +310,7 @@ it('redirects to role default home screen on unit change based on unit roles', f
 
     // Start in OAFA
     setPermissionsTeamId($oafaUnit->id);
-    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'oafa');
+    UIStateManager::storeKeyValue('active_unit', 'oafa');
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
 
@@ -314,7 +319,7 @@ it('redirects to role default home screen on unit change based on unit roles', f
     $response->assertOk();
     $targetPath = $response->json('navigate.url') ?? $response->json('redirect');
     expect($targetPath)->toBe(TranslateManager::getRoutePath());
-    expect(\Idei\Usim\Support\UIStateManager::getKeyValue('active_unit'))->toBe('idei');
+    expect(UIStateManager::getKeyValue('active_unit'))->toBe('idei');
     expect(getPermissionsTeamId())->toBe($ideiUnit->id);
 
     // Switch back to OAFA: role in OAFA is admin, so it should navigate to UsersManager
@@ -323,12 +328,12 @@ it('redirects to role default home screen on unit change based on unit roles', f
     $responseOafa->assertOk();
     $targetPathOafa = $responseOafa->json('navigate.url') ?? $responseOafa->json('redirect');
     expect($targetPathOafa)->toBe(UsersManager::getRoutePath());
-    expect(\Idei\Usim\Support\UIStateManager::getKeyValue('active_unit'))->toBe('oafa');
+    expect(UIStateManager::getKeyValue('active_unit'))->toBe('oafa');
     expect(getPermissionsTeamId())->toBe($oafaUnit->id);
 });
 
 it('redirects to highest priority role home screen when unit has multiple roles', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $userService = app(UsimUserService::class);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
 
@@ -337,8 +342,8 @@ it('redirects to highest priority role home screen when unit has multiple roles'
     } else {
         $user = User::factory()->create(['name' => 'Test User', 'email' => 'test@example.com']);
         $user->usimUnits()->sync([$ideiUnit->id]);
-        $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
-        $roleTranslator = \Spatie\Permission\Models\Role::findOrCreate('translator', 'web');
+        $roleAdmin = Role::findOrCreate('admin', 'web');
+        $roleTranslator = Role::findOrCreate('translator', 'web');
         setPermissionsTeamId($ideiUnit->id);
         $user->assignRole($roleAdmin);
         $user->assignRole($roleTranslator);
@@ -350,7 +355,7 @@ it('redirects to highest priority role home screen when unit has multiple roles'
 
     // Start in other_dept
     setPermissionsTeamId($otherUnit->id);
-    \Idei\Usim\Support\UIStateManager::storeKeyValue('active_unit', 'other_dept');
+    UIStateManager::storeKeyValue('active_unit', 'other_dept');
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
 
@@ -360,4 +365,3 @@ it('redirects to highest priority role home screen when unit has multiple roles'
     $targetPath = $response->json('navigate.url') ?? $response->json('redirect');
     expect($targetPath)->toBe(UsersManager::getRoutePath());
 });
-

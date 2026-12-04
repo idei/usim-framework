@@ -1,18 +1,19 @@
 <?php
+
 // @usim: feature="admin", type="screen", as-class="Menu"
+
 namespace App\UI\Screens;
 
 use App\Models\User;
 use App\Services\Auth\AuthSessionService;
 use App\Services\Units\UsimUnitsService;
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Profile;
 use App\UI\Screens\Auth\Register;
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\MenuDropdown;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Enums\AlignItems;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Enums\JustifyContent;
@@ -20,10 +21,11 @@ use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
-use Idei\Usim\Models\UsimLanguage;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\UI;
 use Idei\Usim\Upload\UploadService;
@@ -41,21 +43,28 @@ use InvalidArgumentException;
 class MenuStub extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
+
     public static ?string $layout = null;
 
     public function __construct(
         protected AuthSessionService $authSessionService,
         protected UsimUnitsService $usimUnitsService
-    ) {
-    }
+    ) {}
 
     protected MenuDropdown $main_menu;
+
     protected MenuDropdown $user_menu;
+
     protected MenuDropdown $lang_menu;
+
     protected ?MenuDropdown $unit_menu = null;
+
     protected Button $theme_toggle;
+
     protected string $store_theme = 'dark';
+
     protected string $store_lang = '';
+
     protected string $store_token = '';
 
     protected function buildBaseUI(Container $container, ...$params): void
@@ -115,8 +124,7 @@ class MenuStub extends Screen
     /**
      * Toggles the application theme between light and dark modes.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onToggleTheme(array $params): void
     {
@@ -129,8 +137,7 @@ class MenuStub extends Screen
     /**
      * Changes the application language.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onChangeLang(array $params): void
     {
@@ -157,12 +164,12 @@ class MenuStub extends Screen
         $path = $parts['path'] ?? '/';
         $query = [];
         $queryString = $parts['query'] ?? '';
-        if (!empty($queryString)) {
+        if (! empty($queryString)) {
             parse_str((string) $queryString, $query);
         }
         $query['reset'] = 'true';
 
-        $target = $path . '?' . http_build_query($query);
+        $target = $path.'?'.http_build_query($query);
 
         $this->redirect($target);
     }
@@ -175,17 +182,21 @@ class MenuStub extends Screen
             ->width(Size::px(160));
 
         $this->populateLangMenu($lang_menu);
+
         return $lang_menu;
     }
 
     private function populateLangMenu(MenuDropdown $menu): void
     {
         $menu->clearItems();
-        $languages = UsimLanguage::where('is_active', true)->orderBy('name')->get();
+        /** @var LanguageRepositoryInterface $repository */
+        $repository = app(LanguageRepositoryInterface::class);
+        $languages = $repository->all(activeOnly: true);
+
         foreach ($languages as $lang) {
-            $label = $lang->native_name ?: $lang->name;
+            $label = $lang->displayLabel();
             if ($lang->code === $this->store_lang) {
-                $label = "✓ $label";
+                $label = "✓ {$label}";
             }
             $menu->item($label, 'changeLang', ['lang' => $lang->code]);
         }
@@ -204,8 +215,7 @@ class MenuStub extends Screen
     /**
      * Changes the application unit.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onChangeUnit(array $params): void
     {
@@ -254,7 +264,7 @@ class MenuStub extends Screen
     }
 
     /**
-     * @param Collection<int, UsimUnit> $units
+     * @param  Collection<int, UsimUnit>  $units
      */
     private function buildUnitMenu(Collection $units): MenuDropdown
     {
@@ -263,11 +273,12 @@ class MenuStub extends Screen
             ->width(Size::px(200));
 
         $this->populateUnitMenu($unit_menu, $units);
+
         return $unit_menu;
     }
 
     /**
-     * @param Collection<int, UsimUnit> $units
+     * @param  Collection<int, UsimUnit>  $units
      */
     private function populateUnitMenu(MenuDropdown $menu, Collection $units): void
     {
@@ -275,6 +286,7 @@ class MenuStub extends Screen
 
         if ($units->isEmpty()) {
             $menu->visible(false);
+
             return;
         }
 
@@ -284,7 +296,7 @@ class MenuStub extends Screen
         $activeSlug = UIStateManager::getActiveUnit();
         $activeUnit = ($activeSlug !== null ? $units->firstWhere('slug', $activeSlug) : null) ?? $units->first();
         if ($activeUnit instanceof UsimUnit) {
-            $menu->trigger('🏢 ' . $this->getUnitDisplayName($activeUnit));
+            $menu->trigger('🏢 '.$this->getUnitDisplayName($activeUnit));
         }
 
         foreach ($units as $unit) {
@@ -297,12 +309,13 @@ class MenuStub extends Screen
     }
 
     /**
-     * @param Collection<int, UsimUnit> $units
+     * @param  Collection<int, UsimUnit>  $units
      */
     private function initStoreUnit(Collection $units): void
     {
         if ($units->isEmpty()) {
             UIStateManager::setActiveUnit(null);
+
             return;
         }
 
@@ -312,6 +325,7 @@ class MenuStub extends Screen
             if ($unit instanceof UsimUnit) {
                 setPermissionsTeamId($unit->id);
             }
+
             return;
         }
 
@@ -321,6 +335,7 @@ class MenuStub extends Screen
                 $unit = $units->firstWhere('id', (int) $teamId);
                 if ($unit instanceof UsimUnit) {
                     UIStateManager::setActiveUnit($unit->slug);
+
                     return;
                 }
             }
@@ -333,7 +348,7 @@ class MenuStub extends Screen
 
     private function updateUnitMenu(): void
     {
-        if ($this->unit_menu === null || !Auth::check()) {
+        if ($this->unit_menu === null || ! Auth::check()) {
             return;
         }
 
@@ -360,10 +375,10 @@ class MenuStub extends Screen
             if ($user instanceof User) {
                 $this->updateUserMenuTrigger($user);
             } else {
-                $this->user_menu->trigger("⚙️");
+                $this->user_menu->trigger('⚙️');
             }
         } else {
-            $this->user_menu->trigger("⚙️");
+            $this->user_menu->trigger('⚙️');
         }
         $this->updateUnitMenu();
         $this->populateMainMenu($this->main_menu);
@@ -421,7 +436,8 @@ class MenuStub extends Screen
     {
         $builder = $this->getUserMenuBuilder();
         $menu = $builder->render('user_menu');
-        $menu->trigger("⚙️");
+        $menu->trigger('⚙️');
+
         return $menu;
     }
 
@@ -437,8 +453,8 @@ class MenuStub extends Screen
             ->position('bottom-right')
             ->width(Size::px(180));
 
-        $builder->screenShow(Login::class, modal: true, when: !Auth::check());
-        $builder->screenShow(Register::class, modal: true, when: !Auth::check());
+        $builder->screenShow(Login::class, modal: true, when: ! Auth::check());
+        $builder->screenShow(Register::class, modal: true, when: ! Auth::check());
         $builder->screenShow(Profile::class, modal: true, when: Auth::check());
 
         $builder->action(
@@ -453,7 +469,7 @@ class MenuStub extends Screen
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param  array<string, mixed>  $params
      */
     public function onShowScreen(array $params): void
     {
@@ -467,6 +483,7 @@ class MenuStub extends Screen
 
             if ($modal) {
                 $this->openModal($screen);
+
                 return;
             }
 
@@ -477,8 +494,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user logs in, updating the menu accordingly.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onLoggedUser(array $params): void
     {
@@ -512,8 +528,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user updates their profile, refreshing the menu to reflect any changes.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onUpdatedProfile(array $params): void
     {
@@ -526,8 +541,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user logs out, resetting the menu to its default state.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onConfirmLogout(array $params): void
     {
@@ -544,12 +558,11 @@ class MenuStub extends Screen
     /**
      * Handles domain event when a user logs out.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onUserLoggedOut(array $params): void
     {
-        if ($this->store_token === '' && !Auth::check()) {
+        if ($this->store_token === '' && ! Auth::check()) {
             return;
         }
 
@@ -570,7 +583,7 @@ class MenuStub extends Screen
             $this->unit_menu->clearItems();
         }
 
-        $this->user_menu->trigger("⚙️");
+        $this->user_menu->trigger('⚙️');
         $this->populateUserMenu($this->user_menu);
         $this->populateMainMenu($this->main_menu);
 
@@ -580,12 +593,11 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user cancels the logout process, closing any open modals.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onShowAboutInfo(array $params): void
     {
-        $version = "0.7.0";
+        $version = '0.7.0';
         $aboutMessage = t('screens.menu.about.message', [
             'version' => $version,
         ]);
@@ -601,8 +613,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when an error occurs, aborting the process and displaying an error message.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onShowErrorInfo(array $params): void
     {
@@ -612,8 +623,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user closes the profile dialog, closing any open modals.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onCloseProfileDialog(array $params): void
     {
@@ -623,8 +633,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user requests to log out, showing a confirmation dialog.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onLogoutUser(array $params): void
     {
@@ -641,8 +650,7 @@ class MenuStub extends Screen
     /**
      * Handles the event when a user cancels the logout process, closing any open modals.
      *
-     * @param array<string, mixed> $params
-     * @return void
+     * @param  array<string, mixed>  $params
      */
     public function onCancelLogout(array $params): void
     {
@@ -652,22 +660,17 @@ class MenuStub extends Screen
     /**
      * Retrieves a string parameter from the provided array, returning a default value if the parameter is not set or is not a string.
      *
-     * @param array<string, mixed> $params
-     * @param string $key
-     * @param string $default
-     * @return string
+     * @param  array<string, mixed>  $params
      */
     private function stringParamOrDefault(array $params, string $key, string $default): string
     {
         $value = $params[$key] ?? null;
+
         return is_string($value) ? $value : $default;
     }
 
     /**
      * Normalizes the locale by ensuring it is a non-empty string.
-     *
-     * @param mixed $locale
-     * @return string
      */
     private function normalizeLocale(mixed $locale): string
     {

@@ -1,9 +1,10 @@
 <?php
 
 use App\Services\Role\RoleListingService;
-use App\UI\Screens\Admin\RolesManager;
 use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Screens\Admin\RolesManager;
 use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
 
 it('correctly sorts roles by name, home_screen and priority in RoleListingService', function () {
     $adminRole = UsimRole::createWithHome('admin_test', 'admin_home', 10);
@@ -50,7 +51,7 @@ it('correctly sorts roles by name, home_screen and priority in RoleListingServic
 });
 
 it('displays roles and multi-select permissions ItemList in RolesManager screen', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $role = UsimRole::createWithHome('auditor_test', 'home', 35, 'web');

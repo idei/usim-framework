@@ -1,38 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Support\Translation;
 
-use Idei\Usim\Models\UsimTextValue;
+use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\TranslationValueRecord;
 
 class TranslationValueResolver
 {
+    public function __construct(
+        private readonly TranslationRepositoryInterface $translationRepository,
+    ) {}
+
     /**
-     * @return array{text: string|null, needs_review: bool, media_url: string|null, media_meta: array<string, mixed>|null, language_code: string|null, key: string|null}|null
+     * @return array{text: string|null, needs_review: bool, media_url: string|null, media_meta: array<string, mixed>|null, language_code: string, key: string}|null
      */
     public function getDirectEntry(string $key, string $languageCode): ?array
     {
-        $entry = UsimTextValue::query()
-            ->whereHas('textKey', function ($query) use ($key): void {
-                $query->where('key', $key)->where('is_active', true);
-            })
-            ->whereHas('language', function ($query) use ($languageCode): void {
-                $query->where('code', $languageCode)->where('is_active', true);
-            })
-            ->with(['language', 'textKey'])
-            ->first();
-
-        if (! $entry) {
-            return null;
-        }
-
-        return [
-            'text' => $entry->text_value,
-            'needs_review' => (bool) $entry->needs_review,
-            'media_url' => $entry->media_url,
-            'media_meta' => $entry->media_meta,
-            'language_code' => $entry->language?->code,
-            'key' => $entry->textKey?->key,
-        ];
+        return $this->translationRepository
+            ->findValue($key, $languageCode, activeOnly: true)
+            ?->toEntryArray();
     }
 
     /**
@@ -40,7 +28,8 @@ class TranslationValueResolver
      */
     public function getValue(string $key, array $params = [], ?string $languageCode = null): string
     {
-        $textValue = $this->resolveTextValue($key, $languageCode);
+        $entry = $this->resolveValueRecord($key, $languageCode);
+        $textValue = $entry?->text;
 
         if ($textValue === null || $textValue === '') {
             return $key;
@@ -50,52 +39,22 @@ class TranslationValueResolver
     }
 
     /**
-     * @return array{text: string|null, needs_review: bool, media_url: string|null, media_meta: array<string, mixed>|null, language_code: string|null, key: string|null}|null
+     * @return array{text: string|null, needs_review: bool, media_url: string|null, media_meta: array<string, mixed>|null, language_code: string, key: string}|null
      */
     public function getEntry(string $key, ?string $languageCode = null): ?array
     {
-        $entry = $this->resolveValueEntry($key, $languageCode);
-
-        if (! $entry) {
-            return null;
-        }
-
-        return [
-            'text' => $entry->text_value,
-            'needs_review' => (bool) $entry->needs_review,
-            'media_url' => $entry->media_url,
-            'media_meta' => $entry->media_meta,
-            'language_code' => $entry->language?->code,
-            'key' => $entry->textKey?->key,
-        ];
+        return $this->resolveValueRecord($key, $languageCode)?->toEntryArray();
     }
 
-    private function resolveTextValue(string $key, ?string $languageCode): ?string
-    {
-        $entry = $this->resolveValueEntry($key, $languageCode);
-
-        return $entry?->text_value;
-    }
-
-    private function resolveValueEntry(string $key, ?string $languageCode): ?UsimTextValue
+    private function resolveValueRecord(string $key, ?string $languageCode): ?TranslationValueRecord
     {
         $targetLocale = $this->resolveLocale($languageCode);
         $fallbackLocale = $this->resolveFallbackLocale();
-
         $candidates = array_values(array_unique([$targetLocale, $fallbackLocale]));
 
         foreach ($candidates as $candidateLocale) {
-            $entry = UsimTextValue::query()
-                ->whereHas('textKey', function ($query) use ($key): void {
-                    $query->where('key', $key)->where('is_active', true);
-                })
-                ->whereHas('language', function ($query) use ($candidateLocale): void {
-                    $query->where('code', $candidateLocale)->where('is_active', true);
-                })
-                ->with(['language', 'textKey'])
-                ->first();
-
-            if ($entry && $entry->text_value !== null && $entry->text_value !== '') {
+            $entry = $this->translationRepository->findValue($key, $candidateLocale, activeOnly: true);
+            if ($entry !== null && $entry->text !== null && $entry->text !== '') {
                 return $entry;
             }
         }
@@ -122,23 +81,11 @@ class TranslationValueResolver
 
     private function stringifyReplacement(mixed $replacement): string
     {
-        if (is_string($replacement)) {
-            return $replacement;
-        }
-
-        if (is_int($replacement) || is_float($replacement) || is_bool($replacement) || $replacement === null) {
-            return strval($replacement);
-        }
-
-        if (is_object($replacement) && method_exists($replacement, '__toString')) {
+        if (is_scalar($replacement) || $replacement === null || $replacement instanceof \Stringable) {
             return (string) $replacement;
         }
 
-        if (is_array($replacement)) {
-            return 'Array';
-        }
-
-        return '';
+        return is_array($replacement) ? 'Array' : '';
     }
 
     private function resolveLocale(?string $languageCode): string
@@ -154,11 +101,7 @@ class TranslationValueResolver
 
         $defaultLocale = config('usim.i18n.default_locale', 'en');
 
-        if (is_string($defaultLocale) && $defaultLocale !== '') {
-            return $defaultLocale;
-        }
-
-        return 'en';
+        return is_string($defaultLocale) && $defaultLocale !== '' ? $defaultLocale : 'en';
     }
 
     private function resolveFallbackLocale(): string

@@ -11,8 +11,17 @@ parameters:
         - routes/
         - packages/
     level: 9
-    excludePaths:
-        - database/migrations/*_create_permission_tables.php
+    scanDirectories:
+        - tests/Support
+    databaseMigrationsPath:
+        - database/migrations
+        - packages/idei/usim/database/migrations/core
+        - packages/idei/usim/database/migrations/i18n/languages
+        - packages/idei/usim/database/migrations/i18n/translations
+        - packages/idei/usim/database/migrations/units
+        - packages/idei/usim/database/migrations/access
+        - packages/idei/usim/database/migrations/users
+        - packages/idei/usim/database/migrations/devices
 
     ignoreErrors:
         -

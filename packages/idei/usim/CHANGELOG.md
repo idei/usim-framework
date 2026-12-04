@@ -6,6 +6,32 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.0.0)
+- **Hexagonal Persistence Ports & Multi-Driver Adapters across All 7 Framework Aggregates (`Idei\Usim\Contracts\Repositories\*`, `Idei\Usim\DTOs\Persistence\*`, `Idei\Usim\Persistence\{Eloquent,File,Memory}\*`, `config/usim.php['repositories']`)**:
+  - Defined pure POPO repository contracts (`LanguageRepositoryInterface`, `TranslationRepositoryInterface`, `UnitRepositoryInterface`, `PermissionRepositoryInterface`, `RoleRepositoryInterface`, `UserRepositoryInterface`, `DeviceRepositoryInterface`) exchanging immutable `readonly` records (`LanguageRecord`, `TranslationKeyRecord`, `TranslationValueRecord`, `TranslationEntryRecord`, `UnitRecord`, `PermissionRecord`, `RoleRecord`, `UserRecord`, `DeviceRecord` with extensible `$attributes`).
+  - Shipped three built-in drivers per aggregate (`'eloquent'`, `'file'` backed by deterministic PHP/JSON manifests in `storage/app/usim/` and `lang/`, and `'memory'`) plus custom `class-string` resolution via `config('usim.repositories.*')` / `USIM_*_REPOSITORY` environment variables.
+  - Added lightweight POPO `Authenticatable` + `AuthorizableActorInterface` / `PairableActorInterface` runtime actors (`Idei\Usim\Auth\UsimUserActor`, `Idei\Usim\Auth\UsimDeviceActor`), `RepositoryRegisterAction`, and `RepositoryUnitContextResolver` so authentication, unit scoping, screen authorization, and device PIN/token pairing run identically with zero SQL tables when using `'file'` or `'memory'`.
+- **Vendor-First (Zero-Copy) Built-in Admin Suite & Multi-Root Screen Discovery (`Idei\Usim\Screens\Admin\*`, `Idei\Usim\Services\Admin\*`, `Idei\Usim\DTOs\Admin\*`, `ScreenRootRegistry`)**:
+  - Packaged `UsersManager`, `DevicesManager`, `AdminDevicePairingScreen` (`ApprovePairingRequest`), `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`, and `EditTranslationDialog`—along with their `MasterDetail` / `Listable` services, `DetailMutationResult` value object, `.layout.yaml` files, `ComponentIdGenerator` built-in contexts, and EN/ES translations—directly inside `idei/usim`.
+  - Introduced `ScreenRootRegistry` scanning both app (`App\UI\Screens`) and package (`Idei\Usim\Screens`) screen roots while giving automatic override precedence to host application screens sharing the same route slug.
+- **`InteractsWithUsim` Lifecycle Trait & Built-in `UsimUser` / `UsimDevice` Models (`Idei\Usim\Models\*`)**:
+  - Added `Idei\Usim\Models\Concerns\InteractsWithUsim` using Eloquent's `initializeInteractsWithUsim()` hook (`mergeFillable(['profile_image', 'terms_accepted_at'])` and `mergeCasts(['terms_accepted_at' => 'datetime'])`) alongside `HasRoles`, `HasApiTokens`, `usimUnits()`, `globalRoles()`, and password/verification notifications—keeping consumer `App\Models\User` classes clean and extensible.
+  - Added `Idei\Usim\Models\UsimUser` and `Idei\Usim\Models\UsimDevice` as ready-to-use package Eloquent actor models.
+- **Modular, Idempotent, Driver-Aware Package Migrations (`packages/idei/usim/database/migrations/*`, `PackageMigrationPathResolver`)**:
+  - Organized USIM SQL migrations into modular subdirectories (`core`, `i18n/languages`, `i18n/translations`, `units`, `access`, `users`, `devices`) guarded by `Schema::hasTable()` / `Schema::hasColumn()` checks and loaded selectively from `UsimServiceProvider` only for domains configured with `'eloquent'` (fixing the legacy `usim_role_settings` → `roles` foreign-key ordering bug and publishable optionally via `--tag=usim-migrations`).
+- **Getting Started Guide (`docs/GETTING_STARTED.md`)**:
+  - Added a dedicated Getting Started guide covering 3-step Eloquent installation, zero-SQL / hybrid `file` & `memory` setup, Vendor-First Admin Suite overrides, and first CRUD scaffolding.
+
+### Changed (v3.0.0)
+- **Slimmed `php artisan usim:install` (`InstallCommand`, `InstallAppScaffoldingManager`, `InstallsDatabaseScaffolding`, `InstallsActorsManagerScaffolding`, `InstallMigrationStatusChecker`, `SeedAccessControl`)**:
+  - `configureUserModel()` now attaches `InteractsWithUsim` and actor interfaces via AST (`ClassModifier`) instead of cloning 80+ lines of stub methods, `$fillable`, and `casts()` into `app/Models/User.php` (and skips model modification altogether when `repositories.users !== 'eloquent'`).
+  - `InstallsDatabaseScaffolding`, `InstallMigrationStatusChecker`, and `SeedAccessControl` are now driver-aware: SQL connectivity checks and `php artisan migrate` run directly against package migrations only when at least one domain uses `'eloquent'`.
+- **Decoupled Core Services from Direct Eloquent Queries**:
+  - Refactored `TranslationService`, `LangSyncService`, `RoleAndPermissionSyncService`, `UnitsSyncService`, `UnitTranslationGenerator`, `UsersSyncService`, `DeviceSyncService`, `ScreenDiscoveryService`, `SpatieScreenAuthorizer`, `DeviceSecurityGuard`, `HandlesAuthorization`, and `HandlesPackageShellActions` to operate exclusively through repository ports (`UnitContextResolverInterface` now returns `UsimUnit|UnitRecord|null`).
+
+### Removed (v3.0.0)
+- Removed obsolete installer stubs (`stubs/migrations/*`, `stubs/models/Device.php.stub`, `stubs/screens/Admin/*`, `stubs/screens/Device/EditDevice.php.stub`, and duplicated admin listing/sync service stubs) and eliminated the unused legacy `usim_unit_user` pivot table from unit migrations.
+
 ### Added (v2.30.0)
 - **Minimized `Uploader` Mode with Standalone JS Overlay (`Uploader::minimized()`, `uploader/index.js`, `uploader/index.css`)**:
   - Added `'minimized' => false` default config and fluent `Uploader::minimized(bool $minimized = true)` (usable declaratively in `.layout.yaml` as `minimized: true`).

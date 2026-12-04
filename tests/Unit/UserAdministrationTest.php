@@ -3,13 +3,13 @@
 use App\Models\User;
 use App\UI\Screens\Admin\EditUser;
 use App\UI\Screens\Admin\TableModels\UserTableModel;
-use App\UI\Screens\Admin\UsersManager;
 use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\Contracts\UserListingServiceInterface;
 use Idei\Usim\Contracts\UserMutationServiceInterface;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\UI;
 
 it('allows EditUser to update a user in memory using mocked UserMutationServiceInterface', function () {
@@ -131,4 +131,3 @@ it('allows UserTableModel to resolve UserListingServiceInterface from container'
 
     expect($model->getListingService())->toBe($mockListingService);
 });
-

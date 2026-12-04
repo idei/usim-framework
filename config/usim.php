@@ -1,12 +1,25 @@
 <?php
 
-use App\UI\Screens\Admin\DevicesManager;
-use App\UI\Screens\Admin\RolesManager;
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
+use App\Models\Device;
+use App\Models\User;
+use App\UI\Screens\About;
+use App\UI\Screens\Demo\AddressForm;
+use App\UI\Screens\Demo\DemoUi;
+use App\UI\Screens\Demo\HelloWorld;
 use App\UI\Screens\Device\KioskScreen;
+use App\UI\Screens\HolaContexto;
 use App\UI\Screens\Home;
 use App\UI\Screens\Registered;
+use Idei\Usim\Layout\MainLayout;
+use Idei\Usim\Layout\WorkbenchLayout;
+use Idei\Usim\Screens\Admin\DevicesManager;
+use Idei\Usim\Screens\Admin\LanguagesManager;
+use Idei\Usim\Screens\Admin\RolesManager;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UnitsManager;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\SidebarMenu;
+use Idei\Usim\Screens\StatusBar;
 
 return [
 
@@ -67,7 +80,7 @@ return [
     | Clase de layout predeterminada para enmarcar las pantallas que declaran $layout = 'default'.
     | También acepta aliases cortos ('workbench', 'main').
     */
-    'default_layout' => Idei\Usim\Layout\WorkbenchLayout::class,
+    'default_layout' => WorkbenchLayout::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -77,7 +90,7 @@ return [
     | Layout opcional para usuarios no autenticados (landing / auth).
     | Si es null, se usa siempre default_layout.
     */
-    'guest_layout' => Idei\Usim\Layout\MainLayout::class,
+    'guest_layout' => MainLayout::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -95,8 +108,8 @@ return [
     |
     | Pantallas predeterminadas para los slots 'sidebar' y 'status_bar' en WorkbenchLayout.
     */
-    'default_sidebar_menu_screen' => Idei\Usim\Screens\SidebarMenu::class,
-    'default_status_bar_screen' => Idei\Usim\Screens\StatusBar::class,
+    'default_sidebar_menu_screen' => SidebarMenu::class,
+    'default_status_bar_screen' => StatusBar::class,
 
     /*
     |--------------------------------------------------------------------------
@@ -148,8 +161,8 @@ return [
     | Define the paths for the models used by the application and the framework.
     */
     'models' => [
-        'user' => \App\Models\User::class,
-        'device' => \App\Models\Device::class,
+        'user' => User::class,
+        'device' => Device::class,
     ],
 
     /*
@@ -349,6 +362,8 @@ return [
                 'admin.users_manager.access',
                 'admin.devices_manager.access',
                 'admin.roles_manager.access',
+                'admin.units_manager.access',
+                'admin.languages_manager.access',
                 'manage.roles',
             ],
         ],
@@ -377,6 +392,7 @@ return [
             'home_screen' => TranslateManager::class,
             'permissions' => [
                 'admin.translate_manager.access',
+                'admin.languages_manager.access',
                 'admin.edit_translation_dialog.access',
             ],
         ],
@@ -430,6 +446,29 @@ return [
     |
     */
     'default_registering_role' => 'registered',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistence Drivers & Repositories
+    |--------------------------------------------------------------------------
+    |
+    | Configure backing repository implementations per domain ('eloquent',
+    | 'file', 'memory', or any custom class implementing the repository port).
+    |
+    */
+    'repositories' => [
+        'languages' => env('USIM_LANGUAGES_REPOSITORY', 'eloquent'),
+        'translations' => env('USIM_TRANSLATIONS_REPOSITORY', 'eloquent'),
+        'units' => env('USIM_UNITS_REPOSITORY', 'eloquent'),
+        'permissions' => env('USIM_PERMISSIONS_REPOSITORY', 'eloquent'),
+        'roles' => env('USIM_ROLES_REPOSITORY', 'eloquent'),
+        'users' => env('USIM_USERS_REPOSITORY', 'eloquent'),
+        'devices' => env('USIM_DEVICES_REPOSITORY', 'eloquent'),
+        'options' => [
+            'lang_path' => null,
+            'storage_path' => null,
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -523,6 +562,8 @@ return [
                     UsersManager::class,
                     DevicesManager::class,
                     RolesManager::class,
+                    UnitsManager::class,
+                    LanguagesManager::class,
                     TranslateManager::class,
                 ],
             ],
@@ -537,7 +578,7 @@ return [
                 'order' => 0,
                 'icon' => 'home',
             ],
-            \App\UI\Screens\About::class => [
+            About::class => [
                 'order' => 999,
                 'icon' => 'info',
                 'modal' => true,
@@ -545,16 +586,16 @@ return [
             Registered::class => [
                 'visible' => false,
             ],
-            \App\UI\Screens\HolaContexto::class => [
+            HolaContexto::class => [
                 'visible' => false,
             ],
-            \App\UI\Screens\Demo\AddressForm::class => [
+            AddressForm::class => [
                 'visible' => false,
             ],
-            \App\UI\Screens\Demo\DemoUi::class => [
+            DemoUi::class => [
                 'visible' => false,
             ],
-            \App\UI\Screens\Demo\HelloWorld::class => [
+            HelloWorld::class => [
                 'visible' => false,
             ],
         ],

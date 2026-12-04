@@ -1,8 +1,8 @@
 <?php
 
-use App\UI\Screens\Admin\TranslateManager;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
+use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -28,7 +28,7 @@ it('preserves user authentication session across multiple continuous reactive sc
     expect($decodedStorage['store_token'] ?? null)->not->toBeEmpty();
     $authToken = $decodedStorage['store_token'];
 
-    $tabClientId = 'tab-' . (string) Str::uuid();
+    $tabClientId = 'tab-'.(string) Str::uuid();
 
     // 2. Primera interacción: pantalla TranslateManager que requiere autenticación
     $screenResponse = $test
@@ -46,7 +46,7 @@ it('preserves user authentication session across multiple continuous reactive sc
 
     // 3. Ejecutar múltiples acciones consecutivas en TranslateManager (simulando flujos rápidos y continuos)
     for ($i = 1; $i <= 3; $i++) {
-        $searchQuery = 'query_step_' . $i . '_' . Str::random(4);
+        $searchQuery = 'query_step_'.$i.'_'.Str::random(4);
 
         $eventResponse = $test
             ->withHeader(UIStateManager::CLIENT_ID_HEADER, $tabClientId)
@@ -67,7 +67,7 @@ it('preserves user authentication session across multiple continuous reactive sc
         expect(Auth::user())->not->toBeNull();
 
         // Verificar que si el backend devuelve storage, no clobberiza store_token
-        $eventStorage = $eventResponse->json('storage.' . $storageKey);
+        $eventStorage = $eventResponse->json('storage.'.$storageKey);
         if ($eventStorage !== null) {
             $eventStorageData = json_decode($eventStorage, true);
             if (is_array($eventStorageData) && array_key_exists('store_token', $eventStorageData)) {
@@ -100,7 +100,7 @@ it('preserves user authentication session across multiple continuous reactive sc
     $menuResponse->assertOk();
     expect(Auth::check())->toBeTrue();
 
-    $menuStorage = $menuResponse->json('storage.' . $storageKey);
+    $menuStorage = $menuResponse->json('storage.'.$storageKey);
     if ($menuStorage !== null) {
         $menuStorageData = json_decode($menuStorage, true);
         if (is_array($menuStorageData) && array_key_exists('store_token', $menuStorageData)) {
@@ -136,7 +136,7 @@ it('properly clears session and emits empty store_token upon explicit confirm_lo
     $decodedStorage = json_decode($rawStorage, true);
     $authToken = $decodedStorage['store_token'];
 
-    $tabClientId = 'tab-logout-' . (string) Str::uuid();
+    $tabClientId = 'tab-logout-'.(string) Str::uuid();
 
     $uiResponse = $test
         ->withHeader(UIStateManager::CLIENT_ID_HEADER, $tabClientId)
@@ -159,10 +159,9 @@ it('properly clears session and emits empty store_token upon explicit confirm_lo
     $logoutResponse->assertOk();
     expect(Auth::check())->toBeFalse();
 
-    $logoutStorage = $logoutResponse->json('storage.' . $storageKey);
+    $logoutStorage = $logoutResponse->json('storage.'.$storageKey);
     $logoutStorageData = json_decode($logoutStorage, true);
 
     // Upon explicit logout, store_token MUST be cleared
     expect($logoutStorageData['store_token'] ?? '')->toBe('');
 });
-

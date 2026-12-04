@@ -1,10 +1,14 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Mockery\MockInterface;
+use Tests\TestCase;
 
 it('authorizes screen action using a mock ScreenAuthorizerInterface', function () {
+    /** @var TestCase $this */
+    /** @var MockInterface&ScreenAuthorizerInterface $authorizer */
     $authorizer = Mockery::mock(ScreenAuthorizerInterface::class);
 
     $authorizer->shouldReceive('can')
@@ -23,6 +27,7 @@ it('authorizes screen action using a mock ScreenAuthorizerInterface', function (
     $user = new User(['name' => 'Mock User', 'email' => 'mock@example.com']);
     $this->actingAs($user);
 
+    /** @var UsersManager $screen */
     $screen = app(UsersManager::class);
 
     expect($screen->userCan('edit_user', 'main'))->toBeTrue();
@@ -30,6 +35,8 @@ it('authorizes screen action using a mock ScreenAuthorizerInterface', function (
 });
 
 it('denies screen action when mock ScreenAuthorizerInterface returns false', function () {
+    /** @var TestCase $this */
+    /** @var MockInterface&ScreenAuthorizerInterface $authorizer */
     $authorizer = Mockery::mock(ScreenAuthorizerInterface::class);
 
     $authorizer->shouldReceive('can')
@@ -42,6 +49,7 @@ it('denies screen action when mock ScreenAuthorizerInterface returns false', fun
     $user = new User(['name' => 'Mock User', 'email' => 'mock@example.com']);
     $this->actingAs($user);
 
+    /** @var UsersManager $screen */
     $screen = app(UsersManager::class);
 
     expect($screen->userCan('delete_user', 'main'))->toBeFalse();

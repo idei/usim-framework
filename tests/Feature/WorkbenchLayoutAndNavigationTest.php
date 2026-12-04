@@ -3,31 +3,47 @@
 use App\Models\User;
 use App\Services\User\UsimUserService;
 use App\UI\Navigation\Menus\MainMenu;
-use App\UI\Screens\Admin\TranslateManager;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Demo\RightPanelDemo;
 use App\UI\Screens\Demo\RightPanelInspector;
+use App\UI\Screens\Demo\SlotProjectionDemo;
 use App\UI\Screens\Device\DevicePairingScreen;
 use App\UI\Screens\Home;
+use App\UI\Screens\Menu;
+use Idei\Usim\Components\Container;
+use Idei\Usim\Console\Commands\Support\InstallAppScaffoldingManager;
+use Idei\Usim\Console\Commands\Support\InstallContextResolver;
+use Idei\Usim\Console\Commands\Support\InstallStubPublisher;
+use Idei\Usim\Contracts\ComponentIdGeneratorInterface;
+use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Layout\AbstractLayout;
 use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
+use Idei\Usim\Modals\ConfirmDialog;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Navigation\AutoDiscoveredMenuProvider;
+use Idei\Usim\Navigation\MenuBuilder;
+use Idei\Usim\Screen;
+use Idei\Usim\Screens\Admin\TranslateManager;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\SidebarSubmenuPanel;
 use Idei\Usim\Screens\StatusBar;
-use Idei\Usim\Components\Container;
-use Idei\Usim\Events\UsimEvent;
-use Idei\Usim\Layout\AbstractLayout;
-use Idei\Usim\Models\UsimUnit;
-use Idei\Usim\Navigation\MenuBuilder;
-use Idei\Usim\Screen;
+use Idei\Usim\Support\ComponentIdGenerator;
+use Idei\Usim\Support\ContainerLayoutLoader;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
 use Idei\Usim\Support\UIIdGenerator;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
+use Idei\Usim\UIChangesCollector;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\Yaml\Yaml;
+use Tests\TestCase;
 
 beforeEach(function () {
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
     AbstractLayout::setCurrent(null);
     UIStateManager::clearClientCurrentScreen();
     UIStateManager::clearClientActiveLayout();
@@ -145,7 +161,7 @@ it('resolves layout precedence correctly for kiosk, guest, member, and admin use
     expect(Home::getLayoutClass())->toBe(MainLayout::class);
 
     // 3. Authenticated member whose home_screen is Home gets WorkbenchLayout
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $member = User::factory()->create(['name' => 'Member User']);
     $this->actingAs($member);
     expect(Home::getLayoutClass())->toBe(WorkbenchLayout::class);
@@ -161,7 +177,7 @@ it('resolves layout precedence correctly for kiosk, guest, member, and admin use
 });
 
 it('renders WorkbenchLayout declaratively from YAML with fixed 52px Activity Bar, separate 0px left_panel Split, 0px right_panel Split, NavTree, and StatusBar', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'Workbench Tester']);
     $this->actingAs($user);
 
@@ -244,7 +260,7 @@ it('renders WorkbenchLayout declaratively from YAML with fixed 52px Activity Bar
 });
 
 it('omits reset button in StatusBar when application environment is production', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'Prod StatusBar User']);
     $this->actingAs($user);
 
@@ -261,7 +277,7 @@ it('omits reset button in StatusBar when application environment is production',
 });
 
 it('transitions layouts automatically on SPA login (MainLayout -> WorkbenchLayout) and logout (WorkbenchLayout -> MainLayout)', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     Auth::logout();
 
     $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main']);
@@ -282,7 +298,7 @@ it('transitions layouts automatically on SPA login (MainLayout -> WorkbenchLayou
     expect(UIStateManager::getClientActiveLayout())->toBe(MainLayout::class);
 
     // 2. Open Login modal from Menu
-    $userMenuId = UIIdGenerator::generateFromName(\App\UI\Screens\Menu::class, 'user_menu');
+    $userMenuId = UIIdGenerator::generateFromName(Menu::class, 'user_menu');
     $openLoginResp = $this->postJson('/api/ui-event', [
         'component_id' => $userMenuId,
         'event' => 'click',
@@ -318,7 +334,7 @@ it('transitions layouts automatically on SPA login (MainLayout -> WorkbenchLayou
     );
     $authDemoScreens = collect($authDemos['submenu'] ?? [])->pluck('params.screen')->filter()->all();
     expect($authDemoScreens)->toContain(RightPanelDemo::class);
-    expect($authDemoScreens)->toContain(\App\UI\Screens\Demo\SlotProjectionDemo::class);
+    expect($authDemoScreens)->toContain(SlotProjectionDemo::class);
 
     // 4. Logout from SidebarMenu -> must automatically switch #main back to MainLayout + Home
     $sidebarUserMenuId = UIIdGenerator::generateFromName(SidebarMenu::class, 'user_menu');
@@ -350,11 +366,11 @@ it('transitions layouts automatically on SPA login (MainLayout -> WorkbenchLayou
     );
     $guestDemoScreens = collect($guestDemos['submenu'] ?? [])->pluck('params.screen')->filter()->all();
     expect($guestDemoScreens)->not->toContain(RightPanelDemo::class);
-    expect($guestDemoScreens)->not->toContain(\App\UI\Screens\Demo\SlotProjectionDemo::class);
+    expect($guestDemoScreens)->not->toContain(SlotProjectionDemo::class);
 });
 
 it('expands right_panel on showInto, collapses back to 0px on closeSlot, and supports transitioning to standalone screen', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'Panel Tester']);
     $this->actingAs($user);
 
@@ -368,7 +384,7 @@ it('expands right_panel on showInto, collapses back to 0px on closeSlot, and sup
     $rightPanelId = UIIdGenerator::generateFromName(WorkbenchLayout::class, 'right_panel_container');
 
     // 2. Open inspector into right_panel
-    $collector = app(\Idei\Usim\UIChangesCollector::class);
+    $collector = app(UIChangesCollector::class);
     $collector->reset();
     $host->callAction('open_inspector');
     $openChanges = $collector->all();
@@ -398,7 +414,7 @@ it('expands right_panel on showInto, collapses back to 0px on closeSlot, and sup
 });
 
 it('switches operational unit from StatusBar, navigates to role home screen, and updates status bar message via UsimEvent', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $userService = app(UsimUserService::class);
     $oafaUnit = UsimUnit::firstOrCreate(['slug' => 'oafa'], ['type' => 'institute']);
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);
@@ -443,7 +459,7 @@ it('switches operational unit from StatusBar, navigates to role home screen, and
     expect($checkedItems)->toBe(['idei']);
 
     // Update status bar message via UsimEvent
-    $collector = app(\Idei\Usim\UIChangesCollector::class);
+    $collector = app(UIChangesCollector::class);
     $collector->reset();
     event(new UsimEvent('status_bar_message', ['text' => 'Sync completed']));
     $msgId = UIIdGenerator::generateFromName(StatusBar::class, 'lbl_status_message');
@@ -469,7 +485,7 @@ it('renders MainMenu into NavTree via MenuBuilder::renderNavTree with submenus p
 });
 
 it('runs RightPanelDemo end-to-end opening RightPanelInspector, updating StatusBar, and closing back to 0px', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'Demo User']);
     $this->actingAs($user);
 
@@ -502,7 +518,7 @@ it('runs RightPanelDemo end-to-end opening RightPanelInspector, updating StatusB
 });
 
 it('opens Demos submenu in left_panel Split from Activity Bar, persists across demo navigation, toggles closed, and yields cleanly to screen-owned contextual left panels', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'Activity Bar Tester']);
     $this->actingAs($user);
 
@@ -514,7 +530,7 @@ it('opens Demos submenu in left_panel Split from Activity Bar, persists across d
     $splitShellId = UIIdGenerator::generateFromName(WorkbenchLayout::class, 'split_shell');
     $leftPanelId = UIIdGenerator::generateFromName(WorkbenchLayout::class, 'left_panel_container');
     $demosLabel = t('screens.menu.items.demos');
-    $collector = app(\Idei\Usim\UIChangesCollector::class);
+    $collector = app(UIChangesCollector::class);
 
     // 1. Clicking Demos group in Activity Bar opens SidebarSubmenuPanel in left_panel and expands split_shell
     $collector->reset();
@@ -581,7 +597,7 @@ it('opens Demos submenu in left_panel Split from Activity Bar, persists across d
 });
 
 it('navigates from SidebarSubmenuPanel submenu_tree and closes via HTTP /api/ui-event without 404', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create(['name' => 'HTTP Submenu Tester']);
     $this->actingAs($user);
 
@@ -662,7 +678,7 @@ it('preserves multi-level sub-sub-menus recursively in NavTree::setItems()', fun
 });
 
 it('updates active_screen and layout main slot when loading Home directly after UsersManager so clicking UsersManager works again', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main']);
     $admin = User::factory()->create([
         'name' => 'Home Nav Admin',
@@ -761,10 +777,10 @@ class TestAliasNoneScreen extends Screen
     }
 }
 
-class TestInheritedPackageWorkbenchLayout extends \Idei\Usim\Layout\WorkbenchLayout {}
+class TestInheritedPackageWorkbenchLayout extends WorkbenchLayout {}
 
 it('ships built-in package WorkbenchLayout and MainLayout usable directly and inherited without sibling YAML', function () {
-    $packageWorkbench = app(\Idei\Usim\Layout\WorkbenchLayout::class);
+    $packageWorkbench = app(WorkbenchLayout::class);
     $packageWorkbench->render();
 
     expect($packageWorkbench->getSlot('sidebar'))->not->toBeNull();
@@ -776,13 +792,13 @@ it('ships built-in package WorkbenchLayout and MainLayout usable directly and in
     expect($packageWorkbench->getSlot('status_bar'))->not->toBeNull();
 
     // A concrete subclass without its own sibling .layout.yaml inherits the package YAML definition
-    expect(\Idei\Usim\Support\ContainerLayoutLoader::hasDefaultLayout(TestInheritedPackageWorkbenchLayout::class))->toBeTrue();
+    expect(ContainerLayoutLoader::hasDefaultLayout(TestInheritedPackageWorkbenchLayout::class))->toBeTrue();
     $inheritedLayout = app(TestInheritedPackageWorkbenchLayout::class);
     $inheritedLayout->render();
     expect($inheritedLayout->getSlot('right_panel'))->not->toBeNull();
     expect($inheritedLayout->getSlot('bottom_panel'))->not->toBeNull();
 
-    $packageMain = app(\Idei\Usim\Layout\MainLayout::class);
+    $packageMain = app(MainLayout::class);
     $packageMain->render();
     expect($packageMain->getSlot('top_menu'))->not->toBeNull();
     expect($packageMain->getSlot('main'))->not->toBeNull();
@@ -790,37 +806,37 @@ it('ships built-in package WorkbenchLayout and MainLayout usable directly and in
 
 it('resolves short layout aliases and app layout class names to built-in package layouts when no app override exists', function () {
     // Lab app consumes built-in package layouts directly (no App\UI\Layouts\* overrides)
-    expect(TestAliasWorkbenchScreen::getLayoutClass())->toBe(\Idei\Usim\Layout\WorkbenchLayout::class);
-    expect(TestAliasMainScreen::getLayoutClass())->toBe(\Idei\Usim\Layout\MainLayout::class);
+    expect(TestAliasWorkbenchScreen::getLayoutClass())->toBe(WorkbenchLayout::class);
+    expect(TestAliasMainScreen::getLayoutClass())->toBe(MainLayout::class);
     expect(TestAliasNoneScreen::getLayoutClass())->toBeNull();
 
     // Resilient fallback when config or a Screen references App\UI\Layouts\* or custom namespace layouts before publishing
     config()->set('usim.screens_namespace', 'CustomApp\\UI\\Screens');
-    app()->forgetInstance(\Idei\Usim\Support\UsimConfig::class);
+    app()->forgetInstance(UsimConfig::class);
 
     try {
-        expect(Screen::resolveLayoutClass('workbench'))->toBe(\Idei\Usim\Layout\WorkbenchLayout::class);
-        expect(Screen::resolveLayoutClass('main'))->toBe(\Idei\Usim\Layout\MainLayout::class);
-        expect(Screen::resolveLayoutClass('App\\UI\\Layouts\\WorkbenchLayout'))->toBe(\Idei\Usim\Layout\WorkbenchLayout::class);
-        expect(Screen::resolveLayoutClass('App\\UI\\Layouts\\MainLayout'))->toBe(\Idei\Usim\Layout\MainLayout::class);
-        expect(Screen::resolveLayoutClass('CustomApp\\UI\\Layouts\\WorkbenchLayout'))->toBe(\Idei\Usim\Layout\WorkbenchLayout::class);
-        expect(Screen::resolveLayoutClass('CustomApp\\UI\\Layouts\\MainLayout'))->toBe(\Idei\Usim\Layout\MainLayout::class);
+        expect(Screen::resolveLayoutClass('workbench'))->toBe(WorkbenchLayout::class);
+        expect(Screen::resolveLayoutClass('main'))->toBe(MainLayout::class);
+        expect(Screen::resolveLayoutClass('App\\UI\\Layouts\\WorkbenchLayout'))->toBe(WorkbenchLayout::class);
+        expect(Screen::resolveLayoutClass('App\\UI\\Layouts\\MainLayout'))->toBe(MainLayout::class);
+        expect(Screen::resolveLayoutClass('CustomApp\\UI\\Layouts\\WorkbenchLayout'))->toBe(WorkbenchLayout::class);
+        expect(Screen::resolveLayoutClass('CustomApp\\UI\\Layouts\\MainLayout'))->toBe(MainLayout::class);
         expect(Screen::resolveLayoutClass('none'))->toBeNull();
     } finally {
         config()->set('usim.screens_namespace', 'App\\UI\\Screens');
-        app()->forgetInstance(\Idei\Usim\Support\UsimConfig::class);
+        app()->forgetInstance(UsimConfig::class);
     }
 });
 
 it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens via InstallAppScaffoldingManager', function () {
     $tempRoot = sys_get_temp_dir().'/usim_install_workbench_test_'.uniqid();
-    $files = app(\Illuminate\Filesystem\Filesystem::class);
+    $files = app(Filesystem::class);
     $files->makeDirectory($tempRoot, 0755, true);
 
     try {
-        $resolver = app(\Idei\Usim\Console\Commands\Support\InstallContextResolver::class);
-        $publisher = app(\Idei\Usim\Console\Commands\Support\InstallStubPublisher::class);
-        $manager = app(\Idei\Usim\Console\Commands\Support\InstallAppScaffoldingManager::class);
+        $resolver = app(InstallContextResolver::class);
+        $publisher = app(InstallStubPublisher::class);
+        $manager = app(InstallAppScaffoldingManager::class);
 
         $context = $resolver->buildScaffoldingContext(
             stubsBasePath: $resolver->stubsPath(),
@@ -876,7 +892,7 @@ it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens
             }
         }
 
-        $parsedYaml = \Symfony\Component\Yaml\Yaml::parseFile($tempRoot.'/UI/Layouts/workbench-layout.layout.yaml');
+        $parsedYaml = Yaml::parseFile($tempRoot.'/UI/Layouts/workbench-layout.layout.yaml');
         expect($parsedYaml)->toBeArray();
         expect($parsedYaml['name'] ?? null)->toBe('workbench_layout');
     } finally {
@@ -885,7 +901,7 @@ it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens
 });
 
 it('falls back to built-in package SidebarMenu and StatusBar with SVG icons when app shell screens are missing', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     // Existing app shell screens take precedence
     expect(Screen::resolveShellScreenClass('sidebar'))->toBe(SidebarMenu::class);
     expect(Screen::resolveShellScreenClass('status_bar'))->toBe(StatusBar::class);
@@ -895,8 +911,8 @@ it('falls back to built-in package SidebarMenu and StatusBar with SVG icons when
     config()->set('usim.default_status_bar_screen', 'MissingApp\\UI\\Screens\\StatusBar');
 
     try {
-        expect(Screen::resolveShellScreenClass('sidebar'))->toBe(\Idei\Usim\Screens\SidebarMenu::class);
-        expect(Screen::resolveShellScreenClass('status_bar'))->toBe(\Idei\Usim\Screens\StatusBar::class);
+        expect(Screen::resolveShellScreenClass('sidebar'))->toBe(SidebarMenu::class);
+        expect(Screen::resolveShellScreenClass('status_bar'))->toBe(StatusBar::class);
 
         $mainUnit = UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system']);
         $registeredUser = User::factory()->create([
@@ -933,7 +949,7 @@ it('falls back to built-in package SidebarMenu and StatusBar with SVG icons when
 });
 
 it('auto-discovers accessible screens with SVG home icon and respects user permissions in AutoDiscoveredMenuProvider', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     // 1. Registered user sees Home (with SVG 'home' icon) and does NOT see Admin screens (UsersManager/TranslateManager)
     $lobbyUnit = UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system']);
     $registeredUser = User::factory()->create([
@@ -947,7 +963,7 @@ it('auto-discovers accessible screens with SVG home icon and respects user permi
     $this->actingAs($registeredUser);
 
     $registeredNav = MenuBuilder::make('main_menu')
-        ->provider(\Idei\Usim\Navigation\AutoDiscoveredMenuProvider::class)
+        ->provider(AutoDiscoveredMenuProvider::class)
         ->renderNavTree('auto_registered_nav');
     $registeredItems = $registeredNav->getItems();
 
@@ -989,7 +1005,7 @@ it('auto-discovers accessible screens with SVG home icon and respects user permi
     $this->actingAs($rootUser);
 
     $rootNav = MenuBuilder::make('main_menu')
-        ->provider(\Idei\Usim\Navigation\AutoDiscoveredMenuProvider::class)
+        ->provider(AutoDiscoveredMenuProvider::class)
         ->renderNavTree('auto_root_nav');
     $rootScreens = $collectScreens($rootNav->getItems());
 
@@ -1003,32 +1019,32 @@ it('auto-discovers accessible screens with SVG home icon and respects user permi
 
 it('resolves built-in package screen, layout, and modal contexts across fresh ComponentIdGenerator instances', function () {
     $classes = [
-        \Idei\Usim\Screens\SidebarMenu::class,
-        \Idei\Usim\Screens\SidebarSubmenuPanel::class,
-        \Idei\Usim\Screens\StatusBar::class,
-        \Idei\Usim\Layout\WorkbenchLayout::class,
-        \Idei\Usim\Layout\MainLayout::class,
-        \Idei\Usim\Modals\ConfirmDialog::class,
+        SidebarMenu::class,
+        SidebarSubmenuPanel::class,
+        StatusBar::class,
+        WorkbenchLayout::class,
+        MainLayout::class,
+        ConfirmDialog::class,
     ];
 
     foreach ($classes as $class) {
-        $renderGenerator = new \Idei\Usim\Support\ComponentIdGenerator;
+        $renderGenerator = new ComponentIdGenerator;
         $componentId = $renderGenerator->generateFromName($class, 'test_btn');
 
         // Brand-new generator simulating a separate HTTP request (POST /api/ui-event)
-        $freshEventGenerator = new \Idei\Usim\Support\ComponentIdGenerator;
+        $freshEventGenerator = new ComponentIdGenerator;
         expect($freshEventGenerator->getContextFromId($componentId))->toBe($class);
     }
 });
 
 it('handles POST /api/ui-event actions on built-in SidebarMenu and StatusBar across isolated HTTP requests', function () {
-    /** @var Tests\TestCase $this */
+    /** @var TestCase $this */
     config()->set('usim.default_sidebar_menu_screen', 'MissingApp\\UI\\Screens\\SidebarMenu');
     config()->set('usim.default_status_bar_screen', 'MissingApp\\UI\\Screens\\StatusBar');
 
     $resetFreshIdGenerator = static function (): void {
-        app()->forgetInstance(\Idei\Usim\Contracts\ComponentIdGeneratorInterface::class);
-        app()->scoped(\Idei\Usim\Contracts\ComponentIdGeneratorInterface::class, static fn () => new \Idei\Usim\Support\ComponentIdGenerator);
+        app()->forgetInstance(ComponentIdGeneratorInterface::class);
+        app()->scoped(ComponentIdGeneratorInterface::class, static fn () => new ComponentIdGenerator);
         AbstractLayout::setCurrent(null);
     };
 

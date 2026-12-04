@@ -3,11 +3,17 @@
 namespace Idei\Usim\Support;
 
 use Idei\Usim\Contracts\AuthorizableActorInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Models\UsimUnit;
 
 class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
 {
+    public function __construct(
+        private readonly ?UnitRepositoryInterface $units = null,
+    ) {}
+
     public function can(?object $actor, string $permission, mixed $unit = null): bool
     {
         if ($actor === null) {
@@ -86,15 +92,19 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
 
     protected function checkActorPermission(object $actor, string $permission): bool
     {
-        if ($actor instanceof AuthorizableActorInterface) {
-            return $actor->hasPermissionTo($permission);
-        }
+        try {
+            if ($actor instanceof AuthorizableActorInterface) {
+                return $actor->hasPermissionTo($permission);
+            }
 
-        if (method_exists($actor, 'hasPermissionTo')) {
-            /** @var callable $callable */
-            $callable = [$actor, 'hasPermissionTo'];
+            if (method_exists($actor, 'hasPermissionTo')) {
+                /** @var callable $callable */
+                $callable = [$actor, 'hasPermissionTo'];
 
-            return (bool) $callable($permission);
+                return (bool) $callable($permission);
+            }
+        } catch (\Throwable) {
+            return false;
         }
 
         return false;
@@ -126,8 +136,12 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
         return false;
     }
 
-    protected function resolveUnitId(mixed $unit): ?int
+    protected function resolveUnitId(mixed $unit): int|string|null
     {
+        if ($unit instanceof UnitRecord) {
+            return $unit->id ?? $unit->slug;
+        }
+
         if ($unit instanceof UsimUnit) {
             return $unit->id;
         }
@@ -137,7 +151,8 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
         }
 
         if (is_string($unit) && $unit !== '') {
-            $found = UsimUnit::where('slug', $unit)->first();
+            $repository = $this->units ?? app(UnitRepositoryInterface::class);
+            $found = $repository->findBySlug($unit);
 
             return $found?->id;
         }

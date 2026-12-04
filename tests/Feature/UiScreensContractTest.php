@@ -1,12 +1,13 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Auth\Profile;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Tests\TestCase;
 
 it('returns login screen UI contract with renderable components', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $response = getScreenJson($this, Login::class);
 
     $response->assertOk();
@@ -19,7 +20,7 @@ it('returns login screen UI contract with renderable components', function () {
 });
 
 it('redirects guest when requesting profile screen', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $response = getScreenJson($this, Profile::class);
 
     $response->assertOk();
@@ -27,7 +28,7 @@ it('redirects guest when requesting profile screen', function () {
 });
 
 it('redirects guest when requesting admin dashboard screen', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $response = getScreenJson($this, UsersManager::class);
 
     $response->assertOk();
@@ -35,7 +36,7 @@ it('redirects guest when requesting admin dashboard screen', function () {
 });
 
 it('returns abort 403 when authenticated user has no admin role', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $user = User::factory()->create();
     /** @var User $user */
     $this->actingAs($user);
@@ -47,7 +48,7 @@ it('returns abort 403 when authenticated user has no admin role', function () {
 });
 
 it('returns admin dashboard components for admin user without redirect or abort', function () {
-    /** @var \Tests\TestCase $this */
+    /** @var TestCase $this */
     $this->loginAs('root');
 
     $response = getScreenJson($this, UsersManager::class);

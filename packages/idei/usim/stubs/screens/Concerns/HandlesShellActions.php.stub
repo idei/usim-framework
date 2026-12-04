@@ -11,10 +11,10 @@ use {{ screensNamespace }}\Auth\Login;
 use {{ screensNamespace }}\Auth\Profile;
 use {{ screensNamespace }}\Auth\Register;
 use Idei\Usim\Components\MenuDropdown;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Enums\DialogType;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
-use Idei\Usim\Models\UsimLanguage;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
@@ -224,20 +224,17 @@ trait HandlesShellActions
 
     protected function getUnitDisplayName(UsimUnit $unit): string
     {
-        $displayName = $unit->display_name;
-        if (empty($displayName) || $displayName === $unit->translation_key) {
-            return ucfirst($unit->slug);
-        }
-
-        return $displayName;
+        return $unit->resolvedDisplayName();
     }
 
     protected function populateLangDropdown(MenuDropdown $menu, string $activeLang): void
     {
         $menu->clearItems();
-        $languages = UsimLanguage::where('is_active', true)->orderBy('name')->get();
+        /** @var LanguageRepositoryInterface $repository */
+        $repository = app(LanguageRepositoryInterface::class);
+        $languages = $repository->all(activeOnly: true);
         foreach ($languages as $lang) {
-            $label = $lang->native_name ?: $lang->name;
+            $label = $lang->displayLabel();
             if ($lang->code === $activeLang) {
                 $label = "✓ {$label}";
             }

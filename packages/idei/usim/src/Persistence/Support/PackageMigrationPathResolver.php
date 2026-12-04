@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Persistence\Support;
+
+use Idei\Usim\Persistence\Eloquent\EloquentDeviceRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUnitRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
+
+/**
+ * Resolves which package migration directories should be registered based on active repository drivers.
+ */
+final class PackageMigrationPathResolver
+{
+    /**
+     * @param  array<string, mixed>  $repositoriesConfig
+     * @return list<string>
+     */
+    public static function resolve(string $migrationsRoot, array $repositoriesConfig, bool $includeCore = true): array
+    {
+        $root = rtrim($migrationsRoot, '/\\');
+        $paths = [];
+
+        $languagesEloquent = self::isEloquent($repositoriesConfig['languages'] ?? 'eloquent', EloquentLanguageRepository::class);
+        $translationsEloquent = self::isEloquent($repositoriesConfig['translations'] ?? 'eloquent', EloquentTranslationRepository::class);
+        $unitsEloquent = self::isEloquent($repositoriesConfig['units'] ?? 'eloquent', EloquentUnitRepository::class);
+        $permissionsEloquent = self::isEloquent($repositoriesConfig['permissions'] ?? 'eloquent', EloquentPermissionRepository::class);
+        $rolesEloquent = self::isEloquent($repositoriesConfig['roles'] ?? 'eloquent', EloquentRoleRepository::class);
+        $usersEloquent = self::isEloquent($repositoriesConfig['users'] ?? 'eloquent', EloquentUserRepository::class);
+        $devicesEloquent = self::isEloquent($repositoriesConfig['devices'] ?? 'eloquent', EloquentDeviceRepository::class);
+
+        $anyDomainEloquent = $languagesEloquent
+            || $translationsEloquent
+            || $unitsEloquent
+            || $permissionsEloquent
+            || $rolesEloquent
+            || $usersEloquent
+            || $devicesEloquent;
+
+        if ($includeCore && $anyDomainEloquent) {
+            $paths[] = $root.'/core';
+        }
+
+        if ($languagesEloquent || $translationsEloquent) {
+            $paths[] = $root.'/i18n/languages';
+        }
+
+        if ($translationsEloquent) {
+            $paths[] = $root.'/i18n/translations';
+        }
+
+        if ($unitsEloquent || $usersEloquent || $devicesEloquent) {
+            $paths[] = $root.'/units';
+        }
+
+        if ($permissionsEloquent || $rolesEloquent || $usersEloquent || $devicesEloquent) {
+            $paths[] = $root.'/access';
+        }
+
+        if ($usersEloquent) {
+            $paths[] = $root.'/users';
+        }
+
+        if ($devicesEloquent) {
+            $paths[] = $root.'/devices';
+        }
+
+        return array_values(array_filter($paths, 'is_dir'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $repositoriesConfig
+     */
+    public static function hasAnyEloquentDriver(array $repositoriesConfig): bool
+    {
+        return self::resolve(__DIR__.'/../../../database/migrations', $repositoriesConfig, includeCore: true) !== [];
+    }
+
+    public static function isEloquentDriver(mixed $driver): bool
+    {
+        if ($driver === null || $driver === '' || $driver === 'eloquent') {
+            return true;
+        }
+
+        if (! is_string($driver)) {
+            return false;
+        }
+
+        $normalized = ltrim($driver, '\\');
+
+        return in_array($normalized, [
+            EloquentLanguageRepository::class,
+            EloquentTranslationRepository::class,
+            EloquentUnitRepository::class,
+            EloquentPermissionRepository::class,
+            EloquentRoleRepository::class,
+            EloquentUserRepository::class,
+            EloquentDeviceRepository::class,
+        ], true);
+    }
+
+    private static function isEloquent(mixed $driver, string $eloquentClass): bool
+    {
+        if ($driver === null || $driver === '' || $driver === 'eloquent') {
+            return true;
+        }
+
+        return is_string($driver) && ltrim($driver, '\\') === ltrim($eloquentClass, '\\');
+    }
+}

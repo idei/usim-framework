@@ -71,7 +71,7 @@ class UserService implements UserMutationServiceInterface
                 ->map(static fn (UsimUnit $u): array => [
                     'id' => $u->id,
                     'slug' => $u->slug,
-                    'name' => ($u->display_name !== $u->translation_key) ? $u->display_name : ucfirst($u->slug),
+                    'name' => $u->resolvedDisplayName(),
                 ])
                 ->values()
                 ->toArray();

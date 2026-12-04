@@ -2,6 +2,7 @@
 
 namespace Idei\Usim\Console\Commands\Support;
 
+use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -11,10 +12,6 @@ use Throwable;
 class InstallMigrationStatusChecker
 {
     /**
-     * Lightweight pre-install check: only verifies the database is reachable.
-     * Unlike assess(), it does not require USIM-specific tables/migrations,
-     * since those are only published later during the install run.
-     *
      * @return array{exists:bool,issue:?string}
      */
     public function assessConnectivity(): array
@@ -27,78 +24,143 @@ class InstallMigrationStatusChecker
      */
     public function assess(): array
     {
+        $repositories = config('usim.repositories', []);
+        $drivers = is_array($repositories) ? $repositories : [];
+
+        if (! PackageMigrationPathResolver::hasAnyEloquentDriver($drivers)) {
+            return $this->buildAssessmentResult(true, true, null, [], [], []);
+        }
+
         $databaseStatus = $this->assessDatabaseExistence();
         if ($databaseStatus['exists'] !== true) {
             $issue = (string) $databaseStatus['issue'];
 
-            return [
-                'is_ready' => false,
-                'database_exists' => false,
-                'database_issue' => $issue,
-                'missing_tables' => [],
-                'missing_columns' => [],
-                'missing_migrations' => [],
-                'notes' => [$issue],
-            ];
+            return $this->buildAssessmentResult(false, false, $issue, [], [], [$issue]);
         }
 
-        $requiredTables = [
-            'users',
-            'roles',
-            'permissions',
-            'role_has_permissions',
-            'model_has_roles',
-            'usim_languages',
-        ];
+        [$requiredTables, $requiredColumns] = $this->resolveRequiredSchema($drivers);
+        $missingTables = $this->detectMissingTables($requiredTables);
+        $missingColumns = $this->detectMissingColumns($requiredColumns);
+        $notes = Schema::hasTable('migrations')
+            ? []
+            : ['The migrations table does not exist; migration history cannot be verified.'];
 
-        $requiredColumns = [
-            'users' => ['email', 'password'],
-            'roles' => ['name', 'guard_name'],
-            'permissions' => ['name', 'guard_name'],
-            'role_has_permissions' => ['role_id', 'permission_id'],
-            'model_has_roles' => ['role_id', 'model_type', 'model_id'],
-            'usim_languages' => ['code', 'is_active', 'is_fallback'],
-        ];
+        return $this->buildAssessmentResult(
+            $missingTables === [] && $missingColumns === [],
+            true,
+            null,
+            $missingTables,
+            $missingColumns,
+            $notes,
+        );
+    }
 
-        $missingTables = [];
+    /**
+     * @param  array<int, string>  $missingTables
+     * @param  array<string, array<int, string>>  $missingColumns
+     * @param  array<int, string>  $notes
+     * @return array{is_ready:bool,database_exists:bool,database_issue:?string,missing_tables:array<int,string>,missing_columns:array<string,array<int,string>>,missing_migrations:array<int,string>,notes:array<int,string>}
+     */
+    private function buildAssessmentResult(
+        bool $isReady,
+        bool $databaseExists,
+        ?string $issue,
+        array $missingTables,
+        array $missingColumns,
+        array $notes,
+    ): array {
+        return [
+            'is_ready' => $isReady,
+            'database_exists' => $databaseExists,
+            'database_issue' => $issue,
+            'missing_tables' => $missingTables,
+            'missing_columns' => $missingColumns,
+            'missing_migrations' => [],
+            'notes' => $notes,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $requiredTables
+     * @return array<int, string>
+     */
+    private function detectMissingTables(array $requiredTables): array
+    {
+        $missing = [];
         foreach ($requiredTables as $table) {
             if (! Schema::hasTable($table)) {
-                $missingTables[] = $table;
+                $missing[] = $table;
             }
         }
 
-        $missingColumns = [];
-        foreach ($requiredColumns as $table => $columns) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
+        return $missing;
+    }
 
-            foreach ($columns as $column) {
-                if (! Schema::hasColumn($table, $column)) {
-                    $missingColumns[$table][] = $column;
+    /**
+     * @param  array<string, list<string>>  $requiredColumns
+     * @return array<string, array<int, string>>
+     */
+    private function detectMissingColumns(array $requiredColumns): array
+    {
+        $missing = [];
+        foreach ($requiredColumns as $table => $columns) {
+            if (Schema::hasTable($table)) {
+                $tableMissing = $this->missingColumnsForTable($table, $columns);
+                if ($tableMissing !== []) {
+                    $missing[$table] = $tableMissing;
                 }
             }
         }
 
-        $hasMigrationsTable = Schema::hasTable('migrations');
-        $missingMigrations = $this->detectMissingCriticalMigrations($hasMigrationsTable);
+        return $missing;
+    }
 
-        $notes = [];
-        if (! $hasMigrationsTable) {
-            $notes[] = 'The migrations table does not exist; migration history cannot be verified.';
+    /**
+     * @param  list<string>  $columns
+     * @return array<int, string>
+     */
+    private function missingColumnsForTable(string $table, array $columns): array
+    {
+        $missing = [];
+        foreach ($columns as $column) {
+            if (! Schema::hasColumn($table, $column)) {
+                $missing[] = $column;
+            }
         }
 
-        $isReady = $missingTables === [] && $missingColumns === [] && $missingMigrations === [];
+        return $missing;
+    }
 
-        return [
-            'is_ready' => $isReady,
-            'database_exists' => true,
-            'database_issue' => null,
-            'missing_tables' => $missingTables,
-            'missing_columns' => $missingColumns,
-            'missing_migrations' => $missingMigrations,
-            'notes' => $notes,
-        ];
+    /**
+     * @param  array<string, mixed>  $drivers
+     * @return array{0: list<string>, 1: array<string, list<string>>}
+     */
+    private function resolveRequiredSchema(array $drivers): array
+    {
+        $tables = [];
+        $columns = [];
+
+        if (PackageMigrationPathResolver::isEloquentDriver($drivers['users'] ?? 'eloquent')) {
+            $tables[] = 'users';
+            $columns['users'] = ['email', 'password'];
+        }
+
+        if (PackageMigrationPathResolver::isEloquentDriver($drivers['roles'] ?? 'eloquent')
+            || PackageMigrationPathResolver::isEloquentDriver($drivers['permissions'] ?? 'eloquent')
+        ) {
+            $tables = [...$tables, 'roles', 'permissions', 'role_has_permissions', 'model_has_roles'];
+            $columns['roles'] = ['name', 'guard_name'];
+            $columns['permissions'] = ['name', 'guard_name'];
+            $columns['role_has_permissions'] = ['role_id', 'permission_id'];
+            $columns['model_has_roles'] = ['role_id', 'model_type', 'model_id'];
+        }
+
+        if (PackageMigrationPathResolver::isEloquentDriver($drivers['languages'] ?? 'eloquent')) {
+            $tables[] = 'usim_languages';
+            $columns['usim_languages'] = ['code', 'is_active', 'is_fallback'];
+        }
+
+        return [$tables, $columns];
     }
 
     /**
@@ -123,15 +185,15 @@ class InstallMigrationStatusChecker
             ];
         }
 
-        $driver = isset($connectionConfig['driver']) && is_string($connectionConfig['driver'])
+        $driver = is_string($connectionConfig['driver'] ?? null)
             ? strtolower(trim($connectionConfig['driver']))
             : '';
 
         return match ($driver) {
             'sqlite' => $this->assessSqliteDatabaseExistence($connectionConfig),
-            'mysql', 'mariadb' => $this->assessMysqlDatabaseExistence($connectionConfig, $driver),
+            'mysql', 'mariadb' => $this->assessServerDatabase($connectionConfig, $driver, null, 'SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ? LIMIT 1'),
             'pgsql' => $this->assessPgsqlDatabaseExistence($connectionConfig),
-            'sqlsrv' => $this->assessSqlsrvDatabaseExistence($connectionConfig),
+            'sqlsrv' => $this->assessServerDatabase($connectionConfig, 'sqlsrv', 'master', 'SELECT 1 FROM sys.databases WHERE name = ?;'),
             default => $this->assessByConnectionProbe($defaultConnection, $driver),
         };
     }
@@ -142,32 +204,20 @@ class InstallMigrationStatusChecker
      */
     private function assessSqliteDatabaseExistence(array $connectionConfig): array
     {
-        $database = isset($connectionConfig['database']) && is_string($connectionConfig['database'])
-            ? trim($connectionConfig['database'])
-            : '';
-
+        $database = $this->extractDatabaseName($connectionConfig);
         if ($database === '') {
-            return [
-                'exists' => false,
-                'issue' => 'DB_DATABASE is empty for sqlite connection.',
-            ];
+            return ['exists' => false, 'issue' => 'DB_DATABASE is empty for sqlite connection.'];
         }
 
         if ($database === ':memory:') {
             return ['exists' => true, 'issue' => null];
         }
 
-        $isAbsolutePath = $this->isAbsolutePath($database);
-        $databasePath = $isAbsolutePath ? $database : base_path($database);
+        $databasePath = $this->isAbsolutePath($database) ? $database : base_path($database);
 
-        if (! is_file($databasePath)) {
-            return [
-                'exists' => false,
-                'issue' => "SQLite database file does not exist: {$databasePath}",
-            ];
-        }
-
-        return ['exists' => true, 'issue' => null];
+        return is_file($databasePath)
+            ? ['exists' => true, 'issue' => null]
+            : ['exists' => false, 'issue' => "SQLite database file does not exist: {$databasePath}"];
     }
 
     private function isAbsolutePath(string $path): bool
@@ -181,38 +231,69 @@ class InstallMigrationStatusChecker
      * @param  array<string, mixed>  $connectionConfig
      * @return array{exists:bool,issue:?string}
      */
-    private function assessMysqlDatabaseExistence(array $connectionConfig, string $driver): array
+    private function assessPgsqlDatabaseExistence(array $connectionConfig): array
     {
-        $databaseName = isset($connectionConfig['database']) && is_string($connectionConfig['database'])
-            ? trim($connectionConfig['database'])
-            : '';
-
+        $databaseName = $this->extractDatabaseName($connectionConfig);
         if ($databaseName === '') {
-            return [
-                'exists' => false,
-                'issue' => strtoupper($driver).' DB_DATABASE is empty in configuration.',
-            ];
+            return ['exists' => false, 'issue' => 'PGSQL DB_DATABASE is empty in configuration.'];
         }
 
-        $probe = $this->makeProbeConnectionName($driver);
+        $sql = 'SELECT 1 FROM pg_database WHERE datname = ? LIMIT 1';
+        try {
+            return $this->runProbeSelect($connectionConfig, 'pgsql', 'postgres', $sql, $databaseName);
+        } catch (QueryException) {
+            return $this->assessServerDatabase($connectionConfig, 'pgsql', 'template1', $sql);
+        } catch (Throwable $exception) {
+            return ['exists' => false, 'issue' => "Unable to verify pgsql database existence: {$exception->getMessage()}"];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $connectionConfig
+     * @return array{exists:bool,issue:?string}
+     */
+    private function assessServerDatabase(
+        array $connectionConfig,
+        string $driver,
+        ?string $probeDatabase,
+        string $sql,
+    ): array {
+        $databaseName = $this->extractDatabaseName($connectionConfig);
+        if ($databaseName === '') {
+            return ['exists' => false, 'issue' => strtoupper($driver).' DB_DATABASE is empty in configuration.'];
+        }
+
+        try {
+            return $this->runProbeSelect($connectionConfig, $driver, $probeDatabase, $sql, $databaseName);
+        } catch (Throwable $exception) {
+            return ['exists' => false, 'issue' => "Unable to verify {$driver} database existence: {$exception->getMessage()}"];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $connectionConfig
+     * @return array{exists:bool,issue:?string}
+     */
+    private function runProbeSelect(
+        array $connectionConfig,
+        string $driver,
+        ?string $probeDatabase,
+        string $sql,
+        string $databaseName,
+    ): array {
+        $probe = 'usim_install_probe_'.$driver.'_'.substr(md5((string) microtime(true)), 0, 8);
         $probeConfig = $connectionConfig;
-        $probeConfig['database'] = null;
+        $probeConfig['database'] = $probeDatabase;
 
         try {
             Config::set("database.connections.{$probe}", $probeConfig);
             DB::purge($probe);
-            $result = DB::connection($probe)
-                ->selectOne('SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ? LIMIT 1', [$databaseName]);
+            $result = DB::connection($probe)->selectOne($sql, [$databaseName]);
 
             return [
                 'exists' => $result !== null,
                 'issue' => $result !== null ? null : "Database [{$databaseName}] does not exist for {$driver}.",
             ];
-        } catch (Throwable $exception) {
-            return [
-                'exists' => false,
-                'issue' => "Unable to verify {$driver} database existence: {$exception->getMessage()}",
-            ];
         } finally {
             DB::disconnect($probe);
             DB::purge($probe);
@@ -222,109 +303,10 @@ class InstallMigrationStatusChecker
 
     /**
      * @param  array<string, mixed>  $connectionConfig
-     * @return array{exists:bool,issue:?string}
      */
-    private function assessPgsqlDatabaseExistence(array $connectionConfig): array
+    private function extractDatabaseName(array $connectionConfig): string
     {
-        $databaseName = isset($connectionConfig['database']) && is_string($connectionConfig['database'])
-            ? trim($connectionConfig['database'])
-            : '';
-
-        if ($databaseName === '') {
-            return [
-                'exists' => false,
-                'issue' => 'PGSQL DB_DATABASE is empty in configuration.',
-            ];
-        }
-
-        $probe = $this->makeProbeConnectionName('pgsql');
-        $probeConfig = $connectionConfig;
-        $probeConfig['database'] = 'postgres';
-
-        try {
-            Config::set("database.connections.{$probe}", $probeConfig);
-            DB::purge($probe);
-
-            $result = DB::connection($probe)
-                ->selectOne('SELECT 1 FROM pg_database WHERE datname = ? LIMIT 1', [$databaseName]);
-
-            return [
-                'exists' => $result !== null,
-                'issue' => $result !== null ? null : "Database [{$databaseName}] does not exist for pgsql.",
-            ];
-        } catch (QueryException) {
-            // Some setups do not allow access to "postgres"; retry using template1.
-            $probeConfig['database'] = 'template1';
-
-            try {
-                Config::set("database.connections.{$probe}", $probeConfig);
-                DB::purge($probe);
-                $result = DB::connection($probe)
-                    ->selectOne('SELECT 1 FROM pg_database WHERE datname = ? LIMIT 1', [$databaseName]);
-
-                return [
-                    'exists' => $result !== null,
-                    'issue' => $result !== null ? null : "Database [{$databaseName}] does not exist for pgsql.",
-                ];
-            } catch (Throwable $exception) {
-                return [
-                    'exists' => false,
-                    'issue' => "Unable to verify pgsql database existence: {$exception->getMessage()}",
-                ];
-            }
-        } catch (Throwable $exception) {
-            return [
-                'exists' => false,
-                'issue' => "Unable to verify pgsql database existence: {$exception->getMessage()}",
-            ];
-        } finally {
-            DB::disconnect($probe);
-            DB::purge($probe);
-            Config::set("database.connections.{$probe}", null);
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $connectionConfig
-     * @return array{exists:bool,issue:?string}
-     */
-    private function assessSqlsrvDatabaseExistence(array $connectionConfig): array
-    {
-        $databaseName = isset($connectionConfig['database']) && is_string($connectionConfig['database'])
-            ? trim($connectionConfig['database'])
-            : '';
-
-        if ($databaseName === '') {
-            return [
-                'exists' => false,
-                'issue' => 'SQLSRV DB_DATABASE is empty in configuration.',
-            ];
-        }
-
-        $probe = $this->makeProbeConnectionName('sqlsrv');
-        $probeConfig = $connectionConfig;
-        $probeConfig['database'] = 'master';
-
-        try {
-            Config::set("database.connections.{$probe}", $probeConfig);
-            DB::purge($probe);
-            $result = DB::connection($probe)
-                ->selectOne('SELECT 1 FROM sys.databases WHERE name = ?;', [$databaseName]);
-
-            return [
-                'exists' => $result !== null,
-                'issue' => $result !== null ? null : "Database [{$databaseName}] does not exist for sqlsrv.",
-            ];
-        } catch (Throwable $exception) {
-            return [
-                'exists' => false,
-                'issue' => "Unable to verify sqlsrv database existence: {$exception->getMessage()}",
-            ];
-        } finally {
-            DB::disconnect($probe);
-            DB::purge($probe);
-            Config::set("database.connections.{$probe}", null);
-        }
+        return is_string($connectionConfig['database'] ?? null) ? trim($connectionConfig['database']) : '';
     }
 
     /**
@@ -344,55 +326,5 @@ class InstallMigrationStatusChecker
                 'issue' => "Unable to connect using {$label} configuration: {$exception->getMessage()}",
             ];
         }
-    }
-
-    private function makeProbeConnectionName(string $driver): string
-    {
-        return 'usim_install_probe_'.$driver.'_'.substr(md5((string) microtime(true)), 0, 8);
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function detectMissingCriticalMigrations(bool $hasMigrationsTable): array
-    {
-        if (! $hasMigrationsTable) {
-            return [];
-        }
-
-        $criticalSignatures = [
-            // 'create_permission_tables',
-            'create_usim_languages_table',
-            'create_usim_text_keys_table',
-            'create_usim_text_values_table',
-            'create_usim_role_settings_table',
-            // 'update_spatie_units_support',
-            'create_units_support_tables',
-        ];
-
-        $executed = DB::table('migrations')
-            ->pluck('migration')
-            ->filter(static fn ($name): bool => \is_string($name) && $name !== '')
-            ->map(static fn (string $name): string => trim($name))
-            ->values()
-            ->all();
-
-        $missing = [];
-        foreach ($criticalSignatures as $signature) {
-            $isExecuted = false;
-
-            foreach ($executed as $migrationName) {
-                if (str_ends_with($migrationName, '_'.$signature) || $migrationName === $signature) {
-                    $isExecuted = true;
-                    break;
-                }
-            }
-
-            if (! $isExecuted) {
-                $missing[] = $signature;
-            }
-        }
-
-        return $missing;
     }
 }

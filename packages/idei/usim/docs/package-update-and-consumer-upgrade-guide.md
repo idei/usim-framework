@@ -244,3 +244,22 @@ composer require idei/usim:^0.1 -n
 - La app sigue usando una version vieja:
   - Revisa constraint en `composer.json`.
   - Corre `composer update idei/usim --with-all-dependencies`.
+
+## 7. Guia de migracion de `v2.x` a `v3.0.0` (Vendor-First & Ports/Adapters)
+
+En `v3.0.0`, todas las pantallas administrativas (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`), sus servicios `MasterDetail`, el modelo `UsimDevice` y las migraciones SQL de USIM viven nativamente dentro de `vendor/idei/usim`:
+
+1. **Actualizar paquete y assets**:
+   ```bash
+   composer require idei/usim:^3.0
+   php artisan vendor:publish --tag=usim-assets --force
+   ```
+2. **Retrocompatibilidad inmediata**:
+   - Las migraciones del paquete verifican `Schema::hasTable()` y `Schema::hasColumn()` de forma idempotente, por lo que una base ya migrada no sufre conflictos.
+   - Si tu app tenia copias sin modificar en `app/UI/Screens/Admin/*`, `app/Models/Device.php` o las migraciones publicadas de USIM en `database/migrations/`, puedes eliminarlas de forma segura para pasar al modo *Zero-Copy* y actualizar los imports de `App\UI\Screens\Admin\*` a `Idei\Usim\Screens\Admin\*` en `config/usim.php` y menus propios. Si en cambio personalizaste alguna pantalla en `App\UI\Screens\Admin\*`, puedes conservarla: `ScreenRootRegistry` seguira dandole prioridad automaticamente.
+3. **Simplificar `app/Models/User.php` (opcional pero recomendado)**:
+   - Reemplaza los metodos copiados por `use Idei\Usim\Models\Concerns\InteractsWithUsim;` y ejecuta:
+     ```bash
+     php artisan optimize:clear
+     php artisan usim:discover
+     ```

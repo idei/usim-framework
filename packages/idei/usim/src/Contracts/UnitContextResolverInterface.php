@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Idei\Usim\Contracts;
 
+use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Models\UsimUnit;
 use Illuminate\Contracts\Auth\Authenticatable;
 
@@ -13,10 +16,10 @@ interface UnitContextResolverInterface
     /**
      * Resolve the unit the given user should operate in, without applying it.
      */
-    public function resolveUserUnit(?Authenticatable $user, ?string $slug): ?UsimUnit;
+    public function resolveUserUnit(?Authenticatable $user, ?string $slug): UsimUnit|UnitRecord|null;
 
     /**
      * Resolve the unit context for the given user and apply it as the current permissions team.
      */
-    public function applyUserUnit(?Authenticatable $user, ?string $slug): ?UsimUnit;
+    public function applyUserUnit(?Authenticatable $user, ?string $slug): UsimUnit|UnitRecord|null;
 }

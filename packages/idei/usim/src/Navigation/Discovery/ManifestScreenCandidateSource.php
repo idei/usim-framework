@@ -6,11 +6,13 @@ namespace Idei\Usim\Navigation\Discovery;
 
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UsimConfig;
 
 /**
  * Discovers candidate Screen classes from the cached `usim_screens.php` manifest
- * with a filesystem scanner fallback.
+ * merged with enabled built-in package Screens (application overrides taking precedence),
+ * with a filesystem scanner fallback when no manifest exists.
  */
 final class ManifestScreenCandidateSource implements ScreenCandidateSourceInterface
 {
@@ -18,7 +20,9 @@ final class ManifestScreenCandidateSource implements ScreenCandidateSourceInterf
     {
         $fromManifest = $this->discoverFromManifest($usimConfig);
         if ($fromManifest !== []) {
-            return $fromManifest;
+            $merged = array_merge($fromManifest, $this->discoverPackageScreens());
+
+            return ScreenRootRegistry::deduplicateByRelativePath($merged, $usimConfig->screensNamespace);
         }
 
         return $this->discoverFromScanner($usimConfig);
@@ -34,12 +38,15 @@ final class ManifestScreenCandidateSource implements ScreenCandidateSourceInterf
             return [];
         }
 
-        $prefix = trim($usimConfig->screensNamespace, '\\').'\\';
+        $prefixes = [trim($usimConfig->screensNamespace, '\\').'\\'];
+        if (ScreenRootRegistry::packageScreensEnabled()) {
+            $prefixes[] = ScreenRootRegistry::PACKAGE_SCREENS_NAMESPACE.'\\';
+        }
 
         /** @var list<class-string<Screen>> $screens */
         $screens = [];
         foreach (array_keys($manifest) as $class) {
-            if (\is_string($class) && $this->isMatchingScreenClass($class, $prefix)) {
+            if (\is_string($class) && $this->isMatchingScreenClass($class, $prefixes)) {
                 /** @var class-string<Screen> $class */
                 $screens[] = $class;
             }
@@ -74,13 +81,46 @@ final class ManifestScreenCandidateSource implements ScreenCandidateSourceInterf
 
         /** @var ScreenDiscoveryScannerInterface $scanner */
         $scanner = app(ScreenDiscoveryScannerInterface::class);
+        $appScreens = $scanner->scan($usimConfig->screensPath, $usimConfig->screensNamespace);
+        $merged = array_merge($appScreens, $this->discoverPackageScreens());
 
-        return $scanner->scan($usimConfig->screensPath, $usimConfig->screensNamespace);
+        return ScreenRootRegistry::deduplicateByRelativePath($merged, $usimConfig->screensNamespace);
     }
 
-    private function isMatchingScreenClass(string $class, string $namespacePrefix): bool
+    /**
+     * @return list<class-string<Screen>>
+     */
+    private function discoverPackageScreens(): array
     {
-        return str_starts_with(ltrim($class, '\\'), $namespacePrefix)
+        if (! ScreenRootRegistry::packageScreensEnabled() || ! app()->bound(ScreenDiscoveryScannerInterface::class)) {
+            return [];
+        }
+
+        /** @var ScreenDiscoveryScannerInterface $scanner */
+        $scanner = app(ScreenDiscoveryScannerInterface::class);
+
+        return $scanner->scan(
+            ScreenRootRegistry::packageScreensPath(),
+            ScreenRootRegistry::PACKAGE_SCREENS_NAMESPACE
+        );
+    }
+
+    /**
+     * @param  list<string>  $namespacePrefixes
+     */
+    private function isMatchingScreenClass(string $class, array $namespacePrefixes): bool
+    {
+        $trimmed = ltrim($class, '\\');
+        $matchesAny = false;
+
+        foreach ($namespacePrefixes as $prefix) {
+            if (str_starts_with($trimmed, $prefix)) {
+                $matchesAny = true;
+                break;
+            }
+        }
+
+        return $matchesAny
             && class_exists($class)
             && is_subclass_of($class, Screen::class);
     }

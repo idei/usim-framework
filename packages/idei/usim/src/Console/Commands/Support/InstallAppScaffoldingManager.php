@@ -2,9 +2,13 @@
 
 namespace Idei\Usim\Console\Commands\Support;
 
+use Idei\Usim\Contracts\AuthorizableActorInterface;
+use Idei\Usim\Contracts\UsimUserInterface;
+use Idei\Usim\Models\Concerns\InteractsWithUsim;
+use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Idei\Usim\Support\CodeModifier\ClassModifier;
-use Idei\Usim\Support\CodeModifier\StubClassAnalyzer;
-use Idei\Usim\Support\CodeModifier\StubClassMerger;
+use Illuminate\Contracts\Auth\CanResetPassword;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -12,8 +16,6 @@ class InstallAppScaffoldingManager
 {
     public function __construct(
         private readonly Filesystem $files,
-        private readonly StubClassAnalyzer $stubClassAnalyzer,
-        private readonly StubClassMerger $stubClassMerger,
     ) {}
 
     /**
@@ -54,10 +56,6 @@ class InstallAppScaffoldingManager
         callable $installMigrations,
         callable $installUsersConfigNotice
     ): void {
-        $newLine();
-        $info('Installing Contracts...');
-        $this->installContracts($context, $publishStub, $line);
-
         $newLine();
         $info('Installing Auth services...');
         $this->installAuthServices($context, $publishStub, $line);
@@ -275,6 +273,12 @@ class InstallAppScaffoldingManager
      */
     private function installAuthServices(array $context, callable $publishStub, callable $line): void
     {
+        if (! PackageMigrationPathResolver::isEloquentDriver(config('usim.repositories.users', 'eloquent'))) {
+            $line('  <fg=blue>→</> Non-Eloquent users driver active; skipping Eloquent auth service stubs');
+
+            return;
+        }
+
         $this->installService('Auth/AuthSessionService.php.stub', 'AuthSessionService.php', 'Auth', $context, $publishStub, $line);
         $this->installService('Auth/LoginService.php.stub', 'LoginService.php', 'Auth', $context, $publishStub, $line);
         $this->installService('Auth/RegisterService.php.stub', 'RegisterService.php', 'Auth', $context, $publishStub, $line);
@@ -283,76 +287,8 @@ class InstallAppScaffoldingManager
         $this->installService('User/UserService.php.stub', 'UserService.php', 'User', $context, $publishStub, $line);
         $this->installService('User/UsimUserService.php.stub', 'UsimUserService.php', 'User', $context, $publishStub, $line);
         $this->installService('Role/RoleService.php.stub', 'RoleService.php', 'Role', $context, $publishStub, $line);
-        $this->installService('User/UserListingService.php.stub', 'UserListingService.php', 'User', $context, $publishStub, $line);
-        $this->installService('Role/RoleListingService.php.stub', 'RoleListingService.php', 'Role', $context, $publishStub, $line);
         $this->installService('Units/UnitContextResolver.php.stub', 'UnitContextResolver.php', 'Units', $context, $publishStub, $line);
         $this->installService('Units/UsimUnitsService.php.stub', 'UsimUnitsService.php', 'Units', $context, $publishStub, $line);
-        $this->installService('Units/UnitsService.php.stub', 'UnitsService.php', 'Units', $context, $publishStub, $line);
-        $this->installService('Units/UnitSyncResult.php.stub', 'UnitSyncResult.php', 'Units', $context, $publishStub, $line);
-        $this->installService('Units/UnitTranslationGenerator.php.stub', 'UnitTranslationGenerator.php', 'Units', $context, $publishStub, $line);
-        $this->installService('Device/DeviceListingService.php.stub', 'DeviceListingService.php', 'Device', $context, $publishStub, $line);
-        $this->installService('Device/DeviceService.php.stub', 'DeviceService.php', 'Device', $context, $publishStub, $line);
-
-        $this->installService('Permissions/PermissionListingService.php.stub', 'PermissionListingService.php', 'Permissions', $context, $publishStub, $line);
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installContracts(array $context, callable $publishStub, callable $line): void
-    {
-        $stubsBasePath = (string) $context['stubsBasePath'];
-        $contractsPath = $stubsBasePath.'/contracts';
-
-        if (! $this->files->isDirectory($contractsPath)) {
-            return;
-        }
-
-        foreach ($this->files->allFiles($contractsPath) as $stubFile) {
-            if ($stubFile->getExtension() !== 'stub') {
-                continue;
-            }
-
-            $stubName = ltrim(str_replace($contractsPath, '', $stubFile->getPathname()), DIRECTORY_SEPARATOR);
-            $targetName = preg_replace('/\.stub$/', '', $stubName);
-
-            if (! is_string($targetName) || $targetName === '') {
-                continue;
-            }
-
-            $this->installContract($stubName, $targetName, $context, $publishStub, $line);
-        }
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installContract(
-        string $stubName,
-        string $targetName,
-        array $context,
-        callable $publishStub,
-        callable $line
-    ): void {
-        $stubsBasePath = (string) $context['stubsBasePath'];
-        $userModelImport = (string) $context['userModelImport'];
-        $userModelClass = (string) $context['userModelClass'];
-
-        $stubPath = $stubsBasePath.'/contracts/'.$stubName;
-        $targetFile = app_path('Contracts/'.$targetName);
-        $subdirectory = dirname($targetName);
-        $namespace = $subdirectory === '.'
-            ? 'App\\Contracts'
-            : 'App\\Contracts\\'.str_replace('/', '\\', $subdirectory);
-
-        $publishStub($stubPath, $targetFile, false, [
-            '{{ namespace }}' => $namespace,
-            '{{ userModel }}' => $userModelImport,
-            '{{ userModelClass }}' => $userModelClass,
-        ]);
-
-        $relativePath = $this->toRelativePath($targetFile);
-        $line("  <fg=green>✓</> {$relativePath}");
     }
 
     /**
@@ -469,32 +405,20 @@ class InstallAppScaffoldingManager
 
     private function addRequireToPest(string $path): void
     {
-        if (! file_exists($path)) {
+        if (! $this->files->exists($path)) {
             return;
         }
 
-        $content = file_get_contents($path);
-        if (! is_string($content)) {
-            return;
-        }
-
+        $content = $this->files->get($path);
         $line = "require_once __DIR__ . '/Support/usim_bootstrap.php';";
         if (str_contains($content, $line)) {
             return;
         }
 
-        $updatedContent = preg_replace(
-            '/<\?php\s*/',
-            "<?php\n\n{$line}\n\n",
-            $content,
-            1
-        );
-
-        if (! is_string($updatedContent)) {
-            return;
+        $updated = preg_replace('/<\?php\s*/', "<?php\n\n{$line}\n\n", $content, 1);
+        if (is_string($updated)) {
+            $this->files->put($path, $updated);
         }
-
-        file_put_contents($path, $updatedContent);
     }
 
     /**
@@ -520,35 +444,44 @@ class InstallAppScaffoldingManager
     }
 
     /**
-     * Configures the User model for USIM auth requirements.
-     *
-     * If the User model does not exist, it publishes the stub with default auth configurations.
-     * If it already exists, it derives the required traits, interfaces, fillable attributes,
-     * casts, imports and methods directly from the stub and merges only what's missing, so the
-     * stub remains the single source of truth for what a USIM-ready User model needs.
+     * Configures the User model for USIM auth requirements using InteractsWithUsim.
      *
      * @param  array<string, string|bool>  $context
      */
-    private function configureUserModel(array $context, callable $publishStub, callable $line): void
-    {
+    public function configureUserModel(
+        array $context,
+        callable $publishStub,
+        callable $line,
+        ?string $targetUserModelPath = null,
+    ): void {
+        if (! PackageMigrationPathResolver::isEloquentDriver(config('usim.repositories.users', 'eloquent'))) {
+            $line('  <fg=blue>→</> Non-Eloquent users driver active; skipping User model configuration');
+
+            return;
+        }
+
         $stubsBasePath = (string) $context['stubsBasePath'];
         $stubPath = $stubsBasePath.'/models/User.php.stub';
-        $userModelPath = app_path('Models/User.php');
+        $userModelPath = $targetUserModelPath ?? app_path('Models/User.php');
+        $userModelClass = (string) ($context['userModelClass'] ?? 'User');
 
         if (! $this->files->exists($userModelPath)) {
             $publishStub($stubPath, $userModelPath, false, [
                 '{{ namespace }}' => 'App\\Models',
             ]);
 
-            $line('  <fg=green>✓</> User model created with USIM auth defaults');
+            $line('  <fg=green>✓</> User model created with InteractsWithUsim');
 
             return;
         }
 
-        $spec = $this->stubClassAnalyzer->analyze($stubPath, 'App\\Models');
-        $this->stubClassMerger->merge($userModelPath, 'User', $spec);
+        ClassModifier::addTraitToClass($userModelPath, $userModelClass, InteractsWithUsim::class);
+        ClassModifier::addInterface($userModelPath, $userModelClass, AuthorizableActorInterface::class);
+        ClassModifier::addInterface($userModelPath, $userModelClass, UsimUserInterface::class);
+        ClassModifier::addInterface($userModelPath, $userModelClass, MustVerifyEmail::class);
+        ClassModifier::addInterface($userModelPath, $userModelClass, CanResetPassword::class);
 
-        $line('  <fg=green>✓</> User model updated with USIM auth defaults');
+        $line('  <fg=green>✓</> User model configured with InteractsWithUsim');
     }
 
     /**

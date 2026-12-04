@@ -53,6 +53,49 @@ class UsimUnitsService
     }
 
     /**
+     * Return the first operational unit ordered deterministically by ID.
+     */
+    public function firstOperationalUnit(): ?UsimUnit
+    {
+        return UsimUnit::query()
+            ->where(function ($q) {
+                $q->where('type', '!=', 'system')->orWhereNull('type');
+            })
+            ->whereNotIn('slug', ['main', 'lobby'])
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Find the institutional 'main' system unit if present.
+     */
+    public function findMainUnit(): ?UsimUnit
+    {
+        return UsimUnit::where('slug', 'main')->first();
+    }
+
+    /**
+     * Fetch units indexed by slug for a list of unit slugs.
+     *
+     * @param  list<string>  $slugs
+     * @return Collection<string, UsimUnit>
+     */
+    public function findUnitsBySlugs(array $slugs): Collection
+    {
+        if ($slugs === []) {
+            /** @var Collection<string, UsimUnit> $empty */
+            $empty = collect();
+
+            return $empty;
+        }
+
+        /** @var Collection<string, UsimUnit> $units */
+        $units = UsimUnit::whereIn('slug', $slugs)->get()->keyBy('slug');
+
+        return $units;
+    }
+
+    /**
      * Given a user, returns the units they have access to, and for each unit, the roles that the user has.
      * As a result:
      * [
@@ -60,21 +103,26 @@ class UsimUnitsService
      *   'unit_slug2' => ['role3'],
      * ]
      *
-     * @return array<string, array<mixed>>
+     * @return array<string, list<string>>
      */
     public function getUserUnitsWithRoles(User $user): array
     {
+        /** @var array<string, list<string>> $unitsWithRoles */
         $unitsWithRoles = [];
 
         $units = $user->usimUnits;
         foreach ($units as $unit) {
-            $unitsWithRoles[$unit->slug] = [];
+            $unitsWithRoles[(string) $unit->slug] = [];
         }
 
         if (! config('permission.teams', false)) {
-            $roles = $user->getRoleNames()->values()->toArray();
+            /** @var list<string> $roles */
+            $roles = array_values(array_filter(
+                $user->getRoleNames()->all(),
+                static fn (mixed $role): bool => is_string($role) && $role !== ''
+            ));
             foreach (array_keys($unitsWithRoles) as $slug) {
-                $unitsWithRoles[$slug] = $roles;
+                $unitsWithRoles[(string) $slug] = $roles;
             }
 
             return $unitsWithRoles;
@@ -98,12 +146,14 @@ class UsimUnitsService
             ->get();
 
         foreach ($assignedRoles as $row) {
-            if (! isset($unitsWithRoles[$row->slug])) {
-                $unitsWithRoles[$row->slug] = [];
+            $slug = (string) $row->slug;
+            $roleName = (string) $row->role_name;
+            if (! isset($unitsWithRoles[$slug])) {
+                $unitsWithRoles[$slug] = [];
             }
 
-            if (! in_array($row->role_name, $unitsWithRoles[$row->slug], true)) {
-                $unitsWithRoles[$row->slug][] = $row->role_name;
+            if ($roleName !== '' && ! in_array($roleName, $unitsWithRoles[$slug], true)) {
+                $unitsWithRoles[$slug][] = $roleName;
             }
         }
 

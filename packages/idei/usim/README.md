@@ -5,9 +5,10 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 ## Table of Contents
 
 - [Requirements](#requirements)
-- [What Is New Since 0.5.0](#what-is-new-since-050)
-- [Installation](#installation)
-    - [Quick Start](#quick-start)
+- [What Is New in v3.0](#what-is-new-in-v30)
+- [Installation & Getting Started](#installation)
+    - [Quick Start (Eloquent Default)](#quick-start)
+    - [Zero-SQL or Hybrid Mode (`file` / `memory`)](#zero-sql-or-hybrid-mode-file--memory)
 - [Documentation](#documentation)
 - [Core Concepts](#core-concepts)
   - [Screens](#screens)
@@ -48,25 +49,24 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 
 | Dependency | Version |
 |---|---|
-| PHP | ^8.2 |
-| Laravel | 10.x / 11.x / 12.x / 13.x |
+| PHP | `^8.5` |
+| Laravel | `10.x` / `11.x` / `12.x` / `13.x` |
 | laravel/sanctum | `^3.0` / `^4.0` |
-| spatie/laravel-permission | ^6.0 |
-| symfony/finder | `^6.0` / `^7.0` |
+| spatie/laravel-permission | `^6.0` |
+| symfony/finder | `^6.0` / `^7.0` / `^8.0` |
 | symfony/yaml | `^6.0` / `^7.0` / `^8.0` |
-| nikic/php-parser | ^5.7 |
-| symfony/var-dumper | `^6.0` / `^7.0` |
+| nikic/php-parser | `^5.7` |
+| symfony/var-dumper | `^6.0` / `^7.0` / `^8.0` |
 | illuminate/contracts | `^10.0` / `^11.0` / `^12.0` / `^13.0` |
 
 ---
 
-## What Is New Since 0.6.0 (v0.7.0)
+## What Is New in v3.0
 
-- Container appearance API: `->card()` and `->plain()` fluent helpers on `Container` to switch between card and flat visual variants.
-- Container tabs API: `->tabs()`, `->tabItem()`, `->activeTab()`, `->onTabChange()`, `->onTabClose()` and `->tabColors()` allow server-driven tab strips with theme-aware defaults, disabled tabs, closable tabs, and per-tab color overrides.
-- Carousel and calendar components consume CSS theme tokens for consistent light/dark styling.
-- Bug fix: `Screen` now always persists state after `postLoadUI()`, fixing stale cache on `?reset=true` reloads.
-- Bug fix: Checkbox `checked` state now syncs correctly from incremental server responses.
+- **Hexagonal Persistence Ports & Multi-Driver Architecture (`eloquent`, `file`, `memory`, or custom class)**: Languages, Translation Keys, Units, Permissions, Roles, Users, and Devices are now 100% decoupled behind `Idei\Usim\Contracts\Repositories\*` and immutable POPO records (`Idei\Usim\DTOs\Persistence\*`). Run USIM on SQL, versioned PHP/JSON files, ephemeral memory, or a hybrid mix per domain.
+- **Vendor-First (Zero-Copy) Built-in Admin Suite**: `UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, and `TranslateManager` (plus their Master-Detail services, DTOs, `.layout.yaml` definitions, and EN/ES translations) run directly from `vendor/idei/usim`—while still allowing seamless override by creating a matching class under `App\UI\Screens\Admin\*` (`ScreenRootRegistry`).
+- **Clean `User` & `Device` Evolution via `InteractsWithUsim`**: `usim:install` no longer clones 80+ lines of methods, `$fillable`, or `casts()` into `app/Models/User.php`, nor copies `Device.php`. Instead, it attaches `Idei\Usim\Models\Concerns\InteractsWithUsim` (which merges `profile_image` and `terms_accepted_at` at boot via `initializeInteractsWithUsim()`) and provides `Idei\Usim\Models\UsimDevice` out of the box.
+- **Modular, Driver-Aware Package Migrations**: USIM migrations live inside `vendor/idei/usim/database/migrations/` and are loaded selectively only for domains configured with the `'eloquent'` driver—keeping consumer `database/migrations/` completely clean.
 
 For the full release details, see `CHANGELOG.md`.
 
@@ -78,22 +78,33 @@ For the full release details, see `CHANGELOG.md`.
 composer require idei/usim
 ```
 
-Laravel's package auto-discovery will register `UsimServiceProvider` automatically.
+Laravel's package auto-discovery registers `UsimServiceProvider` automatically.
 
 ### Quick Start
 
-Run the install command to scaffold a complete working application with authentication, profile, menus, configuration, and routes:
+Run the installer in a fresh Laravel project to configure `.env` root credentials, attach `InteractsWithUsim` to `app/Models/User.php`, execute active package migrations, seed roles/permissions/units/languages, scaffold entry screens, and discover routes in one step:
 
 ```bash
 php artisan usim:install
 ```
 
-Then follow the printed instructions:
+Start your server (`php artisan serve` or `./start.sh` for RoadRunner/Octane) and open `http://localhost:8000`.
 
-```bash
-php artisan migrate
-./start.sh [-r]
+### Zero-SQL or Hybrid Mode (`file` / `memory`)
+
+Set any or all domain repository drivers in `.env` before running `php artisan usim:install`:
+
+```dotenv
+USIM_LANGUAGES_REPOSITORY=file
+USIM_TRANSLATIONS_REPOSITORY=file
+USIM_UNITS_REPOSITORY=file
+USIM_PERMISSIONS_REPOSITORY=file
+USIM_ROLES_REPOSITORY=file
+USIM_USERS_REPOSITORY=file
+USIM_DEVICES_REPOSITORY=file
 ```
+
+Domains using `file` or `memory` automatically skip SQL migrations and persist manifests in `storage/app/usim/` and `lang/`. See the full **[Getting Started Guide](docs/GETTING_STARTED.md)** for details.
 
 ## Documentation
 
@@ -105,6 +116,7 @@ php artisan vendor:publish --tag=usim-docs --force
 
 Key guides included:
 
+- **[Getting Started Guide](docs/GETTING_STARTED.md)** — Fresh Laravel setup in 3 commands, `InteractsWithUsim`, built-in Vendor-First Admin Suite, and `eloquent` / `file` / `memory` / hybrid persistence setup
 - [Declarative Layouts & i18n](docs/DECLARATIVE_LAYOUTS_AND_I18N.md) — `.layout.yaml` syntax, CSS Grid, slots, `Spacing`, `Screen::layoutContainer()`, optional `startingUI()`, and two-level i18n (`t:` / `.key` & `i18n: auto`)
 - [Master-Detail CRUD Guide & Getting Started](docs/MASTER_DETAIL_CRUD_GUIDE.md) & [AI Technical Reference](docs/MASTER_DETAIL_CRUD_AI_REFERENCE.md) — `php artisan usim:crud`, Eloquent-agnostic `Screen ➔ Service ➔ Repository` + `DTO` architecture, `1:N` (`#[BelongsTo]`) & `M:N` (`#[BelongsToMany]`) relations, mock stacks (`json`/`session`/`memory`), and customizable stubs (`--tag=usim-crud-stubs`)
 - [Layouts Composition Guide](docs/LAYOUTS_COMPOSITION_GUIDE.md) — Practical catalog of grid, nested inline layouts, external `include:`, `embedToSlot()`, and `AbstractLayout` patterns
@@ -928,29 +940,31 @@ an action-based image shows its placeholder while the request is in progress.
 
 ---
 
-## Authentication Scaffolding
+## Authentication & Built-in Admin Suite
 
-`php artisan usim:install` provides a complete authentication and admin system:
+`php artisan usim:install` scaffolds customizable authentication entry screens in `app/UI/Screens/Auth/` while serving the entire **Master-Detail Admin Suite** natively from `vendor/idei/usim`:
 
-| Screen | Path | Description |
-|---|---|---|
-| `Login` | `/auth/login` | Email/password login with Sanctum tokens |
-| `ForgotPassword` | `/auth/forgot-password` | Send password reset link via email |
-| `ResetPassword` | `/auth/reset-password` | Reset password form |
-| `EmailVerified` | `/auth/email-verified` | Email verification handler |
-| `Profile` | `/auth/profile` | User profile (name, photo, password change) |
-| `Admin\UsersManager` | `/admin/dashboard` | User management table with CRUD and role assignment (admin only) |
+| Screen | Origin | Path | Description |
+|---|---|---|---|
+| `Login` | `App\UI\Screens\Auth\Login` | `/auth/login` | Email/password login with Sanctum tokens |
+| `Register` | `App\UI\Screens\Auth\Register` | `/auth/register` | User registration & lobby onboarding |
+| `ForgotPassword` | `App\UI\Screens\Auth\ForgotPassword` | `/auth/forgot-password` | Send password reset link via email |
+| `ResetPassword` | `App\UI\Screens\Auth\ResetPassword` | `/auth/reset-password` | Reset password form |
+| `EmailVerified` | `App\UI\Screens\Auth\EmailVerified` | `/auth/email-verified` | Email verification handler |
+| `Profile` | `App\UI\Screens\Auth\Profile` | `/auth/profile` | User profile (name, avatar, password change) |
+| `UsersManager` | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | Master-Detail user & unit-role administration |
+| `DevicesManager` | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | Master-Detail hardware device & PIN pairing administration |
+| `RolesManager` | `Idei\Usim\Screens\Admin\RolesManager` | `/admin/roles-manager` | Master-Detail roles & permissions administration |
+| `UnitsManager` | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | Master-Detail organizational units hierarchy |
+| `LanguagesManager` | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | Master-Detail active & fallback languages |
+| `TranslateManager` | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | Translation key/value editor with review tracking |
 
-Supporting files:
+Supporting architecture:
 
-- **AuthController** — API endpoints for register, login, logout, verify email, reset password
-- **UsimUser trait** — Custom notification methods for password reset and email verification
-- **UserService** — Full user management: find, get, create, update (with role sync, email validation, notifications)
-- Default root/admin/user provisioning is now handled during `php artisan usim:install` through config-driven database upsert.
-- **EventServiceProvider** — App-level event/listener registration scaffold
-- **Email view stubs** — Styled Blade views for password reset and email verification emails
-- **Terms view** — Blade view for terms and conditions display
-- **Migrations** — `temporary_uploads`, `profile_image` column, and `terms_accepted_at` column on users table
+- **`InteractsWithUsim` trait (`Idei\Usim\Models\Concerns\InteractsWithUsim`)** — Attached surgically to `App\Models\User` when `repositories.users === 'eloquent'`; automatically merges `profile_image` and `terms_accepted_at` into `$fillable` and `$casts` via `initializeInteractsWithUsim()` and provides `usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`, and custom notifications without cloning methods into `app/`.
+- **`UsimDevice` (`Idei\Usim\Models\UsimDevice`) & POPO Actors (`UsimUserActor`, `UsimDeviceActor`)** — Built-in Eloquent and non-Eloquent actors out of the box.
+- **Driver-Aware Package Migrations** — Loaded directly from `vendor/idei/usim/database/migrations/` only for domains using the `'eloquent'` driver (publishable optionally via `--tag=usim-migrations`).
+- **Override by Convention (`ScreenRootRegistry`)** — Creating a screen in `app/UI/Screens/Admin/<ScreenName>.php` and running `php artisan usim:discover` automatically overrides the built-in package screen.
 
 ### Default Users (via `.env`)
 
@@ -1012,8 +1026,15 @@ USIM is decoupled from the host application using **Dependency Inversion (DIP)**
 | `PairableActorInterface` | `Idei\Usim\Contracts` | Kiosk and physical device actor abstraction (`isPaired()`, `getPairingIdentifier()`) |
 | `ScreenAuthorizerInterface` | `Idei\Usim\Contracts` | Evaluates permissions/roles for screens without tight coupling to Spatie or DB |
 | `UnitsServiceInterface` | `Idei\Usim\Contracts` | Contract for organizational units synchronization |
-| `UnitContextResolverInterface` | `Idei\Usim\Contracts` | Resolves active operational unit slugs |
+| `UnitContextResolverInterface` | `Idei\Usim\Contracts` | Resolves active operational unit (`UsimUnit\|UnitRecord\|null`) |
 | `UnitSyncResult` | `Idei\Usim\Contracts` | Readonly, strongly-typed result DTO for unit synchronizations |
+| `LanguageRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for active/fallback languages (`eloquent`, `file`, `memory`, or custom) |
+| `TranslationRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for translation keys & localized values (`eloquent`, `file`, `memory`, or custom) |
+| `UnitRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for organizational units hierarchy (`eloquent`, `file`, `memory`, or custom) |
+| `PermissionRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for guard-scoped permissions (`eloquent`, `file`, `memory`, or custom) |
+| `RoleRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for roles, priority, `home_screen`, and permissions (`eloquent`, `file`, `memory`, or custom) |
+| `UserRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for users, unit roles, lobby state, and extensible `$attributes` |
+| `DeviceRepositoryInterface` | `Idei\Usim\Contracts\Repositories` | Persistence port for hardware devices, unit scopes, roles, and PIN/token pairing |
 
 ### In-Memory Testing with Mocks
 
@@ -1021,19 +1042,20 @@ Because screens authorize via `ScreenAuthorizerInterface`, you can test authoriz
 
 ```php
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
+use Idei\Usim\Screens\Admin\UsersManager;
 use Mockery;
 
 it('authorizes admin via mock authorizer', function () {
-    $user = new User(['id' => 1, 'email' => 'admin@example.com']);
+    $user = new User(['name' => 'Admin', 'email' => 'admin@example.com']);
 
     $authorizer = Mockery::mock(ScreenAuthorizerInterface::class);
-    $authorizer->shouldReceive('can')->with($user, 'users.manage', Mockery::any())->once()->andReturn(true);
+    $authorizer->shouldReceive('can')->with(Mockery::any(), 'admin.users_manager.edit_user', 'main')->once()->andReturn(true);
     app()->instance(ScreenAuthorizerInterface::class, $authorizer);
 
-    $screen = new UsersManager();
-    expect($screen->authorize($user))->toBeTrue();
+    $this->actingAs($user);
+    $screen = app(UsersManager::class);
+    expect($screen->userCan('edit_user', 'main'))->toBeTrue();
 });
 ```
 
@@ -1174,8 +1196,9 @@ The client-side JavaScript (`ui-renderer.js`) handles these calls automatically.
 
 | Command | Description |
 |---|---|
-| `php artisan usim:discover` | Scan screens directory and generate manifest cache |
-| `php artisan usim:install` | Scaffold a complete USIM application (Workbench & Main layouts, shell screens, auth, admin, tests) |
+| `php artisan usim:discover` | Scan app & package screen roots (`ScreenRootRegistry`) and generate manifest cache |
+| `php artisan usim:sync [target]` | Synchronize roles, permissions, units, users, devices, and languages through active repository drivers |
+| `php artisan usim:install` | Install USIM cleanly (config, assets, `InteractsWithUsim` on `User`, active package migrations, entry screens, seed & discover) |
 | `php artisan usim:install --force` | Overwrite existing files |
 | `php artisan usim:screen [Name]` | Scaffold a new Screen (supports `--layout=workbench\|main\|default\|none\|<FQCN>`, `--slots=...`, `--type=basic\|workspace\|modal\|kiosk`, `--visibility=public\|authenticated\|guest`, `--yaml`, `--imperative`, `--request`, `--i18n`, `--test`, `--discover`, `--interactive`) |
 | `php artisan usim:dto [Name]` | Scaffold an immutable USIM `readonly` DTO in `config('usim.dtos_path')` (`app/DTOs`) with automatic `DTO` suffix enforcement (`--model=<Model>`, `--fields=...`, `--except=...`, or all-types showcase when omitted) |
@@ -1186,6 +1209,7 @@ The client-side JavaScript (`ui-renderer.js`) handles these calls automatically.
 | `php artisan vendor:publish --tag=usim-icons` | Publish the standard 80-SVG icon library to `public/vendor/idei/usim/icons/` |
 | `php artisan vendor:publish --tag=usim-docs` | Publish package documentation into `docs/usim/` |
 | `php artisan vendor:publish --tag=usim-assets --force` | Publish updated frontend JS/CSS assets to `public/vendor/idei/usim/` |
+| `php artisan vendor:publish --tag=usim-migrations` | *(Optional)* Publish USIM modular SQL migrations to `database/migrations/usim/` for custom schema inspection |
 
 ### Scaffolding Declarative Workbench & Master-Detail CRUD Screens
 
@@ -1247,74 +1271,47 @@ The `UIChangesCollector` is registered as a **scoped** singleton, ensuring clean
 
 ## Directory Structure
 
-After `usim:install`, your application will have:
+After `usim:install`, your application stays lean and free of duplicated admin screens, models, or framework migrations:
 
 ```
 app/
 ├── Http/Controllers/Api/
-│   └── AuthController.php        # Auth API endpoints
+│   └── AuthController.php           # Auth API endpoints
 ├── Models/
-│   └── User.php                  # With UsimUser, HasRoles, HasApiTokens traits
-├── Services/
-│   ├── Auth/
-│   │   ├── AuthSessionService.php
-│   │   ├── LoginService.php
-│   │   ├── PasswordService.php
-│   │   └── RegisterService.php
-│   └── User/
-│       └── UserService.php       # Full CRUD, role management, email notifications
+│   └── User.php                     # Clean Laravel User + InteractsWithUsim trait
+├── Services/                        # Scaffolded only when repositories.users === 'eloquent'
+│   ├── Auth/                        # Login, Register, Password & Session services
+│   ├── Role/RoleService.php
+│   ├── Units/                       # UnitContextResolver & UsimUnitsService
+│   └── User/                        # UserService & UsimUserService
 └── UI/
-    ├── Components/
-    │   ├── DataTable/
-    │   │   └── UserTableModel.php  # Paginated user table
-    │   └── Modals/
-    │       ├── EditUserDialog.php
-    │       └── RegisterDialog.php
     ├── Layouts/
     │   ├── MainLayout.php               # Classic top-bar layout (extends Idei\Usim\Layout\MainLayout)
     │   ├── WorkbenchLayout.php          # VS Code-style Workbench (extends Idei\Usim\Layout\WorkbenchLayout)
     │   └── workbench-layout.layout.yaml # Customizable declarative Workbench grid & splits
     ├── Navigation/
     │   └── Menus/
-    │       └── MainMenu.php             # Shared navigation provider for Menu, SidebarMenu & SidebarSubmenuPanel
+    │       └── MainMenu.php             # Shared navigation provider ($menu->autoDiscover())
     └── Screens/
         ├── Concerns/
-        │   └── HandlesShellActions.php  # Shared shell handlers (navigation, logout, unit/lang dropdowns)
+        │   └── HandlesShellActions.php  # Shared shell handlers
         ├── Home.php                     # Landing page
         ├── Menu.php                     # Top-bar navigation menu (MainLayout)
+        ├── Registered.php               # Lobby waiting screen
         ├── SidebarMenu.php              # Fixed 52px Activity Bar (WorkbenchLayout)
-        ├── SidebarSubmenuPanel.php      # Collapsible left_panel submenu tree (WorkbenchLayout)
-        ├── StatusBar.php                # Bottom status bar with unit switcher & contextual slots
-        ├── Admin/
-        │   └── UsersManager.php         # User management (admin only)
-        └── Auth/
-            ├── Login.php
-            ├── ForgotPassword.php
-            ├── ResetPassword.php
-            ├── EmailVerified.php
-            └── Profile.php
+        ├── SidebarSubmenuPanel.php      # Collapsible left_panel submenu tree
+        ├── StatusBar.php                # Bottom status bar with unit switcher & slots
+        ├── Auth/                        # Login, Register, Profile, Forgot/ResetPassword, EmailVerified, LegalTerms
+        └── Device/                      # KioskScreen & DevicePairingScreen
 config/
-└── usim.php                      # USIM configuration (includes users.roles)
+└── usim.php                         # USIM configuration (units, roles, permissions, repositories, i18n, navigation)
 database/
-├── migrations/
-│   ├── *_create_temporary_uploads_table.php
-│   ├── *_add_profile_image_to_users_table.php
-│   └── *_add_terms_accepted_at_to_users_table.php
-└── seeders/
-    └── (consumer-defined seeders only; USIM no longer ships package seeders)
-providers/
-└── EventServiceProvider.php
-resources/views/emails/
-├── reset-password.blade.php
-└── verify-email.blade.php
-resources/views/
-└── terms.blade.php
+└── migrations/                      # Only your own app migrations! (USIM migrations load from vendor/idei/usim)
 routes/
-├── api-auth.php                  # Auth API routes
-└── web.php                       # + catch-all route for screens
+└── web.php                          # Catch-all SPA route for USIM screens
 ```
 
-The package itself lives in `vendor/idei/usim/` (or `packages/idei/usim/` during development).
+All built-in Admin Screens (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`), `UsimDevice`, POPO repositories, and modular migrations run directly from `vendor/idei/usim/` (or `packages/idei/usim/` during monorepo development).
 
 ---
 

@@ -21,6 +21,13 @@ use Idei\Usim\Contracts\ImagePlaceholderGeneratorInterface;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
+use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
 use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
@@ -31,13 +38,39 @@ use Idei\Usim\Contracts\UnitsServiceInterface;
 use Idei\Usim\Contracts\UserListingServiceInterface;
 use Idei\Usim\Contracts\UserMutationServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
-use Idei\Usim\Navigation\Discovery\ManifestScreenCandidateSource;
-use Idei\Usim\Navigation\Discovery\ScreenCandidateSourceInterface;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
 use Idei\Usim\Listeners\UsimEventDispatcher;
+use Idei\Usim\Models\UsimDevice;
 use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Navigation\Discovery\ManifestScreenCandidateSource;
+use Idei\Usim\Navigation\Discovery\ScreenCandidateSourceInterface;
+use Idei\Usim\Persistence\Eloquent\EloquentDeviceRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUnitRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
+use Idei\Usim\Persistence\File\PhpFileDeviceRepository;
+use Idei\Usim\Persistence\File\PhpFileLanguageRepository;
+use Idei\Usim\Persistence\File\PhpFilePermissionRepository;
+use Idei\Usim\Persistence\File\PhpFileRoleRepository;
+use Idei\Usim\Persistence\File\PhpFileTranslationRepository;
+use Idei\Usim\Persistence\File\PhpFileUnitRepository;
+use Idei\Usim\Persistence\File\PhpFileUserRepository;
+use Idei\Usim\Persistence\Memory\InMemoryDeviceRepository;
+use Idei\Usim\Persistence\Memory\InMemoryLanguageRepository;
+use Idei\Usim\Persistence\Memory\InMemoryPermissionRepository;
+use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
+use Idei\Usim\Persistence\Memory\InMemoryTranslationRepository;
+use Idei\Usim\Persistence\Memory\InMemoryUnitRepository;
+use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
+use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
+use Idei\Usim\Services\Auth\RepositoryRegisterAction;
 use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
+use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
+use Idei\Usim\Services\Units\UnitsSyncService;
 use Idei\Usim\Support\ComponentDiffer;
 use Idei\Usim\Support\ComponentIdGenerator;
 use Idei\Usim\Support\DeviceSecurityGuard;
@@ -61,6 +94,7 @@ use Idei\Usim\Sync\Handlers\UnitSyncHandler;
 use Idei\Usim\Sync\Handlers\UserSyncHandler;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Octane\Events\RequestReceived;
 
@@ -101,19 +135,115 @@ class UsimServiceProvider extends ServiceProvider
 
         $this->app->singleton(MethodParameterResolver::class);
 
-        $this->app->singleton(TranslationService::class, function ($app) {
+        $this->app->scoped(LanguageRepositoryInterface::class, function ($app): LanguageRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.languages', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentLanguageRepository::class),
+                'file', 'php' => $app->make(PhpFileLanguageRepository::class),
+                'memory' => new InMemoryLanguageRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentLanguageRepository::class),
+            };
+        });
+
+        $this->app->scoped(TranslationRepositoryInterface::class, function ($app): TranslationRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.translations', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentTranslationRepository::class),
+                'file', 'php' => new PhpFileTranslationRepository($app->make(LanguageRepositoryInterface::class)),
+                'memory' => new InMemoryTranslationRepository($app->make(LanguageRepositoryInterface::class)),
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentTranslationRepository::class),
+            };
+        });
+
+        $this->app->scoped(UnitRepositoryInterface::class, function ($app): UnitRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.units', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentUnitRepository::class),
+                'file', 'php' => $app->make(PhpFileUnitRepository::class),
+                'memory' => new InMemoryUnitRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentUnitRepository::class),
+            };
+        });
+
+        $this->app->scoped(PermissionRepositoryInterface::class, function ($app): PermissionRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.permissions', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentPermissionRepository::class),
+                'file', 'php' => $app->make(PhpFilePermissionRepository::class),
+                'memory' => new InMemoryPermissionRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentPermissionRepository::class),
+            };
+        });
+
+        $this->app->scoped(RoleRepositoryInterface::class, function ($app): RoleRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.roles', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentRoleRepository::class),
+                'file', 'php' => new PhpFileRoleRepository($app->make(PermissionRepositoryInterface::class)),
+                'memory' => new InMemoryRoleRepository($app->make(PermissionRepositoryInterface::class)),
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentRoleRepository::class),
+            };
+        });
+
+        $this->app->scoped(UserRepositoryInterface::class, function ($app): UserRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.users', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentUserRepository::class),
+                'file', 'php' => new PhpFileUserRepository($app->make(RoleRepositoryInterface::class)),
+                'memory' => new InMemoryUserRepository($app->make(RoleRepositoryInterface::class)),
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentUserRepository::class),
+            };
+        });
+
+        $this->app->scoped(DeviceRepositoryInterface::class, function ($app): DeviceRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.devices', 'eloquent');
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentDeviceRepository::class),
+                'file', 'php' => new PhpFileDeviceRepository(
+                    $app->make(UnitRepositoryInterface::class),
+                    $app->make(RoleRepositoryInterface::class),
+                ),
+                'memory' => new InMemoryDeviceRepository(
+                    $app->make(UnitRepositoryInterface::class),
+                    $app->make(RoleRepositoryInterface::class),
+                ),
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentDeviceRepository::class),
+            };
+        });
+
+        $this->app->scoped(TranslationService::class, function ($app) {
             return new TranslationService(
                 $app->make(TranslationKeyManager::class),
                 $app->make(TranslationDatasetQuery::class),
-                $app->make(TranslationValueResolver::class)
+                $app->make(TranslationValueResolver::class),
+                $app->make(LanguageRepositoryInterface::class),
+                $app->make(TranslationRepositoryInterface::class),
             );
         });
 
         $this->app->singleton(UsimTranslatorInterface::class, function ($app) {
-            return new UsimTranslator(
-                $app->make('translator'),
-                $app->bound(TranslationService::class) ? $app->make(TranslationService::class) : null
-            );
+            return new UsimTranslator($app->make('translator'));
         });
 
         $this->app->alias(UsimTranslatorInterface::class, UsimTranslator::class);
@@ -146,19 +276,23 @@ class UsimServiceProvider extends ServiceProvider
             ManifestScreenCandidateSource::class
         );
 
-        if (class_exists('App\\Services\\Units\\UnitContextResolver')) {
-            $this->app->bind(
-                UnitContextResolverInterface::class,
-                'App\\Services\\Units\\UnitContextResolver'
-            );
-        }
+        $this->app->scoped(UnitContextResolverInterface::class, function ($app): UnitContextResolverInterface {
+            $unitsDriver = $app['config']->get('usim.repositories.units', 'eloquent');
+            if (($unitsDriver === 'eloquent' || $unitsDriver === null || $unitsDriver === '')
+                && class_exists('App\\Services\\Units\\UnitContextResolver')
+            ) {
+                return $app->make('App\\Services\\Units\\UnitContextResolver');
+            }
 
-        if (class_exists('App\\Services\\Units\\UnitsService')) {
-            $this->app->bind(
-                UnitsServiceInterface::class,
-                'App\\Services\\Units\\UnitsService'
-            );
-        }
+            return $app->make(RepositoryUnitContextResolver::class);
+        });
+
+        $this->app->bind(
+            UnitsServiceInterface::class,
+            class_exists('App\\Services\\Units\\UnitsService')
+                ? 'App\\Services\\Units\\UnitsService'
+                : UnitsSyncService::class
+        );
 
         if (class_exists('App\\Services\\Auth\\LoginService')) {
             $this->app->bind(
@@ -167,12 +301,16 @@ class UsimServiceProvider extends ServiceProvider
             );
         }
 
-        if (class_exists('App\\Services\\Auth\\RegisterService')) {
-            $this->app->bind(
-                RegisterActionInterface::class,
-                'App\\Services\\Auth\\RegisterService'
-            );
-        }
+        $this->app->scoped(RegisterActionInterface::class, function ($app): RegisterActionInterface {
+            $usersDriver = $app['config']->get('usim.repositories.users', 'eloquent');
+            if (($usersDriver === 'eloquent' || $usersDriver === null || $usersDriver === '')
+                && class_exists('App\\Services\\Auth\\RegisterService')
+            ) {
+                return $app->make('App\\Services\\Auth\\RegisterService');
+            }
+
+            return $app->make(RepositoryRegisterAction::class);
+        });
 
         if (class_exists('App\\Services\\Auth\\PasswordResetAction')) {
             $this->app->bind(
@@ -195,7 +333,7 @@ class UsimServiceProvider extends ServiceProvider
             );
         }
 
-        $this->app->singleton(DeviceSecurityGuardInterface::class, function ($app) {
+        $this->app->scoped(DeviceSecurityGuardInterface::class, function ($app): DeviceSecurityGuardInterface {
             if (class_exists('App\\Services\\Device\\DeviceSecurityGuard')) {
                 return $app->make('App\\Services\\Device\\DeviceSecurityGuard');
             }
@@ -221,7 +359,7 @@ class UsimServiceProvider extends ServiceProvider
 
         $this->app->singleton(CrudSchemaInspector::class, static function ($app): CrudSchemaInspector {
             return new CrudSchemaInspector(
-                filesystem: $app->make(\Illuminate\Filesystem\Filesystem::class),
+                filesystem: $app->make(Filesystem::class),
                 fieldParser: $app->make(FieldSpecificationParser::class),
                 widgets: $app->make(CrudWidgetRegistry::class),
             );
@@ -258,8 +396,12 @@ class UsimServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'usim');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'usim');
+        $this->registerDriverMigrations();
 
         if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__.'/../database/migrations' => database_path('migrations/usim'),
+            ], 'usim-migrations');
             $this->publishes([
                 __DIR__.'/../resources/assets' => public_path('vendor/idei/usim'),
             ], 'usim-assets');
@@ -309,13 +451,31 @@ class UsimServiceProvider extends ServiceProvider
         $this->injectUsimAuthGuards();
     }
 
+    private function registerDriverMigrations(): void
+    {
+        if (! (bool) config('usim.migrations.enabled', true)) {
+            return;
+        }
+
+        $rawRepos = config('usim.repositories', []);
+        $repos = is_array($rawRepos) ? $rawRepos : [];
+        $paths = PackageMigrationPathResolver::resolve(__DIR__.'/../database/migrations', $repos);
+
+        if ($paths !== []) {
+            $this->loadMigrationsFrom($paths);
+        }
+    }
+
     /**
      * Inyecta los Guards y Providers necesarios para los Actores Polimórficos de USIM
      * sin modificar el archivo físico config/auth.php del usuario.
      */
     protected function injectUsimAuthGuards(): void
     {
-        $deviceClass = config('usim.models.device', '\\App\\Models\\Device');
+        $configured = config('usim.models.device', UsimDevice::class);
+        $deviceClass = is_string($configured) && class_exists($configured)
+            ? $configured
+            : UsimDevice::class;
 
         config([
             'auth.providers.devices' => [

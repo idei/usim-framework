@@ -1,25 +1,32 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Admin\UsersManager;
 use App\UI\Screens\Auth\Login;
 use App\UI\Screens\Menu;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Support\UIIdGenerator;
+use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
 
 beforeEach(function () {
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
 });
 
 it('updates user menu on successful SPA login and handles login_failed without redirect', function () {
+    /** @var TestCase $this */
     Auth::logout();
-    \Idei\Usim\Support\UIStateManager::clearClientCurrentScreen();
-    \Idei\Usim\Support\UIStateManager::clearClientActiveModal();
+    UIStateManager::clearClientCurrentScreen();
+    UIStateManager::clearClientActiveModal();
 
     // Create admin user for testing login
-    $mainUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'main']);
+    $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main']);
+    /** @var User $admin */
     $admin = User::factory()->create([
         'name' => 'Super Admin Tester',
-        'email' => 'admin.spa.' . uniqid() . '@example.com',
+        'email' => 'admin.spa.'.uniqid().'@example.com',
         'password' => bcrypt('secret1234'),
     ]);
     $admin->usimUnits()->sync([$mainUnit->id]);
@@ -29,7 +36,7 @@ it('updates user menu on successful SPA login and handles login_failed without r
 
     // 1. Initial menu load (guest state)
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
-    $userMenuId = \Idei\Usim\Support\UIIdGenerator::generateFromName(Menu::class, 'user_menu');
+    $userMenuId = UIIdGenerator::generateFromName(Menu::class, 'user_menu');
     $initialMenu = $ui->component('user_menu')->data();
     expect($initialMenu['trigger']['label'] ?? '')->toBe('⚙️');
 
