@@ -43,9 +43,10 @@ class Home extends Screen
             ->width(Size::full())
             ->plain();
 
-        // 1. Hero section
+        // 1. Hero section (clean, no auth buttons — auth lives in the top bar)
         $hero = UI::container('landing_hero')
             ->flexColumn()
+            ->alignItems('flex-start')
             ->gap(Spacing::md())
             ->padding(Spacing::lg())
             ->width(Size::full())
@@ -57,12 +58,13 @@ class Home extends Screen
                 ->icon('sparkles', Align::LEFT)
                 ->pill()
                 ->info()
-                ->size(TextSize::SMALL)
+                ->size(TextSize::MEDIUM)
         );
 
         $hero->add(
             UI::newLabel('landing_title')
-                ->text($config->appName)
+                ->text('# '.$config->appName)
+                ->markdown()
                 ->size(TextSize::XL)
                 ->bold()
         );
@@ -70,37 +72,15 @@ class Home extends Screen
         $hero->add(
             UI::newLabel('landing_lead')
                 ->text(t('landing.lead'))
-                ->secondary()
+                ->markdown()
+                ->size(TextSize::LARGE)
         );
 
-        $heroActions = UI::container('landing_hero_actions')
-            ->flexRow()
-            ->flexWrap('wrap')
-            ->gap(Spacing::sm())
-            ->plain();
-
-        $heroActions->add(
-            UI::button('btn_open_login')
-                ->label(t('landing.actions.login'))
-                ->icon('login', Align::LEFT)
-                ->style('primary')
-                ->action('open_login')
-        );
-
-        $heroActions->add(
-            UI::button('btn_open_register')
-                ->label(t('landing.actions.register'))
-                ->icon('user', Align::LEFT)
-                ->style('secondary')
-                ->action('open_register')
-        );
-
-        $hero->add($heroActions);
         $container->add($hero);
 
         // 2. Core capabilities summary (3 responsive cards)
         $highlights = UI::container('landing_highlights')
-            ->grid('repeat(auto-fit, minmax(240px, 1fr))')
+            ->grid('repeat(auto-fit, minmax(260px, 1fr))')
             ->gap(Spacing::md())
             ->width(Size::full())
             ->plain();
@@ -140,14 +120,15 @@ class Home extends Screen
             UI::newLabel('landing_guide_title')
                 ->text(t('landing.guide.title'))
                 ->icon('bolt', Align::LEFT)
-                ->size(TextSize::LARGE)
+                ->size(TextSize::XL)
                 ->bold()
         );
 
         $playbook->add(
             UI::newLabel('landing_guide_subtitle')
                 ->text(t('landing.guide.subtitle'))
-                ->secondary()
+                ->markdown()
+                ->size(TextSize::LARGE)
         );
 
         $topicTabs = UI::container('landing_topic_tabs')
@@ -159,6 +140,7 @@ class Home extends Screen
         $this->btn_topic_users = UI::button('btn_topic_users')
             ->label(t('landing.tabs.users'))
             ->icon('users', Align::LEFT)
+            ->size(TextSize::MEDIUM)
             ->style($activeTopic === 'users' ? 'primary' : 'secondary')
             ->active($activeTopic === 'users')
             ->action('select_topic', ['topic' => 'users']);
@@ -166,6 +148,7 @@ class Home extends Screen
         $this->btn_topic_cruds = UI::button('btn_topic_cruds')
             ->label(t('landing.tabs.cruds'))
             ->icon('database', Align::LEFT)
+            ->size(TextSize::MEDIUM)
             ->style($activeTopic === 'cruds' ? 'primary' : 'secondary')
             ->active($activeTopic === 'cruds')
             ->action('select_topic', ['topic' => 'cruds']);
@@ -173,6 +156,7 @@ class Home extends Screen
         $this->btn_topic_platform = UI::button('btn_topic_platform')
             ->label(t('landing.tabs.platform'))
             ->icon('shield-check', Align::LEFT)
+            ->size(TextSize::MEDIUM)
             ->style($activeTopic === 'platform' ? 'primary' : 'secondary')
             ->active($activeTopic === 'platform')
             ->action('select_topic', ['topic' => 'platform']);
@@ -217,36 +201,28 @@ class Home extends Screen
         ]);
     }
 
-    public function onOpenLogin(): void
-    {
-        $this->redirect('/auth/login');
-    }
-
-    public function onOpenRegister(): void
-    {
-        $this->redirect('/auth/register');
-    }
-
     private function buildHighlightCard(string $id, string $icon, string $title, string $description): Container
     {
         $card = UI::container($id)
             ->flexColumn()
+            ->alignItems('flex-start')
             ->gap(Spacing::sm())
-            ->padding(Spacing::md())
+            ->padding(Spacing::lg())
             ->card();
 
         $card->add(
             UI::newLabel($id.'_title')
                 ->text($title)
                 ->icon($icon, Align::LEFT)
+                ->size(TextSize::LARGE)
                 ->bold()
         );
 
         $card->add(
             UI::newLabel($id.'_desc')
                 ->text($description)
-                ->secondary()
-                ->size(TextSize::SMALL)
+                ->markdown()
+                ->size(TextSize::MEDIUM)
         );
 
         return $card;

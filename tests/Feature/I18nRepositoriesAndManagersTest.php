@@ -378,3 +378,29 @@ it('serves LanguagesManager and TranslateManager natively from idei/usim and hon
     ]);
     expect($deduplicated)->toBe(['App\\UI\\Screens\\Admin\\LanguagesManager']);
 });
+
+it('orders languages with fallback first, then active alphabetically, then inactive alphabetically', function (): void {
+    $repo = new InMemoryLanguageRepository([
+        new LanguageRecord(code: 'pt', name: 'Portuguese', isActive: false, isFallback: false),
+        new LanguageRecord(code: 'de', name: 'German', isActive: true, isFallback: false),
+        new LanguageRecord(code: 'ar', name: 'Arabic', isActive: false, isFallback: false),
+        new LanguageRecord(code: 'es', name: 'Spanish', isActive: true, isFallback: true),
+        new LanguageRecord(code: 'fr', name: 'French', isActive: true, isFallback: false),
+        new LanguageRecord(code: 'it', name: 'Italian', isActive: false, isFallback: false),
+        new LanguageRecord(code: 'en', name: 'English', isActive: true, isFallback: false),
+    ]);
+
+    $service = new LanguageMasterDetailService($repo);
+
+    $orderedCodes = $service->list()->map(fn ($item) => $item->id)->values()->all();
+
+    expect($orderedCodes)->toBe([
+        'es', // Fallback first
+        'en', // Active (English)
+        'fr', // Active (French)
+        'de', // Active (German)
+        'ar', // Inactive (Arabic)
+        'it', // Inactive (Italian)
+        'pt', // Inactive (Portuguese)
+    ]);
+});

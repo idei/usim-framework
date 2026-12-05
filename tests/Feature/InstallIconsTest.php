@@ -81,7 +81,7 @@ it('publishes all 83 standard SVG icons on clean install and exposes them via Us
             },
         );
 
-        expect($expectedCount)->toBe(83)
+        expect($expectedCount)->toBe(84)
             ->and(File::isDirectory($publishedDir))->toBeTrue()
             ->and(count(File::files($publishedDir)))->toBe($expectedCount)
             ->and(collect($lines)->some(fn (string $l): bool => str_contains($l, "Published {$expectedCount} USIM SVG icons")))->toBeTrue()
@@ -93,7 +93,8 @@ it('publishes all 83 standard SVG icons on clean install and exposes them via Us
             ->and($manifest['home'] ?? null)->toBe('/vendor/idei/usim/icons/home.svg')
             ->and($manifest['settings'] ?? null)->toBe('/vendor/idei/usim/icons/settings.svg')
             ->and($manifest['moon'] ?? null)->toBe('/vendor/idei/usim/icons/moon.svg')
-            ->and($manifest['sun'] ?? null)->toBe('/vendor/idei/usim/icons/sun.svg');
+            ->and($manifest['sun'] ?? null)->toBe('/vendor/idei/usim/icons/sun.svg')
+            ->and($manifest['globe'] ?? null)->toBe('/vendor/idei/usim/icons/globe.svg');
 
         foreach (File::files($sourceDir) as $svgFile) {
             $iconName = strtolower($svgFile->getFilenameWithoutExtension());
@@ -387,8 +388,8 @@ it('handles empty and fully preexisting target icon directories cleanly on reins
             },
         );
 
-        expect(count(File::files($publishedDir)))->toBe(83)
-            ->and(collect($emptyDirLines)->some(fn (string $l): bool => str_contains($l, 'Published 83 USIM SVG icons')))->toBeTrue();
+        expect(count(File::files($publishedDir)))->toBe(84)
+            ->and(collect($emptyDirLines)->some(fn (string $l): bool => str_contains($l, 'Published 84 USIM SVG icons')))->toBeTrue();
 
         // Case 2: Fully preexisting directory without --force
         $alreadyPresentLines = [];
@@ -404,7 +405,7 @@ it('handles empty and fully preexisting target icon directories cleanly on reins
             },
         );
 
-        expect(collect($alreadyPresentLines)->some(fn (string $l): bool => str_contains($l, 'All 83 USIM SVG icons already published')))->toBeTrue();
+        expect(collect($alreadyPresentLines)->some(fn (string $l): bool => str_contains($l, 'All 84 USIM SVG icons already published')))->toBeTrue();
     } finally {
         File::deleteDirectory($publishedDir);
         if ($existedBefore && File::isDirectory($backupDir)) {

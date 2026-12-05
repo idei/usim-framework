@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v3.1.1)
+- **Missing `globe` SVG icon for `LanguagesManager` (`resources/icons/globe.svg`, `content-render.js`, `docs/ICONS_GUIDE.md`)**:
+  - Added `globe.svg` to the standard publishable icon library (now **84 SVG icons**) and added `globe: '🌐'` to the client-side Unicode fallback map in `content-render.js` so `LanguagesManager` renders its icon consistently whether icons are published or skipped.
+- **Installation `Home` typography and layout polish (`stubs/screens/HomeStub.php.stub`, `stubs/views/landing.blade.php`, `stubs/lang/{es,en}/landing.php`)**:
+  - Removed redundant *Sign in* and *Create account* buttons from the hero section (already available in the top bar).
+  - Fixed stretched hero badge (`alignItems('flex-start')`) and removed unintended secondary-label box styling on body copy, enabling `NewLabel::markdown()` and larger typography across the hero, capability cards, and developer playbook code blocks.
+
+### Changed (v3.1.1)
+- **Deterministic Language List Ordering (`LanguageMasterDetailService::list()`)**:
+  - Sorted languages consistently across all repository drivers (`eloquent`, `file`, `memory`): fallback language first, followed by active languages in alphabetical order, and inactive languages last in alphabetical order (covered by `tests/Feature/I18nRepositoriesAndManagersTest.php`).
+
 ### Added (v3.1.0)
 - **Automatic SVG Icon Library Publication in `php artisan usim:install` (`InstallCommand`, `InstallWorkflowBuilder`, `InstallScaffoldingManager`)**:
   - Integrated `bootstrap.publish-icons` into the `usim:install` workflow right after `bootstrap.publish-assets`, automatically detecting the `usim-icons` publish tag (`ServiceProvider::pathsToPublish(null, 'usim-icons')`) and publishing all **83 standard SVG icons** to `public/vendor/idei/usim/icons/`.

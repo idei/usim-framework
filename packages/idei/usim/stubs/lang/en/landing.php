@@ -4,18 +4,14 @@
 
 return [
     'badge' => 'USIM ready to build',
-    'lead' => 'Your Laravel application is set up with server-driven UI, a Vendor-First Admin Suite, multi-unit scoping, live i18n, device pairing, and the standard SVG icon library. Explore below how to adapt USIM to your domain.',
-    'actions' => [
-        'login' => 'Sign in',
-        'register' => 'Create account',
-    ],
+    'lead' => 'Your Laravel application is set up with **server-driven UI**, a **Vendor-First Admin Suite**, multi-unit scoping, live i18n, device pairing, and **83 standard SVG icons**. Explore below how to adapt USIM to your domain.',
     'highlights' => [
         'users_title' => 'Users your way',
-        'users_text' => 'Extend App\Models\User with InteractsWithUsim or plug in an existing user table or custom repository.',
+        'users_text' => 'Extend `App\\Models\\User` with `InteractsWithUsim` or plug in an existing user table or custom repository.',
         'cruds_title' => 'CRUDs & relations in seconds',
-        'cruds_text' => 'Scaffold Master-Detail screens from Eloquent models or DTOs with User, Device, and domain relations.',
+        'cruds_text' => 'Scaffold Master-Detail screens from Eloquent models or DTOs with `User`, `Device`, and domain relations.',
         'platform_title' => 'Units, i18n, devices & RBAC',
-        'platform_text' => 'Configure organizational units, languages, PIN/Kiosk devices, and Screen-level permissions out of the box.',
+        'platform_text' => 'Configure organizational units, languages, PIN/Kiosk devices, and Screen-level permissions from `config/usim.php` and built-in managers.',
     ],
     'guide' => [
         'title' => 'Developer quickstart playbook',

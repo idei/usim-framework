@@ -4,18 +4,14 @@
 
 return [
     'badge' => 'USIM listo para construir',
-    'lead' => 'Tu aplicación Laravel ya cuenta con arquitectura server-driven, suite administrativa Vendor-First, multi-unidades, i18n, dispositivos y biblioteca de íconos SVG. Explora abajo cómo adaptar USIM a tu dominio.',
-    'actions' => [
-        'login' => 'Iniciar sesión',
-        'register' => 'Crear cuenta',
-    ],
+    'lead' => 'Tu aplicación Laravel ya cuenta con arquitectura **server-driven**, suite administrativa **Vendor-First**, multi-unidades, i18n, dispositivos y biblioteca de **83 íconos SVG**. Explora abajo cómo adaptar USIM a tu dominio.',
     'highlights' => [
         'users_title' => 'Usuarios a tu medida',
-        'users_text' => 'Extiende App\Models\User con InteractsWithUsim o conecta tu tabla/repositorio de usuarios existente.',
+        'users_text' => 'Extiende `App\\Models\\User` con `InteractsWithUsim` o conecta tu tabla/repositorio de usuarios existente.',
         'cruds_title' => 'CRUDs y relaciones en segundos',
-        'cruds_text' => 'Genera pantallas Master-Detail desde modelos Eloquent o DTOs con relaciones a User, Device y otras entidades.',
+        'cruds_text' => 'Genera pantallas Master-Detail desde modelos Eloquent o DTOs con relaciones a `User`, `Device` y otras entidades.',
         'platform_title' => 'Unidades, idiomas, dispositivos y RBAC',
-        'platform_text' => 'Gestiona unidades, traducciones, dispositivos PIN/Kiosk y permisos por pantalla desde config y los managers integrados.',
+        'platform_text' => 'Gestiona unidades, traducciones, dispositivos PIN/Kiosk y permisos por pantalla desde `config/usim.php` y los managers integrados.',
     ],
     'guide' => [
         'title' => 'Guía rápida para el desarrollador',

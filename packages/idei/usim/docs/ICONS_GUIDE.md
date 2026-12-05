@@ -8,7 +8,7 @@ El cliente web adapta automáticamente tamaño, color, contraste y modo *icon-on
 
 ## 1. Publicación Automática en `usim:install` y Biblioteca Estándar (`usim-icons`)
 
-El paquete `idei/usim` incluye una biblioteca estándar de **83 íconos SVG vectoriales** pensados para ser coloreables mediante CSS.
+El paquete `idei/usim` incluye una biblioteca estándar de **84 íconos SVG vectoriales** pensados para ser coloreables mediante CSS.
 
 Al ejecutar la instalación normal de USIM:
 
@@ -16,7 +16,7 @@ Al ejecutar la instalación normal de USIM:
 php artisan usim:install
 ```
 
-El instalador **publica automáticamente** los 83 archivos `.svg` en:
+El instalador **publica automáticamente** los 84 archivos `.svg` en:
 
 ```text
 public/vendor/idei/usim/icons/
@@ -124,7 +124,7 @@ A partir de esta versión **se eliminaron** los métodos y claves de contrato `i
 
 ---
 
-## 4. Biblioteca de Íconos Estándar (83 íconos)
+## 4. Biblioteca de Íconos Estándar (84 íconos)
 
 Todos los archivos viven en `packages/idei/usim/resources/icons/{nombre}.svg` y se publican en `public/vendor/idei/usim/icons/{nombre}.svg`:
 
@@ -135,7 +135,7 @@ Todos los archivos viven en `packages/idei/usim/resources/icons/{nombre}.svg` y 
 | **Acciones y Productividad** | `plus`, `minus`, `edit`, `trash`, `save`, `copy`, `download`, `upload`, `share`, `print`, `pin`, `bookmark`, `tag`, `history`, `undo`, `redo`, `send` |
 | **Colaboración y Mensajería** | `message-square` (alias: `chat`), `mail` |
 | **Seguridad, Identidad y Passkeys** | `shield`, `shield-check`, `user`, `users`, `lock`, `unlock`, `key`, `login`, `logout`, `eye`, `eye-off` |
-| **Dispositivos, Cloud y Datos** | `monitor`, `smartphone`, `cloud`, `cloud-off`, `database`, `file`, `folder` |
+| **Dispositivos, Cloud y Datos** | `monitor`, `smartphone`, `globe`, `cloud`, `cloud-off`, `database`, `file`, `folder` |
 | **Negocio, Feedback y Estados** | `credit-card`, `crown`, `mic`, `check`, `check-circle`, `close`, `info`, `warning`, `alert-circle`, `error`, `help`, `loader`, `bell`, `star`, `heart`, `bolt`, `calendar`, `clock`, `sun`, `moon` |
 
 ---

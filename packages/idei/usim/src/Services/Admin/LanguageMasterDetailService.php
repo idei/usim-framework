@@ -39,17 +39,22 @@ class LanguageMasterDetailService implements CreatableDetail, DeletableDetail, D
     public function list(string $search = '', array $context = []): Collection
     {
         $term = mb_strtolower(trim($search));
-        $items = [];
+        $languages = [];
 
         foreach ($this->repository->all(activeOnly: false) as $language) {
             if ($term !== '' && ! $this->matchesSearch($language, $term)) {
                 continue;
             }
 
-            $items[] = $this->toListItem($language);
+            $languages[] = $language;
         }
 
-        return collect($items);
+        usort($languages, fn (LanguageRecord $a, LanguageRecord $b): int => $this->compareLanguages($a, $b));
+
+        return collect(array_map(
+            fn (LanguageRecord $language): ListItemDTO => $this->toListItem($language),
+            $languages,
+        ));
     }
 
     public function findDetail(int|string $id): ?LanguageDetailDTO
@@ -254,6 +259,23 @@ class LanguageMasterDetailService implements CreatableDetail, DeletableDetail, D
         }
 
         return $errors;
+    }
+
+    protected function compareLanguages(LanguageRecord $a, LanguageRecord $b): int
+    {
+        $rankA = $a->isFallback ? 0 : ($a->isActive ? 1 : 2);
+        $rankB = $b->isFallback ? 0 : ($b->isActive ? 1 : 2);
+
+        if ($rankA !== $rankB) {
+            return $rankA <=> $rankB;
+        }
+
+        $nameComparison = strcmp(mb_strtolower($a->name), mb_strtolower($b->name));
+        if ($nameComparison !== 0) {
+            return $nameComparison;
+        }
+
+        return strcmp(mb_strtolower($a->code), mb_strtolower($b->code));
     }
 
     protected function matchesSearch(LanguageRecord $language, string $term): bool

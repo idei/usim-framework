@@ -34,73 +34,75 @@
 
         .wf-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 1rem;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 1.25rem;
         }
 
         .wf-card {
             background: var(--wf-surface);
             border: 1px solid var(--wf-border);
-            border-radius: 10px;
-            padding: 1.1rem 1.2rem;
+            border-radius: 12px;
+            padding: 1.35rem 1.45rem;
             display: flex;
             flex-direction: column;
-            gap: 0.75rem;
+            gap: 0.9rem;
         }
 
         .wf-card-tag {
             display: inline-block;
             align-self: flex-start;
-            font-size: 0.72rem;
+            font-size: 0.82rem;
             font-weight: 600;
             letter-spacing: 0.04em;
             text-transform: uppercase;
             color: var(--wf-accent);
             background: var(--wf-badge-bg);
-            padding: 0.2rem 0.55rem;
+            padding: 0.28rem 0.7rem;
             border-radius: 999px;
         }
 
         .wf-card h3 {
             margin: 0;
-            font-size: 1.02rem;
+            font-size: 1.24rem;
             font-weight: 600;
+            line-height: 1.3;
             color: var(--wf-text);
         }
 
         .wf-card p {
             margin: 0;
-            font-size: 0.9rem;
-            line-height: 1.48;
+            font-size: 1.04rem;
+            line-height: 1.58;
             color: var(--wf-muted);
         }
 
         .wf-code {
             margin: 0;
-            padding: 0.85rem 1rem;
-            border-radius: 8px;
+            padding: 1.05rem 1.2rem;
+            border-radius: 10px;
             background: var(--wf-code-bg);
             color: var(--wf-code-text);
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.8rem;
-            line-height: 1.5;
+            font-size: 0.92rem;
+            line-height: 1.6;
             overflow-x: auto;
             white-space: pre;
         }
 
         .wf-tips {
             margin: 0;
-            padding-left: 1.15rem;
+            padding-left: 1.25rem;
             display: flex;
             flex-direction: column;
-            gap: 0.35rem;
-            font-size: 0.86rem;
+            gap: 0.45rem;
+            font-size: 0.98rem;
+            line-height: 1.52;
             color: var(--wf-muted);
         }
 
         .wf-tips code {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 0.82rem;
+            font-size: 0.9rem;
             color: var(--wf-accent);
         }
     </style>

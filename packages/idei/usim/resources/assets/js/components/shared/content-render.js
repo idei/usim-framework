@@ -73,6 +73,7 @@
         minimize: '🗕',
         monitor: '🖥️',
         smartphone: '📱',
+        globe: '🌐',
         pin: '📌',
         bookmark: '🔖',
         tag: '🏷️',
