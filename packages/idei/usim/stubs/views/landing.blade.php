@@ -1,256 +1,229 @@
+@php
+    $activeTopic = in_array($topic ?? 'users', ['users', 'cruds', 'platform'], true)
+        ? ($topic ?? 'users')
+        : 'users';
+@endphp
+
 <div class="wf">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
-
         .wf {
-            --bg: #0b1220;
-            --bg-soft: #121c31;
-            --surface: rgba(14, 23, 40, 0.86);
-            --surface-strong: #101a2d;
-            --border: rgba(133, 157, 198, 0.085);
-            --text: #eef3ff;
-            --muted: #b2c0dd;
-            --accent: #4fc3f7;
-            --accent-strong: #1e88e5;
-            --ok: #2ec4b6;
-            position: relative;
-            overflow: hidden;
-            padding: clamp(0.5rem, 0.5vw, 0.5rem);
-            color: var(--text);
-            transition: background 0.25s ease, color 0.25s ease;
-            font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+            --wf-surface: rgba(15, 23, 42, 0.55);
+            --wf-code-bg: rgba(2, 6, 23, 0.78);
+            --wf-border: rgba(148, 163, 184, 0.2);
+            --wf-text: #e2e8f0;
+            --wf-muted: #94a3b8;
+            --wf-accent: #38bdf8;
+            --wf-badge-bg: rgba(56, 189, 248, 0.14);
+            --wf-code-text: #bae6fd;
+            color: var(--wf-text);
+            font-family: inherit;
         }
 
         .wf[data-theme="light"],
         html[data-theme="light"] .wf,
         body[data-theme="light"] .wf {
-            --bg: #f4f8ff;
-            --bg-soft: #eaf1fb;
-            --surface: rgba(255, 255, 255, 0.84);
-            --surface-strong: #ffffff;
-            --border: rgba(89, 117, 157, 0.28);
-            --text: #11203a;
-            --muted: #455d82;
-            --accent: #1976d2;
-            --accent-strong: #0d47a1;
-            --ok: #00796b;
+            --wf-surface: #f8fafc;
+            --wf-code-bg: #0f172a;
+            --wf-border: rgba(15, 23, 42, 0.12);
+            --wf-text: #0f172a;
+            --wf-muted: #475569;
+            --wf-accent: #0284c7;
+            --wf-badge-bg: rgba(2, 132, 199, 0.1);
+            --wf-code-text: #e0f2fe;
         }
 
-        .landing-shell {
-            max-width: 1280px;
-            margin: 0 auto;
-        }
-
-        .landing {
+        .wf-grid {
             display: grid;
-            grid-template-columns: 1.2fr 0.8fr;
-            gap: clamp(1.25rem, 1vw, 1rem);
-            background: var(--surface);
-            backdrop-filter: blur(8px);
-            border: 1px solid var(--border);
-            padding: clamp(1.25rem, 3vw, 2.25rem);
-            box-shadow: 0 30px 80px rgba(4, 10, 20, 0.28);
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1rem;
         }
 
-        .eyebrow {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            padding: 0.4rem 0.7rem;
-            border: 1px solid var(--border);
-            border-radius: 999px;
-            font-size: 0.78rem;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: var(--muted);
-            background: rgba(255, 255, 255, 0.04);
-            margin-bottom: 1rem;
-        }
-
-        .dot {
-            width: 0.5rem;
-            height: 0.5rem;
-            border-radius: 50%;
-            background: var(--ok);
-            box-shadow: 0 0 0 5px rgba(46, 196, 182, 0.18);
-            flex: 0 0 auto;
-        }
-
-        .hero-title {
-            margin: 0;
-            font-family: "Space Grotesk", "Segoe UI", sans-serif;
-            font-size: clamp(2rem, 4vw, 2.1rem);
-            line-height: 1.05;
-            letter-spacing: -0.025em;
-        }
-
-        .hero-lead {
-            margin: 1rem 0 0;
-            max-width: 62ch;
-            font-size: clamp(1rem, 1.8vw, 1.14rem);
-            line-height: 1.4;
-            color: var(--muted);
-        }
-
-        .actions {
+        .wf-card {
+            background: var(--wf-surface);
+            border: 1px solid var(--wf-border);
+            border-radius: 10px;
+            padding: 1.1rem 1.2rem;
             display: flex;
-            flex-wrap: wrap;
+            flex-direction: column;
             gap: 0.75rem;
-            margin-top: 1.4rem;
         }
 
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 8px;
-            padding: 0.72rem 0.72rem;
-            border: 1px solid transparent;
-            text-decoration: none;
+        .wf-card-tag {
+            display: inline-block;
+            align-self: flex-start;
+            font-size: 0.72rem;
             font-weight: 600;
-            font-size: 0.94rem;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
-            color: #fff;
-            box-shadow: 0 12px 28px rgba(25, 118, 210, 0.34);
-        }
-
-        .btn-secondary {
-            border-color: var(--border);
-            color: var(--text);
-            background: rgba(255, 255, 255, 0.06);
-        }
-
-        .highlights {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 0.7rem;
-            margin-top: 1.4rem;
-        }
-
-        .chip {
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 0.7rem;
-            background: rgba(255, 255, 255, 0.03);
-        }
-
-        .chip strong {
-            display: block;
-            font-family: "Space Grotesk", "Segoe UI", sans-serif;
-            font-size: 0.98rem;
-            margin-bottom: 0.15rem;
-        }
-
-        .chip span {
-            color: var(--muted);
-            font-size: 0.86rem;
-            line-height: 1.45;
-        }
-
-        .panel {
-            background: var(--surface-strong);
-            border: 1px solid var(--border);
-            padding: 1rem;
-            display: grid;
-            gap: 0.85rem;
-            align-content: start;
-        }
-
-        .panel-title {
-            margin: 0;
-            font-size: 0.94rem;
-            color: var(--muted);
+            letter-spacing: 0.04em;
             text-transform: uppercase;
-            letter-spacing: 0.06em;
+            color: var(--wf-accent);
+            background: var(--wf-badge-bg);
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+        }
+
+        .wf-card h3 {
+            margin: 0;
+            font-size: 1.02rem;
             font-weight: 600;
+            color: var(--wf-text);
         }
 
-        .code {
+        .wf-card p {
             margin: 0;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            background: rgba(0, 0, 0, 0.22);
-            padding: 0.85rem;
-            color: #d7f1ff;
-            font-size: 0.7rem;
-            line-height: 1.55;
-            overflow-x: auto;
-        }
-
-        .panel-list {
-            margin: 0;
-            padding: 0;
-            list-style: none;
-            display: grid;
-            gap: 0.5rem;
-        }
-
-        .panel-list li {
-            color: var(--muted);
             font-size: 0.9rem;
-            padding: 0.55rem 0.65rem;
-            border: 1px solid var(--border);
-            background: rgba(255, 255, 255, 0.03);
+            line-height: 1.48;
+            color: var(--wf-muted);
         }
 
-        @media (max-width: 1024px) {
-            .landing {
-                grid-template-columns: 1fr;
-            }
+        .wf-code {
+            margin: 0;
+            padding: 0.85rem 1rem;
+            border-radius: 8px;
+            background: var(--wf-code-bg);
+            color: var(--wf-code-text);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.8rem;
+            line-height: 1.5;
+            overflow-x: auto;
+            white-space: pre;
+        }
 
-            .highlights {
-                grid-template-columns: 1fr;
-            }
+        .wf-tips {
+            margin: 0;
+            padding-left: 1.15rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            font-size: 0.86rem;
+            color: var(--wf-muted);
+        }
+
+        .wf-tips code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.82rem;
+            color: var(--wf-accent);
         }
     </style>
 
-    <main class="landing-shell">
-        <section class="landing" aria-labelledby="landing-title">
-            <div class="hero">
-                <p class="eyebrow"><span class="dot"></span>{{ t('landing.badge') }}</p>
-                <h1 id="landing-title" class="hero-title">{{ $title }}</h1>
-                <p class="hero-lead">
-                    {{ t('landing.lead') }}
-                </p>
+    @if ($activeTopic === 'users')
+        <div class="wf-grid">
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.users.extend_tag') }}</span>
+                <h3>{{ t('landing.examples.users.extend_title') }}</h3>
+                <p>{{ t('landing.examples.users.extend_desc') }}</p>
+                <pre class="wf-code">class User extends Authenticatable implements
+    UsimUserInterface, AuthorizableActorInterface
+{
+    use InteractsWithUsim;
 
-                <div class="actions">
-                    <a class="btn btn-primary" href="/">{{ t('landing.actions.open_app') }}</a>
-                    <a class="btn btn-secondary" href="https://github.com/idei/usim-framework" target="_blank" rel="noopener">{{ t('landing.actions.documentation') }}</a>
-                </div>
+    protected $fillable = [
+        'name', 'email', 'password',
+        'employee_code', 'department_id',
+    ];
 
-                <div class="highlights">
-                    <div class="chip">
-                        <strong>{{ t('landing.highlights.screen_backend_title') }}</strong>
-                        <span>{{ t('landing.highlights.screen_backend_text') }}</span>
-                    </div>
-                    <div class="chip">
-                        <strong>{{ t('landing.highlights.incremental_title') }}</strong>
-                        <span>{{ t('landing.highlights.incremental_text') }}</span>
-                    </div>
-                    <div class="chip">
-                        <strong>{{ t('landing.highlights.auth_i18n_title') }}</strong>
-                        <span>{{ t('landing.highlights.auth_i18n_text') }}</span>
-                    </div>
-                </div>
-            </div>
-
-            <aside class="panel" aria-label="Quick start summary">
-                <p class="panel-title">{{ t('landing.quickstart.title') }}</p>
-                <pre class="code">class Home extends Screen {
-    protected function buildBaseUI(Container $c): void {
-        $c->add(UI::card('welcome')
-            ->body('Your first screen is ready.'));
+    public function projects(): HasMany
+    {
+        return $this->hasMany(Project::class, 'owner_id');
     }
 }</pre>
-                <ul class="panel-list">
-                    <li>{{ t('landing.quickstart.steps.first') }}</li>
-                    <li>{{ t('landing.quickstart.steps.second') }}</li>
-                    <li>{{ t('landing.quickstart.steps.third') }}</li>
+            </article>
+
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.users.existing_tag') }}</span>
+                <h3>{{ t('landing.examples.users.existing_title') }}</h3>
+                <p>{{ t('landing.examples.users.existing_desc') }}</p>
+                <pre class="wf-code">// config/usim.php
+'models' => [
+    'user' => App\Models\Account::class,
+],
+
+// Or plug in a custom repository adapter (.env):
+// USIM_USERS_REPOSITORY=eloquent|file|memory
+// Or bind your own UserRepositoryInterface:
+'repositories' => [
+    'users' => App\Repositories\LegacyUserRepository::class,
+],</pre>
+            </article>
+        </div>
+    @elseif ($activeTopic === 'cruds')
+        <div class="wf-grid">
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.cruds.model_tag') }}</span>
+                <h3>{{ t('landing.examples.cruds.model_title') }}</h3>
+                <p>{{ t('landing.examples.cruds.model_desc') }}</p>
+                <pre class="wf-code"># 1. From an existing Eloquent model (auto-inspects columns, enums &amp; relations)
+php artisan usim:crud --model=Project --i18n --test --discover
+
+# 2. Override specific widgets or scaffold a brand-new stack from scratch
+php artisan usim:crud Inventory/Asset \
+  --with-stack=memory \
+  --fields="name:string,status:enum(AssetStatus),notes:richtext?" \
+  --i18n --discover</pre>
+            </article>
+
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.cruds.relations_tag') }}</span>
+                <h3>{{ t('landing.examples.cruds.relations_title') }}</h3>
+                <p>{{ t('landing.examples.cruds.relations_desc') }}</p>
+                <pre class="wf-code">// app/Models/Project.php
+public function owner(): BelongsTo
+{
+    return $this->belongsTo(User::class, 'owner_id');
+}
+
+public function devices(): BelongsToMany
+{
+    return $this->belongsToMany(UsimDevice::class, 'device_project');
+}
+
+// Then run: php artisan usim:crud --model=Project --discover
+// USIM scaffolds Select (owner) + ItemList (devices) + sync() automatically.</pre>
+            </article>
+        </div>
+    @else
+        <div class="wf-grid">
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.platform.units_i18n_tag') }}</span>
+                <h3>{{ t('landing.examples.platform.units_i18n_title') }}</h3>
+                <p>{{ t('landing.examples.platform.units_i18n_desc') }}</p>
+                <pre class="wf-code">// config/usim.php → units.structure
+'sales' => [
+    'parent' => 'main',
+    'type' => 'department',
+    'default_translations' => [
+        'en' => ['display_name' => 'Sales', 'description' => 'Sales team.'],
+        'es' => ['display_name' => 'Ventas', 'description' => 'Equipo comercial.'],
+    ],
+],
+
+// Sync units, roles, permissions &amp; languages:
+// php artisan usim:sync</pre>
+                <ul class="wf-tips">
+                    <li>{{ t('landing.examples.platform.tip_managers') }}</li>
+                    <li>{{ t('landing.examples.platform.tip_devices') }}</li>
                 </ul>
-            </aside>
-        </section>
-    </main>
+            </article>
+
+            <article class="wf-card">
+                <span class="wf-card-tag">{{ t('landing.examples.platform.rbac_tag') }}</span>
+                <h3>{{ t('landing.examples.platform.rbac_title') }}</h3>
+                <p>{{ t('landing.examples.platform.rbac_desc') }}</p>
+                <pre class="wf-code">class ProjectManager extends Screen
+{
+    public static Visibility $visibility = Visibility::AUTHENTICATED;
+    public static array $permissions = ['projects.access'];
+
+    public function onDeleteProject(int $id): void
+    {
+        $this->requirePermission('projects.delete');
+        // Or check role in active unit: $this->requireRole('admin');
+        $this->service->delete($id);
+    }
+}</pre>
+                <ul class="wf-tips">
+                    <li>{{ t('landing.examples.platform.tip_permissions') }}</li>
+                </ul>
+            </article>
+        </div>
+    @endif
 </div>

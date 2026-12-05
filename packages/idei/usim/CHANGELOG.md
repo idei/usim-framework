@@ -6,6 +6,21 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.1.0)
+- **Automatic SVG Icon Library Publication in `php artisan usim:install` (`InstallCommand`, `InstallWorkflowBuilder`, `InstallScaffoldingManager`)**:
+  - Integrated `bootstrap.publish-icons` into the `usim:install` workflow right after `bootstrap.publish-assets`, automatically detecting the `usim-icons` publish tag (`ServiceProvider::pathsToPublish(null, 'usim-icons')`) and publishing all **83 standard SVG icons** to `public/vendor/idei/usim/icons/`.
+  - Added `--skip-icons` CLI flag to `php artisan usim:install` for automated or custom setups that want to skip icon publication without affecting the rest of the installer.
+  - Added non-destructive reinstall semantics: running `usim:install` without `--force` publishes only missing standard icons while preserving existing files and never modifying or deleting custom application icons in `public/images/icons/`; passing `--force` refreshes the standard icons in `public/vendor/idei/usim/icons/` while still leaving `public/images/icons/` untouched.
+  - Added `InstallScaffoldingManager::ensureIconsConfig()` to verify or append the default `usim.icons` (`paths` + `aliases`) section in `config/usim.php` without overwriting existing user-configured paths or aliases.
+  - Added unit and integration tests in `tests/Feature/InstallIconsTest.php` and updated `docs/ICONS_GUIDE.md`, `README.md`, `docs/GETTING_STARTED.md`, and `docs/package-update-and-consumer-upgrade-guide.md`.
+
+### Changed (v3.1.0)
+- **Interactive Developer-Playbook `Home` Screen for Fresh Installations (`stubs/screens/HomeStub.php.stub`, `stubs/views/landing.blade.php`, `stubs/lang/{es,en}/landing.php`, `stubs/tests/Feature/HomeMenuScreenTest.php.stub`)**:
+  - Redesigned the scaffolded `Home` screen using native USIM components (`Container` with `elevated()`/`card()`/`grid()`/`flexRow()`, `NewLabel` with standard SVG icons, `Button`, and reactive `$state_topic` + `onSelectTopic()` incremental diffs).
+  - Included ready-to-use, bilingual (ES/EN) developer examples covering: (1) customizing `App\Models\User` via `InteractsWithUsim` or connecting an existing user model/repository, (2) scaffolding CRUDs (`usim:crud --model=...` / `--with-stack=...`) with `User`/`UsimDevice` relations, and (3) configuring units, languages, devices, and Screen-level permissions/roles.
+- **Clean Default Units & Devices in Package Config (`packages/idei/usim/config/usim.php`, `stubs/lang/{es,en}/unit.php`)**:
+  - Removed institution-specific sample units (`idei`, `ingeo`, `oafa`, `comunicación`) and hardcoded lab devices (`tv-idei`, `sensor-hall`) from the package defaults, keeping only mandatory system units (`main`, `lobby`) plus a single generic example unit (`general`) and a commented-out device example.
+
 ### Fixed (v3.0.1)
 - **Clean-install `Trait "Spatie\Permission\Traits\HasRoles" not found` during `composer require idei/usim` (`packages/idei/usim/composer.json`, `UsimServiceProvider`, `config/usim.php`)**:
   - Declared `"spatie/laravel-permission": "^6.0|^7.0|^8.0"` in `packages/idei/usim/composer.json` (matching supported Laravel `10.x`–`13.x` versions) and updated `README.md` requirements.

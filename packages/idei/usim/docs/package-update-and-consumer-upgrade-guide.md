@@ -249,11 +249,13 @@ composer require idei/usim:^0.1 -n
 
 En `v3.0.0`, todas las pantallas administrativas (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`), sus servicios `MasterDetail`, el modelo `UsimDevice` y las migraciones SQL de USIM viven nativamente dentro de `vendor/idei/usim`:
 
-1. **Actualizar paquete y assets**:
+1. **Actualizar paquete, assets e iconos**:
    ```bash
    composer require idei/usim:^3.0
    php artisan vendor:publish --tag=usim-assets --force
+   php artisan vendor:publish --tag=usim-icons --force
    ```
+   *(En instalaciones nuevas con `php artisan usim:install`, los 83 iconos SVG estandar y la configuracion `usim.icons` en `config/usim.php` se publican automaticamente; usa `--skip-icons` para omitirlos o `--force` para refrescarlos sin afectar tus iconos propios en `public/images/icons/`.)*
 2. **Retrocompatibilidad inmediata**:
    - Las migraciones del paquete verifican `Schema::hasTable()` y `Schema::hasColumn()` de forma idempotente, por lo que una base ya migrada no sufre conflictos.
    - Si tu app tenia copias sin modificar en `app/UI/Screens/Admin/*`, `app/Models/Device.php` o las migraciones publicadas de USIM en `database/migrations/`, puedes eliminarlas de forma segura para pasar al modo *Zero-Copy* y actualizar los imports de `App\UI\Screens\Admin\*` a `Idei\Usim\Screens\Admin\*` en `config/usim.php` y menus propios. Si en cambio personalizaste alguna pantalla en `App\UI\Screens\Admin\*`, puedes conservarla: `ScreenRootRegistry` seguira dandole prioridad automaticamente.

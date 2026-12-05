@@ -9,6 +9,7 @@ class InstallWorkflowBuilder
      * @param  callable(): void  $checkDatabaseReadiness
      * @param  callable(): void  $publishConfig
      * @param  callable(): void  $publishAssets
+     * @param  callable(): void  $publishIcons
      * @param  callable(): void  $installCoreScreens
      * @param  callable(): void  $installAuthScaffolding
      * @param  callable(): void  $installViews
@@ -27,6 +28,7 @@ class InstallWorkflowBuilder
         callable $checkDatabaseReadiness,
         callable $publishConfig,
         callable $publishAssets,
+        callable $publishIcons,
         callable $installCoreScreens,
         callable $installAuthScaffolding,
         callable $installViews,
@@ -44,6 +46,7 @@ class InstallWorkflowBuilder
             ['key' => 'database.check-readiness', 'label' => 'Checking database migration readiness', 'run' => $checkDatabaseReadiness],
             ['key' => 'bootstrap.publish-config', 'label' => 'Publishing USIM config', 'run' => $publishConfig],
             ['key' => 'bootstrap.publish-assets', 'label' => 'Publishing USIM assets', 'run' => $publishAssets],
+            ['key' => 'bootstrap.publish-icons', 'label' => 'Publishing USIM SVG icons', 'run' => $publishIcons],
             ['key' => 'scaffold.install-screens', 'label' => 'Installing core screens', 'run' => $installCoreScreens],
             ['key' => 'scaffold.install-auth', 'label' => 'Installing auth scaffolding', 'run' => $installAuthScaffolding],
             ['key' => 'scaffold.install-views', 'label' => 'Installing views', 'run' => $installViews],

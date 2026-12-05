@@ -184,45 +184,25 @@ return [
         'structure' => [
             'main' => [
                 'parent' => null,
-                'type' => 'system', // Optional: institution, department, division, team, etc.
+                'type' => 'system', // Mandatory system root unit
                 'default_translations' => [
                     'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
                     'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
                 ],
             ],
             'lobby' => [
-                'type' => 'system',
+                'type' => 'system', // Mandatory system staging unit for newly registered users
                 'default_translations' => [
                     'en' => ['display_name' => 'Lobby', 'description' => 'Default system unit.'],
                     'es' => ['display_name' => 'Espera', 'description' => 'Unidad base del sistema.'],
                 ],
             ],
-            'idei' => [
-                'type' => 'institute',
+            'general' => [
+                'parent' => 'main',
+                'type' => 'department', // Generic example unit — customize or add your own units here
                 'default_translations' => [
-                    'en' => ['display_name' => 'Institute of Informatics', 'description' => 'Institute for Idei operations.'],
-                    'es' => ['display_name' => 'Instituto de Informática', 'description' => 'Instituto de investigación.'],
-                ],
-            ],
-            'ingeo' => [
-                'type' => 'institute',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Institute of Geology', 'description' => 'Institute for Ingeo operations.'],
-                    'es' => ['display_name' => 'Instituto de Geología', 'description' => 'Instituto de investigación.'],
-                ],
-            ],
-            'oafa' => [
-                'type' => 'institute',
-                'default_translations' => [
-                    'en' => ['display_name' => 'A.O.F.A.', 'description' => 'Félix Aguilar Astronomical Observatory'],
-                    'es' => ['display_name' => 'O.A.F.A.', 'description' => 'Observatorio Astronómico Félix Aguilar'],
-                ],
-            ],
-            'comunicación' => [
-                'type' => 'department',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Communication', 'description' => 'Communication department.'],
-                    'es' => ['display_name' => 'Comunicación', 'description' => 'Departamento de comunicación.'],
+                    'en' => ['display_name' => 'General', 'description' => 'Generic example operational unit.'],
+                    'es' => ['display_name' => 'General', 'description' => 'Unidad operativa genérica de ejemplo.'],
                 ],
             ],
         ],
@@ -257,24 +237,14 @@ return [
     | Pueden ser exclusivos de una unidad o compartidos.
     */
     'devices' => [
-        'tv-idei' => [
-            'name' => 'TV de la puerta del instituto',
-            'specs' => ['aspect_ratio' => '16:9', 'has_sound' => true, 'interactive' => false],
-            // Dispositivo EXCLUSIVO: Solo existe y opera dentro de Idei
-            'unit_roles' => [
-                'idei' => ['smart_tv'],
-            ],
-        ],
-
-        'sensor-hall' => [
-            'name' => 'Sensor de Movimiento Hall Central',
-            'specs' => ['aspect_ratio' => null, 'has_sound' => false, 'type' => 'motion'],
-            // Dispositivo COMPARTIDO: Reporta y existe para Ingeo y Oafa simultáneamente
-            'unit_roles' => [
-                'ingeo' => ['sensor'],
-                'oafa' => ['sensor'],
-            ],
-        ],
+        // Example pre-approved device (uncomment and run `php artisan usim:sync devices`):
+        // 'kiosk-lobby' => [
+        //     'name' => 'Lobby Display',
+        //     'specs' => ['aspect_ratio' => '16:9', 'has_sound' => true, 'interactive' => false],
+        //     'unit_roles' => [
+        //         'general' => ['smart_tv'],
+        //     ],
+        // ],
     ],
 
     'roles' => [
@@ -480,7 +450,8 @@ return [
     | Directorios públicos (en orden de prioridad) donde el cliente web busca
     | íconos SVG o PNG referenciados por nombre. Los íconos propios de la app
     | en public/images/icons sobrescriben la biblioteca estándar publicada
-    | mediante `php artisan vendor:publish --tag=usim-icons`.
+    | automáticamente por `php artisan usim:install` (o manualmente mediante
+    | `php artisan vendor:publish --tag=usim-icons`).
     |
     */
     'icons' => [

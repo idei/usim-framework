@@ -6,21 +6,36 @@ El cliente web adapta automáticamente tamaño, color, contraste y modo *icon-on
 
 ---
 
-## 1. Publicación de la Biblioteca Estándar (`--tag=usim-icons`)
+## 1. Publicación Automática en `usim:install` y Biblioteca Estándar (`usim-icons`)
 
-El paquete `idei/usim` incluye una biblioteca estándar de **80 íconos SVG vectoriales** pensados para ser coloreables mediante CSS. Para publicarlos en tu aplicación Laravel ejecutá:
+El paquete `idei/usim` incluye una biblioteca estándar de **83 íconos SVG vectoriales** pensados para ser coloreables mediante CSS.
+
+Al ejecutar la instalación normal de USIM:
 
 ```bash
-php artisan vendor:publish --tag=usim-icons --force
+php artisan usim:install
 ```
 
-Esto copia los 80 archivos `.svg` a:
+El instalador **publica automáticamente** los 83 archivos `.svg` en:
 
 ```text
 public/vendor/idei/usim/icons/
 ```
 
-> **Resiliencia sin publicar:** Si aún no ejecutaste `vendor:publish --tag=usim-icons` y utilizás un nombre estándar (por ejemplo `'settings'` o `'check'`), el renderer web de USIM aplica automáticamente un fallback Unicode/emoji equivalente para no romper la interfaz.
+y verifica (o agrega si faltara en un `config/usim.php` antiguo) la configuración `usim.icons` en `config/usim.php` sin sobrescribir tus rutas ni aliases personalizados.
+
+### Reinstalación y actualización segura
+
+- **Reinstalación normal (`php artisan usim:install`):** copia únicamente los íconos estándar faltantes en `public/vendor/idei/usim/icons/` y **preserva intactos** tanto los archivos ya existentes como tus íconos propios en `public/images/icons/`.
+- **Actualización explícita (`php artisan usim:install --force`):** refresca los 83 archivos estándar en `public/vendor/idei/usim/icons/` sin modificar ni eliminar `public/images/icons/`.
+- **Omitir publicación (`php artisan usim:install --skip-icons`):** omite la publicación de íconos en flujos avanzados o automatizados sin afectar el resto de la instalación.
+- **Publicación manual independiente (opcional):** si en algún momento querés republicar solo la biblioteca estándar sin ejecutar el instalador completo:
+
+```bash
+php artisan vendor:publish --tag=usim-icons --force
+```
+
+> **Resiliencia sin publicar:** Si omitiste la publicación con `--skip-icons` y utilizás un nombre estándar (por ejemplo `'settings'` o `'check'`), el renderer web de USIM aplica automáticamente un fallback Unicode/emoji equivalente para no romper la interfaz.
 
 ---
 

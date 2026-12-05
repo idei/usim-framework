@@ -181,3 +181,65 @@ PHP);
         $files->deleteDirectory($tempDir);
     }
 });
+
+it('ships only mandatory system units and one generic example unit in package config and lang stubs', function () {
+    $packageConfig = require base_path('packages/idei/usim/config/usim.php');
+    $unitSlugs = array_keys($packageConfig['units']['structure'] ?? []);
+
+    expect($unitSlugs)->toBe(['main', 'lobby', 'general'])
+        ->and($packageConfig['units']['structure']['main']['type'])->toBe('system')
+        ->and($packageConfig['units']['structure']['lobby']['type'])->toBe('system')
+        ->and($packageConfig['units']['structure']['general']['type'])->toBe('department')
+        ->and($packageConfig['devices'] ?? [])->toBe([]);
+
+    foreach (['es', 'en'] as $locale) {
+        $unitLang = require base_path("packages/idei/usim/stubs/lang/{$locale}/unit.php");
+        expect(array_keys($unitLang))->toBe(['main', 'lobby', 'general']);
+    }
+});
+
+it('renders installation HomeStub and landing playbook blade view across all three developer topics', function () {
+    $stubSource = (string) file_get_contents(base_path('packages/idei/usim/stubs/screens/HomeStub.php.stub'));
+    $renderedPhp = str_replace('{{ namespace }}', 'Tests\\Fixtures\\InstallHomeCheck', $stubSource);
+
+    $tempFile = sys_get_temp_dir().'/usim_home_stub_check_'.uniqid('', true).'.php';
+    file_put_contents($tempFile, $renderedPhp);
+
+    try {
+        // Syntax check the generated Home.php stub
+        $output = [];
+        $exitCode = 0;
+        exec('php -l '.escapeshellarg($tempFile).' 2>&1', $output, $exitCode);
+        expect($exitCode)->toBe(0, implode("\n", $output));
+
+        // Verify all 3 developer topics render cleanly from the package landing stub
+        $bladePath = base_path('packages/idei/usim/stubs/views/landing.blade.php');
+        $topics = [
+            'users' => 'InteractsWithUsim',
+            'cruds' => 'usim:crud --model=Project',
+            'platform' => 'requirePermission',
+        ];
+
+        foreach ($topics as $topic => $expectedSnippet) {
+            $html = view()->file($bladePath, [
+                'topic' => $topic,
+                'title' => 'My USIM App',
+            ])->render();
+
+            expect($html)
+                ->toContain('class="wf"')
+                ->toContain('html[data-theme="light"] .wf')
+                ->toContain($expectedSnippet);
+        }
+
+        // Verify ES and EN landing translation stubs expose the same top-level keys
+        $es = require base_path('packages/idei/usim/stubs/lang/es/landing.php');
+        $en = require base_path('packages/idei/usim/stubs/lang/en/landing.php');
+
+        expect(array_keys($es))->toBe(array_keys($en))
+            ->and(array_keys($es['tabs']))->toBe(['users', 'cruds', 'platform'])
+            ->and(array_keys($en['tabs']))->toBe(['users', 'cruds', 'platform']);
+    } finally {
+        @unlink($tempFile);
+    }
+});

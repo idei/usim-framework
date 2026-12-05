@@ -16,32 +16,33 @@ beforeEach(function () {
 it('returns home screen with expected core components', function () {
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
-    $welcomeUsim = $ui->component('welcome_usim');
+    $landing = $ui->component('landing_page_welcome');
 
-    $welcomeUsim->expect('type')->toBe('label');
-    expect($welcomeUsim->data()['html'] ?? null)->not->toBeNull();
+    $landing->expect('type')->toBe('label');
+    expect($landing->data()['html'] ?? null)->not->toBeNull();
+    $ui->component('btn_topic_users')->expect('type')->toBe('button');
+    $ui->component('btn_topic_cruds')->expect('type')->toBe('button');
+    $ui->component('btn_topic_platform')->expect('type')->toBe('button');
 
     $ui->assertNoIssues();
 });
 
-it('home screen renders the welcome-usim html fragment', function () {
+it('home screen renders the landing playbook fragment and switches topics via incremental diffs', function () {
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
-    $data = $ui->component('welcome_usim')->data();
+    $data = $ui->component('landing_page_welcome')->data();
 
     expect($data['type'] ?? null)->toBe('label');
     expect($data['html'] ?? '')->toContain('class="wf"');
+    expect($data['html'] ?? '')->toContain('InteractsWithUsim');
 
-    $ui->assertNoIssues();
-});
+    $ui->action('btn_topic_cruds', 'select_topic', ['topic' => 'cruds']);
+    $crudsHtml = $ui->component('landing_page_welcome')->data()['html'] ?? '';
+    expect($crudsHtml)->toContain('usim:crud --model=Project');
 
-it('home screen fragment contains expected landing sections', function () {
-    $ui = uiScenario($this, Home::class, ['reset' => true]);
-
-    $html = $ui->component('welcome_usim')->data()['html'] ?? '';
-
-    expect($html)->toContain('class="hero"');
-    expect($html)->toContain('class="wf"');
+    $ui->action('btn_topic_platform', 'select_topic', ['topic' => 'platform']);
+    $platformHtml = $ui->component('landing_page_welcome')->data()['html'] ?? '';
+    expect($platformHtml)->toContain('requirePermission');
 
     $ui->assertNoIssues();
 });
@@ -49,7 +50,7 @@ it('home screen fragment contains expected landing sections', function () {
 it('home fragment theme follows global document theme contract', function () {
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
-    $html = $ui->component('welcome_usim')->data()['html'] ?? '';
+    $html = $ui->component('landing_page_welcome')->data()['html'] ?? '';
 
     expect($html)->toContain('class="wf"');
     expect($html)->not->toContain('class="wf" data-theme="dark"');
@@ -64,7 +65,7 @@ it('home screen fragment is non-empty regardless of locale', function () {
     app()->setLocale('es');
 
     $ui = uiScenario($this, Home::class, ['reset' => true]);
-    $html = $ui->component('welcome_usim')->data()['html'] ?? '';
+    $html = $ui->component('landing_page_welcome')->data()['html'] ?? '';
 
     expect($html)->not->toBeEmpty();
 

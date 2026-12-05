@@ -123,7 +123,7 @@ Key guides included:
 - [Workbench & Unified Layouts (AI Technical Reference)](docs/WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md) — Unified `.layout.yaml` page layouts, `WorkbenchLayout`, `NavTree`, Activity Bar (`52px`), collapsible `right_panel` (`0px`), `StatusBar`, `guest_layout`, and automatic SPA layout transitions
 - [RichText Editor Guide](docs/RICH_TEXT_GUIDE.md) & [AI Technical Reference](docs/RICH_TEXT_AI_REFERENCE.md) — WYSIWYG HTML editing (`UI::richText()`), SunEditor v3 lazy loading, toolbar presets, editable images, and security best practices
 - [CardGrid & ItemCard Guide](docs/CARD_GRID_GUIDE.md) & [AI Technical Reference](docs/CARD_GRID_AI_REFERENCE.md) — First-class `UI::itemCard()` (standalone or grid-managed) and responsive `UI::cardGrid()`, `CardListable` contract, integrated search/sort/filters toolbar, `pages` & `load_more` pagination, and native `ComponentDiffer` diffs
-- [Icons Guide](docs/ICONS_GUIDE.md) — Agnostic icon API (`HasIcon`), standard 80-SVG library (`--tag=usim-icons`), custom user icons (`public/images/icons/`), theme/container adaptation, and full icon catalog
+- [Icons Guide](docs/ICONS_GUIDE.md) — Agnostic icon API (`HasIcon`), standard 83-SVG library (auto-published by `usim:install` / `--tag=usim-icons`), custom user icons (`public/images/icons/`), theme/container adaptation, and full icon catalog
 - [Events System](docs/USIM_EVENTS_SYSTEM.md) — UI & domain event lifecycle, handlers, and diffs
 - [Screen Testing Guide](docs/SCREEN_TESTING_GUIDE.md) — Testing screens with `ScreenTestHarness`, `uiScenario()`, and Pest
 - [USIM JSON Contract](docs/usim_json_contract.md) — Protocol specification for client renderers
@@ -1198,15 +1198,16 @@ The client-side JavaScript (`ui-renderer.js`) handles these calls automatically.
 |---|---|
 | `php artisan usim:discover` | Scan app & package screen roots (`ScreenRootRegistry`) and generate manifest cache |
 | `php artisan usim:sync [target]` | Synchronize roles, permissions, units, users, devices, and languages through active repository drivers |
-| `php artisan usim:install` | Install USIM cleanly (config, assets, `InteractsWithUsim` on `User`, active package migrations, entry screens, seed & discover) |
-| `php artisan usim:install --force` | Overwrite existing files |
+| `php artisan usim:install` | Install USIM cleanly (config, assets, 83 SVG icons, `InteractsWithUsim` on `User`, active package migrations, entry screens, seed & discover) |
+| `php artisan usim:install --force` | Overwrite existing files (including refreshing standard SVG icons without touching `public/images/icons/`) |
+| `php artisan usim:install --skip-icons` | Run installation without publishing standard SVG icons |
 | `php artisan usim:screen [Name]` | Scaffold a new Screen (supports `--layout=workbench\|main\|default\|none\|<FQCN>`, `--slots=...`, `--type=basic\|workspace\|modal\|kiosk`, `--visibility=public\|authenticated\|guest`, `--yaml`, `--imperative`, `--request`, `--i18n`, `--test`, `--discover`, `--interactive`) |
 | `php artisan usim:dto [Name]` | Scaffold an immutable USIM `readonly` DTO in `config('usim.dtos_path')` (`app/DTOs`) with automatic `DTO` suffix enforcement (`--model=<Model>`, `--fields=...`, `--except=...`, or all-types showcase when omitted) |
 | `php artisan usim:crud [Name]` | Scaffold a capability-driven Master-Detail Screen from an Eloquent Model (`--model=<Model>` + optional `--fields`/`--except`), a DTO-based Service (`--service=...`), or a mock stack (`--with-stack=json\|session\|memory --fields=...`) using extensible `CrudWidgetRegistry` |
 | `php artisan usim:request <Name>` | Scaffold a matching `UIRequest` (supports `--i18n`, `--force`) |
 | `php artisan vendor:publish --tag=usim-crud-stubs` | Publish customizable Master-Detail CRUD stubs to `stubs/usim/crud/` (file-by-file fallback) |
 | `php artisan vendor:publish --tag=usim-stubs` | Publish all scaffolding stubs (`screen`, `request`, `crud`) to `stubs/usim/` |
-| `php artisan vendor:publish --tag=usim-icons` | Publish the standard 80-SVG icon library to `public/vendor/idei/usim/icons/` |
+| `php artisan vendor:publish --tag=usim-icons` | *(Optional/standalone)* Publish or refresh the standard 83-SVG icon library to `public/vendor/idei/usim/icons/` (run automatically by `usim:install`) |
 | `php artisan vendor:publish --tag=usim-docs` | Publish package documentation into `docs/usim/` |
 | `php artisan vendor:publish --tag=usim-assets --force` | Publish updated frontend JS/CSS assets to `public/vendor/idei/usim/` |
 | `php artisan vendor:publish --tag=usim-migrations` | *(Optional)* Publish USIM modular SQL migrations to `database/migrations/usim/` for custom schema inspection |

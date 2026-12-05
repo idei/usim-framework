@@ -3,6 +3,7 @@
 namespace Idei\Usim\Console\Commands\Support;
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\ServiceProvider;
 use Spatie\Permission\PermissionRegistrar;
 
 class InstallScaffoldingManager
@@ -146,6 +147,188 @@ class InstallScaffoldingManager
         ]);
 
         $line('  <fg=green>✓</> Assets published');
+    }
+
+    /**
+     * Publishes the standard USIM SVG icon library (`usim-icons` publish tag)
+     * and ensures `config/usim.php` includes the `icons` registry configuration.
+     *
+     * Custom application icons under `public/images/icons/` are never modified
+     * or removed. On reinstall without `--force`, only missing standard icons
+     * are copied while existing files are preserved.
+     *
+     * @param  callable(string): void  $info
+     * @param  callable(string): void  $line
+     * @param  callable(string, array<string, mixed>): void  $callSilently
+     * @param  array<string, string>|null  $publishPathsOverride
+     */
+    public function publishIcons(
+        bool $force,
+        bool $skipIcons,
+        callable $info,
+        callable $line,
+        callable $callSilently,
+        ?string $usimConfigPath = null,
+        ?array $publishPathsOverride = null,
+    ): void {
+        if ($skipIcons) {
+            $line('  <fg=blue>→</> Skipping USIM SVG icons publication (--skip-icons)');
+
+            return;
+        }
+
+        /** @var array<string, string> $publishPaths */
+        $publishPaths = $publishPathsOverride ?? ServiceProvider::pathsToPublish(null, 'usim-icons');
+
+        if ($publishPaths === []) {
+            $line('  <fg=yellow>!</> USIM icons publish tag (usim-icons) not registered; skipping');
+
+            return;
+        }
+
+        $info('Publishing USIM SVG icons...');
+
+        $totalSourceIcons = 0;
+        $existingBefore = [];
+        $targetDisplayPaths = [];
+
+        foreach ($publishPaths as $sourcePath => $targetPath) {
+            $normalizedTarget = str_replace('\\', '/', $this->toRelativePath($targetPath));
+            $targetDisplayPaths[] = rtrim($normalizedTarget, '/').'/';
+
+            if (! $this->files->isDirectory($sourcePath)) {
+                continue;
+            }
+
+            foreach ($this->files->allFiles($sourcePath) as $sourceFile) {
+                $relativeFile = str_replace('\\', '/', $sourceFile->getRelativePathname());
+                $totalSourceIcons++;
+                $destFile = rtrim($targetPath, '\\/').DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relativeFile);
+                $existingBefore[$sourcePath.'::'.$relativeFile] = $this->files->exists($destFile);
+            }
+        }
+
+        $callSilently('vendor:publish', [
+            '--tag' => 'usim-icons',
+            '--force' => $force,
+        ]);
+
+        $publishedNew = 0;
+        $refreshed = 0;
+        $preserved = 0;
+
+        foreach ($publishPaths as $sourcePath => $targetPath) {
+            if (! $this->files->isDirectory($sourcePath)) {
+                continue;
+            }
+
+            foreach ($this->files->allFiles($sourcePath) as $sourceFile) {
+                $relativeFile = str_replace('\\', '/', $sourceFile->getRelativePathname());
+                $destFile = rtrim($targetPath, '\\/').DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relativeFile);
+
+                if (! $this->files->exists($destFile)) {
+                    continue;
+                }
+
+                $existedBefore = $existingBefore[$sourcePath.'::'.$relativeFile] ?? false;
+
+                if (! $existedBefore) {
+                    $publishedNew++;
+                } elseif ($force) {
+                    $refreshed++;
+                } else {
+                    $preserved++;
+                }
+            }
+        }
+
+        $targetLabel = implode(', ', array_unique($targetDisplayPaths));
+
+        if ($publishedNew > 0 && $preserved === 0 && $refreshed === 0) {
+            $line("  <fg=green>✓</> Published {$publishedNew} USIM SVG icons to {$targetLabel}");
+        } elseif ($force && ($publishedNew + $refreshed) > 0) {
+            $totalWritten = $publishedNew + $refreshed;
+            $line("  <fg=green>✓</> Published {$totalWritten} USIM SVG icons to {$targetLabel} (refreshed with --force)");
+        } elseif ($publishedNew > 0 && $preserved > 0) {
+            $line("  <fg=green>✓</> Published {$publishedNew} missing USIM SVG icons to {$targetLabel} ({$preserved} existing preserved)");
+        } elseif ($preserved > 0) {
+            $line("  <fg=blue>→</> All {$preserved} USIM SVG icons already published at {$targetLabel} (use --force to refresh)");
+        } else {
+            $line("  <fg=yellow>!</> No USIM SVG icons were published to {$targetLabel} (source icons found: {$totalSourceIcons})");
+        }
+
+        $this->ensureIconsConfig($line, $usimConfigPath);
+    }
+
+    /**
+     * Ensures `config/usim.php` contains the `icons` registry section without
+     * overwriting existing user-defined paths or aliases.
+     *
+     * @param  callable(string): void  $line
+     */
+    public function ensureIconsConfig(callable $line, ?string $usimConfigPath = null): void
+    {
+        $configPath = $usimConfigPath ?? config_path('usim.php');
+
+        if (! $this->files->exists($configPath)) {
+            $line('  <fg=yellow>!</> config/usim.php not found; skipping icon registry configuration');
+
+            return;
+        }
+
+        $contents = $this->files->get($configPath);
+
+        if (preg_match("/^\s*['\"]icons['\"]\s*=>/m", $contents) === 1) {
+            $line('  <fg=green>✓</> Icon registry configured at config/usim.php');
+
+            return;
+        }
+
+        $iconsBlock = <<<'PHP'
+
+    /*
+    |--------------------------------------------------------------------------
+    | Icons Registry
+    |--------------------------------------------------------------------------
+    |
+    | Public directories (in priority order) where the web client resolves
+    | SVG or PNG icons referenced by semantic name. Custom app icons in
+    | public/images/icons override the standard library published to
+    | public/vendor/idei/usim/icons.
+    |
+    */
+    'icons' => [
+        'paths' => [
+            'images/icons',
+            'vendor/idei/usim/icons',
+        ],
+        'aliases' => [],
+    ],
+PHP;
+
+        $replaced = preg_replace('/\];\s*$/', $iconsBlock."\n];\n", $contents, 1, $count);
+
+        if (! is_string($replaced) || $count === 0) {
+            $line('  <fg=yellow>!</> Could not update config/usim.php automatically; please verify usim.icons configuration');
+
+            return;
+        }
+
+        $this->files->put($configPath, $replaced);
+
+        if (! is_array(config('usim.icons'))) {
+            config([
+                'usim.icons' => [
+                    'paths' => [
+                        'images/icons',
+                        'vendor/idei/usim/icons',
+                    ],
+                    'aliases' => [],
+                ],
+            ]);
+        }
+
+        $line('  <fg=green>✓</> Icon registry configured at config/usim.php');
     }
 
     public function installViews(callable $newLine, callable $info, callable $line, callable $stubsPath, callable $publishStub): void

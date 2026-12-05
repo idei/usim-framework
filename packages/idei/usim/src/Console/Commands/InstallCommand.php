@@ -34,7 +34,8 @@ class InstallCommand extends Command
     use RegistersPackageHelperAutoload;
 
     protected $signature = 'usim:install
-                            {--force : Overwrite existing files}';
+                            {--force : Overwrite existing files}
+                            {--skip-icons : Skip publishing standard USIM SVG icons}';
 
     protected $description = 'Install the USIM framework scaffolding';
 
@@ -61,6 +62,8 @@ class InstallCommand extends Command
     protected InstallStubPublisher $installStubPublisher;
 
     protected bool $force;
+
+    protected bool $skipIcons = false;
 
     /** @var array<string, string> */
     protected array $rootUserEnvValues = [];
@@ -118,7 +121,8 @@ class InstallCommand extends Command
 
     public function handle(): int
     {
-        $this->force = $this->option('force');
+        $this->force = (bool) $this->option('force');
+        $this->skipIcons = (bool) $this->option('skip-icons');
         $this->initializeNamespaces();
 
         $this->info('Installing USIM scaffolding...');
@@ -250,6 +254,21 @@ class InstallCommand extends Command
             },
             publishAssets: function (): void {
                 $this->installScaffoldingManager->publishAssets(
+                    info: function (string $message): void {
+                        $this->info($message);
+                    },
+                    line: function (string $message): void {
+                        $this->line($message);
+                    },
+                    callSilently: function (string $command, array $arguments): void {
+                        $this->callSilently($command, $arguments);
+                    }
+                );
+            },
+            publishIcons: function (): void {
+                $this->installScaffoldingManager->publishIcons(
+                    force: $this->force,
+                    skipIcons: $this->skipIcons,
                     info: function (string $message): void {
                         $this->info($message);
                     },
