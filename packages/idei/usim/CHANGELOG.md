@@ -6,6 +6,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.2.0)
+- **Zero-Code Transparent Flyout Auto-Upgrade for Existing `<= v3.1.1` Apps (`NavTree`, `nav-tree/index.js`)**:
+  - Changed `NavTree`'s default `flyout` config to `null` (auto-detect): in `compact` (Activity Bar) mode, `NavTree` now opens the client-side Flyout Drawer automatically even when an existing consumer app's local `SidebarMenu` still emits the legacy `on_group_click: 'open_menu_group'`. Upgrading from `<= v3.1.1` now requires only `composer update idei/usim` + `php artisan vendor:publish --tag=usim-assets --force` with zero PHP code edits.
+  - Apps that explicitly want the legacy `left_panel` behavior can opt out via `->flyout(false)`, and custom `onGroupClick(...)` handlers remain unaffected.
+
+### Changed (v3.2.0)
+- **Vendor-First (Zero-Copy) Workbench Shell in `php artisan usim:install` (`InstallAppScaffoldingManager`)**:
+  - Stopped cloning built-in Workbench shell files (`MainLayout.php`, `WorkbenchLayout.php`, `workbench-layout.layout.yaml`, `HandlesShellActions.php`, `SidebarMenu.php`, `SidebarSubmenuPanel.php`, `StatusBar.php`) into `app/UI/` during installation. Fresh installs now scaffold only app entry points (`MainMenu.php`, `Home.php`, `Menu.php`, `Registered.php`) while serving the Workbench shell directly from `vendor/idei/usim` (matching the Vendor-First Admin Suite introduced in `v3.0.0`), so future shell improvements roll out automatically via `composer update` while still allowing optional per-file overrides in `app/UI/`.
+
+### Added (v3.1.2)
+- **Native Client-Side Flyout Drawer for Activity Bar Submenus (`NavTree::flyout()`, `nav-tree/index.js`, `nav-tree/index.css`, `SidebarMenu`)**:
+  - Added a dedicated client-side Flyout Drawer (`.usim-nav-flyout`) anchored to the right edge of the Activity Bar so top-level submenu groups open instantaneously (`0ms`, no server round-trip) without hijacking or overwriting `WorkbenchLayout`'s `left_panel` slot (keeping Master-Detail lists and screen-owned explorer panels intact).
+  - Supports recursive multi-level nested submenus (inline accordions), active screen/route highlighting, automatic close on item selection / outside click / `Escape` (restoring trigger focus) / close button, and full cleanup in `destroy()`.
+
 ### Fixed (v3.1.1)
 - **Missing `globe` SVG icon for `LanguagesManager` (`resources/icons/globe.svg`, `content-render.js`, `docs/ICONS_GUIDE.md`)**:
   - Added `globe.svg` to the standard publishable icon library (now **84 SVG icons**) and added `globe: '🌐'` to the client-side Unicode fallback map in `content-render.js` so `LanguagesManager` renders its icon consistently whether icons are published or skipped.

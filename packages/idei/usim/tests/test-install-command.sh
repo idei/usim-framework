@@ -33,19 +33,10 @@ php artisan usim:install --force
 
 # Verificar archivos clave
 for required_file in \
-    "app/UI/Layouts/MainLayout.php" \
-    "app/UI/Layouts/WorkbenchLayout.php" \
-    "app/UI/Layouts/workbench-layout.layout.yaml" \
     "app/UI/Navigation/Menus/MainMenu.php" \
-    "app/UI/Screens/Concerns/HandlesShellActions.php" \
     "app/UI/Screens/Home.php" \
     "app/UI/Screens/Menu.php" \
-    "app/UI/Screens/SidebarMenu.php" \
-    "app/UI/Screens/SidebarSubmenuPanel.php" \
-    "app/UI/Screens/StatusBar.php" \
-    "app/UI/Screens/Admin/UsersManager.php" \
-    "app/UI/Components/DataTable/UserTableModel.php" \
-    "app/UI/Components/Modals/EditUserDialog.php" \
+    "app/UI/Screens/Registered.php" \
     "app/UI/Screens/Auth/Login.php" \
     "config/users.php" \
     "resources/legal/terms.en.md" \

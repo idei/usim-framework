@@ -28,7 +28,7 @@ class NavTree extends UIComponent implements MenuTargetInterface
             'on_group_click' => null,
             'accordion' => false,
             'compact' => false,
-            'flyout' => false,
+            'flyout' => null,
         ];
     }
 

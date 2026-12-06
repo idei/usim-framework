@@ -14,7 +14,7 @@ USIM uses **one unified layout mechanism** for both internal Screen containers a
   - `Idei\Usim\Layout\WorkbenchLayout` (with sibling `workbench-layout.layout.yaml`) — VS Code-style Workbench shell (`sidebar`, `left_panel`, `top_bar`, `main`, `bottom_panel`, `right_panel`, `status_bar`).
   - `Idei\Usim\Layout\MainLayout` — classic top-bar shell (`top_menu` / `menu`, `main` / `content`).
   - `Idei\Usim\Screens\SidebarMenu`, `Idei\Usim\Screens\SidebarSubmenuPanel`, and `Idei\Usim\Screens\StatusBar` — automatically resolved via `Screen::resolveShellScreenClass()` whenever `App\UI\Screens\SidebarMenu` or `StatusBar` are not present in a consuming app. They render crisp SVG icons (`bolt`, `home`, `user`, `settings`, `sun`, `moon`, `info`, `logout`) and populate navigation from `App\UI\Navigation\Menus\MainMenu` when present or `Idei\Usim\Navigation\AutoDiscoveredMenuProvider` (permission-aware screen auto-discovery; screens may opt out with `public static bool $showInMenu = false;`).
-  - `php artisan usim:install` scaffolds thin app overrides (`App\UI\Layouts\WorkbenchLayout`, `workbench-layout.layout.yaml`, `App\UI\Layouts\MainLayout`) plus the Workbench shell screens (`SidebarMenu`, `SidebarSubmenuPanel`, `StatusBar`, `Concerns\HandlesShellActions`) and shared `App\UI\Navigation\Menus\MainMenu`.
+  - `php artisan usim:install` keeps the Workbench shell **Vendor-First (Zero-Copy)** (since `v3.2.0`), scaffolding only app entry points (`App\UI\Navigation\Menus\MainMenu`, `Home`, `Menu`, `Registered`, and `Auth/*`) while serving `WorkbenchLayout`, `MainLayout`, `SidebarMenu`, and `StatusBar` directly from `vendor/idei/usim` so shell upgrades roll out automatically via `composer update` (apps can still create optional overrides in `app/UI/Layouts/` or `app/UI/Screens/`).
 - A page layout can be defined:
   1. **Declaratively via a sibling `.layout.yaml` file** (recommended; auto-discovered by `<kebab-class-name>.layout.yaml` walking concrete parent classes so subclasses of `Idei\Usim\Layout\WorkbenchLayout` automatically inherit the package YAML unless overridden, or via `protected static ?string $layoutFile = '...'`, processed by `ContainerLayoutLoader`), OR
   2. **Imperatively via `buildBaseUI(Container $container)` / `startingUI(): Container`** (fully backward compatible, e.g., `MainLayout`).
@@ -272,7 +272,7 @@ A `Screen` can declaratively project its own containers/components (inline, `inc
 - **Logical tree vs. DOM portal (`portal_slot` + `portal_target_id`):** Projected portal containers stay inside the host `Screen`'s logical container tree & snapshot cache (preserving `protected` property binding, `i18n: auto`, client hydration, diffs, and direct `UIEventController` routing to the host Screen), while `ui-renderer.js` mounts them into `[data-layout-slot="<slot>"]` / `portal_target_id`.
 - **Slot controls:** `open` (default `true`), `size` (temporary Split override supporting both `first` and `second` panes via `Split::splitSizeTarget('first'|'second')`, automatically restored on navigation), `fallback` (`ignore` default → `portal_unmounted: true`, or `inline` / `inline_top` / `inline_bottom`), and `persist_on_navigate` (default `false`).
 - **Runtime PHP helpers on `Screen`:** `openSlot(string $slot, ?string $size = null)`, `closeSlot(string $slot, bool $collapse = true, ?bool $clear = null)` (preserves own-portal state on collapse unless `clear: true`), `toggleSlot(string $slot)`, `isSlotOpen(string $slot)`, and `slotContainer(string $slot)`.
-- **Coexistence with `SidebarSubmenuPanel`:** When a Screen projects `left_panel` (`open: true`), it takes ownership; clicking the Activity Bar switches back to `SidebarSubmenuPanel`; calling `$this->openSlot('left_panel')` re-mounts the Screen's portal cleanly.
+- **Non-destructive Activity Bar navigation:** Because `SidebarMenu` opens top-level submenu groups in its own client-side **Flyout Drawer** (`.usim-nav-flyout`, anchored to the right of the Activity Bar), `left_panel` stays 100% dedicated to the active Screen (e.g., Master-Detail lists or explorers) and is never overwritten when browsing global navigation. Legacy apps that opt into `->flyout(false)->onGroupClick('open_menu_group')` retain backwards-compatible `SidebarSubmenuPanel` coexistence in `left_panel`.
 - **Multi-slot clearing & atomic diffs:** `UIChangesCollector::add()` accumulates multiple `clear_container` targets in `clear_containers` (handled by `ui-renderer.js`) while preserving `clear_container`, and `UIChangesCollector::patchComponent()` merges incremental Split/StatusBar patches without clobbering initial full-render payloads.
 
 ---
@@ -286,24 +286,23 @@ Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement 
 | Target Component | Builder Methods | Presentation |
 |---|---|---|
 | `MenuDropdown` (`type: 'menudropdown'`) | `populate(MenuDropdown)`, `render(?string $id): MenuDropdown` | Dropdown button / floating popover. Supports `->floating(true)` and positions `'bottom-left'`, `'bottom-right'`, `'top-left'`, `'top-right'`, `'right-top'`, `'right-bottom'`. Floating popovers portal to `document.body` with `position: fixed` so they never clip inside `Split` panes (`contain: paint`). |
-| `NavTree` (`type: 'navtree'`) | `populateNavTree(NavTree)`, `renderNavTree(?string $id): NavTree` | Vertical sidebar navigation without dropdowns. Submenus render recursively to arbitrary depth as **inline collapsible accordions** (`->accordion(true)`), with active route/screen highlight (`->activeScreen(...)`), `getItems()` / `setItems()`, stable `key` support (`group_key`), and **Activity Bar** mode (`->compact(true)`, `->onGroupClick('open_menu_group')`, `->activeGroup(...)`) that delegates top-level group clicks to the backend to open them inside `left_panel`. |
+| `NavTree` (`type: 'navtree'`) | `populateNavTree(NavTree)`, `renderNavTree(?string $id): NavTree` | Vertical sidebar navigation without dropdowns. Submenus render recursively to arbitrary depth as **inline collapsible accordions** (`->accordion(true)`), with active route/screen highlight (`->activeScreen(...)`), `getItems()` / `setItems()`, stable `key` support (`group_key`), and **Activity Bar** mode (`->compact(true)`, `->flyout(true)`) that opens top-level submenu groups in a `0ms` client-side **Flyout Drawer** (`.usim-nav-flyout`) without touching `left_panel`. Auto-upgrades legacy `<= v3.1.1` `on_group_click: 'open_menu_group'` configs unless `->flyout(false)` is set explicitly. |
 
 ---
 
 ## 7. Workbench Shell Screens
 
-### 7.1 `SidebarMenu` (`app/UI/Screens/SidebarMenu.php`) & `SidebarSubmenuPanel` (`app/UI/Screens/SidebarSubmenuPanel.php`)
-- Both declare `public static ?string $layout = null;` and use `App\UI\Screens\Concerns\HandlesShellActions`.
+### 7.1 `SidebarMenu` (`Idei\Usim\Screens\SidebarMenu`) & Activity Bar Flyout Drawer
+- Declares `public static ?string $layout = null;` and uses `Idei\Usim\Screens\Concerns\HandlesPackageShellActions` (served vendor-first from `vendor/idei/usim`, overridable via `App\UI\Screens\SidebarMenu`).
 - **`SidebarMenu` (Fixed `52px` Activity Bar, `.usim-sidebar-shell.usim-activity-bar`):**
-  1. Brand header (`.usim-sidebar-brand`) — centered `⚡` icon with app-name tooltip.
-  2. Scrollable `NavTree` (`main_menu`) populated from `MainMenu` with `compact(true)` and `onGroupClick('open_menu_group')`. Its scroll container (`.usim-sidebar-body`) uses a slim hover-only fade scrollbar (`@property --usim-sidebar-scrollbar-color`).
+  1. Brand header (`.usim-sidebar-brand`) — centered `bolt` SVG icon with app-name tooltip.
+  2. Scrollable `NavTree` (`main_menu`) populated from `MainMenu` with `compact(true)`, `flyout(true)`, and `accordion(true)`. Its scroll container (`.usim-sidebar-body`) uses a slim hover-only fade scrollbar (`@property --usim-sidebar-scrollbar-color`).
   3. VS Code-style footer (`.usim-sidebar-footer`):
      - `user_menu` (`MenuDropdown`, `position('right-top')->floating(true)`): centered avatar/icon trigger with tooltip, Profile + Logout (auth) or Login + Register (guest).
-     - `settings_menu` (`MenuDropdown`, `position('right-top')->floating(true)`): centered `⚙️` trigger with theme toggle + `🌐` Language submenu (`changeLang`) + About.
-  - Clicking a top-level submenu group (e.g. `🎮 Demos`) invokes `onOpenMenuGroup()`, opening or toggling `SidebarSubmenuPanel` inside `left_panel` (and recovering `left_panel` if another screen had temporarily claimed it).
-- **`SidebarSubmenuPanel` (Primary Side Bar inside `left_panel`, `.usim-left-panel-shell`):**
-  - Declares `public static bool $persistOnNavigate = true;` so clicking items inside a submenu keeps the panel open across demo/screen switches.
-  - Renders an Explorer-style header (uppercase group title + `✕` close button emitting `UsimEvent('left_panel_closed')`) and a full-width scrollable `NavTree` (`submenu_tree`) with `accordion(true)` and hover-fade scrollbar, supporting unlimited nested sub-sub-menu depth.
+     - `settings_menu` (`MenuDropdown`, `position('right-top')->floating(true)`): centered `settings` SVG trigger with theme toggle + Language submenu (`changeLang`) + About.
+  - Clicking a top-level submenu group opens a native client-side **Flyout Drawer** (`.usim-nav-flyout`, anchored at `left: 52px` between top and `status_bar`, `z-index: 990`) rendering the group's nested submenu tree recursively with zero server round-trips and without touching `left_panel`. Closes automatically on item click, outside click, `Escape` (restoring trigger focus), or `×`.
+- **`SidebarSubmenuPanel` (Legacy / Optional Server-Driven Side Bar):**
+  - Retained in `Idei\Usim\Screens\SidebarSubmenuPanel` for backwards compatibility if a custom screen explicitly opts into `->flyout(false)->onGroupClick('open_menu_group')`.
 
 ### 7.2 `StatusBar` (`app/UI/Screens/StatusBar.php`)
 - Declares `public static ?string $layout = null;` and uses `HandlesShellActions`.

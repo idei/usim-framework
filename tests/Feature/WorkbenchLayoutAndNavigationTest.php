@@ -828,7 +828,7 @@ it('resolves short layout aliases and app layout class names to built-in package
     }
 });
 
-it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens via InstallAppScaffoldingManager', function () {
+it('keeps Workbench shell vendor-first and scaffolds only app entry screens via InstallAppScaffoldingManager', function () {
     $tempRoot = sys_get_temp_dir().'/usim_install_workbench_test_'.uniqid();
     $files = app(Filesystem::class);
     $files->makeDirectory($tempRoot, 0755, true);
@@ -866,16 +866,9 @@ it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens
         );
 
         $expectedFiles = [
-            $tempRoot.'/UI/Layouts/MainLayout.php',
-            $tempRoot.'/UI/Layouts/WorkbenchLayout.php',
-            $tempRoot.'/UI/Layouts/workbench-layout.layout.yaml',
             $tempRoot.'/UI/Navigation/Menus/MainMenu.php',
-            $tempRoot.'/UI/Screens/Concerns/HandlesShellActions.php',
             $tempRoot.'/UI/Screens/Home.php',
             $tempRoot.'/UI/Screens/Menu.php',
-            $tempRoot.'/UI/Screens/SidebarMenu.php',
-            $tempRoot.'/UI/Screens/SidebarSubmenuPanel.php',
-            $tempRoot.'/UI/Screens/StatusBar.php',
             $tempRoot.'/UI/Screens/Registered.php',
         ];
 
@@ -892,9 +885,20 @@ it('scaffolds WorkbenchLayout, MainLayout, MainMenu, and Workbench shell screens
             }
         }
 
-        $parsedYaml = Yaml::parseFile($tempRoot.'/UI/Layouts/workbench-layout.layout.yaml');
-        expect($parsedYaml)->toBeArray();
-        expect($parsedYaml['name'] ?? null)->toBe('workbench_layout');
+        // Vendor-first shell files must NOT be cloned into consumer apps by default
+        $vendorFirstFiles = [
+            $tempRoot.'/UI/Layouts/MainLayout.php',
+            $tempRoot.'/UI/Layouts/WorkbenchLayout.php',
+            $tempRoot.'/UI/Layouts/workbench-layout.layout.yaml',
+            $tempRoot.'/UI/Screens/Concerns/HandlesShellActions.php',
+            $tempRoot.'/UI/Screens/SidebarMenu.php',
+            $tempRoot.'/UI/Screens/SidebarSubmenuPanel.php',
+            $tempRoot.'/UI/Screens/StatusBar.php',
+        ];
+
+        foreach ($vendorFirstFiles as $path) {
+            expect(is_file($path))->toBeFalse("Vendor-first shell file [{$path}] should not be cloned into app.");
+        }
     } finally {
         $files->deleteDirectory($tempRoot);
     }

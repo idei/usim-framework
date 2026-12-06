@@ -81,10 +81,7 @@ class UsimNavTreeComponent extends UIComponent {
     }
 
     _usesFlyoutMode() {
-        const hasBackendDelegation = typeof this.config.on_group_click === 'string'
-            && this.config.on_group_click.trim() !== '';
-
-        if (hasBackendDelegation) {
+        if (this.config.flyout === false) {
             return false;
         }
 
@@ -92,7 +89,17 @@ class UsimNavTreeComponent extends UIComponent {
             return true;
         }
 
-        return this.config.flyout !== false && this.config.compact === true;
+        if (this.config.compact !== true) {
+            return false;
+        }
+
+        const onGroupClick = typeof this.config.on_group_click === 'string'
+            ? this.config.on_group_click.trim()
+            : '';
+
+        // Auto-upgrade legacy SidebarMenu (<= v3.1.1) which emitted on_group_click='open_menu_group',
+        // while preserving custom backend group click handlers.
+        return onGroupClick === '' || onGroupClick === 'open_menu_group';
     }
 
     _getGroupIdentifier(item, pathKey) {
@@ -142,16 +149,16 @@ class UsimNavTreeComponent extends UIComponent {
         }
 
         const hasSubmenu = Array.isArray(item.submenu) && item.submenu.length > 0;
-        const delegateGroupClick = hasSubmenu
-            && depth === 0
-            && !inFlyout
-            && typeof this.config.on_group_click === 'string'
-            && this.config.on_group_click.trim() !== '';
         const useFlyout = hasSubmenu
             && depth === 0
             && !inFlyout
-            && !delegateGroupClick
             && this._usesFlyoutMode();
+        const delegateGroupClick = hasSubmenu
+            && depth === 0
+            && !inFlyout
+            && !useFlyout
+            && typeof this.config.on_group_click === 'string'
+            && this.config.on_group_click.trim() !== '';
 
         const li = document.createElement('li');
         li.className = 'usim-nav-tree-node';

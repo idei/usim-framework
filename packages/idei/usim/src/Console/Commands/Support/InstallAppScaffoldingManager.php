@@ -28,16 +28,12 @@ class InstallAppScaffoldingManager
         callable $installTranslationManagerScaffolding,
         callable $installActorsManagerScaffolding
     ): void {
-        $this->installLayout('MainLayout.php.stub', 'MainLayout.php', $context, $publishStub, $line);
-        $this->installLayout('WorkbenchLayout.php.stub', 'WorkbenchLayout.php', $context, $publishStub, $line);
-        $this->installLayout('workbench-layout.layout.yaml.stub', 'workbench-layout.layout.yaml', $context, $publishStub, $line);
+        // Workbench shell screens (`SidebarMenu`, `StatusBar`) and built-in layouts
+        // (`WorkbenchLayout`, `MainLayout`) are served vendor-first directly from `vendor/idei/usim`
+        // so framework upgrades roll out via `composer update` without copying shell boilerplate.
         $this->installNavigation('Menus/MainMenu.php.stub', 'MainMenu.php', 'Menus', $context, $publishStub, $line);
-        $this->installScreen('Concerns/HandlesShellActions.php.stub', 'HandlesShellActions.php', 'Concerns', $context, $publishStub, $line);
         $this->installScreen('HomeStub.php.stub', 'Home.php', null, $context, $publishStub, $line);
         $this->installScreen('MenuStub.php.stub', 'Menu.php', null, $context, $publishStub, $line);
-        $this->installScreen('SidebarMenu.php.stub', 'SidebarMenu.php', null, $context, $publishStub, $line);
-        $this->installScreen('SidebarSubmenuPanel.php.stub', 'SidebarSubmenuPanel.php', null, $context, $publishStub, $line);
-        $this->installScreen('StatusBar.php.stub', 'StatusBar.php', null, $context, $publishStub, $line);
         $this->installScreen('Registered.php.stub', 'Registered.php', null, $context, $publishStub, $line);
 
         $installActorsManagerScaffolding();
@@ -172,38 +168,6 @@ class InstallAppScaffoldingManager
             '{{ componentsNamespace }}' => $componentsNamespace,
             '{{ userModel }}' => $userModelImport,
             '{{ userModelClass }}' => $userModelClass,
-        ]);
-
-        $relativePath = $this->toRelativePath($targetFile);
-        $line("  <fg=green>✓</> {$relativePath}");
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installLayout(
-        string $stubName,
-        string $targetName,
-        array $context,
-        callable $publishStub,
-        callable $line
-    ): void {
-        $stubsBasePath = (string) $context['stubsBasePath'];
-        $layoutsPath = (string) ($context['layoutsPath'] ?? app_path('UI/Layouts'));
-        $layoutsNamespace = (string) ($context['layoutsNamespace'] ?? 'App\\UI\\Layouts');
-        $screensNamespace = (string) $context['screensNamespace'];
-        $componentsNamespace = (string) $context['componentsNamespace'];
-        $userModelImport = (string) $context['userModelImport'];
-
-        $stubPath = $stubsBasePath.'/layouts/'.$stubName;
-        $targetFile = $layoutsPath.'/'.$targetName;
-
-        $publishStub($stubPath, $targetFile, false, [
-            '{{ namespace }}' => $layoutsNamespace,
-            '{{ layoutsNamespace }}' => $layoutsNamespace,
-            '{{ screensNamespace }}' => $screensNamespace,
-            '{{ componentsNamespace }}' => $componentsNamespace,
-            '{{ userModel }}' => $userModelImport,
         ]);
 
         $relativePath = $this->toRelativePath($targetFile);

@@ -1283,22 +1283,13 @@ app/
 ├── Services/                        # Scaffolded only when repositories.users === 'eloquent'
 │   └── Auth/                        # Login, Register, Password & Session services
 └── UI/
-    ├── Layouts/
-    │   ├── MainLayout.php               # Classic top-bar layout (extends Idei\Usim\Layout\MainLayout)
-    │   ├── WorkbenchLayout.php          # VS Code-style Workbench (extends Idei\Usim\Layout\WorkbenchLayout)
-    │   └── workbench-layout.layout.yaml # Customizable declarative Workbench grid & splits
     ├── Navigation/
     │   └── Menus/
     │       └── MainMenu.php             # Shared navigation provider ($menu->autoDiscover())
     └── Screens/
-        ├── Concerns/
-        │   └── HandlesShellActions.php  # Shared shell handlers
         ├── Home.php                     # Landing page
         ├── Menu.php                     # Top-bar navigation menu (MainLayout)
         ├── Registered.php               # Lobby waiting screen
-        ├── SidebarMenu.php              # Fixed 52px Activity Bar (WorkbenchLayout)
-        ├── SidebarSubmenuPanel.php      # Collapsible left_panel submenu tree
-        ├── StatusBar.php                # Bottom status bar with unit switcher & slots
         └── Auth/                        # Login, Register, Profile, Forgot/ResetPassword, EmailVerified, LegalTerms
 config/
 └── usim.php                         # USIM configuration (units, roles, permissions, repositories, i18n, navigation)
@@ -1308,7 +1299,7 @@ routes/
 └── web.php                          # Catch-all SPA route for USIM screens
 ```
 
-All built-in Admin & Device Screens (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`, `DevicePairingScreen`, `KioskScreen`), `UsimDevice`, POPO repositories, and modular migrations run directly from `vendor/idei/usim/` (or `packages/idei/usim/` during monorepo development).
+All built-in Workbench Shell screens & layouts (`WorkbenchLayout`, `MainLayout`, `SidebarMenu`, `StatusBar`), Admin & Device Screens (`UsersManager`, `DevicesManager`, `AdminDevicePairingScreen`, `RolesManager`, `UnitsManager`, `LanguagesManager`, `TranslateManager`, `DevicePairingScreen`, `KioskScreen`), `UsimDevice`, POPO repositories, and modular migrations run directly from `vendor/idei/usim/` (or `packages/idei/usim/` during monorepo development) — and can still be overridden selectively in `app/UI/` whenever needed.
 
 ---
 
