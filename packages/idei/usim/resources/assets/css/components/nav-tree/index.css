@@ -202,3 +202,125 @@ nav.usim-nav-tree,
     width: 24px;
     margin: 4px auto;
 }
+
+/* ==================== Activity Bar Flyout Drawer ==================== */
+
+.usim-nav-flyout {
+    position: fixed;
+    top: 0;
+    left: 52px;
+    width: 260px;
+    max-width: calc(100vw - 60px);
+    height: 100vh;
+    z-index: 990;
+    display: flex;
+    flex-direction: column;
+    background: var(--ui-surface);
+    border-right: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
+    box-shadow: 6px 0 24px rgba(15, 23, 42, 0.14), 2px 0 6px rgba(15, 23, 42, 0.06);
+    box-sizing: border-box;
+    user-select: none;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1), transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.usim-nav-flyout.is-open {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+html[data-theme="dark"] .usim-nav-flyout,
+body[data-theme="dark"] .usim-nav-flyout {
+    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.48), 2px 0 8px rgba(0, 0, 0, 0.28);
+}
+
+.usim-nav-flyout-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 10px 8px 14px;
+    flex: 0 0 auto;
+    border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+    box-sizing: border-box;
+}
+
+.usim-nav-flyout-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.usim-nav-flyout-icon {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-text-muted);
+}
+
+.usim-nav-flyout-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ui-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usim-nav-flyout-close {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ui-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: 0 0 auto;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.usim-nav-flyout-close:hover {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-strong);
+}
+
+.usim-nav-flyout-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    box-sizing: border-box;
+}
+
+.usim-nav-flyout-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.usim-nav-flyout-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.usim-nav-flyout-body::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.34);
+    border-radius: 999px;
+}
+
+.usim-nav-flyout-body::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.56);
+}

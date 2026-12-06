@@ -151,9 +151,8 @@ class SidebarMenu extends Screen
         $nav = $builder->renderNavTree('main_menu');
         $nav
             ->compact(true)
-            ->accordion(true)
-            ->onGroupClick('open_menu_group')
-            ->activeGroup($this->state_active_group !== '' ? $this->state_active_group : null);
+            ->flyout(true)
+            ->accordion(true);
         $this->syncActiveScreen($nav);
 
         return $nav;
@@ -167,8 +166,8 @@ class SidebarMenu extends Screen
         $builder->populateNavTree($nav);
         $nav
             ->compact(true)
-            ->onGroupClick('open_menu_group')
-            ->activeGroup($this->state_active_group !== '' ? $this->state_active_group : null);
+            ->flyout(true)
+            ->accordion(true);
         $this->syncActiveScreen($nav);
     }
 

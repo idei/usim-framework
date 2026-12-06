@@ -228,12 +228,13 @@ it('renders WorkbenchLayout declaratively from YAML with fixed 52px Activity Bar
     expect($splitCenter['hide_divider_when_collapsed'] ?? null)->toBeTrue();
     expect(findComponentByName($payload, 'bottom_panel_container'))->not->toBeNull();
 
-    // Activity Bar embeds SidebarMenu with compact NavTree delegating submenu group clicks to left_panel
+    // Activity Bar embeds SidebarMenu with compact NavTree using native client-side Flyout Drawer
     $navTree = findComponentByName($payload, 'main_menu');
     expect($navTree)->not->toBeNull();
     expect($navTree['type'] ?? null)->toBe('navtree');
     expect($navTree['compact'] ?? null)->toBeTrue();
-    expect($navTree['on_group_click'] ?? null)->toBe('open_menu_group');
+    expect($navTree['flyout'] ?? null)->toBeTrue();
+    expect($navTree['on_group_click'] ?? null)->toBeNull();
 
     $userMenu = findComponentByName($payload, 'user_menu');
     expect($userMenu)->not->toBeNull();

@@ -28,10 +28,10 @@ use Illuminate\Support\Facades\Auth;
 /**
  * Fixed VS Code-style Activity Bar Screen for WorkbenchLayout.
  *
- * Renders top-level navigation icons (`NavTree` in compact Activity Bar mode)
- * and a footer with User Account and Settings floating popovers.
- * Clicking a submenu group opens or toggles its nested navigation tree
- * inside WorkbenchLayout's separate collapsible `left_panel` Split pane.
+ * Renders top-level navigation icons (`NavTree` in compact Activity Bar mode
+ * with a native client-side Flyout Drawer for submenu groups) and a footer
+ * with User Account and Settings floating popovers.
+ * Keeps WorkbenchLayout's `left_panel` Split completely free for the active Screen.
  */
 class SidebarMenu extends Screen
 {
@@ -156,9 +156,8 @@ class SidebarMenu extends Screen
         $nav = $builder->renderNavTree('main_menu');
         $nav
             ->compact(true)
-            ->accordion(true)
-            ->onGroupClick('open_menu_group')
-            ->activeGroup($this->state_active_group !== '' ? $this->state_active_group : null);
+            ->flyout(true)
+            ->accordion(true);
         $this->syncActiveScreen($nav);
 
         return $nav;
@@ -172,8 +171,8 @@ class SidebarMenu extends Screen
         $builder->populateNavTree($nav);
         $nav
             ->compact(true)
-            ->onGroupClick('open_menu_group')
-            ->activeGroup($this->state_active_group !== '' ? $this->state_active_group : null);
+            ->flyout(true)
+            ->accordion(true);
         $this->syncActiveScreen($nav);
     }
 

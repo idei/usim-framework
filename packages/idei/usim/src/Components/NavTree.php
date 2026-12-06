@@ -28,6 +28,7 @@ class NavTree extends UIComponent implements MenuTargetInterface
             'on_group_click' => null,
             'accordion' => false,
             'compact' => false,
+            'flyout' => false,
         ];
     }
 
@@ -203,6 +204,15 @@ class NavTree extends UIComponent implements MenuTargetInterface
     public function compact(bool $compact = true): static
     {
         return $this->setConfig('compact', $compact);
+    }
+
+    /**
+     * Open top-level submenu groups in a client-side flyout drawer anchored
+     * to the right of the Activity Bar instead of hijacking `left_panel`.
+     */
+    public function flyout(bool $flyout = true): static
+    {
+        return $this->setConfig('flyout', $flyout);
     }
 
     /**
