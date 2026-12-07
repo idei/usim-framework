@@ -1,0 +1,21 @@
+<?php
+
+/**
+ * USIM Customizable CRUD Stub: Pest Feature Test (CardGrid Drill-Down Mode)
+ */
+
+use Idei\Usim\Enums\Visibility;
+use Idei\Usim\Testing\ScreenTestHarness;
+use {{ screen_fqcn }};
+
+it('renders {{ screen_class }} in initial CardGrid listing state', function (): void {
+    expect({{ screen_class }}::$visibility)->toBe(Visibility::{{ visibility_enum }});
+
+    $harness = ScreenTestHarness::for({{ screen_class }}::class)->render();
+
+    $harness->assertComponentVisible('grd_items');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+});
+
+{{ test_extra_cases }}

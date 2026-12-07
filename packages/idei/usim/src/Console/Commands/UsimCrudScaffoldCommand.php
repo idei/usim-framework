@@ -30,6 +30,8 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 {
     private const SUPPORTED_STACK_DRIVERS = ['json', 'session', 'memory'];
 
+    private const SUPPORTED_LIST_MODES = ['panel', 'grid'];
+
     protected $signature = 'usim:crud
         {name? : The name of the Master-Detail screen to scaffold (e.g. Catalog/ProductManager; inferred from --model if omitted)}
         {--model= : Eloquent Model class (e.g. Product, Catalog/Product, or App\\Models\\Product) to scaffold DTO + Eloquent Repository + Service + UI}
@@ -37,6 +39,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--with-stack= : Scaffold DTO + Repository contract + Mock Repository + Service (json, session, memory)}
         {--fields= : Comma-separated DTO fields (--with-stack spec, or partial widget overrides when combined with --model)}
         {--except= : Comma-separated model columns/fields to exclude when using --model}
+        {--list=panel : Master list presentation mode (panel = left_panel ItemList, grid = main CardGrid with drill-down)}
         {--layout=workbench : Page layout to wrap this screen (workbench, default, main, none, or FQCN)}
         {--visibility=authenticated : Screen visibility (public, authenticated, guest)}
         {--no-i18n : Skip generating translation files in lang/}
@@ -88,6 +91,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $rawExcept = $this->option('except');
         $exceptOption = is_string($rawExcept) && trim($rawExcept) !== '' ? trim($rawExcept) : null;
 
+        $rawList = $this->option('list');
+        $listMode = is_string($rawList) && trim($rawList) !== '' ? strtolower(trim($rawList)) : 'panel';
+
         $rawLayout = $this->option('layout');
         $layoutOption = is_string($rawLayout) && trim($rawLayout) !== '' ? trim($rawLayout) : 'workbench';
 
@@ -99,11 +105,12 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $force = (bool) $this->option('force');
 
         if ($interactive) {
-            [$name, $serviceOption, $stackDriver, $fieldsOption, $visibility, $i18n, $withTest, $runDiscover] = $this->runInteractiveWizard(
+            [$name, $serviceOption, $stackDriver, $fieldsOption, $listMode, $visibility, $i18n, $withTest, $runDiscover] = $this->runInteractiveWizard(
                 $name,
                 $serviceOption,
                 $stackDriver,
                 $fieldsOption,
+                $listMode,
                 $visibility,
                 $i18n,
                 $withTest,
@@ -113,6 +120,12 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 
         if ($name === '') {
             $this->error('A screen name is required (e.g. php artisan usim:crud Catalog/ProductManager --model=Product or --service=Catalog/ProductService).');
+
+            return self::FAILURE;
+        }
+
+        if (! in_array($listMode, self::SUPPORTED_LIST_MODES, true)) {
+            $this->error("Invalid --list mode '{$listMode}'. Allowed values: ".implode(', ', self::SUPPORTED_LIST_MODES).'.');
 
             return self::FAILURE;
         }
@@ -191,6 +204,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             visibilityEnum: $visibilityEnum,
             layoutInfo: $layoutInfo,
             meta: $meta,
+            listMode: $listMode,
             i18n: $i18n,
             withTest: $withTest,
         );
@@ -512,6 +526,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         string $visibilityEnum,
         array $layoutInfo,
         CrudServiceMetadata $meta,
+        string $listMode,
         bool $i18n,
         bool $withTest,
     ): array {
@@ -545,14 +560,18 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 layoutInfo: $layoutInfo,
                 meta: $meta,
                 requestFqcn: $requestFqcn,
+                listMode: $listMode,
             )
         );
         $files[] = ['label' => 'Screen', 'path' => $screenTarget['filePath'], 'content' => $screenPhp];
 
         $yamlPath = dirname($screenTarget['filePath']).'/'.Str::kebab($screenTarget['className']).'.layout.yaml';
+        $yamlStub = $listMode === 'grid'
+            ? 'scaffolding/crud/screen_grid.layout.yaml.stub'
+            : 'scaffolding/crud/screen.layout.yaml.stub';
         $yamlContent = $this->renderStubFile(
-            'scaffolding/crud/screen.layout.yaml.stub',
-            $this->renderer->buildLayoutYamlReplacements($screenTarget['className'], $meta)
+            $yamlStub,
+            $this->renderer->buildLayoutYamlReplacements($screenTarget['className'], $meta, $listMode)
         );
         $files[] = ['label' => 'Layout YAML', 'path' => $yamlPath, 'content' => $yamlContent];
 
@@ -604,13 +623,17 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             $screenFqcn = $screenTarget['fullNamespace'].'\\'.$screenTarget['className'];
             $testSubPath = $screenTarget['subPath'] !== '' ? $screenTarget['subPath'].'/' : '';
             $testPath = base_path('tests/Feature/'.$testSubPath.$screenTarget['className'].'ScreenTest.php');
+            $testStub = $listMode === 'grid'
+                ? 'scaffolding/crud/test_grid.pest.php.stub'
+                : 'scaffolding/crud/test.pest.php.stub';
             $testContent = $this->renderStubFile(
-                'scaffolding/crud/test.pest.php.stub',
+                $testStub,
                 $this->renderer->buildTestReplacements(
                     screenFqcn: $screenFqcn,
                     screenClassName: $screenTarget['className'],
                     visibilityEnum: $visibilityEnum,
                     meta: $meta,
+                    listMode: $listMode,
                 )
             );
             $files[] = ['label' => 'Pest Test', 'path' => $testPath, 'content' => $testContent];
@@ -663,13 +686,14 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
     }
 
     /**
-     * @return array{0: string, 1: ?string, 2: ?string, 3: ?string, 4: string, 5: bool, 6: bool, 7: bool}
+     * @return array{0: string, 1: ?string, 2: ?string, 3: ?string, 4: string, 5: string, 6: bool, 7: bool, 8: bool}
      */
     private function runInteractiveWizard(
         string $name,
         ?string $serviceOption,
         ?string $stackDriver,
         ?string $fieldsOption,
+        string $listMode,
         string $visibility,
         bool $i18n,
         bool $withTest,
@@ -707,6 +731,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             }
         }
 
+        $chosenList = $this->choice('Master list presentation?', self::SUPPORTED_LIST_MODES, $listMode);
+        $listMode = is_string($chosenList) ? $chosenList : $listMode;
+
         $chosenVis = $this->choice('Screen visibility?', ['public', 'authenticated', 'guest'], $visibility);
         $visibility = is_string($chosenVis) ? $chosenVis : $visibility;
 
@@ -714,7 +741,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $withTest = $this->confirm('Generate a Pest feature test?', $withTest);
         $runDiscover = $this->confirm('Run php artisan usim:discover now?', $runDiscover);
 
-        return [$name, $serviceOption, $stackDriver, $fieldsOption, $visibility, $i18n, $withTest, $runDiscover];
+        return [$name, $serviceOption, $stackDriver, $fieldsOption, $listMode, $visibility, $i18n, $withTest, $runDiscover];
     }
 
     private function inferEntityBaseName(string $screenName, ?string $serviceOption): string

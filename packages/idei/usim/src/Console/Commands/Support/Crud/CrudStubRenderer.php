@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Idei\Usim\Console\Commands\Support\Crud;
 
 use Idei\Usim\Components\Button;
+use Idei\Usim\Components\CardGrid;
+use Idei\Usim\Components\Container;
+use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Illuminate\Support\Str;
@@ -37,6 +40,7 @@ final class CrudStubRenderer
         array $layoutInfo,
         CrudServiceMetadata $meta,
         ?string $requestFqcn,
+        string $listMode = 'panel',
     ): array {
         $serviceShort = class_basename($meta->serviceFqcn);
         $dtoShort = class_basename($meta->dtoFqcn);
@@ -59,7 +63,14 @@ final class CrudStubRenderer
             $imports[] = $requestFqcn;
         }
 
-        if ($meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
+        if ($listMode === 'grid') {
+            $imports[] = CardGrid::class;
+        } else {
+            $imports[] = Container::class;
+            $imports[] = ItemList::class;
+        }
+
+        if ($listMode === 'grid' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
             $imports[] = Button::class;
         }
 
@@ -81,7 +92,7 @@ final class CrudStubRenderer
         sort($imports);
         $importsBlock = implode("\n", array_map(static fn (string $fqcn): string => "use {$fqcn};", $imports));
 
-        $properties = $this->buildScreenProperties($meta);
+        $properties = $this->buildScreenProperties($meta, $listMode);
         [$constructorLines, $relationLines] = $this->buildConstructorAndRelations($meta, $serviceShort);
 
         $hydrateLines = [];
@@ -133,12 +144,15 @@ PHP;
     }
 
     /**
-     * Build placeholder replacements for `screen.layout.yaml.stub`.
+     * Build placeholder replacements for `screen.layout.yaml.stub` or `screen_grid.layout.yaml.stub`.
      *
      * @return array<string, string>
      */
-    public function buildLayoutYamlReplacements(string $className, CrudServiceMetadata $meta): array
-    {
+    public function buildLayoutYamlReplacements(
+        string $className,
+        CrudServiceMetadata $meta,
+        string $listMode = 'panel',
+    ): array {
         $wrapperName = Str::snake($className).'_wrapper';
 
         $emptyActions = $meta->isCreatable
@@ -165,10 +179,37 @@ PHP;
 YAML;
         }
 
-        $topBarCols = $meta->isDeletable ? '[1fr, auto]' : '[1fr]';
-        $topBarActions = $meta->isDeletable
-            ? '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }'
-            : '';
+        if ($listMode === 'grid') {
+            $topBarColList = ['auto', '1fr'];
+            $topBarActionLines = [];
+            if ($meta->isCreatable) {
+                $topBarColList[] = 'auto';
+                $topBarActionLines[] = '- btn_new: { style: primary, size: small, action: start_create }';
+            }
+            if ($meta->isDeletable) {
+                $topBarColList[] = 'auto';
+                $topBarActionLines[] = '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }';
+            }
+
+            $topBarCols = '['.implode(', ', $topBarColList).']';
+            $topBarActions = implode("\n", $topBarActionLines);
+
+            $gridImageAspectYaml = '';
+            $imageFields = $meta->imageFields();
+            if ($imageFields !== []) {
+                $firstImage = $imageFields[0];
+                $aspect = $firstImage->aspect !== null && $firstImage->aspect !== ''
+                    ? str_replace(':', '/', $firstImage->aspect)
+                    : '16/9';
+                $gridImageAspectYaml = "image_aspect_ratio: \"{$aspect}\"";
+            }
+        } else {
+            $topBarCols = $meta->isDeletable ? '[1fr, auto]' : '[1fr]';
+            $topBarActions = $meta->isDeletable
+                ? '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }'
+                : '';
+            $gridImageAspectYaml = '';
+        }
 
         $masterHeaderCols = $meta->isCreatable ? '[1fr, auto]' : '[1fr]';
         $masterHeaderActions = $meta->isCreatable
@@ -185,6 +226,7 @@ YAML;
             'top_bar_actions_yaml' => $topBarActions,
             'master_header_cols' => $masterHeaderCols,
             'master_header_actions_yaml' => $masterHeaderActions,
+            'grid_image_aspect_yaml' => $gridImageAspectYaml,
         ];
     }
 
@@ -345,10 +387,51 @@ PHP;
         string $screenClassName,
         string $visibilityEnum,
         CrudServiceMetadata $meta,
+        string $listMode = 'panel',
     ): array {
         $extraCases = [];
 
-        $extraCases[] = <<<PHP
+        if ($listMode === 'grid') {
+            $extraCases[] = <<<PHP
+it('drills down into detail form when selecting a card and returns to CardGrid in {$screenClassName}', function (): void {
+    \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
+    \$grid = \$harness->getComponent('grd_items');
+    \$cards = \$grid instanceof \Idei\Usim\Components\CardGrid ? \$grid->getCards() : [];
+
+    if (\$cards !== []) {
+        \$firstId = \$cards[0]->getItemKey();
+        \$harness->call('item_selected', ['id' => \$firstId]);
+
+        \$harness->assertComponentHidden('grd_items');
+        \$harness->assertComponentVisible('cnt_detail_form');
+        \$harness->assertComponentVisible('btn_back');
+
+        \$harness->click('btn_back');
+
+        \$harness->assertComponentVisible('grd_items');
+        \$harness->assertComponentHidden('cnt_detail_form');
+        \$harness->assertComponentHidden('btn_back');
+    } else {
+        expect(\$cards)->toBeArray();
+    }
+});
+PHP;
+
+            if ($meta->isCreatable) {
+                $extraCases[] = <<<PHP
+it('switches {$screenClassName} to creation mode when clicking new button', function (): void {
+    \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
+
+    \$harness->click('btn_new');
+
+    \$harness->assertComponentHidden('grd_items');
+    \$harness->assertComponentVisible('cnt_detail_form');
+    \$harness->assertComponentVisible('btn_back');
+});
+PHP;
+            }
+        } else {
+            $extraCases[] = <<<PHP
 it('hydrates detail panel when selecting an item in {$screenClassName}', function (): void {
     \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
     \$list = \$harness->getComponent('lst_items');
@@ -366,8 +449,8 @@ it('hydrates detail panel when selecting an item in {$screenClassName}', functio
 });
 PHP;
 
-        if ($meta->isCreatable) {
-            $extraCases[] = <<<PHP
+            if ($meta->isCreatable) {
+                $extraCases[] = <<<PHP
 it('switches {$screenClassName} to creation mode when clicking new button', function (): void {
     \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
 
@@ -377,6 +460,7 @@ it('switches {$screenClassName} to creation mode when clicking new button', func
     \$harness->assertComponentVisible('cnt_detail_form');
 });
 PHP;
+            }
         }
 
         return [
@@ -504,9 +588,12 @@ PHP;
     ): array {
         $stringFields = [];
         $boolField = null;
+        $imageField = null;
 
         foreach ($fields as $field) {
-            if (
+            if ($field->isImage() && $imageField === null) {
+                $imageField = $field;
+            } elseif (
                 $field->phpType === 'string'
                 && ! $field->isRelation()
                 && ! $field->isImage()
@@ -572,6 +659,26 @@ return ListItemDTO::make(
 );
 PHP;
 
+        $cardImageLines = '';
+        if ($imageField !== null) {
+            $ip = $imageField->property;
+            $storageEscaped = var_export($imageField->storage, true);
+            $cardImageLines = <<<PHP
+    image: \$dto->{$ip},
+    imageStorage: {$storageEscaped},
+PHP;
+        }
+
+        $toCardItemBody = <<<PHP
+return CardItemDTO::make(
+    id: \$dto->id ?? 0,
+    title: {$labelExpr},
+    subtitle: {$subtitleExpr},
+{$cardImageLines}
+{$badgeLines}
+);
+PHP;
+
         return [
             'namespace' => $namespace,
             'class' => $serviceClass,
@@ -582,39 +689,48 @@ PHP;
             'default_repo_import' => "use {$defaultRepoFqcn};",
             'default_repo_class' => class_basename($defaultRepoFqcn),
             'to_list_item_body' => $toListItemBody,
+            'to_card_item_body' => $toCardItemBody,
         ];
     }
 
     /**
      * @return list<string>
      */
-    private function buildScreenProperties(CrudServiceMetadata $meta): array
+    private function buildScreenProperties(CrudServiceMetadata $meta, string $listMode = 'panel'): array
     {
-        $properties = [];
+        $properties = $listMode === 'grid'
+            ? [
+                'protected CardGrid $grd_items;',
+                '',
+                'protected Button $btn_back;',
+            ]
+            : [
+                'protected ItemList $lst_items;',
+                '',
+                'protected Container $cnt_empty_state;',
+            ];
+
         if ($meta->isCreatable) {
-            $properties[] = 'protected Button $btn_new;';
             $properties[] = '';
-            $properties[] = 'protected Button $btn_empty_create;';
+            $properties[] = 'protected Button $btn_new;';
+            if ($listMode !== 'grid') {
+                $properties[] = '';
+                $properties[] = 'protected Button $btn_empty_create;';
+            }
         }
         if ($meta->isDeletable) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
+            $properties[] = '';
             $properties[] = 'protected Button $btn_delete;';
         }
         if ($meta->isMutable()) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
+            $properties[] = '';
             $properties[] = 'protected Button $btn_save;';
             $properties[] = '';
             $properties[] = 'protected Button $btn_cancel;';
         }
 
         foreach ($meta->fields as $field) {
-            if ($properties !== []) {
-                $properties[] = '';
-            }
+            $properties[] = '';
             if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
                 $properties[] = "protected Uploader \${$field->uploaderComponentName()};";
             } else {

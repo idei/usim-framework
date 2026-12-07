@@ -569,3 +569,120 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
     expect($freePayload)->toBeArray()
         ->and($freePayload['existing_file'])->toContain('/files/uploads/images/stored-free.png');
 });
+
+it('scaffolds a CardGrid drill-down CRUD screen with --list=grid leaving left_panel free and executes full lifecycle', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/DocumentGallery',
+        '--with-stack' => 'memory',
+        '--list' => 'grid',
+        '--fields' => 'cover:image_16_9?,title:string,summary:text?,active:bool',
+        '--visibility' => 'public',
+    ])
+        ->expectsOutputToContain('Screen created:')
+        ->expectsOutputToContain('Layout YAML created:')
+        ->assertSuccessful();
+
+    $dtoPath = app_path('DTOs/Testing/CrudTemp/DocumentGalleryDTO.php');
+    $repoInterfacePath = app_path('Contracts/Repositories/Testing/CrudTemp/DocumentGalleryRepositoryInterface.php');
+    $repoPath = app_path('Repositories/Testing/CrudTemp/MemoryDocumentGalleryRepository.php');
+    $servicePath = app_path('Services/Testing/CrudTemp/DocumentGalleryService.php');
+    $requestPath = app_path('UI/Requests/Testing/CrudTemp/SaveDocumentGalleryRequest.php');
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/DocumentGallery.php');
+    $yamlPath = app_path('UI/Screens/Testing/CrudTemp/document-gallery.layout.yaml');
+    $testPath = base_path('tests/Feature/Testing/CrudTemp/DocumentGalleryScreenTest.php');
+
+    expect(File::exists($yamlPath))->toBeTrue();
+    expect(File::exists($testPath))->toBeTrue();
+
+    $yamlContent = File::get($yamlPath);
+    expect($yamlContent)
+        ->toContain('grd_items:')
+        ->toContain('on_card_click: item_selected')
+        ->toContain('image_aspect_ratio: "16/9"')
+        ->toContain('btn_back:')
+        ->not->toContain('left_panel:');
+
+    $serviceContent = File::get($servicePath);
+    expect($serviceContent)
+        ->toContain('implements CardListable')
+        ->toContain('public function query(CardQuery $query): CardPageResult')
+        ->toContain('image: $dto->cover');
+
+    require_once $dtoPath;
+    require_once $repoInterfacePath;
+    require_once $repoPath;
+    require_once $servicePath;
+    require_once $requestPath;
+    require_once $screenPath;
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\DocumentGallery';
+
+    // 1. Initial render -> CardGrid visible in main, detail form and btn_back hidden, btn_new visible
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $harness->assertComponentVisible('grd_items');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+    $harness->assertComponentVisible('btn_new');
+    $harness->assertComponentHidden('btn_delete');
+
+    $grid = $harness->getComponent('grd_items');
+    assert($grid instanceof \Idei\Usim\Components\CardGrid);
+    $initialCards = $grid->getCards();
+    expect($initialCards)->not->toBeEmpty();
+
+    // 2. Click a card -> drill down into detail form (grd_items hidden, detail + btn_back + btn_delete visible, btn_new hidden)
+    $firstId = $initialCards[0]->getItemKey();
+    $harness->call('item_selected', ['id' => $firstId]);
+
+    $harness->assertComponentHidden('grd_items');
+    $harness->assertComponentVisible('cnt_detail_form');
+    $harness->assertComponentVisible('btn_back');
+    $harness->assertComponentHidden('btn_new');
+    $harness->assertComponentVisible('btn_delete');
+
+    // 3. Click btn_back -> returns to CardGrid listing
+    $harness->click('btn_back');
+
+    $harness->assertComponentVisible('grd_items');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+    $harness->assertComponentVisible('btn_new');
+
+    // 4. Create new record via btn_new + save_detail
+    $harness->click('btn_new');
+    $harness->assertComponentHidden('grd_items');
+    $harness->assertComponentVisible('cnt_detail_form');
+    $harness->assertComponentVisible('btn_back');
+
+    $harness->call('save_detail', [
+        'input_title' => 'Quarterly Architecture Spec',
+        'txt_summary' => 'Nested master-detail design notes',
+        'chk_active' => true,
+        'upl_cover_temp_ids' => '[]',
+    ]);
+
+    $harness->assertComponentVisible('cnt_detail_form');
+    $harness->assertComponentVisible('btn_delete');
+
+    // 5. Delete newly created record -> returns to CardGrid with updated collection
+    $harness->click('btn_delete');
+    $harness->call('confirm_delete');
+
+    $harness->assertComponentVisible('grd_items');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+});
+
+it('rejects an invalid --list option in usim:crud', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/InvalidListMode',
+        '--with-stack' => 'memory',
+        '--list' => 'carousel',
+        '--fields' => 'name:string',
+    ])
+        ->expectsOutputToContain("Invalid --list mode 'carousel'")
+        ->assertFailed();
+});

@@ -18,6 +18,7 @@ return [
 
     'actions' => [
         'new' => '+ New',
+        'back' => 'Back',
         'empty_create' => 'Create new record',
         'save' => 'Save changes',
         'cancel' => 'Reset',
@@ -38,6 +39,14 @@ return [
             'no_results_message' => 'No matching records found',
         ],
         {{ lists_lang_en }}
+    ],
+
+    'grids' => [
+        'items' => [
+            'search_placeholder' => 'Search...',
+            'empty_message' => 'No records available',
+            'no_results_message' => 'No matching records found',
+        ],
     ],
 
     'fields' => [

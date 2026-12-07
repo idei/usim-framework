@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Concerns;
 
 use Idei\Usim\Components\Button;
+use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\NewLabel;
@@ -27,19 +28,15 @@ use Illuminate\Support\Str;
  * Reusable Octane-safe Master-Detail state machine for USIM Screens.
  *
  * Coordinates:
- * - Left-panel `ItemList` single selection (`$lst_items`)
- * - Central panel empty state (`$cnt_empty_state`) vs detail container (`$cnt_detail_form`)
- * - Direct-edit, create-new, reset/cancel, and confirmed deletion workflows
- * - Post-mutation synchronization of `ItemList` items and active selection without ghost state
+ * - Master collection: either left-panel `ItemList` (`$lst_items`) or main-slot `CardGrid` (`$grd_items`, drill-down mode)
+ * - Central panel empty state (`$cnt_empty_state`) / grid (`$grd_items`) vs detail container (`$cnt_detail_form`)
+ * - Direct-edit, create-new, back-to-list, reset/cancel, and confirmed deletion workflows
+ * - Post-mutation synchronization of `ItemList` / `CardGrid` items and active selection without ghost state
  *
  * @mixin Screen
  */
 trait InteractsWithMasterDetail
 {
-    protected ItemList $lst_items;
-
-    protected Container $cnt_empty_state;
-
     protected Container $cnt_detail_form;
 
     protected NewLabel $lbl_detail_heading;
@@ -106,7 +103,7 @@ trait InteractsWithMasterDetail
         $this->initializeDetailRelations();
 
         if ($this->state_detail_mode === 'creating' && $this->supportsCreateDetail()) {
-            $this->lst_items->select([]);
+            $this->selectMasterItem(null);
             $this->syncMasterDetailVisibility();
 
             return;
@@ -115,7 +112,7 @@ trait InteractsWithMasterDetail
         if ($this->state_selected_id !== null) {
             $dto = $this->detailService()->findDetail($this->state_selected_id);
             if ($dto !== null) {
-                $this->lst_items->select([$this->state_selected_id]);
+                $this->selectMasterItem($this->state_selected_id);
                 $this->hydrateDetailFields($dto);
                 $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
                 $this->syncMasterDetailVisibility($dto);
@@ -128,13 +125,15 @@ trait InteractsWithMasterDetail
     }
 
     /**
-     * Handle `on_select` from the left-panel ItemList.
+     * Handle `on_select` from the left-panel ItemList or `on_card_click` from a main-slot CardGrid.
      *
      * @param  array<string, mixed>  $params
      */
     public function onItemSelected(array $params): void
     {
-        $selectedId = $this->extractFirstSelectedId($params['selected'] ?? []);
+        $selectedId = $this->extractFirstSelectedId(
+            $params['selected'] ?? $params['id'] ?? $params['item_id'] ?? []
+        );
         if ($selectedId === null) {
             $this->enterEmptyDetailState();
 
@@ -143,7 +142,7 @@ trait InteractsWithMasterDetail
 
         $dto = $this->detailService()->findDetail($selectedId);
         if ($dto === null) {
-            $this->lst_items->refreshFromService();
+            $this->refreshMasterCollection();
             $this->enterEmptyDetailState();
             $this->toast($this->t('.messages.not_found'), 'warning');
 
@@ -153,11 +152,19 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = $selectedId;
         $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
         $this->state_cleared_media = [];
-        $this->lst_items->select([$selectedId]);
+        $this->selectMasterItem($selectedId);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
         $this->hydrateDetailFields($dto);
         $this->syncMasterDetailVisibility($dto);
+    }
+
+    /**
+     * Return from the detail/create form back to the master CardGrid (drill-down mode).
+     */
+    public function onBackToList(): void
+    {
+        $this->enterEmptyDetailState();
     }
 
     /**
@@ -172,7 +179,7 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = null;
         $this->state_detail_mode = 'creating';
         $this->state_cleared_media = [];
-        $this->lst_items->select([]);
+        $this->selectMasterItem(null);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
         $this->resetDetailFields();
@@ -220,13 +227,13 @@ trait InteractsWithMasterDetail
             $created = $service->createDetail($dto);
             $createdId = $this->extractEntityId($created);
 
-            $this->lst_items->refreshFromService();
+            $this->refreshMasterCollection();
             $this->clearDetailValidationErrors();
 
             if ($createdId !== null) {
                 $this->state_selected_id = $createdId;
                 $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
-                $this->lst_items->select([$createdId]);
+                $this->selectMasterItem($createdId);
                 $this->hydrateDetailFields($created);
                 $this->syncMasterDetailVisibility($created);
             } else {
@@ -244,7 +251,7 @@ trait InteractsWithMasterDetail
 
         $updated = $service->updateDetail($this->state_selected_id, $dto);
         if ($updated === null) {
-            $this->lst_items->refreshFromService();
+            $this->refreshMasterCollection();
             $this->enterEmptyDetailState();
             $this->toast($this->t('.messages.not_found'), 'warning');
 
@@ -253,7 +260,8 @@ trait InteractsWithMasterDetail
 
         $updatedId = $this->extractEntityId($updated) ?? $this->state_selected_id;
         $this->state_selected_id = $updatedId;
-        $this->lst_items->refreshFromService()->select([$updatedId]);
+        $this->refreshMasterCollection();
+        $this->selectMasterItem($updatedId);
         $this->clearDetailValidationErrors();
         $this->hydrateDetailFields($updated);
         $this->syncMasterDetailVisibility($updated);
@@ -270,10 +278,7 @@ trait InteractsWithMasterDetail
             return;
         }
 
-        $item = $this->lst_items->findItem($this->state_selected_id);
-        $label = is_array($item) && isset($item['label']) && is_string($item['label'])
-            ? $item['label']
-            : (string) $this->state_selected_id;
+        $label = $this->resolveMasterItemLabel($this->state_selected_id);
 
         ConfirmDialog::open(
             caller: $this,
@@ -298,7 +303,7 @@ trait InteractsWithMasterDetail
         }
 
         $deleted = $this->performServiceDelete($targetId);
-        $this->lst_items->refreshFromService();
+        $this->refreshMasterCollection();
 
         if (! $deleted) {
             $this->toast($this->t('.messages.not_found'), 'warning');
@@ -435,7 +440,7 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = null;
         $this->state_detail_mode = 'empty';
         $this->state_cleared_media = [];
-        $this->lst_items->select([]);
+        $this->selectMasterItem(null);
         $this->clearDetailValidationErrors();
         $this->syncMasterDetailVisibility();
     }
@@ -443,9 +448,18 @@ trait InteractsWithMasterDetail
     protected function syncMasterDetailVisibility(?object $dto = null): void
     {
         $isEmpty = $this->state_detail_mode === 'empty';
+        $masterGrid = $this->resolveMasterGrid();
+        $isGridDrillDown = $masterGrid !== null && $this->resolveMasterList() === null;
 
-        $this->cnt_empty_state->visible($isEmpty);
+        $this->resolveEmptyStateContainer()?->visible($isEmpty);
+        $masterGrid?->visible($isEmpty);
         $this->cnt_detail_form->visible(! $isEmpty);
+
+        $this->resolveOptionalButton('btn_back')?->visible(! $isEmpty);
+
+        if ($isGridDrillDown) {
+            $this->resolveOptionalButton('btn_new')?->visible($isEmpty && $this->supportsCreateDetail());
+        }
 
         $deleteButton = $this->resolveOptionalButton('btn_delete');
         if ($deleteButton !== null) {
@@ -506,6 +520,68 @@ trait InteractsWithMasterDetail
         }
 
         return false;
+    }
+
+    private function resolveMasterList(): ?ItemList
+    {
+        $value = $this->resolveInitializedProperty('lst_items');
+
+        return $value instanceof ItemList ? $value : null;
+    }
+
+    private function resolveMasterGrid(): ?CardGrid
+    {
+        $value = $this->resolveInitializedProperty('grd_items');
+
+        return $value instanceof CardGrid ? $value : null;
+    }
+
+    private function resolveEmptyStateContainer(): ?Container
+    {
+        $value = $this->resolveInitializedProperty('cnt_empty_state');
+
+        return $value instanceof Container ? $value : null;
+    }
+
+    private function refreshMasterCollection(): void
+    {
+        $this->resolveMasterList()?->refreshFromService();
+        $this->resolveMasterGrid()?->reload();
+    }
+
+    private function selectMasterItem(int|string|null $id): void
+    {
+        $this->resolveMasterList()?->select($id !== null ? [$id] : []);
+    }
+
+    private function resolveMasterItemLabel(int|string $id): string
+    {
+        $masterList = $this->resolveMasterList();
+        if ($masterList !== null) {
+            $item = $masterList->findItem($id);
+            if (is_array($item) && isset($item['label']) && is_string($item['label']) && $item['label'] !== '') {
+                return $item['label'];
+            }
+        }
+
+        $masterGrid = $this->resolveMasterGrid();
+        if ($masterGrid !== null) {
+            $card = $masterGrid->card($id);
+            $cardTitle = $card?->get('title');
+            if (is_string($cardTitle) && trim($cardTitle) !== '') {
+                return trim($cardTitle);
+            }
+        }
+
+        $dto = $this->detailService()->findDetail($id);
+        if ($dto !== null) {
+            $title = $this->resolveDetailItemTitle($dto);
+            if ($title !== '') {
+                return $title;
+            }
+        }
+
+        return (string) $id;
     }
 
     private function resolveOptionalButton(string $propertyName): ?Button

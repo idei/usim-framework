@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * USIM Customizable CRUD Stub: Domain Service implementing USIM Master-Detail Contracts
+ * USIM Customizable CRUD Stub: Domain Service implementing USIM Master-Detail & CardGrid Contracts
  */
 
 namespace {{ namespace }};
@@ -11,11 +11,15 @@ namespace {{ namespace }};
 {{ default_repo_import }}
 {{ dto_import }}
 {{ repo_import }}
+use Idei\Usim\Contracts\CardGrid\CardListable;
 use Idei\Usim\Contracts\ItemList\Listable;
 use Idei\Usim\Contracts\MasterDetail\CreatableDetail;
 use Idei\Usim\Contracts\MasterDetail\DeletableDetail;
 use Idei\Usim\Contracts\MasterDetail\Detailable;
 use Idei\Usim\Contracts\MasterDetail\UpdatableDetail;
+use Idei\Usim\DTOs\CardItemDTO;
+use Idei\Usim\DTOs\CardPageResult;
+use Idei\Usim\DTOs\CardQuery;
 use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\Enums\Style;
 use Illuminate\Support\Collection;
@@ -25,7 +29,7 @@ use Illuminate\Support\Collection;
  * @implements CreatableDetail<{{ dto_class }}>
  * @implements UpdatableDetail<{{ dto_class }}>
  */
-class {{ class }} implements CreatableDetail, DeletableDetail, Detailable, Listable, UpdatableDetail
+class {{ class }} implements CardListable, CreatableDetail, DeletableDetail, Detailable, Listable, UpdatableDetail
 {
     protected {{ repo_interface }} $repository;
 
@@ -59,6 +63,23 @@ class {{ class }} implements CreatableDetail, DeletableDetail, Detailable, Lista
         })->values();
     }
 
+    public function query(CardQuery $query): CardPageResult
+    {
+        $items = collect($this->repository->all())
+            ->map(fn ({{ dto_class }} $dto): CardItemDTO => $this->toCardItem($dto));
+
+        $term = mb_strtolower(trim($query->search ?? ''));
+        if ($term !== '') {
+            $items = $items->filter(static function (CardItemDTO $item) use ($term): bool {
+                $haystack = mb_strtolower($item->title.' '.($item->subtitle ?? '').' '.($item->badge ?? ''));
+
+                return str_contains($haystack, $term);
+            })->values();
+        }
+
+        return CardPageResult::fromCollection($items, $query);
+    }
+
     public function findDetail(int|string $id): ?{{ dto_class }}
     {
         return $this->repository->find($id);
@@ -90,5 +111,10 @@ class {{ class }} implements CreatableDetail, DeletableDetail, Detailable, Lista
     protected function toListItem({{ dto_class }} $dto): ListItemDTO
     {
         {{ to_list_item_body }}
+    }
+
+    protected function toCardItem({{ dto_class }} $dto): CardItemDTO
+    {
+        {{ to_card_item_body }}
     }
 }

@@ -18,6 +18,7 @@ return [
 
     'actions' => [
         'new' => '+ Nuevo',
+        'back' => 'Volver',
         'empty_create' => 'Crear nuevo registro',
         'save' => 'Guardar cambios',
         'cancel' => 'Restablecer',
@@ -38,6 +39,14 @@ return [
             'no_results_message' => 'Sin coincidencias para la búsqueda',
         ],
         {{ lists_lang_es }}
+    ],
+
+    'grids' => [
+        'items' => [
+            'search_placeholder' => 'Buscar...',
+            'empty_message' => 'No hay registros disponibles',
+            'no_results_message' => 'Sin coincidencias para la búsqueda',
+        ],
     ],
 
     'fields' => [
