@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.3.0)
+- **CardGrid Drill-Down Presentation Mode in `php artisan usim:crud --list=grid` (`UsimCrudScaffoldCommand`, `CrudStubRenderer`, `InteractsWithMasterDetail`, `MasterDetailScreen`, `screen_grid.layout.yaml.stub`, `test_grid.pest.php.stub`)**:
+  - Added `--list=panel|grid` (default `panel`, also available in `--interactive` wizard) allowing CRUD screens to render their master collection inside `main` using `CardGrid` (`grd_items`, `pagination_mode: load_more`, `gap: 16px`, automatic `image_aspect_ratio` inference from the first DTO image field, `on_card_click: item_selected`) with clean drill-down into `cnt_detail_form` and a `chevron-left` Back button (`btn_back` ➔ `onBackToList()`) in `slots.top_bar`.
+  - Keeps `left_panel`, `right_panel`, and `bottom_panel` 100% free during detail view so screens can host nested *Master-Detail ➔ Master-Detail* workflows (e.g., Documents with previews ➔ Document Comments) without horizontal crowding.
+  - Updated `service.php.stub` so scaffolded services implement `CardListable` (`query(CardQuery): CardPageResult` + `toCardItem()` mapping image previews, title, subtitle, and status badges) alongside `Listable`, while remaining compatible with existing `Listable`-only services via `CardGrid`'s automatic fallback.
+  - Decoupled master collection property ownership between `InteractsWithMasterDetail` (resolving `$lst_items`, `$grd_items`, and `$cnt_empty_state` dynamically) and `MasterDetailScreen` / scaffolded screens (declaring exact non-nullable master properties).
+  - Updated EN/ES CRUD screen translation stubs with `actions.back` (`Back` / `Volver`) and `grids.items.*` (`load_more_label`: `See more` / `Ver más`).
+- **Safe, Repeatable `php artisan usim:crud --undo` with LIFO History & Overwrite Restoration (`CrudHistoryManager`, `UsimCrudScaffoldCommand`)**:
+  - Persists a 10-entry LIFO history stack in `storage/framework/cache/.usim-crud-history.json` recording created vs overwritten (`--force`) files, SHA-256 checksums, base64 backups of overwritten contents, and whether `--discover` was executed.
+  - Supports `--undo --dry-run` (preview deletions/restorations and modified-file warnings without touching disk), atomic SHA-256 edit protection (aborts without modifying anything if generated files were edited manually unless `--undo --force` is passed), exact restoration of files overwritten with `--force`, safe empty-directory pruning up to standard root boundaries, and automatic `usim:discover` re-sync when applicable.
+
 ### Added (v3.2.0)
 - **Zero-Code Transparent Flyout Auto-Upgrade for Existing `<= v3.1.1` Apps (`NavTree`, `nav-tree/index.js`)**:
   - Changed `NavTree`'s default `flyout` config to `null` (auto-detect): in `compact` (Activity Bar) mode, `NavTree` now opens the client-side Flyout Drawer automatically even when an existing consumer app's local `SidebarMenu` still emits the legacy `on_group_click: 'open_menu_group'`. Upgrading from `<= v3.1.1` now requires only `composer update idei/usim` + `php artisan vendor:publish --tag=usim-assets --force` with zero PHP code edits.

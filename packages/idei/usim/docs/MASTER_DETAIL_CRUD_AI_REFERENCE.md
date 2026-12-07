@@ -24,7 +24,8 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 
 | Interface | Namespace | Signature | UI Effect |
 |---|---|---|---|
-| `Listable` | `Idei\Usim\Contracts\ItemList` | `list(string $search = '', array $context = []): Collection<int, ListItemDTO>` | Populates `lst_items` in `slots.left_panel`. **(Required)** |
+| `Listable` | `Idei\Usim\Contracts\ItemList` | `list(string $search = '', array $context = []): Collection<int, ListItemDTO>` | Populates `lst_items` in `slots.left_panel` (and acts as automatic fallback for `CardGrid`). **(Required)** |
+| `CardListable` | `Idei\Usim\Contracts\CardGrid` | `query(CardQuery $query): CardPageResult` | Populates `grd_items` (`CardGrid`) in `main` (`--list=grid`) with rich `CardItemDTO` previews (`image`, `imageStorage`, `badge`, pagination). Implemented automatically by scaffolded services. |
 | `Detailable` | `Idei\Usim\Contracts\MasterDetail` | `findDetail(int\|string $id): ?object` *(concrete `?EntityDTO` return type required for reflection)* | Hydrates `cnt_detail_form` in `main`. **(Required)** |
 | `CreatableDetail` | `Idei\Usim\Contracts\MasterDetail` | `createDetail(object $dto): object` | Enables `btn_new`, `btn_empty_create`, and `onStartCreate()`. |
 | `UpdatableDetail` | `Idei\Usim\Contracts\MasterDetail` | `updateDetail(int\|string $id, object $dto): ?object` | Enables direct-edit mode (`editing`), `btn_save`, `btn_cancel`, and `UIRequest`. |
@@ -72,9 +73,10 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 
 Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `Idei\Usim\Screens\MasterDetailScreen`) relies on these deterministic component names in its sibling `.layout.yaml`:
 
-- Required elements:
-  - `lst_items` (`ItemList` in `slots.left_panel`, `selection_mode: single`, `on_select: item_selected`)
-  - `cnt_empty_state` (`Container` in `main`, visible when `$state_detail_mode === 'empty'`)
+- Master collection (declared on `MasterDetailScreen` or directly on the host `Screen`, resolved dynamically by `InteractsWithMasterDetail`):
+  - **Panel mode (`--list=panel`, default):** `lst_items` (`ItemList` in `slots.left_panel`, `selection_mode: single`, `on_select: item_selected`) + `cnt_empty_state` (`Container` in `main`, visible when `$state_detail_mode === 'empty'`).
+  - **Grid drill-down mode (`--list=grid`):** `grd_items` (`CardGrid` in `main`, `pagination_mode: load_more`, `gap: 16px`, `on_card_click: item_selected`, visible when `$state_detail_mode === 'empty'`) + `btn_back` (`Button` with `icon: chevron-left`, `action: back_to_list`, handled by `onBackToList()`, hidden in grid view and shown in detail/create view). Leaves `left_panel`, `right_panel`, and `bottom_panel` free for nested Master-Detail workflows.
+- Always-required elements:
   - `cnt_detail_form` (`Container` in `main`, `visible: false` initially)
   - `lbl_detail_heading` (`NewLabel` in `slots.top_bar` or header)
 - Optional capability-gated buttons:
@@ -115,7 +117,21 @@ php artisan usim:crud Catalog/ProductManager \
   --discover \
   --no-interaction
 
-# 3. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI:
+# 4. Scaffold visual CardGrid drill-down CRUD (--list=grid, leaves left_panel/right_panel free for nested Master-Detail):
+php artisan usim:crud Docs/DocumentManager \
+  --with-stack=json \
+  --list=grid \
+  --fields="cover:image_16_9?,title:string,summary:text?,active:bool" \
+  --visibility=authenticated \
+  --discover \
+  --no-interaction
+
+# 5. Preview or undo the last usim:crud generation (LIFO stack with SHA-256 edit guard & --force backup restore):
+php artisan usim:crud --undo --dry-run --no-interaction
+php artisan usim:crud --undo --no-interaction
+php artisan usim:crud --undo --force --no-interaction
+
+# 6. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI (panel mode):
 php artisan usim:crud Editorial/ArticleManager \
   --with-stack=json \
   --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style),active:bool" \

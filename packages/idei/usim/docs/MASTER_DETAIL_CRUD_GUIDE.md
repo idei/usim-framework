@@ -112,7 +112,49 @@ Aquí verás en acción:
 
 ---
 
-### Ejemplo 4: Diseño *DTO-First* con `php artisan usim:dto` y Reflexión en `usim:crud`
+### Ejemplo 4: Galería Visual con `CardGrid` y Drill-Down (`--list=grid`) + Undo Seguro (`--undo`)
+
+Ideal para entidades visuales (documentos con portada/preview, catálogo de productos, cursos, propiedades) o flujos **Master-Detail → Master-Detail** (por ejemplo, una galería de Documentos donde, al abrir un documento, `left_panel` o `right_panel` queda 100% libre para mostrar su lista de Comentarios):
+
+```bash
+# Galería de Documentos con CardGrid en main (paginación "Ver más" / "See more"),
+# Drill-Down al formulario con botón Volver en top_bar y paneles laterales libres:
+php artisan usim:crud Docs/DocumentManager \
+  --with-stack=json \
+  --list=grid \
+  --fields="cover:image_16_9?,title:string,summary:text?,active:bool" \
+  --discover
+
+# Catálogo visual de productos con imagen 1:1 en CardGrid:
+php artisan usim:crud Catalog/ProductGallery \
+  --with-stack=json \
+  --list=grid \
+  --fields="image:image_1_1?,sku:string,name:string,price:float,active:bool" \
+  --discover
+```
+
+**¿Qué genera `--list=grid` automáticamente?**
+* **`main`:** Renderiza `grd_items` (`CardGrid` buscable con `pagination_mode: load_more`, `gap: 16px`, `image_aspect_ratio` inferido del primer campo `image` del DTO y `on_card_click: item_selected`) alternando en modo *Drill-Down* con `cnt_detail_form`.
+* **`slots.top_bar`:** Barra contextual con botón `btn_back` (icono `chevron-left`, oculto en vista grilla y visible al entrar al detalle/creación), título dinámico (`lbl_detail_heading`) y acciones (`+ Nuevo` en vista grilla, `Eliminar` en vista edición).
+* **`Service` (`CardListable` + `Listable`):** Implementa `query(CardQuery): CardPageResult` y `toCardItem()` mapeando automáticamente la portada (`image` + `imageStorage`), título, subtítulo y badge de estado.
+* **Paneles libres para Master-Detail anidado:** Al no ocupar `left_panel`, puedes proyectar ahí o en `right_panel` / `bottom_panel` un segundo listado dependiente (ej. comentarios, adjuntos o ítems del documento abierto).
+
+**Deshacer iteraciones con `--undo` (pila LIFO segura):**
+```bash
+# Previsualizar qué archivos se borrarían o restaurarían sin tocar disco:
+php artisan usim:crud --undo --dry-run
+
+# Deshacer la última generación (borra creados, restaura sobrescritos con --force,
+# limpia carpetas vacías y re-ejecuta usim:discover si aplicó):
+php artisan usim:crud --undo
+
+# Si editaste manualmente algún archivo generado y deseas revertirlo igualmente:
+php artisan usim:crud --undo --force
+```
+
+---
+
+### Ejemplo 5: Diseño *DTO-First* con `php artisan usim:dto` y Reflexión en `usim:crud`
 
 Cuando prefieres modelar primero tu dominio (DTOs + Servicios) y generar la pantalla después, utiliza `usim:dto`.
 
@@ -378,6 +420,7 @@ php artisan usim:crud [name]
   --with-stack=       # Genera DTO + RepositoryInterface + MockRepo + Service (json, session, memory)
   --fields=           # Campos del DTO (--with-stack) u overrides parciales de widgets (--model)
   --except=           # Columnas/campos del modelo a excluir al usar --model
+  --list=panel        # Modo de lista maestra: panel (left_panel ItemList) o grid (main CardGrid + drill-down)
   --layout=workbench  # Layout contenedor (workbench, default, main, none o FQCN)
   --visibility=       # Visibilidad de acceso (authenticated, public, guest)
   --no-i18n           # Omitir generación de traducciones en lang/
@@ -385,6 +428,7 @@ php artisan usim:crud [name]
   --package-stubs     # Ignorar overrides en stubs/usim/ y usar los stubs internos del paquete
   --discover          # Ejecutar php artisan usim:discover al finalizar
   --dry-run           # Previsualizar capacidades detectadas y rutas sin escribir archivos
+  --undo              # Deshacer la última generación usim:crud (pila LIFO; combinable con --dry-run y --force)
   --interactive       # Forzar asistente interactivo guiado
-  --force             # Sobrescribir archivos existentes
+  --force             # Sobrescribir archivos existentes (o forzar --undo descartando ediciones manuales)
 ```
