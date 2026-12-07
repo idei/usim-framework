@@ -6,6 +6,7 @@ namespace Idei\Usim\Console\Commands;
 
 use Idei\Usim\Console\Commands\Support\BaseScaffoldCommand;
 use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
+use Idei\Usim\Console\Commands\Support\Crud\CrudHistoryManager;
 use Idei\Usim\Console\Commands\Support\Crud\CrudSchemaInspector;
 use Idei\Usim\Console\Commands\Support\Crud\CrudServiceMetadata;
 use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
@@ -47,6 +48,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview detected capabilities and planned files without writing to disk}
+        {--undo : Undo the last usim:crud generation (supports --dry-run and --force; repeatable LIFO stack)}
         {--interactive : Launch guided interactive wizard}
         {--force : Overwrite existing files if they exist}';
 
@@ -60,6 +62,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         protected DeclarativeScreenGenerator $layoutHelper = new DeclarativeScreenGenerator,
         protected EloquentModelInspector $modelInspector = new EloquentModelInspector,
         protected EloquentRepositoryRenderer $eloquentRenderer = new EloquentRepositoryRenderer,
+        protected CrudHistoryManager $history = new CrudHistoryManager,
     ) {
         parent::__construct($config, $filesystem);
     }
@@ -67,6 +70,13 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
     public function handle(): int
     {
         $this->usePackageStubsOnly = (bool) $this->option('package-stubs');
+
+        if ((bool) $this->option('undo')) {
+            return $this->handleUndo(
+                dryRun: (bool) $this->option('dry-run'),
+                force: (bool) $this->option('force'),
+            );
+        }
 
         $rawModel = $this->option('model');
         $modelOption = is_string($rawModel) && trim($rawModel) !== '' ? trim($rawModel) : null;
@@ -231,10 +241,24 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             }
         }
 
+        $fileRecords = [];
         foreach ($plannedFiles as $planned) {
+            $existedBefore = $this->filesystem->exists($planned['path']);
+            $previousContent = $existedBefore ? $this->filesystem->get($planned['path']) : null;
+
             $this->writePlannedFile($planned['path'], $planned['content']);
             $this->info("{$planned['label']} created: '{$planned['path']}'");
+
+            $fileRecords[] = $this->history->buildFileRecord(
+                label: $planned['label'],
+                path: $planned['path'],
+                writtenContent: $planned['content'],
+                existedBefore: $existedBefore,
+                previousContent: $previousContent,
+            );
         }
+
+        $this->history->record($name, $fileRecords, $runDiscover);
 
         if ($bindingHint !== null) {
             $this->line("Repository binding tip: {$bindingHint}");
@@ -764,6 +788,70 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         }
 
         return ($parts !== [] ? implode('/', $parts).'/' : '').$entity;
+    }
+
+    protected function handleUndo(bool $dryRun, bool $force): int
+    {
+        $entry = $this->history->peek();
+        if ($entry === null) {
+            $this->warn('No usim:crud history found to undo.');
+
+            return self::FAILURE;
+        }
+
+        $modified = $this->history->detectModifiedFiles($entry);
+
+        if ($dryRun) {
+            $preview = $this->history->revertEntry($entry, dryRun: true);
+            $this->info("Dry-run undo for '{$entry['screen']}' ({$entry['created_at']}):");
+            foreach ($preview['deleted'] as $path) {
+                $this->line("  - [delete] {$path}");
+            }
+            foreach ($preview['restored'] as $path) {
+                $this->line("  ↺ [restore] {$path}");
+            }
+            foreach ($preview['missing'] as $path) {
+                $this->line("  • [already missing] {$path}");
+            }
+            if ($modified !== []) {
+                $this->warn('Modified files detected (would require --force to undo):');
+                foreach ($modified as $path) {
+                    $this->line("  ! {$path}");
+                }
+            }
+
+            return self::SUCCESS;
+        }
+
+        if ($modified !== [] && ! $force) {
+            $this->error("Undo aborted for '{$entry['screen']}': the following generated files were modified manually:");
+            foreach ($modified as $path) {
+                $this->line("  ! {$path}");
+            }
+            $this->line('Re-run with `php artisan usim:crud --undo --force` to discard manual edits.');
+
+            return self::FAILURE;
+        }
+
+        $result = $this->history->revertEntry($entry, dryRun: false);
+        $this->history->pop();
+
+        $this->info("Undid usim:crud generation for '{$entry['screen']}':");
+        foreach ($result['deleted'] as $path) {
+            $this->line("  - Deleted: {$path}");
+        }
+        foreach ($result['restored'] as $path) {
+            $this->line("  ↺ Restored: {$path}");
+        }
+        foreach ($result['pruned_dirs'] as $dir) {
+            $this->line("  ✓ Removed empty directory: {$dir}");
+        }
+
+        if ($entry['discovered']) {
+            $this->call('usim:discover');
+        }
+
+        return self::SUCCESS;
     }
 
     private function writePlannedFile(string $filePath, string $content): void

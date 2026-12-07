@@ -36,6 +36,11 @@ $cleanupCrudScaffoldArtifacts = static function (): void {
             File::deleteDirectory($dir);
         }
     }
+
+    $historyFile = storage_path('framework/cache/.usim-crud-history.json');
+    if (File::exists($historyFile)) {
+        File::delete($historyFile);
+    }
 };
 
 beforeEach(function () use ($cleanupCrudScaffoldArtifacts): void {
@@ -688,4 +693,108 @@ it('rejects an invalid --list option in usim:crud', function (): void {
     ])
         ->expectsOutputToContain("Invalid --list mode 'carousel'")
         ->assertFailed();
+});
+
+it('undoes multiple usim:crud generations in LIFO order with --dry-run preview and empty-directory cleanup', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/AlphaManager',
+        '--with-stack' => 'memory',
+        '--fields' => 'name:string,active:bool',
+        '--visibility' => 'public',
+    ])->assertSuccessful();
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/BetaManager',
+        '--with-stack' => 'memory',
+        '--list' => 'grid',
+        '--fields' => 'title:string,active:bool',
+        '--visibility' => 'public',
+    ])->assertSuccessful();
+
+    $alphaScreen = app_path('UI/Screens/Testing/CrudTemp/AlphaManager.php');
+    $betaScreen = app_path('UI/Screens/Testing/CrudTemp/BetaManager.php');
+    $betaYaml = app_path('UI/Screens/Testing/CrudTemp/beta-manager.layout.yaml');
+
+    expect(File::exists($alphaScreen))->toBeTrue();
+    expect(File::exists($betaScreen))->toBeTrue();
+
+    // 1. --undo --dry-run previews BetaManager without touching disk
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true, '--dry-run' => true])
+        ->expectsOutputToContain("Dry-run undo for 'Testing/CrudTemp/BetaManager'")
+        ->expectsOutputToContain('[delete]')
+        ->assertSuccessful();
+
+    expect(File::exists($betaScreen))->toBeTrue();
+    expect(File::exists($betaYaml))->toBeTrue();
+
+    // 2. First --undo removes BetaManager only, leaving AlphaManager intact
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true])
+        ->expectsOutputToContain("Undid usim:crud generation for 'Testing/CrudTemp/BetaManager'")
+        ->assertSuccessful();
+
+    expect(File::exists($betaScreen))->toBeFalse();
+    expect(File::exists($betaYaml))->toBeFalse();
+    expect(File::exists($alphaScreen))->toBeTrue();
+
+    // 3. Second --undo removes AlphaManager and prunes empty Testing/CrudTemp directories
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true])
+        ->expectsOutputToContain("Undid usim:crud generation for 'Testing/CrudTemp/AlphaManager'")
+        ->assertSuccessful();
+
+    expect(File::exists($alphaScreen))->toBeFalse();
+    expect(File::isDirectory(app_path('UI/Screens/Testing/CrudTemp')))->toBeFalse();
+
+    // 4. Third --undo with empty stack fails cleanly
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true])
+        ->expectsOutputToContain('No usim:crud history found to undo.')
+        ->assertFailed();
+});
+
+it('protects manually edited files on --undo unless --force and restores files overwritten via --force', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/ProtectedManager',
+        '--with-stack' => 'memory',
+        '--fields' => 'name:string',
+        '--visibility' => 'public',
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/ProtectedManager.php');
+    $customContent = File::get($screenPath)."\n// custom developer note\n";
+    File::put($screenPath, $customContent);
+
+    // 1. --undo without --force refuses to delete manually edited file
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true])
+        ->expectsOutputToContain('Undo aborted')
+        ->expectsOutputToContain($screenPath)
+        ->assertFailed();
+
+    expect(File::get($screenPath))->toBe($customContent);
+
+    // 2. Overwriting with --force backs up customContent, and --undo restores it!
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/ProtectedManager',
+        '--with-stack' => 'memory',
+        '--list' => 'grid',
+        '--fields' => 'name:string',
+        '--visibility' => 'public',
+        '--force' => true,
+    ])->assertSuccessful();
+
+    expect(File::get($screenPath))->not->toContain('// custom developer note');
+
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true])
+        ->expectsOutputToContain('Restored:')
+        ->assertSuccessful();
+
+    expect(File::exists($screenPath))->toBeTrue();
+    expect(File::get($screenPath))->toBe($customContent);
+
+    // 3. Now --undo --force discards manual edit and deletes the initial generation cleanly
+    runCrudArtisan($this, 'usim:crud', ['--undo' => true, '--force' => true])
+        ->expectsOutputToContain("Undid usim:crud generation for 'Testing/CrudTemp/ProtectedManager'")
+        ->assertSuccessful();
+
+    expect(File::exists($screenPath))->toBeFalse();
 });
