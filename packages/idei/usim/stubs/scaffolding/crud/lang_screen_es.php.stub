@@ -46,6 +46,7 @@ return [
             'search_placeholder' => 'Buscar...',
             'empty_message' => 'No hay registros disponibles',
             'no_results_message' => 'Sin coincidencias para la búsqueda',
+            'load_more_label' => 'Ver más',
         ],
     ],
 

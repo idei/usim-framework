@@ -180,19 +180,33 @@ YAML;
         }
 
         if ($listMode === 'grid') {
-            $topBarColList = ['auto', '1fr'];
             $topBarActionLines = [];
             if ($meta->isCreatable) {
-                $topBarColList[] = 'auto';
                 $topBarActionLines[] = '- btn_new: { style: primary, size: small, action: start_create }';
             }
             if ($meta->isDeletable) {
-                $topBarColList[] = 'auto';
                 $topBarActionLines[] = '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }';
             }
 
-            $topBarCols = '['.implode(', ', $topBarColList).']';
-            $topBarActions = implode("\n", $topBarActionLines);
+            $topBarCols = '[1fr, auto]';
+            if ($topBarActionLines !== []) {
+                $actionCols = '['.implode(', ', array_fill(0, count($topBarActionLines), 'auto')).']';
+                $indentedActions = implode("\n        ", $topBarActionLines);
+                $topBarActions = <<<YAML
+- cnt_top_bar_actions:
+    appearance: plain
+    padding: none
+    grid:
+      cols: {$actionCols}
+      gap: s
+      align: center
+      justify: end
+      children:
+        {$indentedActions}
+YAML;
+            } else {
+                $topBarActions = '';
+            }
 
             $gridImageAspectYaml = '';
             $imageFields = $meta->imageFields();

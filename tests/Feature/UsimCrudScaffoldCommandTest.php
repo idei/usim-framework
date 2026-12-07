@@ -598,8 +598,11 @@ it('scaffolds a CardGrid drill-down CRUD screen with --list=grid leaving left_pa
     $yamlContent = File::get($yamlPath);
     expect($yamlContent)
         ->toContain('grd_items:')
+        ->toContain('pagination_mode: load_more')
+        ->toContain('gap: 16px')
         ->toContain('on_card_click: item_selected')
         ->toContain('image_aspect_ratio: "16/9"')
+        ->toContain('icon: chevron-left')
         ->toContain('btn_back:')
         ->not->toContain('left_panel:');
 

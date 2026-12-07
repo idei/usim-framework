@@ -46,6 +46,7 @@ return [
             'search_placeholder' => 'Search...',
             'empty_message' => 'No records available',
             'no_results_message' => 'No matching records found',
+            'load_more_label' => 'See more',
         ],
     ],
 
