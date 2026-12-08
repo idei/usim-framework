@@ -798,3 +798,259 @@ it('protects manually edited files on --undo unless --force and restores files o
 
     expect(File::exists($screenPath))->toBeFalse();
 });
+
+it('scaffolds a Table drill-down CRUD screen with --list=table using vendor-first ServiceTableModel and executes full lifecycle', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/InvoiceLedger',
+        '--with-stack' => 'memory',
+        '--list' => 'table',
+        '--fields' => 'code:string,customer:string,amount:float,notes:text?,active:bool',
+        '--visibility' => 'public',
+    ])
+        ->expectsOutputToContain('Screen created:')
+        ->expectsOutputToContain('Layout YAML created:')
+        ->assertSuccessful();
+
+    $dtoPath = app_path('DTOs/Testing/CrudTemp/InvoiceLedgerDTO.php');
+    $repoInterfacePath = app_path('Contracts/Repositories/Testing/CrudTemp/InvoiceLedgerRepositoryInterface.php');
+    $repoPath = app_path('Repositories/Testing/CrudTemp/MemoryInvoiceLedgerRepository.php');
+    $servicePath = app_path('Services/Testing/CrudTemp/InvoiceLedgerService.php');
+    $requestPath = app_path('UI/Requests/Testing/CrudTemp/SaveInvoiceLedgerRequest.php');
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/InvoiceLedger.php');
+    $yamlPath = app_path('UI/Screens/Testing/CrudTemp/invoice-ledger.layout.yaml');
+
+    $yamlContent = File::get($yamlPath);
+    expect($yamlContent)
+        ->toContain('tbl_items:')
+        ->toContain('on_row_click: item_selected')
+        ->toContain('pagination: 10')
+        ->toContain('icon: chevron-left')
+        ->not->toContain('left_panel:');
+
+    $serviceContent = File::get($servicePath);
+    expect($serviceContent)
+        ->toContain('TableListable')
+        ->toContain('public function tableColumns(): array')
+        ->toContain('public function queryTable(TableQuery $query): TablePageResult')
+        ->toContain("'code' =>")
+        ->not->toContain("'notes' =>");
+
+    require_once $dtoPath;
+    require_once $repoInterfacePath;
+    require_once $repoPath;
+    require_once $servicePath;
+    require_once $requestPath;
+    require_once $screenPath;
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\InvoiceLedger';
+
+    // 1. Initial render -> Table + toolbar visible, detail form and btn_back hidden, btn_new visible
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $harness->assertComponentVisible('tbl_items');
+    $harness->assertComponentVisible('cnt_table_toolbar');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+    $harness->assertComponentVisible('btn_new');
+    $harness->assertComponentHidden('btn_delete');
+
+    $table = $harness->getComponent('tbl_items');
+    assert($table instanceof \Idei\Usim\Components\Table);
+    $model = $table->getModel();
+    expect($model)->toBeInstanceOf(\Idei\Usim\DataTable\ServiceTableModel::class);
+    $rows = $model->getPageData();
+    expect($rows)->not->toBeEmpty();
+
+    // 2. Sort & Search actions work via InteractsWithMasterDetail
+    $harness->call('tbl_items_column_clicked', ['sort_by' => 'code']);
+    $harness->call('table_search', ['value' => 'Code 2']);
+    $tableAfterSearch = $harness->getComponent('tbl_items');
+    assert($tableAfterSearch instanceof \Idei\Usim\Components\Table);
+    expect($tableAfterSearch->getModel()?->getTotalItems())->toBe(1);
+    $harness->call('table_search', ['value' => '']);
+    $tableAfterClear = $harness->getComponent('tbl_items');
+    assert($tableAfterClear instanceof \Idei\Usim\Components\Table);
+    expect($tableAfterClear->getModel()?->getTotalItems())->toBeGreaterThanOrEqual(3);
+
+    // 3. Click a table row -> drills down into detail form
+    $firstId = $rows[0]['_model_id'];
+    $harness->call('item_selected', ['model_id' => $firstId]);
+
+    $harness->assertComponentHidden('tbl_items');
+    $harness->assertComponentHidden('cnt_table_toolbar');
+    $harness->assertComponentVisible('cnt_detail_form');
+    $harness->assertComponentVisible('btn_back');
+    $harness->assertComponentHidden('btn_new');
+    $harness->assertComponentVisible('btn_delete');
+
+    // 4. Click btn_back -> returns to Table listing
+    $harness->click('btn_back');
+
+    $harness->assertComponentVisible('tbl_items');
+    $harness->assertComponentVisible('cnt_table_toolbar');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+    $harness->assertComponentVisible('btn_new');
+
+    // 5. Create + Save + Delete lifecycle
+    $harness->click('btn_new');
+    $harness->assertComponentHidden('tbl_items');
+    $harness->assertComponentVisible('cnt_detail_form');
+
+    $harness->call('save_detail', [
+        'input_code' => 'INV-999',
+        'input_customer' => 'Acme Corp',
+        'input_amount' => 450.5,
+        'txt_notes' => 'Net 30',
+        'chk_active' => true,
+    ]);
+
+    $harness->assertComponentVisible('cnt_detail_form');
+    $harness->assertComponentVisible('btn_delete');
+
+    $harness->click('btn_delete');
+    $harness->call('confirm_delete');
+
+    $harness->assertComponentVisible('tbl_items');
+    $harness->assertComponentHidden('cnt_detail_form');
+    $harness->assertComponentHidden('btn_back');
+});
+
+it('supports Listable-only services as automatic fallback in Table::service() and --list=table', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/LegacyTableProducts',
+        '--service' => FixtureProductService::class,
+        '--list' => 'table',
+        '--visibility' => 'public',
+    ])->assertSuccessful();
+
+    require_once app_path('UI/Requests/Testing/CrudTemp/SaveLegacyTableProductsRequest.php');
+    require_once app_path('UI/Screens/Testing/CrudTemp/LegacyTableProducts.php');
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\LegacyTableProducts';
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+
+    $harness->assertComponentVisible('tbl_items');
+    $table = $harness->getComponent('tbl_items');
+    assert($table instanceof \Idei\Usim\Components\Table);
+    $rows = $table->getModel()?->getPageData() ?? [];
+    expect($rows)->toHaveCount(2);
+    expect($rows[0])->toHaveKeys(['_model_id', 'label', 'subtitle', 'badge']);
+});
+
+it('controls visible listing fields in exact order via --list-fields across table, grid, and panel modes while keeping all fields in detail form', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/ScopedInvoice',
+        '--with-stack' => 'memory',
+        '--list' => 'table',
+        '--fields' => 'code:string,taxId:string?,customer:string,amount:float,internalNotes:text?,active:bool',
+        '--list-fields' => 'customer,code,active',
+        '--visibility' => 'public',
+    ])->assertSuccessful();
+
+    $serviceContent = File::get(app_path('Services/Testing/CrudTemp/ScopedInvoiceService.php'));
+    $yamlContent = File::get(app_path('UI/Screens/Testing/CrudTemp/scoped-invoice.layout.yaml'));
+
+    // Detail form still contains ALL fields (including taxId and internalNotes)
+    expect($yamlContent)
+        ->toContain('input_tax_id:')
+        ->toContain('txt_internal_notes:')
+        ->toContain('input_amount:');
+
+    // Service tableColumns() contains ONLY customer, code, active in exact requested order
+    expect($serviceContent)
+        ->toContain("'customer' =>")
+        ->toContain("'code' =>")
+        ->toContain("'active' =>")
+        ->not->toContain("'tax_id' =>")
+        ->not->toContain("'amount' =>")
+        ->not->toContain("'internal_notes' =>");
+
+    expect(strpos($serviceContent, "'customer' =>"))
+        ->toBeLessThan(strpos($serviceContent, "'code' =>"));
+
+    // toListItem / toCardItem also ignore excluded fields (taxId is never picked as subtitle)
+    expect($serviceContent)->not->toContain('$dto->taxId');
+});
+
+it('respects #[CrudField(inList: false|true)] metadata in CrudStubRenderer::buildServiceReplacements', function (): void {
+    $renderer = new \Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+    $fields = [
+        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+            property: 'secretCode',
+            snakeName: 'secret_code',
+            phpType: 'string',
+            nullable: false,
+            hasDefault: false,
+            defaultValue: null,
+            widget: 'text',
+            componentName: 'input_secret_code',
+            componentClass: \Idei\Usim\Components\Input::class,
+            validationRules: 'required|string',
+            inList: false,
+        ),
+        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+            property: 'title',
+            snakeName: 'title',
+            phpType: 'string',
+            nullable: false,
+            hasDefault: false,
+            defaultValue: null,
+            widget: 'text',
+            componentName: 'input_title',
+            componentClass: \Idei\Usim\Components\Input::class,
+            validationRules: 'required|string',
+            inList: null,
+        ),
+        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+            property: 'shortNote',
+            snakeName: 'short_note',
+            phpType: 'string',
+            nullable: true,
+            hasDefault: true,
+            defaultValue: null,
+            widget: 'textarea',
+            componentName: 'txt_short_note',
+            componentClass: \Idei\Usim\Components\Textarea::class,
+            validationRules: 'nullable|string',
+            inList: true,
+        ),
+    ];
+
+    $replacements = $renderer->buildServiceReplacements(
+        namespace: 'App\\Services\\Demo',
+        serviceClass: 'DemoService',
+        dtoFqcn: 'App\\DTOs\\Demo\\DemoDTO',
+        repoInterfaceFqcn: 'App\\Contracts\\Repositories\\Demo\\DemoRepositoryInterface',
+        defaultRepoFqcn: 'App\\Repositories\\Demo\\MemoryDemoRepository',
+        fields: $fields,
+    );
+
+    expect($replacements['table_columns_body'])
+        ->toContain("'title' =>")
+        ->toContain("'short_note' =>")
+        ->not->toContain("'secret_code' =>");
+    expect($replacements['to_list_item_body'])
+        ->toContain('$dto->title')
+        ->not->toContain('$dto->secretCode');
+});
+
+it('rejects unknown field names in --list-fields', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/BadListFields',
+        '--with-stack' => 'memory',
+        '--list' => 'table',
+        '--fields' => 'code:string,name:string',
+        '--list-fields' => 'code,nonExistentField',
+    ])
+        ->expectsOutputToContain('Unknown field(s) in --list-fields: nonExistentField')
+        ->assertFailed();
+});

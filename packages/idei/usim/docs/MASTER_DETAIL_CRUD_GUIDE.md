@@ -154,7 +154,74 @@ php artisan usim:crud --undo --force
 
 ---
 
-### Ejemplo 5: Diseño *DTO-First* con `php artisan usim:dto` y Reflexión en `usim:crud`
+### Ejemplo 5: Listados Tabulares con `Table` (`--list=table`) y Control de Columnas (`--list-fields=`)
+
+Cuando tus entidades tienen muchos atributos comparables (facturas, órdenes, inventario, proyectos) conviene `--list=table`: renderiza una `Table` paginada, buscable y ordenable en `main` (sin generar clases `*TableModel` extra gracias a `ServiceTableModel` + `TableListable`), con *Drill-Down* al formulario mediante clic en fila + botón `Volver` (`chevron-left`) en `top_bar`, dejando `left_panel`/`right_panel`/`bottom_panel` libres.
+
+#### 5.1 Tabla simple (una sola entidad con distintos tipos de campos y `--list-fields=`)
+```bash
+# Previsualizar primero con --dry-run (sin escribir archivos):
+php artisan usim:crud Billing/InvoiceManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,customerEmail:email,issuedAt:date,amount:float,taxId:string?,internalNotes:text?,active:bool" \
+  --list-fields="code,customerEmail,issuedAt,amount,active" \
+  --visibility=authenticated \
+  --dry-run
+
+# Generar definitivamente y registrar ruta/menú con --discover:
+php artisan usim:crud Billing/InvoiceManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,customerEmail:email,issuedAt:date,amount:float,taxId:string?,internalNotes:text?,active:bool" \
+  --list-fields="code,customerEmail,issuedAt,amount,active" \
+  --visibility=authenticated \
+  --discover
+```
+* `taxId` e `internalNotes` **se crean en el DTO, Repository, UIRequest y formulario de detalle**, pero **no aparecen en la tabla** gracias a `--list-fields=`, que además fija el orden exacto de las columnas.
+
+#### 5.2 Tabla con relación `1:N` (`one(...)`) y un `BackedEnum` (`enum(...)`)
+```bash
+# 1. Entidad catálogo padre (Departamentos):
+php artisan usim:crud Hr/DepartmentManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,name:string,budget:float,accentColor:color?,active:bool" \
+  --list-fields="code,name,budget,active"
+
+# 2. Entidad hija con relación 1:N a DepartmentService + BackedEnum + campos variados:
+php artisan usim:crud Hr/EmployeeManager \
+  --with-stack=json \
+  --list=table \
+  --fields="avatar:image_1_1?,fullName:string,email:email,phone:tel?,hiredAt:date?,departmentId:one(Hr/DepartmentService),statusStyle:enum(Idei\Usim\Enums\Style),roleBadge:badge,bio:richtext?,active:bool" \
+  --list-fields="fullName,email,departmentId,statusStyle,active" \
+  --visibility=authenticated \
+  --discover
+```
+* En el formulario de detalle genera `upl_avatar` (`1:1`), `sel_department_id` (`Select` hidratado desde `DepartmentService`), `sel_status_style` (`Select` hidratado desde `Style::cases()` con validación `Rule::enum`), `lbl_role_badge` (display-only preservado al guardar) y `rte_bio` (`RichText`), mientras la tabla muestra solo las 5 columnas limpias definidas en `--list-fields=`.
+
+#### 5.3 Tabla con relación `M:N` (`many(...)`)
+```bash
+# 1. Catálogo de Habilidades / Etiquetas (Skills):
+php artisan usim:crud Projects/SkillManager \
+  --with-stack=json \
+  --list=table \
+  --fields="slug:string,name:string,active:bool"
+
+# 2. Proyectos con relación M:N a SkillService + fechas/horas + URL + notas:
+php artisan usim:crud Projects/ProjectManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,title:string,kickoffAt:datetime?,website:url?,budget:float,skillIds:many(Projects/SkillService),summary:text?,active:bool" \
+  --list-fields="code,title,kickoffAt,budget,active" \
+  --visibility=authenticated \
+  --discover
+```
+* En el formulario de detalle genera `lst_skill_ids` (`ItemList` múltiple buscable conectado a `SkillService`), mientras la tabla permanece compacta mostrando `code`, `title`, `kickoffAt`, `budget` y `active`. Si deseas revertir la última iteración en cualquier momento, ejecuta `php artisan usim:crud --undo` (o `--undo --dry-run` para previsualizar).
+
+---
+
+### Ejemplo 6: Diseño *DTO-First* con `php artisan usim:dto` y Reflexión en `usim:crud`
 
 Cuando prefieres modelar primero tu dominio (DTOs + Servicios) y generar la pantalla después, utiliza `usim:dto`.
 
@@ -345,7 +412,7 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 
 * `#[BelongsTo(RelatedService::class, searchable: true)]`: Relación `1:N`. Genera `sel_<prop>` (`Select`).
 * `#[BelongsToMany(RelatedService::class, searchable: true, maxHeight: 240)]`: Relación `M:N`. Genera `lst_<prop>` (`ItemList` con `selection_mode: multiple`).
-* `#[CrudField(type: ..., rules: ..., span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`: Ajusta widget (cualquier widget registrado en `CrudWidgetRegistry`), reglas de validación, ancho de columna (`1` o `2`), modo solo lectura, directorio/aspecto opcional de imágenes (`null` = libre sin recorte, o `'W:H'`), preset de toolbar para `richtext`, variante/estilo para `label`, o `BackedEnum` para `enum`.
+* `#[CrudField(type: ..., rules: ..., span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class, inList: null|true|false)]`: Ajusta widget (cualquier widget registrado en `CrudWidgetRegistry`), reglas de validación, ancho de columna (`1` o `2`), modo solo lectura, directorio/aspecto opcional de imágenes (`null` = libre sin recorte, o `'W:H'`), preset de toolbar para `richtext`, variante/estilo para `label`, `BackedEnum` para `enum`, o visibilidad en listados (`inList: false` oculta del listado manteniendo el campo en el formulario; `inList: true` fuerza incluirlo; `null` = heurística automática).
 
 ### Tabla completa del DSL `--fields` (compartido por `usim:dto` y `usim:crud`)
 
@@ -419,8 +486,9 @@ php artisan usim:crud [name]
   --service=          # Clase del Service existente (FQCN o relativa a App\Services)
   --with-stack=       # Genera DTO + RepositoryInterface + MockRepo + Service (json, session, memory)
   --fields=           # Campos del DTO (--with-stack) u overrides parciales de widgets (--model)
+  --list-fields=      # Campos exactos (y orden) visibles en el listado (panel, grid o table); los demás siguen en el detalle
   --except=           # Columnas/campos del modelo a excluir al usar --model
-  --list=panel        # Modo de lista maestra: panel (left_panel ItemList) o grid (main CardGrid + drill-down)
+  --list=panel        # Modo de lista maestra: panel (left_panel ItemList), grid (main CardGrid) o table (main Table) + drill-down
   --layout=workbench  # Layout contenedor (workbench, default, main, none o FQCN)
   --visibility=       # Visibilidad de acceso (authenticated, public, guest)
   --no-i18n           # Omitir generación de traducciones en lang/

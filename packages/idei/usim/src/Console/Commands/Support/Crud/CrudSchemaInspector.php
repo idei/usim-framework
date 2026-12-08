@@ -418,6 +418,7 @@ final class CrudSchemaInspector
                 readonly: $fieldMeta !== null ? $fieldMeta->readonly : false,
                 relatedServiceFqcn: $belongsTo->service,
                 searchable: $belongsTo->searchable,
+                inList: $fieldMeta?->inList,
             );
         }
 
@@ -443,6 +444,7 @@ final class CrudSchemaInspector
                 relatedServiceFqcn: $belongsToMany->service,
                 searchable: $belongsToMany->searchable,
                 maxHeight: $belongsToMany->maxHeight,
+                inList: $fieldMeta?->inList,
             );
         }
 
@@ -469,6 +471,7 @@ final class CrudSchemaInspector
                 readonly: $fieldMeta !== null ? $fieldMeta->readonly : false,
                 enumFqcn: $backedEnumClass,
                 isBackedEnumProperty: true,
+                inList: $fieldMeta?->inList,
             );
         }
 

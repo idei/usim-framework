@@ -51,6 +51,9 @@ return [
     ],
 
     'fields' => [
+        'table_search' => [
+            'placeholder' => 'Search records...',
+        ],
         {{ fields_lang_en }}
     ],
 

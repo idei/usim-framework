@@ -26,6 +26,7 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 |---|---|---|---|
 | `Listable` | `Idei\Usim\Contracts\ItemList` | `list(string $search = '', array $context = []): Collection<int, ListItemDTO>` | Populates `lst_items` in `slots.left_panel` (and acts as automatic fallback for `CardGrid`). **(Required)** |
 | `CardListable` | `Idei\Usim\Contracts\CardGrid` | `query(CardQuery $query): CardPageResult` | Populates `grd_items` (`CardGrid`) in `main` (`--list=grid`) with rich `CardItemDTO` previews (`image`, `imageStorage`, `badge`, pagination). Implemented automatically by scaffolded services. |
+| `TableListable` | `Idei\Usim\Contracts\Table` | `tableColumns(): array` & `queryTable(TableQuery $query): TablePageResult` | Populates `tbl_items` (`Table`) in `main` (`--list=table`) via vendor-first `ServiceTableModel` (automatic fallback to `Listable`-only services). Implemented automatically by scaffolded services. |
 | `Detailable` | `Idei\Usim\Contracts\MasterDetail` | `findDetail(int\|string $id): ?object` *(concrete `?EntityDTO` return type required for reflection)* | Hydrates `cnt_detail_form` in `main`. **(Required)** |
 | `CreatableDetail` | `Idei\Usim\Contracts\MasterDetail` | `createDetail(object $dto): object` | Enables `btn_new`, `btn_empty_create`, and `onStartCreate()`. |
 | `UpdatableDetail` | `Idei\Usim\Contracts\MasterDetail` | `updateDetail(int\|string $id, object $dto): ?object` | Enables direct-edit mode (`editing`), `btn_save`, `btn_cancel`, and `UIRequest`. |
@@ -46,7 +47,8 @@ Do **NOT** implement `Idei\Usim\Contracts\ItemList\Creatable` or `Idei\Usim\Cont
 - `#[BelongsToMany(RelatedListableService::class, searchable: true, maxHeight: 240)]` on `array $relatedIds = []`:
   - Generates `protected ItemList $lst_<snake>;` configured in `.layout.yaml` with `service: <RelatedListableService>`, `selection_mode: multiple`, `keep_selected_visible: true`.
   - Hydrated via `$this->lst_<snake>->select($dto->relatedIds)` and collected automatically on `save_detail` into `UIRequest::$map`.
-- `#[CrudField(type: ..., rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class)]`:
+- `#[CrudField(type: ..., rules: '...', span: 1|2, readonly: false, ignore: false, storage: 'uploads/images', aspect: null|'1:1'|'16:9', toolbar: 'standard', variant: 'badge', style: 'info', enum: MyEnum::class, inList: null|true|false)]`:
+  - Visibility matrix: `inList: false` keeps the field in the stack and detail form while excluding it from master listings (`panel`/`grid`/`table`); `inList: true` forces inclusion in listings; `ignore: true` excludes from both form and listings; CLI `--list-fields="a,b,c"` sets explicit listing fields and column order.
   - Optional per-property overrides supporting all widgets registered in `CrudWidgetRegistry`:
     - **Inputs (`Input`):** `text`, `email`, `password`, `url`, `tel`, `date`, `datetime`, `time`, `color`, `number` (`int`/`float`).
     - **Multi-line & WYSIWYG:** `textarea` (`txt_*`, `span: 2`), `richtext` (`rte_*`, `RichText`, `span: 2`, `toolbar: 'basic'|'standard'|'full'`, validation `string|max:50000`).
@@ -76,6 +78,7 @@ Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `I
 - Master collection (declared on `MasterDetailScreen` or directly on the host `Screen`, resolved dynamically by `InteractsWithMasterDetail`):
   - **Panel mode (`--list=panel`, default):** `lst_items` (`ItemList` in `slots.left_panel`, `selection_mode: single`, `on_select: item_selected`) + `cnt_empty_state` (`Container` in `main`, visible when `$state_detail_mode === 'empty'`).
   - **Grid drill-down mode (`--list=grid`):** `grd_items` (`CardGrid` in `main`, `pagination_mode: load_more`, `gap: 16px`, `on_card_click: item_selected`, visible when `$state_detail_mode === 'empty'`) + `btn_back` (`Button` with `icon: chevron-left`, `action: back_to_list`, handled by `onBackToList()`, hidden in grid view and shown in detail/create view). Leaves `left_panel`, `right_panel`, and `bottom_panel` free for nested Master-Detail workflows.
+  - **Table drill-down mode (`--list=table`):** `cnt_table_toolbar` (`input_table_search`, `on_change: table_search` -> `onTableSearch()`) + `tbl_items` (`Table` in `main` bound via `service:`, `pagination: 10`, `on_row_click: item_selected`, sort via `onTblItemsColumnClicked()`, paging via `onChangePage()`) + `btn_back` (`chevron-left`). Also leaves `left_panel`, `right_panel`, and `bottom_panel` free.
 - Always-required elements:
   - `cnt_detail_form` (`Container` in `main`, `visible: false` initially)
   - `lbl_detail_heading` (`NewLabel` in `slots.top_bar` or header)
@@ -122,16 +125,50 @@ php artisan usim:crud Docs/DocumentManager \
   --with-stack=json \
   --list=grid \
   --fields="cover:image_16_9?,title:string,summary:text?,active:bool" \
+  --list-fields="cover,title,active" \
   --visibility=authenticated \
   --discover \
   --no-interaction
 
-# 5. Preview or undo the last usim:crud generation (LIFO stack with SHA-256 edit guard & --force backup restore):
+# 5. Scaffold tabular Table drill-down CRUDs (--list=table):
+# 5a. Simple single table with explicit --list-fields (hides taxId & internalNotes from table, keeps them in detail form):
+php artisan usim:crud Billing/InvoiceManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,customerEmail:email,issuedAt:date,amount:float,taxId:string?,internalNotes:text?,active:bool" \
+  --list-fields="code,customerEmail,issuedAt,amount,active" \
+  --visibility=authenticated \
+  --discover \
+  --no-interaction
+
+# 5b. 1:N relation + BackedEnum + mixed widgets (image, badge, richtext, tel, color):
+php artisan usim:crud Hr/DepartmentManager --with-stack=json --list=table --fields="code:string,name:string,budget:float,accentColor:color?,active:bool" --list-fields="code,name,budget,active" --no-interaction
+php artisan usim:crud Hr/EmployeeManager \
+  --with-stack=json \
+  --list=table \
+  --fields="avatar:image_1_1?,fullName:string,email:email,phone:tel?,hiredAt:date?,departmentId:one(Hr/DepartmentService),statusStyle:enum(Idei\Usim\Enums\Style),roleBadge:badge,bio:richtext?,active:bool" \
+  --list-fields="fullName,email,departmentId,statusStyle,active" \
+  --visibility=authenticated \
+  --discover \
+  --no-interaction
+
+# 5c. M:N relation (many(...)) + datetime + url:
+php artisan usim:crud Projects/SkillManager --with-stack=json --list=table --fields="slug:string,name:string,active:bool" --no-interaction
+php artisan usim:crud Projects/ProjectManager \
+  --with-stack=json \
+  --list=table \
+  --fields="code:string,title:string,kickoffAt:datetime?,website:url?,budget:float,skillIds:many(Projects/SkillService),summary:text?,active:bool" \
+  --list-fields="code,title,kickoffAt,budget,active" \
+  --visibility=authenticated \
+  --discover \
+  --no-interaction
+
+# 6. Preview or undo the last usim:crud generation (LIFO stack with SHA-256 edit guard & --force backup restore):
 php artisan usim:crud --undo --dry-run --no-interaction
 php artisan usim:crud --undo --no-interaction
 php artisan usim:crud --undo --force --no-interaction
 
-# 6. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI (panel mode):
+# 7. Scaffold full DTO + RepositoryInterface + MockRepo (json|session|memory) + Service + UI (panel mode):
 php artisan usim:crud Editorial/ArticleManager \
   --with-stack=json \
   --fields="cover:image,title:string,content:richtext,statusBadge:badge,publishedAt:date?,website:url?,tone:enum(Idei\\Usim\\Enums\\Style),active:bool" \

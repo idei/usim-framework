@@ -100,6 +100,7 @@ final class ImageWidget extends AbstractCrudWidget
             storage: $meta->storage ?? 'uploads/images',
             aspect: $this->resolveReflectedAspect($property, $meta?->aspect),
             mutable: false,
+            inList: $meta?->inList,
         );
     }
 

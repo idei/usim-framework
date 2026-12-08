@@ -31,7 +31,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 {
     private const SUPPORTED_STACK_DRIVERS = ['json', 'session', 'memory'];
 
-    private const SUPPORTED_LIST_MODES = ['panel', 'grid'];
+    private const SUPPORTED_LIST_MODES = ['panel', 'grid', 'table'];
 
     protected $signature = 'usim:crud
         {name? : The name of the Master-Detail screen to scaffold (e.g. Catalog/ProductManager; inferred from --model if omitted)}
@@ -39,8 +39,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--service= : Existing Service class (FQCN or relative to App\\Services, e.g. Catalog/ProductService)}
         {--with-stack= : Scaffold DTO + Repository contract + Mock Repository + Service (json, session, memory)}
         {--fields= : Comma-separated DTO fields (--with-stack spec, or partial widget overrides when combined with --model)}
+        {--list-fields= : Comma-separated field names to display in the master listing (panel, grid, or table) in exact order}
         {--except= : Comma-separated model columns/fields to exclude when using --model}
-        {--list=panel : Master list presentation mode (panel = left_panel ItemList, grid = main CardGrid with drill-down)}
+        {--list=panel : Master list presentation mode (panel = left_panel ItemList, grid = main CardGrid, table = main Table with drill-down)}
         {--layout=workbench : Page layout to wrap this screen (workbench, default, main, none, or FQCN)}
         {--visibility=authenticated : Screen visibility (public, authenticated, guest)}
         {--no-i18n : Skip generating translation files in lang/}
@@ -97,6 +98,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 
         $rawFields = $this->option('fields');
         $fieldsOption = is_string($rawFields) ? $rawFields : null;
+
+        $rawListFields = $this->option('list-fields');
+        $listFieldsOption = $this->parseListFieldsOption(is_string($rawListFields) ? $rawListFields : null);
 
         $rawExcept = $this->option('except');
         $exceptOption = is_string($rawExcept) && trim($rawExcept) !== '' ? trim($rawExcept) : null;
@@ -182,6 +186,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                     serviceOption: $serviceOption,
                     overrideFields: $fieldsOption,
                     exceptSpec: $exceptOption,
+                    listFields: $listFieldsOption,
                     force: $force,
                 );
                 $plannedFiles = array_merge($plannedFiles, $stackFiles);
@@ -191,6 +196,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                     serviceOption: $serviceOption,
                     driver: $stackDriver,
                     rawFields: $fieldsOption,
+                    listFields: $listFieldsOption,
                 );
                 $plannedFiles = array_merge($plannedFiles, $stackFiles);
             } else {
@@ -200,6 +206,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                     ? $this->inspector->parseFieldsSpecification($fieldsOption)
                     : null;
                 $meta = $this->inspector->inspectService($serviceFqcn, $overrideFields);
+                $this->validateListFields($meta->fields, $listFieldsOption);
             }
         } catch (InvalidArgumentException $e) {
             $this->error($e->getMessage());
@@ -280,6 +287,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
     }
 
     /**
+     * @param  list<string>|null  $listFields
      * @return array{0: CrudServiceMetadata, 1: list<array{label: string, path: string, content: string}>, 2: string}
      */
     protected function planStackScaffolding(
@@ -287,9 +295,11 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         ?string $serviceOption,
         string $driver,
         ?string $rawFields,
+        ?array $listFields = null,
     ): array {
         $entityPath = $this->inferEntityBaseName($screenName, $serviceOption);
         $fields = $this->inspector->parseFieldsSpecification($rawFields);
+        $this->validateListFields($fields, $listFields);
 
         $dtoTarget = $this->resolveTarget(
             $entityPath,
@@ -354,6 +364,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 repoInterfaceFqcn: $repoInterfaceFqcn,
                 defaultRepoFqcn: $repoConcreteFqcn,
                 fields: $fields,
+                listFields: $listFields,
             )
         );
 
@@ -385,6 +396,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
      * DTO + RepositoryInterface + EloquentRepository + Service + auto-generated LookupServices.
      *
      * @param  array{className: string, fullNamespace: string, subPath: string, filePath: string}  $screenTarget
+     * @param  list<string>|null  $listFields
      * @return array{0: CrudServiceMetadata, 1: list<array{label: string, path: string, content: string}>, 2: string}
      */
     protected function planEloquentStackScaffolding(
@@ -394,6 +406,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         ?string $serviceOption,
         ?string $overrideFields,
         ?string $exceptSpec,
+        ?array $listFields,
         bool $force,
     ): array {
         $entityPath = $this->inferEntityBaseName($screenName, $serviceOption);
@@ -406,6 +419,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             exceptSpec: $exceptSpec,
         );
         $fields = $inspection->fields;
+        $this->validateListFields($fields, $listFields);
 
         $dtoTarget = $this->resolveTarget(
             $entityPath,
@@ -467,6 +481,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 repoInterfaceFqcn: $repoInterfaceFqcn,
                 defaultRepoFqcn: $repoConcreteFqcn,
                 fields: $fields,
+                listFields: $listFields,
             )
         );
 
@@ -590,9 +605,11 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $files[] = ['label' => 'Screen', 'path' => $screenTarget['filePath'], 'content' => $screenPhp];
 
         $yamlPath = dirname($screenTarget['filePath']).'/'.Str::kebab($screenTarget['className']).'.layout.yaml';
-        $yamlStub = $listMode === 'grid'
-            ? 'scaffolding/crud/screen_grid.layout.yaml.stub'
-            : 'scaffolding/crud/screen.layout.yaml.stub';
+        $yamlStub = match ($listMode) {
+            'grid' => 'scaffolding/crud/screen_grid.layout.yaml.stub',
+            'table' => 'scaffolding/crud/screen_table.layout.yaml.stub',
+            default => 'scaffolding/crud/screen.layout.yaml.stub',
+        };
         $yamlContent = $this->renderStubFile(
             $yamlStub,
             $this->renderer->buildLayoutYamlReplacements($screenTarget['className'], $meta, $listMode)
@@ -647,9 +664,11 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             $screenFqcn = $screenTarget['fullNamespace'].'\\'.$screenTarget['className'];
             $testSubPath = $screenTarget['subPath'] !== '' ? $screenTarget['subPath'].'/' : '';
             $testPath = base_path('tests/Feature/'.$testSubPath.$screenTarget['className'].'ScreenTest.php');
-            $testStub = $listMode === 'grid'
-                ? 'scaffolding/crud/test_grid.pest.php.stub'
-                : 'scaffolding/crud/test.pest.php.stub';
+            $testStub = match ($listMode) {
+                'grid' => 'scaffolding/crud/test_grid.pest.php.stub',
+                'table' => 'scaffolding/crud/test_table.pest.php.stub',
+                default => 'scaffolding/crud/test.pest.php.stub',
+            };
             $testContent = $this->renderStubFile(
                 $testStub,
                 $this->renderer->buildTestReplacements(
@@ -852,6 +871,58 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function parseListFieldsOption(?string $raw): ?array
+    {
+        if ($raw === null || trim($raw) === '') {
+            return null;
+        }
+
+        $parsed = array_values(array_filter(
+            array_map(static fn (string $token): string => trim($token), explode(',', $raw)),
+            static fn (string $token): bool => $token !== ''
+        ));
+
+        return $parsed !== [] ? $parsed : null;
+    }
+
+    /**
+     * @param  list<CrudFieldDescriptor>  $fields
+     * @param  list<string>|null  $listFields
+     */
+    private function validateListFields(array $fields, ?array $listFields): void
+    {
+        if ($listFields === null) {
+            return;
+        }
+
+        $known = [];
+        foreach ($fields as $field) {
+            $known[$field->property] = true;
+            $known[$field->snakeName] = true;
+        }
+
+        $unknown = [];
+        foreach ($listFields as $name) {
+            if (! isset($known[$name])) {
+                $unknown[] = $name;
+            }
+        }
+
+        if ($unknown !== []) {
+            $available = implode(', ', array_map(static fn (CrudFieldDescriptor $f): string => $f->property, $fields));
+            throw new InvalidArgumentException(
+                sprintf(
+                    'Unknown field(s) in --list-fields: %s. Available fields: %s.',
+                    implode(', ', $unknown),
+                    $available !== '' ? $available : '(none)',
+                )
+            );
+        }
     }
 
     private function writePlannedFile(string $filePath, string $content): void

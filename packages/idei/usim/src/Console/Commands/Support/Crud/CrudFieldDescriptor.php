@@ -39,6 +39,7 @@ final readonly class CrudFieldDescriptor
         public ?string $toolbar = null,
         public ?string $variant = null,
         public ?string $style = null,
+        public ?bool $inList = null,
         public array $extra = [],
     ) {}
 

@@ -10,6 +10,7 @@ use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Select;
+use Idei\Usim\Components\Table;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\ItemList\Deletable as ItemListDeletable;
 use Idei\Usim\Contracts\ItemList\Listable;
@@ -125,14 +126,14 @@ trait InteractsWithMasterDetail
     }
 
     /**
-     * Handle `on_select` from the left-panel ItemList or `on_card_click` from a main-slot CardGrid.
+     * Handle `on_select` from ItemList, `on_card_click` from CardGrid, or `on_row_click` from Table.
      *
      * @param  array<string, mixed>  $params
      */
     public function onItemSelected(array $params): void
     {
         $selectedId = $this->extractFirstSelectedId(
-            $params['selected'] ?? $params['id'] ?? $params['item_id'] ?? []
+            $params['selected'] ?? $params['id'] ?? $params['model_id'] ?? $params['item_id'] ?? []
         );
         if ($selectedId === null) {
             $this->enterEmptyDetailState();
@@ -160,11 +161,63 @@ trait InteractsWithMasterDetail
     }
 
     /**
-     * Return from the detail/create form back to the master CardGrid (drill-down mode).
+     * Return from the detail/create form back to the master CardGrid or Table (drill-down mode).
      */
     public function onBackToList(): void
     {
         $this->enterEmptyDetailState();
+    }
+
+    /**
+     * Handle column header sort clicks on `tbl_items` (table drill-down mode).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onTblItemsColumnClicked(array $params): void
+    {
+        $table = $this->resolveMasterTable();
+        $column = $params['sort_by'] ?? null;
+        if ($table === null || ! is_string($column) || trim($column) === '') {
+            return;
+        }
+
+        $table->sortedBy(trim($column));
+        $table->page(1);
+    }
+
+    /**
+     * Handle pagination clicks on `tbl_items` (table drill-down mode).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onChangePage(array $params): void
+    {
+        $table = $this->resolveMasterTable();
+        if ($table === null) {
+            return;
+        }
+
+        $rawPage = $params['page'] ?? 1;
+        $page = is_numeric($rawPage) ? max(1, (int) $rawPage) : 1;
+        $table->page($page);
+    }
+
+    /**
+     * Handle live search updates for `tbl_items` (table drill-down mode).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onTableSearch(array $params): void
+    {
+        $table = $this->resolveMasterTable();
+        if ($table === null) {
+            return;
+        }
+
+        $raw = $params['value'] ?? $params['input_table_search'] ?? '';
+        $search = is_scalar($raw) ? trim((string) $raw) : '';
+        $table->setSearchTerm($search);
+        $table->page(1);
     }
 
     /**
@@ -449,15 +502,18 @@ trait InteractsWithMasterDetail
     {
         $isEmpty = $this->state_detail_mode === 'empty';
         $masterGrid = $this->resolveMasterGrid();
-        $isGridDrillDown = $masterGrid !== null && $this->resolveMasterList() === null;
+        $masterTable = $this->resolveMasterTable();
+        $isDrillDown = ($masterGrid !== null || $masterTable !== null) && $this->resolveMasterList() === null;
 
         $this->resolveEmptyStateContainer()?->visible($isEmpty);
         $masterGrid?->visible($isEmpty);
+        $masterTable?->visible($isEmpty);
+        $this->resolveTableToolbarContainer()?->visible($isEmpty);
         $this->cnt_detail_form->visible(! $isEmpty);
 
         $this->resolveOptionalButton('btn_back')?->visible(! $isEmpty);
 
-        if ($isGridDrillDown) {
+        if ($isDrillDown) {
             $this->resolveOptionalButton('btn_new')?->visible($isEmpty && $this->supportsCreateDetail());
         }
 
@@ -536,6 +592,20 @@ trait InteractsWithMasterDetail
         return $value instanceof CardGrid ? $value : null;
     }
 
+    private function resolveMasterTable(): ?Table
+    {
+        $value = $this->resolveInitializedProperty('tbl_items');
+
+        return $value instanceof Table ? $value : null;
+    }
+
+    private function resolveTableToolbarContainer(): ?Container
+    {
+        $value = $this->resolveInitializedProperty('cnt_table_toolbar');
+
+        return $value instanceof Container ? $value : null;
+    }
+
     private function resolveEmptyStateContainer(): ?Container
     {
         $value = $this->resolveInitializedProperty('cnt_empty_state');
@@ -547,6 +617,7 @@ trait InteractsWithMasterDetail
     {
         $this->resolveMasterList()?->refreshFromService();
         $this->resolveMasterGrid()?->reload();
+        $this->resolveMasterTable()?->refresh();
     }
 
     private function selectMasterItem(int|string|null $id): void

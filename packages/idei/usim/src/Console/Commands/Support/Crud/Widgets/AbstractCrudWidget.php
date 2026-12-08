@@ -66,6 +66,7 @@ abstract class AbstractCrudWidget implements CrudWidgetInterface
             toolbar: $meta?->toolbar,
             variant: $meta?->variant,
             style: $meta?->style,
+            inList: $meta?->inList,
         );
     }
 

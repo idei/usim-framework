@@ -24,6 +24,7 @@ final readonly class CrudField
      * @param  string|null  $variant  Visual variant for `label` fields ('text' | 'badge' | 'chip' | 'tag' | 'pill')
      * @param  string|null  $style  Visual style for `label` fields ('default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'info')
      * @param  class-string<\BackedEnum>|null  $enum  BackedEnum class for `enum` select fields
+     * @param  bool|null  $inList  Controls visibility in master listings (`panel`/`grid`/`table`): `null` = auto heuristic, `true` = always include, `false` = exclude from list while keeping in detail form
      */
     public function __construct(
         public ?string $type = null,
@@ -37,5 +38,6 @@ final readonly class CrudField
         public ?string $variant = null,
         public ?string $style = null,
         public ?string $enum = null,
+        public ?bool $inList = null,
     ) {}
 }

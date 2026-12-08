@@ -1,0 +1,71 @@
+# USIM Customizable CRUD Stub: Declarative Table Drill-Down Layout (.layout.yaml)
+#
+# Placeholders: wrapper_name, service_fqcn, detail_fields_yaml, detail_actions_yaml,
+# top_bar_actions_yaml
+
+name: {{ wrapper_name }}
+appearance: plain
+width: full
+padding: l
+i18n: auto
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - cnt_table_toolbar:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - input_table_search:
+                type: text
+                width: full
+                on_change: table_search
+
+    - tbl_items:
+        service: {{ service_fqcn }}
+        pagination: 10
+        on_row_click: item_selected
+
+    - cnt_detail_form:
+        appearance: card
+        max_width: 920
+        center_horizontal: true
+        padding: l
+        visible: false
+        grid:
+          cols: [1fr, 1fr]
+          gap: m
+          default_span: 2
+          children:
+            {{ detail_fields_yaml }}
+            {{ detail_actions_yaml }}
+
+slots:
+  top_bar:
+    open: true
+    fallback: inline_top
+    appearance: plain
+    padding: s
+    grid:
+      cols: [1fr, auto]
+      gap: m
+      align: center
+      children:
+        - cnt_top_bar_left:
+            appearance: plain
+            padding: none
+            grid:
+              cols: [auto, auto]
+              gap: s
+              align: center
+              justify: start
+              children:
+                - btn_back: { icon: chevron-left, style: secondary, size: small, action: back_to_list, visible: false }
+                - lbl_detail_heading: { font_weight: bold, size: large }
+        {{ top_bar_actions_yaml }}

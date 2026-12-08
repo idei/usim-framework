@@ -8,6 +8,7 @@ use Idei\Usim\Components\Button;
 use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
+use Idei\Usim\Components\Table;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Illuminate\Support\Str;
@@ -65,12 +66,15 @@ final class CrudStubRenderer
 
         if ($listMode === 'grid') {
             $imports[] = CardGrid::class;
+        } elseif ($listMode === 'table') {
+            $imports[] = Container::class;
+            $imports[] = Table::class;
         } else {
             $imports[] = Container::class;
             $imports[] = ItemList::class;
         }
 
-        if ($listMode === 'grid' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
+        if ($listMode !== 'panel' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
             $imports[] = Button::class;
         }
 
@@ -179,44 +183,10 @@ PHP;
 YAML;
         }
 
-        if ($listMode === 'grid') {
-            $topBarActionLines = [];
-            if ($meta->isCreatable) {
-                $topBarActionLines[] = '- btn_new: { style: primary, size: small, action: start_create }';
-            }
-            if ($meta->isDeletable) {
-                $topBarActionLines[] = '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }';
-            }
-
+        if ($listMode === 'grid' || $listMode === 'table') {
             $topBarCols = '[1fr, auto]';
-            if ($topBarActionLines !== []) {
-                $actionCols = '['.implode(', ', array_fill(0, count($topBarActionLines), 'auto')).']';
-                $indentedActions = implode("\n        ", $topBarActionLines);
-                $topBarActions = <<<YAML
-- cnt_top_bar_actions:
-    appearance: plain
-    padding: none
-    grid:
-      cols: {$actionCols}
-      gap: s
-      align: center
-      justify: end
-      children:
-        {$indentedActions}
-YAML;
-            } else {
-                $topBarActions = '';
-            }
-
-            $gridImageAspectYaml = '';
-            $imageFields = $meta->imageFields();
-            if ($imageFields !== []) {
-                $firstImage = $imageFields[0];
-                $aspect = $firstImage->aspect !== null && $firstImage->aspect !== ''
-                    ? str_replace(':', '/', $firstImage->aspect)
-                    : '16/9';
-                $gridImageAspectYaml = "image_aspect_ratio: \"{$aspect}\"";
-            }
+            $topBarActions = $this->buildDrillDownTopBarActions($meta);
+            $gridImageAspectYaml = $listMode === 'grid' ? $this->resolveGridImageAspectYaml($meta) : '';
         } else {
             $topBarCols = $meta->isDeletable ? '[1fr, auto]' : '[1fr]';
             $topBarActions = $meta->isDeletable
@@ -405,7 +375,47 @@ PHP;
     ): array {
         $extraCases = [];
 
-        if ($listMode === 'grid') {
+        if ($listMode === 'table') {
+            $extraCases[] = <<<PHP
+it('drills down into detail form when clicking a table row and returns to Table in {$screenClassName}', function (): void {
+    \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
+    \$table = \$harness->getComponent('tbl_items');
+    \$model = \$table instanceof \Idei\Usim\Components\Table ? \$table->getModel() : null;
+    \$rows = \$model !== null ? \$model->getPageData() : [];
+
+    if (isset(\$rows[0]['_model_id'])) {
+        \$firstId = \$rows[0]['_model_id'];
+        \$harness->call('item_selected', ['model_id' => \$firstId]);
+
+        \$harness->assertComponentHidden('tbl_items');
+        \$harness->assertComponentVisible('cnt_detail_form');
+        \$harness->assertComponentVisible('btn_back');
+
+        \$harness->click('btn_back');
+
+        \$harness->assertComponentVisible('tbl_items');
+        \$harness->assertComponentHidden('cnt_detail_form');
+        \$harness->assertComponentHidden('btn_back');
+    } else {
+        expect(\$rows)->toBeArray();
+    }
+});
+PHP;
+
+            if ($meta->isCreatable) {
+                $extraCases[] = <<<PHP
+it('switches {$screenClassName} to creation mode when clicking new button', function (): void {
+    \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
+
+    \$harness->click('btn_new');
+
+    \$harness->assertComponentHidden('tbl_items');
+    \$harness->assertComponentVisible('cnt_detail_form');
+    \$harness->assertComponentVisible('btn_back');
+});
+PHP;
+            }
+        } elseif ($listMode === 'grid') {
             $extraCases[] = <<<PHP
 it('drills down into detail form when selecting a card and returns to CardGrid in {$screenClassName}', function (): void {
     \$harness = ScreenTestHarness::for({$screenClassName}::class)->render();
@@ -590,6 +600,7 @@ PHP;
      * Build placeholder replacements for `service.php.stub`.
      *
      * @param  list<CrudFieldDescriptor>  $fields
+     * @param  list<string>|null  $listFields
      * @return array<string, string>
      */
     public function buildServiceReplacements(
@@ -599,12 +610,15 @@ PHP;
         string $repoInterfaceFqcn,
         string $defaultRepoFqcn,
         array $fields,
+        ?array $listFields = null,
     ): array {
+        $eligibleFields = $this->resolveListEligibleFields($fields, $listFields);
+
         $stringFields = [];
         $boolField = null;
         $imageField = null;
 
-        foreach ($fields as $field) {
+        foreach ($eligibleFields as $field) {
             if ($field->isImage() && $imageField === null) {
                 $imageField = $field;
             } elseif (
@@ -693,6 +707,8 @@ return CardItemDTO::make(
 );
 PHP;
 
+        [$tableColumnsBody, $toTableRowBody] = $this->buildTableServiceBodies($eligibleFields, $listFields !== null);
+
         return [
             'namespace' => $namespace,
             'class' => $serviceClass,
@@ -704,6 +720,8 @@ PHP;
             'default_repo_class' => class_basename($defaultRepoFqcn),
             'to_list_item_body' => $toListItemBody,
             'to_card_item_body' => $toCardItemBody,
+            'table_columns_body' => $tableColumnsBody,
+            'to_table_row_body' => $toTableRowBody,
         ];
     }
 
@@ -712,22 +730,30 @@ PHP;
      */
     private function buildScreenProperties(CrudServiceMetadata $meta, string $listMode = 'panel'): array
     {
-        $properties = $listMode === 'grid'
-            ? [
+        $properties = match ($listMode) {
+            'grid' => [
                 'protected CardGrid $grd_items;',
                 '',
                 'protected Button $btn_back;',
-            ]
-            : [
+            ],
+            'table' => [
+                'protected Container $cnt_table_toolbar;',
+                '',
+                'protected Table $tbl_items;',
+                '',
+                'protected Button $btn_back;',
+            ],
+            default => [
                 'protected ItemList $lst_items;',
                 '',
                 'protected Container $cnt_empty_state;',
-            ];
+            ],
+        };
 
         if ($meta->isCreatable) {
             $properties[] = '';
             $properties[] = 'protected Button $btn_new;';
-            if ($listMode !== 'grid') {
+            if ($listMode === 'panel') {
                 $properties[] = '';
                 $properties[] = 'protected Button $btn_empty_create;';
             }
@@ -1011,5 +1037,161 @@ PHP;
         return $field->nullable
             ? "{$prop}: isset(\$data['{$prop}']) && is_scalar(\$data['{$prop}']) && (string) \$data['{$prop}'] !== '' ? (string) \$data['{$prop}'] : null,"
             : "{$prop}: isset(\$data['{$prop}']) && is_scalar(\$data['{$prop}']) ? (string) \$data['{$prop}'] : '',";
+    }
+
+    private function buildDrillDownTopBarActions(CrudServiceMetadata $meta): string
+    {
+        $lines = [];
+        if ($meta->isCreatable) {
+            $lines[] = '- btn_new: { style: primary, size: small, action: start_create }';
+        }
+        if ($meta->isDeletable) {
+            $lines[] = '- btn_delete: { style: danger, size: small, action: request_delete, visible: false }';
+        }
+
+        if ($lines === []) {
+            return '';
+        }
+
+        $actionCols = '['.implode(', ', array_fill(0, count($lines), 'auto')).']';
+        $indentedActions = implode("\n        ", $lines);
+
+        return <<<YAML
+- cnt_top_bar_actions:
+    appearance: plain
+    padding: none
+    grid:
+      cols: {$actionCols}
+      gap: s
+      align: center
+      justify: end
+      children:
+        {$indentedActions}
+YAML;
+    }
+
+    private function resolveGridImageAspectYaml(CrudServiceMetadata $meta): string
+    {
+        $imageFields = $meta->imageFields();
+        if ($imageFields === []) {
+            return '';
+        }
+
+        $firstImage = $imageFields[0];
+        $aspect = $firstImage->aspect !== null && $firstImage->aspect !== ''
+            ? str_replace(':', '/', $firstImage->aspect)
+            : '16/9';
+
+        return "image_aspect_ratio: \"{$aspect}\"";
+    }
+
+    /**
+     * Resolve fields eligible for master listings (`panel`, `grid`, `table`), honoring
+     * explicit `--list-fields` order or `#[CrudField(inList: false)]` exclusions.
+     *
+     * @param  list<CrudFieldDescriptor>  $fields
+     * @param  list<string>|null  $listFields
+     * @return list<CrudFieldDescriptor>
+     */
+    private function resolveListEligibleFields(array $fields, ?array $listFields): array
+    {
+        if ($listFields !== null) {
+            $byName = [];
+            foreach ($fields as $field) {
+                $byName[$field->property] = $field;
+                $byName[$field->snakeName] = $field;
+            }
+
+            $ordered = [];
+            $seen = [];
+            foreach ($listFields as $name) {
+                $match = $byName[$name] ?? null;
+                if ($match !== null && ! isset($seen[$match->property])) {
+                    $seen[$match->property] = true;
+                    $ordered[] = $match;
+                }
+            }
+
+            return $ordered;
+        }
+
+        return array_values(array_filter(
+            $fields,
+            static fn (CrudFieldDescriptor $field): bool => $field->inList !== false
+        ));
+    }
+
+    /**
+     * @param  list<CrudFieldDescriptor>  $fields
+     * @return array{0: string, 1: string}
+     */
+    private function buildTableServiceBodies(array $fields, bool $explicitSelection = false): array
+    {
+        $selected = $explicitSelection ? $fields : $this->selectTableColumns($fields);
+
+        $columnLines = [];
+        $rowLines = ["'_model_id' => \$dto->id ?? 0,"];
+
+        if ($selected === []) {
+            $columnLines[] = "'id' => ['label' => 'ID', 'sort_by' => 'id', 'width' => 100],";
+            $rowLines[] = "'id' => \$dto->id ?? 0,";
+
+            return [implode("\n", $columnLines), implode("\n", $rowLines)];
+        }
+
+        foreach ($selected as $field) {
+            $key = $field->snakeName;
+            $label = var_export($field->humanLabel(), true);
+            $columnLines[] = "'{$key}' => ['label' => {$label}, 'sort_by' => '{$key}'],";
+            $rowLines[] = "'{$key}' => {$this->buildTableRowValueExpr($field)},";
+        }
+
+        return [implode("\n", $columnLines), implode("\n", $rowLines)];
+    }
+
+    /**
+     * Pick up to 5 clean, scannable scalar/enum/badge/bool columns for tabular display,
+     * always honoring explicit `#[CrudField(inList: true)]` opt-ins.
+     *
+     * @param  list<CrudFieldDescriptor>  $fields
+     * @return list<CrudFieldDescriptor>
+     */
+    private function selectTableColumns(array $fields): array
+    {
+        $excludedWidgets = ['password', 'textarea', 'richtext', 'image', 'belongs_to_many'];
+        $selected = [];
+
+        foreach ($fields as $field) {
+            if ($field->inList !== true && in_array($field->widget, $excludedWidgets, true)) {
+                continue;
+            }
+            $selected[] = $field;
+            if (count($selected) >= 5) {
+                break;
+            }
+        }
+
+        return $selected;
+    }
+
+    private function buildTableRowValueExpr(CrudFieldDescriptor $field): string
+    {
+        $prop = $field->property;
+
+        if ($field->phpType === 'bool') {
+            return "\$dto->{$prop} ? 'Active' : 'Inactive'";
+        }
+
+        if ($field->isBackedEnumProperty) {
+            return $field->nullable
+                ? "(\$dto->{$prop}?->value ?? '—')"
+                : "\$dto->{$prop}->value";
+        }
+
+        if ($field->nullable) {
+            return "(\$dto->{$prop} !== null && \$dto->{$prop} !== '' ? (string) \$dto->{$prop} : '—')";
+        }
+
+        return "(string) \$dto->{$prop}";
     }
 }

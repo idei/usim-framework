@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.4.0)
+- **Vendor-First Tabular Drill-Down Mode in `php artisan usim:crud --list=table` (`TableListable`, `TableQuery`, `TablePageResult`, `ServiceTableModel`, `Table::service()`, `Table::onRowClick()`, `screen_table.layout.yaml.stub`, `test_table.pest.php.stub`)**:
+  - Added `--list=table` (extending `--list=panel|grid|table`, also in `--interactive` and `--undo`) rendering `tbl_items` + `cnt_table_toolbar` (`input_table_search`) in `main` with drill-down into `cnt_detail_form` and `btn_back` (`chevron-left`) in `slots.top_bar`, leaving `left_panel`, `right_panel`, and `bottom_panel` free.
+  - Added pure DTO/contract layer (`TableListable`, `TableQuery`, `TablePageResult::fromRows()`) and the vendor-first `ServiceTableModel` adapter (`Table::service()` with automatic fallback to `Listable`-only services and `Table::onRowClick()`), eliminating per-CRUD `*TableModel` boilerplate.
+  - Updated `service.php.stub` to implement `TableListable` alongside `Listable` and `CardListable`, and added `onTblItemsColumnClicked()`, `onChangePage()`, and `onTableSearch()` to `InteractsWithMasterDetail`.
+- **Explicit Listing Field Control (`--list-fields=` & `#[CrudField(inList: ?bool = null)]`)**:
+  - Added `--list-fields="field1,field2,..."` to `php artisan usim:crud` (with strict validation against DTO fields) and `inList: ?bool = null` to `#[CrudField]` / `CrudFieldDescriptor` so developers can keep fields in the stack and detail form while excluding them from (or forcing them into, and ordering) `panel`, `grid`, and `table` listings.
+
 ### Added (v3.3.0)
 - **CardGrid Drill-Down Presentation Mode in `php artisan usim:crud --list=grid` (`UsimCrudScaffoldCommand`, `CrudStubRenderer`, `InteractsWithMasterDetail`, `MasterDetailScreen`, `screen_grid.layout.yaml.stub`, `test_grid.pest.php.stub`)**:
   - Added `--list=panel|grid` (default `panel`, also available in `--interactive` wizard) allowing CRUD screens to render their master collection inside `main` using `CardGrid` (`grd_items`, `pagination_mode: load_more`, `gap: 16px`, automatic `image_aspect_ratio` inference from the first DTO image field, `on_card_click: item_selected`) with clean drill-down into `cnt_detail_form` and a `chevron-left` Back button (`btn_back` ➔ `onBackToList()`) in `slots.top_bar`.

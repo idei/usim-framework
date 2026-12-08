@@ -4,6 +4,7 @@ namespace Idei\Usim\Components;
 
 use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\DataTable\AbstractTableModel;
+use Idei\Usim\DataTable\ServiceTableModel;
 use Idei\Usim\Enums\SelectionMode;
 use Idei\Usim\ValueObjects\Size;
 
@@ -259,6 +260,11 @@ class Table extends UIComponent
 
     public function refresh(): void
     {
+        $model = $this->getModel();
+        if ($model instanceof ServiceTableModel) {
+            $model->invalidateCache();
+        }
+
         $this->page(null);
     }
 
@@ -526,6 +532,15 @@ class Table extends UIComponent
     public function getModel(): ?AbstractTableModel
     {
         if ($this->model === null) {
+            $serviceClass = $this->config['service'] ?? null;
+            if (is_string($serviceClass) && $serviceClass !== '' && class_exists($serviceClass)) {
+                /** @var object $serviceInstance */
+                $serviceInstance = app($serviceClass);
+                $this->model = new ServiceTableModel($this, $serviceInstance);
+
+                return $this->model;
+            }
+
             $modelClass = $this->config['data_model'] ?? null;
             if (is_string($modelClass) && is_subclass_of($modelClass, AbstractTableModel::class)) {
                 /** @var class-string<AbstractTableModel> $modelClass */
@@ -809,8 +824,33 @@ class Table extends UIComponent
         return $base.'__'.$suffix;
     }
 
+    /**
+     * Configure a custom action name dispatched when a table row is clicked.
+     */
+    public function onRowClick(?string $action): self
+    {
+        $normalized = $action !== null && trim($action) !== '' ? trim($action) : null;
+        $this->setConfig('on_row_click', $normalized);
+
+        if ($normalized !== null) {
+            foreach ($this->rowBuilders as $rowBuilder) {
+                $params = $rowBuilder->get('parameters');
+                if (is_array($params) && $params !== []) {
+                    $rowBuilder->action($normalized);
+                }
+            }
+        }
+
+        return $this;
+    }
+
     private function getRowClickActionName(): string
     {
+        $configured = $this->config['on_row_click'] ?? null;
+        if (is_string($configured) && trim($configured) !== '') {
+            return trim($configured);
+        }
+
         $tableName = $this->name ?? 'table';
 
         return $tableName.'_row_clicked';
@@ -1429,14 +1469,42 @@ class Table extends UIComponent
         $this->validateDataModel($dataModel);
         /** @var class-string<AbstractTableModel> $dataModel */
         $model = new $dataModel($this);
-        $this->model = $model;
         $this->setConfig('data_model', $dataModel);
+
+        return $this->attachModel($model);
+    }
+
+    /**
+     * Bind a `TableListable` (or `Listable`) domain service directly to this Table
+     * using the vendor-first `ServiceTableModel` adapter.
+     *
+     * @param  object|class-string  $service
+     */
+    public function service(object|string $service): self
+    {
+        $instance = is_object($service) ? $service : app($service);
+        if (! is_object($instance)) {
+            throw new \InvalidArgumentException('Unable to resolve Table service instance.');
+        }
+
+        $this->setConfig('service', $instance::class);
+
+        return $this->attachModel(new ServiceTableModel($this, $instance));
+    }
+
+    private function attachModel(AbstractTableModel $model): self
+    {
+        $this->model = $model;
 
         $columns = $model->getColumns();
         $this->initializeTableDimensions($columns);
 
         if ($this->hasValidDimensions()) {
-            $this->initializeEmptyCells();
+            if ($this->headerRow === null) {
+                $this->initializeEmptyCells();
+            } else {
+                $this->syncRowStructure($this->rows);
+            }
             $this->configureTableColumns($columns);
             $this->configureTableHeaders($columns);
             $this->fillTableData();
