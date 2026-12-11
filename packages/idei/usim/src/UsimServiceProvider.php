@@ -10,6 +10,15 @@ use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentModelInspector;
 use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
+use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
+use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenInteractiveWizard;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenLangFileRenderer;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenLayoutResolver;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenPresetRegistry;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenScaffoldPlanner;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenSlotRegistry;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenStubRenderer;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimRequestScaffoldCommand;
@@ -348,6 +357,8 @@ class UsimServiceProvider extends ServiceProvider
             return new EloquentRepositoryRenderer;
         });
 
+        $this->registerScreenScaffoldingServices();
+
         $this->commands([
             DiscoverScreensCommand::class,
             InstallCommand::class,
@@ -389,6 +400,10 @@ class UsimServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../stubs/scaffolding/crud' => base_path('stubs/usim/crud'),
             ], 'usim-crud-stubs');
+
+            $this->publishes([
+                __DIR__.'/../stubs/scaffolding/screen' => base_path('stubs/usim/screen'),
+            ], 'usim-screen-stubs');
         }
 
         // Programar limpieza de archivos temporales (Self-healing maintenance)
@@ -417,6 +432,46 @@ class UsimServiceProvider extends ServiceProvider
 
         // Inyectamos dinámicamente los Guards y Providers para los actores de USIM
         $this->injectUsimAuthGuards();
+    }
+
+    private function registerScreenScaffoldingServices(): void
+    {
+        $this->app->singleton(ScreenLayoutResolver::class, static fn (): ScreenLayoutResolver => new ScreenLayoutResolver);
+        $this->app->singleton(ScreenSlotRegistry::class, static fn (): ScreenSlotRegistry => ScreenSlotRegistry::withDefaults());
+        $this->app->singleton(ScreenPresetRegistry::class, static fn (): ScreenPresetRegistry => ScreenPresetRegistry::withDefaults());
+        $this->app->singleton(ImperativeScreenPatcher::class, static fn (): ImperativeScreenPatcher => new ImperativeScreenPatcher);
+        $this->app->singleton(ScreenInteractiveWizard::class, static fn (): ScreenInteractiveWizard => new ScreenInteractiveWizard);
+
+        $this->app->singleton(ScreenStubRenderer::class, static function ($app): ScreenStubRenderer {
+            return new ScreenStubRenderer(
+                presets: $app->make(ScreenPresetRegistry::class),
+                slots: $app->make(ScreenSlotRegistry::class),
+            );
+        });
+
+        $this->app->singleton(ScreenLangFileRenderer::class, static function ($app): ScreenLangFileRenderer {
+            return new ScreenLangFileRenderer(
+                presets: $app->make(ScreenPresetRegistry::class),
+                slots: $app->make(ScreenSlotRegistry::class),
+            );
+        });
+
+        $this->app->singleton(ScreenScaffoldPlanner::class, static function ($app): ScreenScaffoldPlanner {
+            return new ScreenScaffoldPlanner(
+                layoutResolver: $app->make(ScreenLayoutResolver::class),
+                presets: $app->make(ScreenPresetRegistry::class),
+                slots: $app->make(ScreenSlotRegistry::class),
+            );
+        });
+
+        $this->app->singleton(DeclarativeScreenGenerator::class, static function ($app): DeclarativeScreenGenerator {
+            return new DeclarativeScreenGenerator(
+                layoutResolver: $app->make(ScreenLayoutResolver::class),
+                slotRegistry: $app->make(ScreenSlotRegistry::class),
+                stubRenderer: $app->make(ScreenStubRenderer::class),
+                langRenderer: $app->make(ScreenLangFileRenderer::class),
+            );
+        });
     }
 
     private function registerDriverMigrations(): void

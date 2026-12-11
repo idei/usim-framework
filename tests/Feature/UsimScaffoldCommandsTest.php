@@ -1,7 +1,14 @@
 <?php
 
+use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
+use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenLayoutResolver;
+use Idei\Usim\Layout\WorkbenchLayout;
+use Idei\Usim\Support\ContainerLayoutLoader;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\PendingCommand;
+use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
 $cleanTempScaffoldDirs = function (): void {
@@ -41,21 +48,47 @@ function artisanCommand(TestCase $test, string $command, array $parameters = [])
     return $pending;
 }
 
-it('scaffolds a basic screen using usim:screen', function () {
+it('scaffolds a basic layout-driven screen by default using usim:screen', function () {
     /** @var TestCase $this */
     artisanCommand($this, 'usim:screen', ['name' => 'Testing/ScaffoldTemp/SimpleScreen'])
         ->expectsOutput('Scaffolding a new screen...')
         ->expectsOutputToContain("Screen 'SimpleScreen' has been scaffolded at")
+        ->expectsOutputToContain('Layout YAML created:')
         ->expectsOutput("Don't forget to make php artisan usim:discover to register the new screen.")
         ->assertSuccessful();
 
     $expectedFile = app_path('UI/Screens/Testing/ScaffoldTemp/SimpleScreen.php');
+    $expectedYaml = app_path('UI/Screens/Testing/ScaffoldTemp/simple-screen.layout.yaml');
     expect(File::exists($expectedFile))->toBeTrue();
+    expect(File::exists($expectedYaml))->toBeTrue();
 
     $content = File::get($expectedFile);
     expect($content)
+        ->toContain('declare(strict_types=1);')
         ->toContain('namespace App\UI\Screens\Testing\ScaffoldTemp;')
-        ->toContain('class SimpleScreen extends Screen');
+        ->toContain('class SimpleScreen extends Screen')
+        ->toContain("public static ?string \$layout = 'default';")
+        ->toContain('public function onPrimaryAction(): void')
+        ->not->toContain('protected function startingUI()');
+
+    $parsedYaml = Yaml::parseFile($expectedYaml);
+    expect($parsedYaml)->toBeArray();
+    expect($parsedYaml['name'] ?? null)->toBe('simple_screen_main');
+    expect($parsedYaml['appearance'] ?? null)->toBe('card');
+
+    // End-to-end verification that the default scaffolded Screen renders through USIM's layout system
+    require_once $expectedFile;
+    $screenClass = 'App\\UI\\Screens\\Testing\\ScaffoldTemp\\SimpleScreen';
+    expect(ContainerLayoutLoader::hasDefaultLayout($screenClass))->toBeTrue();
+    expect($screenClass::getLayoutClass())->not->toBeEmpty();
+
+    $response = $this->getJson(screenApiUrl($screenClass, ['reset' => true]));
+    $response->assertOk();
+    $payload = $response->json();
+
+    $titleNode = findComponentByName($payload, 'lbl_title');
+    expect($titleNode)->toBeArray();
+    expect($titleNode['text'] ?? null)->toBe('Simple Screen');
 });
 
 it('maintains backwards compatibility with usim:scaf alias', function () {
@@ -63,15 +96,19 @@ it('maintains backwards compatibility with usim:scaf alias', function () {
     artisanCommand($this, 'usim:scaf', ['name' => 'Testing/ScaffoldTemp/LegacyScreen'])
         ->expectsOutput('Scaffolding a new screen...')
         ->expectsOutputToContain("Screen 'LegacyScreen' has been scaffolded at")
+        ->expectsOutputToContain('Layout YAML created:')
         ->assertSuccessful();
 
     $expectedFile = app_path('UI/Screens/Testing/ScaffoldTemp/LegacyScreen.php');
+    $expectedYaml = app_path('UI/Screens/Testing/ScaffoldTemp/legacy-screen.layout.yaml');
     expect(File::exists($expectedFile))->toBeTrue();
+    expect(File::exists($expectedYaml))->toBeTrue();
 
     $content = File::get($expectedFile);
     expect($content)
         ->toContain('namespace App\UI\Screens\Testing\ScaffoldTemp;')
-        ->toContain('class LegacyScreen extends Screen');
+        ->toContain('class LegacyScreen extends Screen')
+        ->toContain("public static ?string \$layout = 'default';");
 });
 
 it('scaffolds a UIRequest in the predefined requests folder using usim:request', function () {
@@ -154,7 +191,7 @@ it('fails gracefully when a non-existent screen type stub is specified', functio
         ->assertFailed();
 });
 
-it('scaffolds screen with --i18n and generates translation files compatible with t()', function () {
+it('scaffolds layout-driven screen with --i18n and generates translation files compatible with t() and i18n: auto', function () {
     /** @var TestCase $this */
     artisanCommand($this, 'usim:screen', [
         'name' => 'Testing/ScaffoldTemp/I18nScreen',
@@ -162,19 +199,67 @@ it('scaffolds screen with --i18n and generates translation files compatible with
     ])
         ->expectsOutput('Scaffolding a new screen...')
         ->expectsOutputToContain("Screen 'I18nScreen' has been scaffolded at")
+        ->expectsOutputToContain('Layout YAML created:')
         ->expectsOutputToContain('Translation created:')
         ->assertSuccessful();
 
     $screenFile = app_path('UI/Screens/Testing/ScaffoldTemp/I18nScreen.php');
+    $yamlFile = app_path('UI/Screens/Testing/ScaffoldTemp/i18n-screen.layout.yaml');
     $langEsFile = lang_path('es/screens/testing/scaffold_temp/i18n_screen.php');
     $langEnFile = lang_path('en/screens/testing/scaffold_temp/i18n_screen.php');
 
     expect(File::exists($screenFile))->toBeTrue();
+    expect(File::exists($yamlFile))->toBeTrue();
     expect(File::exists($langEsFile))->toBeTrue();
     expect(File::exists($langEnFile))->toBeTrue();
 
     $screenContent = File::get($screenFile);
     expect($screenContent)
+        ->toContain("public static ?string \$layout = 'default';")
+        ->toContain("t('.messages.action_done')");
+
+    $parsedYaml = Yaml::parseFile($yamlFile);
+    expect($parsedYaml['i18n'] ?? null)->toBe('auto');
+
+    $originalLocale = app()->getLocale();
+
+    app()->setLocale('es');
+    expect(t('screens.testing.scaffold_temp.i18n_screen.title'))->toBe('I18N Screen');
+    expect(t('screens.testing.scaffold_temp.i18n_screen.actions.primary_action'))->toBe('Ejecutar acción');
+    expect(t('screens.testing.scaffold_temp.i18n_screen.messages.action_done'))->toBe('Acción ejecutada correctamente.');
+
+    app()->setLocale('en');
+    expect(t('screens.testing.scaffold_temp.i18n_screen.actions.primary_action'))->toBe('Run Action');
+    expect(t('screens.testing.scaffold_temp.i18n_screen.messages.action_done'))->toBe('Action executed successfully.');
+
+    app()->setLocale($originalLocale);
+});
+
+it('scaffolds imperative screen with --imperative --i18n for backwards compatibility', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/ImperativeI18nScreen',
+        '--imperative' => true,
+        '--i18n' => true,
+    ])
+        ->expectsOutput('Scaffolding a new screen...')
+        ->expectsOutputToContain("Screen 'ImperativeI18nScreen' has been scaffolded at")
+        ->expectsOutputToContain('Translation created:')
+        ->assertSuccessful();
+
+    $screenFile = app_path('UI/Screens/Testing/ScaffoldTemp/ImperativeI18nScreen.php');
+    $yamlFile = app_path('UI/Screens/Testing/ScaffoldTemp/imperative-i18n-screen.layout.yaml');
+    $langEsFile = lang_path('es/screens/testing/scaffold_temp/imperative_i18n_screen.php');
+    $langEnFile = lang_path('en/screens/testing/scaffold_temp/imperative_i18n_screen.php');
+
+    expect(File::exists($screenFile))->toBeTrue();
+    expect(File::exists($yamlFile))->toBeFalse();
+    expect(File::exists($langEsFile))->toBeTrue();
+    expect(File::exists($langEnFile))->toBeTrue();
+
+    $screenContent = File::get($screenFile);
+    expect($screenContent)
+        ->toContain("public static ?string \$layout = 'default';")
         ->toContain("t('.labels.intro')")
         ->toContain("t('.inputs.name.placeholder')")
         ->toContain("t('.buttons.click_me')");
@@ -182,13 +267,12 @@ it('scaffolds screen with --i18n and generates translation files compatible with
     $originalLocale = app()->getLocale();
 
     app()->setLocale('es');
-    expect(t('screens.testing.scaffold_temp.i18n_screen.title'))->toBe('I18N Screen');
-    expect(t('screens.testing.scaffold_temp.i18n_screen.buttons.click_me'))->toBe('¡Haz clic aquí!');
-    expect(t('screens.testing.scaffold_temp.i18n_screen.messages.hello', ['name' => 'Carlos']))->toBe('¡Hola Carlos!!');
+    expect(t('screens.testing.scaffold_temp.imperative_i18n_screen.buttons.click_me'))->toBe('¡Haz clic aquí!');
+    expect(t('screens.testing.scaffold_temp.imperative_i18n_screen.messages.hello', ['name' => 'Carlos']))->toBe('¡Hola Carlos!!');
 
     app()->setLocale('en');
-    expect(t('screens.testing.scaffold_temp.i18n_screen.buttons.click_me'))->toBe('Click me!');
-    expect(t('screens.testing.scaffold_temp.i18n_screen.messages.hello', ['name' => 'Carlos']))->toBe('Hello Carlos!!');
+    expect(t('screens.testing.scaffold_temp.imperative_i18n_screen.buttons.click_me'))->toBe('Click me!');
+    expect(t('screens.testing.scaffold_temp.imperative_i18n_screen.messages.hello', ['name' => 'Carlos']))->toBe('Hello Carlos!!');
 
     app()->setLocale($originalLocale);
 });
@@ -299,7 +383,7 @@ it('scaffolds a declarative Workbench screen with sibling .layout.yaml, slots, i
         ->toContain('public function onToggleTopBar(): void')
         ->toContain('public function onStatusAction(): void');
 
-    $parsedYaml = \Symfony\Component\Yaml\Yaml::parseFile($yamlFile);
+    $parsedYaml = Yaml::parseFile($yamlFile);
     expect($parsedYaml)->toBeArray();
     expect($parsedYaml['i18n'] ?? null)->toBe('auto');
     expect(array_keys($parsedYaml['slots'] ?? []))->toBe([
@@ -314,10 +398,10 @@ it('scaffolds a declarative Workbench screen with sibling .layout.yaml, slots, i
     // Actually load and render the scaffolded Screen over HTTP to prove PHP + YAML + WorkbenchLayout + i18n: auto work end-to-end
     require_once $screenFile;
     $screenClass = 'App\\UI\\Screens\\Testing\\ScaffoldTemp\\OrderExplorer';
-    expect($screenClass::getLayoutClass())->toBe(\Idei\Usim\Layout\WorkbenchLayout::class);
-    expect(\Idei\Usim\Support\ContainerLayoutLoader::hasDefaultLayout($screenClass))->toBeTrue();
+    expect($screenClass::getLayoutClass())->toBe(WorkbenchLayout::class);
+    expect(ContainerLayoutLoader::hasDefaultLayout($screenClass))->toBeTrue();
 
-    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+    app(RoleAndPermissionSyncService::class)->sync();
     $this->loginAs('root');
 
     $response = $this->getJson(screenApiUrl($screenClass, ['reset' => true]));
@@ -347,12 +431,13 @@ it('scaffolds workspace, modal, kiosk, and custom layout presets declaratively',
 
     expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/SalesWorkspace.php')))
         ->toContain("public static ?string \$layout = 'workbench';");
-    $workspaceYaml = \Symfony\Component\Yaml\Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/sales-workspace.layout.yaml'));
+    $workspaceYaml = Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/sales-workspace.layout.yaml'));
     expect(array_keys($workspaceYaml['slots'] ?? []))->toBe(['top_bar', 'left_panel', 'right_panel', 'status_bar']);
 
     artisanCommand($this, 'usim:screen', [
         'name' => 'Testing/ScaffoldTemp/EditItemModal',
         '--type' => 'modal',
+        '--i18n' => true,
     ])->assertSuccessful();
 
     expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/EditItemModal.php')))
@@ -360,15 +445,18 @@ it('scaffolds workspace, modal, kiosk, and custom layout presets declaratively',
         ->toContain('public function onSave(): void')
         ->toContain('$this->closeModal();');
     expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/edit-item-modal.layout.yaml')))->toBeTrue();
+    expect(File::exists(lang_path('es/screens/testing/scaffold_temp/edit_item_modal.php')))->toBeTrue();
 
     artisanCommand($this, 'usim:screen', [
         'name' => 'Testing/ScaffoldTemp/LobbyKiosk',
         '--type' => 'kiosk',
+        '--i18n' => true,
     ])->assertSuccessful();
 
     expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/LobbyKiosk.php')))
         ->toContain('public static ?string $layout = null;');
     expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/lobby-kiosk.layout.yaml')))->toBeTrue();
+    expect(File::exists(lang_path('es/screens/testing/scaffold_temp/lobby_kiosk.php')))->toBeTrue();
 
     artisanCommand($this, 'usim:screen', [
         'name' => 'Testing/ScaffoldTemp/SlotlessWorkbench',
@@ -376,7 +464,7 @@ it('scaffolds workspace, modal, kiosk, and custom layout presets declaratively',
         '--slots' => 'none',
     ])->assertSuccessful();
 
-    $slotlessYaml = \Symfony\Component\Yaml\Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/slotless-workbench.layout.yaml'));
+    $slotlessYaml = Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/slotless-workbench.layout.yaml'));
     expect($slotlessYaml['slots'] ?? null)->toBeNull();
     expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/SlotlessWorkbench.php')))
         ->toContain('public function onPrimaryAction(): void');
@@ -400,6 +488,17 @@ it('supports --imperative with --layout and --visibility without generating a YA
         ->toContain('public static Visibility $visibility = Visibility::AUTHENTICATED;')
         ->toContain("public static ?string \$layout = 'workbench';")
         ->toContain('protected function startingUI(): Container');
+
+    // Also verify ImperativeScreenPatcher handles custom layout FQCN imports and legacy stubs lacking $layout
+    $patcher = app(ImperativeScreenPatcher::class);
+    $customLayout = app(ScreenLayoutResolver::class)
+        ->resolve('App\\UI\\Layouts\\CustomLayout', 'basic');
+    $legacyStub = "use Idei\\Usim\\Screen;\nclass Demo extends Screen {\n    public static Visibility \$visibility = Visibility::PUBLIC;\n}\n";
+    $patchedLegacy = $patcher->patch($legacyStub, 'AUTHENTICATED', $customLayout);
+    expect($patchedLegacy)
+        ->toContain('use App\UI\Layouts\CustomLayout;')
+        ->toContain('public static Visibility $visibility = Visibility::AUTHENTICATED;')
+        ->toContain('public static ?string $layout = CustomLayout::class;');
 });
 
 it('validates invalid --visibility and --slots values gracefully', function () {
@@ -438,4 +537,160 @@ it('guides the developer in --interactive mode', function () {
     expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/interactive-screen.layout.yaml')))->toBeTrue();
     expect(File::exists(lang_path('en/screens/testing/scaffold_temp/interactive_screen.php')))->toBeTrue();
     expect(File::exists(lang_path('es/screens/testing/scaffold_temp/interactive_screen.php')))->toBeTrue();
+});
+
+it('supports custom layout FQCN, main layout, slot aliases, all slots, and non-interactive error handling', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', ['--no-interaction' => true])
+        ->expectsOutputToContain('A screen name is required.')
+        ->assertFailed();
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/CustomLayoutScreen',
+        '--layout' => 'App\\UI\\Layouts\\CustomAdminLayout',
+        '--slots' => 'header,explorer,inspector,console,statusbar',
+        '--test' => true,
+    ])->assertSuccessful();
+
+    $php = File::get(app_path('UI/Screens/Testing/ScaffoldTemp/CustomLayoutScreen.php'));
+    expect($php)
+        ->toContain('use App\UI\Layouts\CustomAdminLayout;')
+        ->toContain('public static ?string $layout = CustomAdminLayout::class;')
+        ->toContain("\$this->input_filter->get('value', '')")
+        ->toContain("\$this->input_command->get('value', '')");
+
+    $yaml = Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/custom-layout-screen.layout.yaml'));
+    expect(array_keys($yaml['slots'] ?? []))->toBe([
+        'top_bar',
+        'left_panel',
+        'right_panel',
+        'bottom_panel',
+        'status_bar',
+    ]);
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/AllSlotsMainScreen',
+        '--layout' => 'main',
+        '--slots' => 'all',
+        '--test' => true,
+    ])->assertSuccessful();
+
+    expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/AllSlotsMainScreen.php')))
+        ->toContain("public static ?string \$layout = 'main';");
+    $allSlotsYaml = Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/all-slots-main-screen.layout.yaml'));
+    expect(array_keys($allSlotsYaml['slots'] ?? []))->toBe([
+        'top_bar',
+        'left_panel',
+        'right_panel',
+        'bottom_panel',
+        'status_bar',
+        'status_bar_right',
+    ]);
+    expect(File::get(base_path('tests/Feature/Testing/ScaffoldTemp/AllSlotsMainScreenScreenTest.php')))
+        ->toContain("Screen::resolveLayoutClass('main')");
+});
+
+it('prevents overwriting an existing sibling .layout.yaml without --force and skips existing lang/test files', function () {
+    /** @var TestCase $this */
+    $yamlPath = app_path('UI/Screens/Testing/ScaffoldTemp/yaml-collision.layout.yaml');
+    File::ensureDirectoryExists(dirname($yamlPath));
+    File::put($yamlPath, "name: existing\n");
+
+    artisanCommand($this, 'usim:screen', ['name' => 'Testing/ScaffoldTemp/YamlCollision'])
+        ->expectsOutputToContain('already exists.')
+        ->assertFailed();
+
+    expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/YamlCollision.php')))->toBeFalse();
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/YamlCollision',
+        '--i18n' => true,
+        '--test' => true,
+        '--force' => true,
+    ])->assertSuccessful();
+
+    // Re-running with existing test/lang files warns and skips them when only screen PHP is recreated without --force on test/lang
+    File::delete(app_path('UI/Screens/Testing/ScaffoldTemp/YamlCollision.php'));
+    File::delete($yamlPath);
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/YamlCollision',
+        '--i18n' => true,
+        '--test' => true,
+    ])
+        ->expectsOutputToContain('already exists. Skipped')
+        ->assertSuccessful();
+});
+
+it('supports vendor-first published stub overrides in stubs/usim/screen/ and --package-stubs opt-out', function () {
+    /** @var TestCase $this */
+    $customStubPath = base_path('stubs/usim/screen/screen.php.stub');
+
+    try {
+        File::ensureDirectoryExists(dirname($customStubPath));
+        File::put($customStubPath, "<?php\n\nnamespace {{ namespace }};\n\n// CUSTOM_VENDOR_FIRST_OVERRIDE\n{{ imports }}\n\nclass {{ class }} extends Screen\n{\n    {{ body }}\n}\n");
+
+        artisanCommand($this, 'usim:screen', [
+            'name' => 'Testing/ScaffoldTemp/OverrideScreen',
+        ])
+            ->expectsOutputToContain('Using custom stub:')
+            ->assertSuccessful();
+
+        expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/OverrideScreen.php')))
+            ->toContain('// CUSTOM_VENDOR_FIRST_OVERRIDE');
+
+        artisanCommand($this, 'usim:screen', [
+            'name' => 'Testing/ScaffoldTemp/OverrideScreen',
+            '--package-stubs' => true,
+            '--force' => true,
+        ])->assertSuccessful();
+
+        expect(File::get(app_path('UI/Screens/Testing/ScaffoldTemp/OverrideScreen.php')))
+            ->not->toContain('// CUSTOM_VENDOR_FIRST_OVERRIDE')
+            ->toContain('declare(strict_types=1);');
+    } finally {
+        File::deleteDirectory(base_path('stubs'));
+    }
+});
+
+it('keeps DeclarativeScreenGenerator facade backwards-compatible for direct callers', function () {
+    $generator = app(DeclarativeScreenGenerator::class);
+
+    expect($generator->parseSlots(''))->toBe(['slots' => [], 'invalid' => []]);
+    expect($generator->parseSlots('none'))->toBe(['slots' => [], 'invalid' => []]);
+    expect($generator->parseSlots('all')['slots'])->toBe(DeclarativeScreenGenerator::SUPPORTED_SLOTS);
+    expect($generator->resolveLayoutDeclaration('default', 'basic'))->toBe([
+        'declaration' => "public static ?string \$layout = 'default';",
+        'import' => null,
+        'normalized' => 'default',
+    ]);
+
+    $php = $generator->buildScreenPhp(
+        namespace: 'App\\UI\\Screens\\Demo',
+        className: 'FacadeScreen',
+        humanName: 'Facade Screen',
+        type: 'basic',
+        layoutDeclaration: "public static ?string \$layout = 'default';",
+        layoutImport: null,
+        visibilityEnum: 'PUBLIC',
+        slots: ['left_panel'],
+        i18n: false,
+    );
+    expect($php)->toContain('class FacadeScreen extends Screen');
+
+    $yaml = $generator->buildLayoutYaml('FacadeScreen', 'Facade Screen', 'basic', ['left_panel'], false);
+    expect($yaml)->toContain('name: facade_screen_main');
+
+    $lang = $generator->buildLangPhp('es', 'Facade Screen', 'basic', ['left_panel']);
+    expect($lang)->toContain('Filtros');
+
+    $test = $generator->buildFeatureTestPhp(
+        'App\\UI\\Screens\\Demo\\FacadeScreen',
+        'FacadeScreen',
+        'Facade Screen',
+        'none',
+        'PUBLIC',
+        [],
+    );
+    expect($test)->toContain('FacadeScreen::getLayoutClass())->toBeNull()');
 });

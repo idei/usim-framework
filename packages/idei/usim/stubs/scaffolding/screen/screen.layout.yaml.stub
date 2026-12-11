@@ -1,0 +1,6 @@
+name: {{ wrapper_name }}
+{{ container_attributes }}
+
+grid:
+  {{ grid_body }}
+{{ slots_block }}

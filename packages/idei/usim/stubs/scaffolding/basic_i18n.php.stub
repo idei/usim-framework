@@ -17,6 +17,8 @@ class {{ name }} extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
+    public static ?string $layout = 'default';
+
     protected Button $button;
 
     protected NewLabel $label;

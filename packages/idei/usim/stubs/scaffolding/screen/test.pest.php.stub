@@ -1,0 +1,14 @@
+<?php
+
+{{ imports }}
+
+it('renders {{ human_name }} screen without issues', function () {
+    /** @var \Tests\TestCase $this */
+    {{ auth_setup }}
+    {{ layout_assertion }}
+
+    $ui = uiScenario($this, {{ class }}::class, ['reset' => true]);
+    expect($ui->component('lbl_title')->data()['text'] ?? null)->not->toBeEmpty();
+    $ui->assertNoIssues();
+});
+{{ slot_test_block }}

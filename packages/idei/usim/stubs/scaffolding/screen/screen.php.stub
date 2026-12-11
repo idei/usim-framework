@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+{{ imports }}
+
+/**
+ * {{ human_name }} Screen.
+ *
+ * UI structure is declaratively defined in sibling `{{ yaml_file_name }}`.
+ */
+class {{ class }} extends Screen
+{
+    {{ body }}
+}

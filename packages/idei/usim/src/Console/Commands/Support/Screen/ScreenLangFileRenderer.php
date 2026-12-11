@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Console\Commands\Support\Screen;
+
+/**
+ * Generates localized PHP translation files (`lang/{locale}/screens/...`)
+ * synchronized with `i18n: auto` declarative Screen layouts.
+ */
+class ScreenLangFileRenderer
+{
+    private readonly ScreenPresetRegistry $presets;
+
+    private readonly ScreenSlotRegistry $slots;
+
+    public function __construct(
+        ?ScreenPresetRegistry $presets = null,
+        ?ScreenSlotRegistry $slots = null,
+    ) {
+        $this->presets = $presets ?? ScreenPresetRegistry::withDefaults();
+        $this->slots = $slots ?? ScreenSlotRegistry::withDefaults();
+    }
+
+    public static function withDefaults(): self
+    {
+        return new self(
+            presets: ScreenPresetRegistry::withDefaults(),
+            slots: ScreenSlotRegistry::withDefaults(),
+        );
+    }
+
+    /**
+     * @param  list<string>  $slotNames
+     */
+    public function render(string $locale, string $humanName, string $type, array $slotNames): string
+    {
+        $isEs = str_starts_with(strtolower($locale), 'es');
+        $preset = $this->presets->get($type);
+        $hasToggleable = $this->slots->hasToggleableSlots($slotNames);
+
+        $base = $preset->baseLangEntries($isEs, $humanName, $hasToggleable);
+        $labels = $base['labels'];
+        $actions = $base['actions'];
+        $extraSections = [];
+
+        foreach ($this->slots->resolveDefinitions($slotNames) as $slot) {
+            $entries = $slot->langEntries($isEs, $humanName);
+            $labels = [...$labels, ...($entries['labels'] ?? [])];
+            $actions = [...$actions, ...($entries['actions'] ?? [])];
+            $extraSections = [...$extraSections, ...($entries['sections'] ?? [])];
+        }
+
+        $extraSections['messages'] = [
+            'action_done' => $isEs ? 'Acción ejecutada correctamente.' : 'Action executed successfully.',
+            'saved' => $isEs ? 'Cambios guardados correctamente.' : 'Changes saved successfully.',
+        ];
+
+        $payload = $this->assemblePayload($humanName, $preset->icon(), $labels, $actions, $extraSections);
+
+        return "<?php\n\nreturn ".YamlLineHelper::exportPhpArray($payload).";\n";
+    }
+
+    /**
+     * @param  array<string, string>  $labels
+     * @param  array<string, string>  $actions
+     * @param  array<string, array<string, string>>  $extraSections
+     * @return array<string, mixed>
+     */
+    private function assemblePayload(
+        string $humanName,
+        string $icon,
+        array $labels,
+        array $actions,
+        array $extraSections,
+    ): array {
+        $payload = [
+            'title' => $humanName,
+            'menu_title' => $humanName,
+            'icon' => $icon,
+            'labels' => $labels,
+        ];
+
+        if ($actions !== []) {
+            $payload['actions'] = $actions;
+        }
+
+        foreach ($extraSections as $sectionKey => $sectionValues) {
+            $payload[$sectionKey] = $sectionValues;
+        }
+
+        return $payload;
+    }
+}

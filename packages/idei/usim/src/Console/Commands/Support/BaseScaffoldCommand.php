@@ -74,47 +74,7 @@ abstract class BaseScaffoldCommand extends Command
      */
     public function renderStubContent(string $template, array $replacements): string
     {
-        $lines = preg_split("/\r\n|\n|\r/", $template);
-        if ($lines === false) {
-            $lines = [$template];
-        }
-
-        $renderedLines = [];
-
-        foreach ($lines as $line) {
-            if (preg_match('/^([ \t]*)\{\{\s*([a-zA-Z0-9_]+)\s*\}\}[ \t]*$/', $line, $matches) === 1) {
-                $indent = $matches[1];
-                $key = $matches[2];
-
-                if (array_key_exists($key, $replacements)) {
-                    $val = $replacements[$key];
-                    if ($val === '') {
-                        continue;
-                    }
-
-                    $subLines = preg_split("/\r\n|\n|\r/", $val);
-                    if ($subLines === false) {
-                        $subLines = [$val];
-                    }
-
-                    foreach ($subLines as $subLine) {
-                        $renderedLines[] = $subLine === '' ? '' : $indent.$subLine;
-                    }
-
-                    continue;
-                }
-            }
-
-            $renderedLines[] = $line;
-        }
-
-        $content = implode("\n", $renderedLines);
-
-        foreach ($replacements as $key => $val) {
-            $content = str_replace(["{{ {$key} }}", "{{{$key}}}"], $val, $content);
-        }
-
-        return $content;
+        return StubTemplateRenderer::render($template, $replacements);
     }
 
     /**

@@ -17,6 +17,7 @@ class {{ name }} extends Screen
 {
     private const string ErrorMessage = "Name with at least 6 characters is required.";
     public static Visibility $visibility = Visibility::PUBLIC;
+    public static ?string $layout = 'default';
     protected Button $button;
     protected NewLabel $label;
     protected Input $inputName;
