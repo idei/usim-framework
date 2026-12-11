@@ -79,7 +79,7 @@ Incluso con una muestra pequeña ($n = 8\text{–}15$), estos 4 cruces generan h
 Agrupa las respuestas de P2.4, P3.5, P5.7 y P9.1–P9.3 en una tabla de frecuencias por categoría (*codificación temática simple*):
 
 * **Categorías sugeridas:**
-  1. *Entorno / Setup (`start.sh`, Octane, dependencias)*
+  1. *Entorno / Setup (`usim.sh` / `usim.ps1`, Octane, dependencias)*
   2. *CLI / Scaffolding (`usim:crud`, flags, mensajes de salida)*
   3. *Arquitectura y ubicación de archivos (DTO, Service, Repository, Screen)*
   4. *Layout / Componentes / i18n*

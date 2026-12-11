@@ -137,7 +137,7 @@ El script aplica transformaciones inversas de forma automática según el `type`
 | `test` | `tests/Feature/LoginScreenTest.php` | `tests/Feature/LoginScreenTest.php.stub` | `App\Models\User` $\rightarrow$ `{{ userModel }}`<br>`App\UI\Screens\` $\rightarrow$ `{{ screensNamespace }}\` |
 | `view` | `resources/views/landing.blade.php` | `views/landing.blade.php` | Remueve directiva `@usim` y preserva sintaxis Blade. |
 | `asset` | `public/images/icon.png` (vía `.meta`) | `assets/{feature}/images/icon.png` | Copia binaria byte a byte. |
-| `script` | `scripts/start.sh` | `scripts/start.sh.stub` | Conserva permisos ejecutables `+x`. |
+| `launcher` | `usim.sh` / `usim.ps1` | Sin stub | Launchers mantenidos en la raíz del proyecto; `usim.sh` usa `-r` / `--reset` y `usim.ps1` usa `-Reset`. |
 
 ---
 

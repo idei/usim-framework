@@ -11,7 +11,7 @@ Asume el rol de científico investigador en Ciencias de la Computación, Ingenie
 Estamos evaluando **USIM (UI Services Implementation Model)**, un framework **Backend-Driven / Server-Driven UI (SDUI)** para Laravel (PHP 8.3+, Laravel Octane + RoadRunner) ubicado en este repositorio (`/workspaces/usim-framework`).
 - El backend PHP (`Screen`, `Container`, `UI::*`, `.layout.yaml`, `Service`, `RepositoryInterface`, DTOs inmutables `readonly`) es la única fuente de verdad de estructura, estado, autorización y lógica interactiva.
 - El cliente JS (`ui-renderer.js`) es un renderizador agnóstico que consume deltas JSON calculados en servidor (`UIDiffer`) y envía eventos a `/api/ui-event`.
-- Incluye herramientas CLI de scaffolding y descubrimiento (`php artisan usim:crud`, `usim:screen`, `usim:discover`, `start.sh`).
+- Incluye herramientas CLI de scaffolding y descubrimiento (`php artisan usim:crud`, `usim:screen`, `usim:discover`, `usim.sh` / `usim.ps1`).
 - Documentos de referencia técnica del repo: `technical-context.md`, `README.md`, `docs/framework/USIM_ACADEMIC_REPORT.md` y `packages/idei/usim/docs/`.
 
 ## 2. Objetivo del Estudio Inmediato

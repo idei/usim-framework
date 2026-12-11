@@ -170,7 +170,7 @@ Laravel Pail ofrece:
 ### Desarrollo
 ```bash
 # Terminal 1: Servidor
-./start.sh
+./usim.sh
 
 # Terminal 2: Logs en tiempo real
 ./logs.sh -t

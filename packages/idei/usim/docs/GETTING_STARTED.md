@@ -44,9 +44,9 @@ php artisan usim:install
 ### Levantar el entorno de desarrollo
 
 ```bash
-php artisan serve
-# o con RoadRunner / Laravel Octane:
-./start.sh
+./usim.sh
+# En Windows PowerShell:
+# .\usim.ps1
 ```
 
 Abre `http://localhost:8000` e inicia sesión con las credenciales `ROOT_EMAIL` / `ROOT_PASSWORD` configuradas en tu `.env`.

@@ -2005,10 +2005,10 @@ O bien, si estás utilizando **Laravel Octane con Roadrunner** (la arquitectura 
 
 ```bash
 # Iniciar Octane con Roadrunner:
-./start.sh
+./usim.sh
 
 # O reiniciar el entorno eliminando caché/bd fresca si es necesario:
-./start.sh -r
+./usim.sh --reset
 ```
 
 > [!TIP]

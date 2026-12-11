@@ -6,6 +6,12 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Changed
+- Replaced the legacy development launcher references across package and application documentation with the new cross-platform launchers:
+  - Linux/macOS/WSL: `./usim.sh` with `-r` / `--reset`.
+  - Windows PowerShell: `.\usim.ps1` with `-Reset`.
+- Updated the post-install guidance from `usim:install` to show the new launch commands and destructive reset behavior for each platform.
+
 ### Added (v3.4.0)
 - **Vendor-First Tabular Drill-Down Mode in `php artisan usim:crud --list=table` (`TableListable`, `TableQuery`, `TablePageResult`, `ServiceTableModel`, `Table::service()`, `Table::onRowClick()`, `screen_table.layout.yaml.stub`, `test_table.pest.php.stub`)**:
   - Added `--list=table` (extending `--list=panel|grid|table`, also in `--interactive` and `--undo`) rendering `tbl_items` + `cnt_table_toolbar` (`input_table_search`) in `main` with drill-down into `cnt_detail_form` and `btn_back` (`chevron-left`) in `slots.top_bar`, leaving `left_panel`, `right_panel`, and `bottom_panel` free.

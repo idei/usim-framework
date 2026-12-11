@@ -27,7 +27,8 @@ Usa este mapa como contexto por defecto para cualquier chat:
 ```text
 /workspaces/usim-framework
 |- artisan
-|- start.sh                         # flujo principal con RoadRunner
+|- usim.sh                          # flujo principal Linux/macOS/WSL con RoadRunner
+|- usim.ps1                         # flujo principal Windows con RoadRunner
 |- composer.json
 |- package.json
 |- README.md                        # vision general app + framework USIM
@@ -557,7 +558,7 @@ Cuando el usuario diga "publica el paquete" o una frase equivalente, sigue estos
 
 ## Ejecucion local y entorno
 
-- Para levantar el proyecto, ten presente que el flujo principal usa RoadRunner mediante `./start.sh`; no asumas `php artisan serve` como flujo principal.
+- Para levantar el proyecto, ten presente que el flujo principal usa RoadRunner mediante `./usim.sh` en Linux/macOS/WSL o `.\usim.ps1` en Windows; no asumas `php artisan serve` como flujo principal.
 - El frontend del framework depende de assets del paquete publicados/servidos; si cambias JS/CSS del paquete, considera el paso de publicacion de assets.
 - Las pantallas de la app se descubren con el flujo USIM y conviven con las pantallas y stubs publicados por el paquete.
 

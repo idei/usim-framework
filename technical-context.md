@@ -22,7 +22,7 @@ The ecosystem is modularly decoupled across three independent layers, optimized 
 1. Caches a clean Laravel setup under .laravel-template pre-configured with Pest, Octane, and Roadrunner.  
 2. Purges and regenerates a clean isolated /dev directory.  
 3. Injects a Composer path repository linking local framework binaries (../packages/idei/usim) as a symlinked @dev dependency.  
-4. Portabilizes executable automation infrastructure (start.sh, .env) into the active sandboxed /dev target root.
+4. Portabilizes executable automation infrastructure (usim.sh, usim.ps1, .env) into the active sandboxed /dev target root.
 
 ## **B. Distribution Layer (Packagist Registry)**
 
@@ -39,12 +39,12 @@ The ecosystem is modularly decoupled across three independent layers, optimized 
 2. Developer executes post-installation scaffolding via: php artisan usim:install  
 3. Resulting Actions: The command injects Screens, structural migrations, package configurations, and asset compilation workflows directly into the target project layout.
 
-## **D. The Runtime Orchestrator (start.sh)**
+## **D. The Runtime Orchestrator (usim.sh / usim.ps1)**
 
-Due to the multi-invocation design of the frontend engine requesting asynchronous data nodes simultaneously, the default single-threaded php artisan serve server is strictly incompatible. The application must execute over Laravel Octane \+ Roadrunner. The start.sh automation script initializes the runtime cluster through specific steps:
+Due to the multi-invocation design of the frontend engine requesting asynchronous data nodes simultaneously, the default single-threaded php artisan serve server is strictly incompatible. The application must execute over Laravel Octane \+ Roadrunner. The usim.sh automation script (and usim.ps1 on Windows) initializes the runtime cluster through specific steps:
 
 1. Dynamic Port Mapping: Probes active network ports starting from 8000 up, modifying the .env configuration schema (APP\_URL) automatically to match.  
-2. Hard Reset Pipeline (-r): Instantly drops database instances (MySQL or SQLite schemas), runs forced structural migration, executes php artisan usim:install \--no-interaction, and seeds sample states.  
+2. Hard Reset Pipeline (-r / --reset / -Reset): Instantly drops database instances (MySQL or SQLite schemas), runs forced structural migration, executes php artisan usim:install \--no-interaction, and seeds sample states.  
 3. Preventive Cache Cleaning: Purges lingering state elements (cache:clear, config:clear, route:clear, view:clear).  
 4. Developer Metadata Compilation: Executes php artisan usim:discover to register functional layout models.  
 5. Asynchronous Concurrency Management: Mounts an independent asynchronous background Queue worker (queue:work), mapping Process IDs (PID) to capture native hardware kill loops safely (SIGINT/SIGTERM) upon teardown (Ctrl+C).  

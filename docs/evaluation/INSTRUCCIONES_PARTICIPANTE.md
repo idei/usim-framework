@@ -30,10 +30,10 @@ Sin embargo, el foco de la evaluación es **comprobar qué tan bien se entiende 
    ```
 3. Levanta el entorno de ejecución del proyecto:
    ```bash
-   ./start.sh
+   ./usim.sh
    ```
-   *(Alternativamente, si tu entorno usa Laravel Octane / RoadRunner manualmente, sigue las instrucciones de `README.md`.)*
-4. Verifica que la aplicación abre en tu navegador local (por defecto `http://127.0.0.1:8000` o el puerto que indique `start.sh`) y que puedes iniciar sesión con el usuario administrador configurado en `.env`.
+   *(En Windows: `.\usim.ps1`. Alternativamente, si tu entorno usa Laravel Octane / RoadRunner manualmente, sigue las instrucciones de `README.md`.)*
+4. Verifica que la aplicación abre en tu navegador local (por defecto `http://127.0.0.1:8000` o el puerto que indique `usim.sh` / `usim.ps1`) y que puedes iniciar sesión con el usuario administrador configurado en `.env`.
 5. Completa la **Sección 2 (Setup y Arranque)** del formulario.
 
 ---

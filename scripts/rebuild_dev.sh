@@ -66,8 +66,9 @@ composer config repositories.usim path ../packages/idei/usim
 composer require idei/usim:@dev
 
 echo ""
-echo "4) Copying ./start.sh and ./env to $DEV_DIR directory..."
-cp "$ROOT_DIR/start.sh" "$DEV_DIR/start.sh"
+echo "4) Copying USIM launchers and .env to $DEV_DIR directory..."
+cp "$ROOT_DIR/usim.sh" "$DEV_DIR/usim.sh"
+cp "$ROOT_DIR/usim.ps1" "$DEV_DIR/usim.ps1"
 cp "$ROOT_DIR/.env" "$DEV_DIR/.env"
 
 echo ""
@@ -80,7 +81,7 @@ echo "php artisan usim:install"
 echo "php artisan usim:sync"
 echo ""
 echo "Run:"
-echo "./start.sh -r"
+echo "./usim.sh --reset"
 echo ""
 
 # Leave the terminal positioned inside dev/. A plain 'cd' here would only

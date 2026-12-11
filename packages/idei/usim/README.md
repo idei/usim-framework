@@ -88,7 +88,7 @@ Run the installer in a fresh Laravel project to configure `.env` root credential
 php artisan usim:install
 ```
 
-Start your server (`php artisan serve` or `./start.sh` for RoadRunner/Octane) and open `http://localhost:8000`.
+Start your server with `./usim.sh` on Linux/macOS/WSL or `.\usim.ps1` on Windows for the recommended RoadRunner/Octane development launcher. Open `http://localhost:8000`.
 
 ### Zero-SQL or Hybrid Mode (`file` / `memory`)
 
@@ -131,11 +131,19 @@ Key guides included:
 
 ## Starting the Application
 
-The `./start.sh` script uses **RoadRunner** instead of Laravel's `artisan serve` command. This is necessary because `artisan serve` is single-threaded and does not properly support the framework's concurrent execution requirements.
+The `./usim.sh` script (and its Windows equivalent `.\usim.ps1`) uses **RoadRunner** instead of Laravel's `artisan serve` command. This is necessary because `artisan serve` is single-threaded and does not properly support the framework's concurrent execution requirements.
 
 ### Usage
 
-Note: 
+```bash
+./usim.sh
+./usim.sh --reset
+```
+
+```powershell
+.\usim.ps1
+.\usim.ps1 -Reset
+```
 
 Visit `http://localhost:8000` — you have a working USIM app.
 

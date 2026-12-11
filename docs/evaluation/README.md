@@ -36,7 +36,7 @@ Evaluar de manera rápida y metodológicamente rigurosa:
 
 ## Checklist del Coordinador (Antes de Enviar)
 
-- [ ] **Definir rama base de evaluación:** Crear una rama limpia (ej. `eval/usim-study`) con el proyecto funcionando y probado con `./start.sh` (o DevContainer).
+- [ ] **Definir rama base de evaluación:** Crear una rama limpia (ej. `eval/usim-study`) con el proyecto funcionando y probado con `./usim.sh` en Linux/macOS/WSL o `.\usim.ps1` en Windows (o DevContainer).
 - [ ] **Cargar el formulario:** Copiar [`CUESTIONARIO_EVALUACION.md`](./CUESTIONARIO_EVALUACION.md) a Google Forms, Microsoft Forms o Tally respetando la división por secciones.
 - [ ] **Completar enlaces y fecha límite:** Reemplazar los marcadores `[URL_FORMULARIO]`, `[FECHA_LIMITE]` y `[CONTACTO]` en [`INSTRUCCIONES_PARTICIPANTE.md`](./INSTRUCCIONES_PARTICIPANTE.md).
 - [ ] **Ejecutar prueba piloto (crítico):** Enviar el kit a **1 o 2 desarrolladores de prueba** en modo asíncrono para validar que no haya ambigüedades ni fallos de entorno antes del envío masivo.
