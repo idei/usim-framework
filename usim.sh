@@ -13,6 +13,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 QUEUE_PID=""
+BROWSER_WAITER_PID=""
 SERVER_PORT=""
 APP_URL=""
 RESET_DATABASE=false
@@ -191,11 +192,79 @@ PHP
 }
 
 # ------------------------------------------------------------
+# RoadRunner binary
+# ------------------------------------------------------------
+
+find_roadrunner_binary() {
+    if [[ -f "./rr" ]]; then
+        [[ -x "./rr" ]] || chmod +x "./rr"
+        echo "./rr"
+        return 0
+    fi
+
+    local path_rr=""
+    path_rr="$(command -v rr 2>/dev/null || true)"
+    if [[ -n "$path_rr" && "$path_rr" != *"vendor/bin/rr"* ]]; then
+        echo "$path_rr"
+        return 0
+    fi
+
+    return 1
+}
+
+ensure_roadrunner_binary() {
+    if find_roadrunner_binary >/dev/null 2>&1; then
+        return 0
+    fi
+
+    echo
+    warning "RoadRunner binary (./rr) was not found."
+
+    if [[ ! -f "vendor/bin/rr" ]]; then
+        error "vendor/bin/rr not found. Run 'composer install' first."
+        exit 1
+    fi
+
+    local answer=""
+    read -r -p "Do you want to download RoadRunner now? [Y/n]: " answer
+    answer="${answer:-Y}"
+
+    case "$answer" in
+        [Yy]|[Yy][Ee][Ss])
+            info "Downloading RoadRunner binary..."
+
+            local args=("get-binary" "-n" "--ansi")
+            if [[ -f ".rr.yaml" ]]; then
+                args+=("--no-config")
+            fi
+
+            php ./vendor/bin/rr "${args[@]}"
+
+            if [[ ! -f "./rr" ]]; then
+                error "RoadRunner binary download did not produce ./rr."
+                exit 1
+            fi
+
+            chmod +x ./rr
+            success "RoadRunner binary installed."
+            ;;
+        *)
+            warning "RoadRunner installation cancelled. Cannot start Octane."
+            exit 1
+            ;;
+    esac
+}
+
+# ------------------------------------------------------------
 # Port management
 # ------------------------------------------------------------
 
 port_is_available() {
-    ! ss -H -ltn "sport = :$1" | grep -q .
+    [[ -z "$(ss -H -ltn "sport = :$1" 2>/dev/null)" ]]
+}
+
+port_is_listening() {
+    [[ -n "$(ss -H -ltn "sport = :$1" 2>/dev/null)" ]]
 }
 
 find_available_port() {
@@ -429,6 +498,26 @@ open_browser() {
     fi
 }
 
+wait_and_open_browser() {
+    local port="$1"
+    local url="$2"
+    local parent_pid="$$"
+
+    (
+        set +e
+        while kill -0 "$parent_pid" 2>/dev/null; do
+            if port_is_listening "$port"; then
+                sleep 0.3
+                open_browser "$url"
+                exit 0
+            fi
+            sleep 0.5
+        done
+    ) &
+
+    BROWSER_WAITER_PID=$!
+}
+
 # ------------------------------------------------------------
 # Cleanup
 # ------------------------------------------------------------
@@ -437,6 +526,11 @@ cleanup() {
     local exit_code=$?
 
     trap - EXIT INT TERM
+
+    if [[ -n "$BROWSER_WAITER_PID" ]] && kill -0 "$BROWSER_WAITER_PID" 2>/dev/null; then
+        kill "$BROWSER_WAITER_PID" 2>/dev/null || true
+        wait "$BROWSER_WAITER_PID" 2>/dev/null || true
+    fi
 
     if [[ -n "$QUEUE_PID" ]] && kill -0 "$QUEUE_PID" 2>/dev/null; then
         echo
@@ -483,6 +577,7 @@ main() {
     echo
 
     check_environment
+    ensure_roadrunner_binary
 
     if [[ "$RESET_DATABASE" == true ]]; then
         confirm_database_reset
@@ -511,7 +606,7 @@ main() {
     info "Press Ctrl+C to stop the server and queue worker."
     echo
 
-    open_browser "http://127.0.0.1:${SERVER_PORT}"
+    wait_and_open_browser "$SERVER_PORT" "http://127.0.0.1:${SERVER_PORT}"
 
     php artisan octane:start \
         --server=roadrunner \

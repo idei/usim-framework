@@ -32,6 +32,7 @@ if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
 Set-Location $ProjectDir
 
 $QueueProcess = $null
+$BrowserWaiterJob = $null
 $ServerPort = $null
 $AppUrl = $null
 
@@ -257,6 +258,66 @@ if (file_put_contents($file, $content) === false) {
             $env:USIM_APP_URL = $previousValue
         }
     }
+}
+
+# ============================================================
+# ROADRUNNER BINARY
+# ============================================================
+
+function Find-RoadRunnerBinary {
+
+    foreach ($candidate in @("rr.exe", "rr")) {
+        $localPath = Join-Path $ProjectDir $candidate
+        if (Test-Path $localPath -PathType Leaf) {
+            return $localPath
+        }
+    }
+
+    $cmd = Get-Command rr -ErrorAction SilentlyContinue
+    if ($null -ne $cmd -and $cmd.Source -notmatch 'vendor[\\/]bin[\\/]rr') {
+        return $cmd.Source
+    }
+
+    return $null
+}
+
+function Ensure-RoadRunnerBinary {
+
+    if ($null -ne (Find-RoadRunnerBinary)) {
+        return
+    }
+
+    Write-Host ""
+    Write-WarningMessage "RoadRunner binary (rr.exe / rr) was not found."
+
+    $rrCli = Join-Path $ProjectDir "vendor/bin/rr"
+    if (-not (Test-Path $rrCli -PathType Leaf)) {
+        throw "vendor/bin/rr not found. Run 'composer install' first."
+    }
+
+    $answer = Read-Host "Do you want to download RoadRunner now? [Y/n]"
+    if ([string]::IsNullOrWhiteSpace($answer)) {
+        $answer = "Y"
+    }
+
+    if ($answer -notmatch '^(y|yes)$') {
+        throw "RoadRunner installation cancelled. Cannot start Octane."
+    }
+
+    Write-Info "Downloading RoadRunner binary..."
+
+    $args = @("./vendor/bin/rr", "get-binary", "-n", "--ansi")
+    if (Test-Path (Join-Path $ProjectDir ".rr.yaml") -PathType Leaf) {
+        $args += "--no-config"
+    }
+
+    & php @args
+
+    if ($LASTEXITCODE -ne 0 -or $null -eq (Find-RoadRunnerBinary)) {
+        throw "RoadRunner binary download failed."
+    }
+
+    Write-Success "RoadRunner binary installed."
 }
 
 # ============================================================
@@ -593,6 +654,66 @@ function Open-Browser {
     }
 }
 
+function Start-BrowserWaiter {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Port,
+
+        [Parameter(Mandatory)]
+        [string]$Url
+    )
+
+    $parentPid = $PID
+
+    $script:BrowserWaiterJob = Start-Job -ArgumentList $Port, $Url, $parentPid -ScriptBlock {
+        param([int]$TargetPort, [string]$TargetUrl, [int]$OwnerPid)
+
+        while ($null -ne (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue)) {
+            $client = $null
+            try {
+                $client = [System.Net.Sockets.TcpClient]::new()
+                $async = $client.BeginConnect("127.0.0.1", $TargetPort, $null, $null)
+                if ($async.AsyncWaitHandle.WaitOne(250, $false) -and $client.Connected) {
+                    $client.EndConnect($async)
+                    $client.Close()
+                    Start-Sleep -Milliseconds 300
+                    Start-Process $TargetUrl | Out-Null
+                    return
+                }
+            }
+            catch {
+                # Server is not listening yet.
+            }
+            finally {
+                if ($null -ne $client) {
+                    $client.Dispose()
+                }
+            }
+
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
+function Stop-BrowserWaiter {
+
+    if ($null -eq $script:BrowserWaiterJob) {
+        return
+    }
+
+    try {
+        if ($script:BrowserWaiterJob.State -eq "Running") {
+            Stop-Job -Job $script:BrowserWaiterJob -ErrorAction SilentlyContinue
+        }
+        Remove-Job -Job $script:BrowserWaiterJob -Force -ErrorAction SilentlyContinue
+    }
+    catch {
+        # Ignore cleanup errors.
+    }
+
+    $script:BrowserWaiterJob = $null
+}
+
 # ============================================================
 # MAIN
 # ============================================================
@@ -606,6 +727,7 @@ function Start-USIM {
     Write-Host ""
 
     Test-Environment
+    Ensure-RoadRunnerBinary
 
     if ($Reset) {
         Confirm-DatabaseReset
@@ -632,7 +754,7 @@ function Start-USIM {
     Write-Info "Press Ctrl+C to stop the server and queue worker."
     Write-Host ""
 
-    Open-Browser -Url $url
+    Start-BrowserWaiter -Port $script:ServerPort -Url $url
 
     # Run Octane in the foreground.
     & php artisan octane:start `
@@ -657,5 +779,6 @@ catch {
     exit 1
 }
 finally {
+    Stop-BrowserWaiter
     Stop-QueueWorker
 }
