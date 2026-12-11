@@ -146,13 +146,25 @@ class UIEventController extends Controller
      */
     private function validateEventRequest(Request $request): array
     {
-        return $request->validate([
+        $request->validate([
             'component_id' => 'required|integer',
             'event' => 'required|string',
             'action' => 'required|string',
             'parameters' => 'array',
             'query_params' => 'sometimes|array',
         ]);
+
+        $validated = [
+            'component_id' => $request->integer('component_id'),
+            'event' => $request->string('event')->toString(),
+            'action' => $request->string('action')->toString(),
+        ];
+
+        if ($request->has('parameters')) {
+            $validated['parameters'] = $this->normalizeArray($request->input('parameters'));
+        }
+
+        return $validated;
     }
 
     /** @param array<string, mixed> $parameters */

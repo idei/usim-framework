@@ -123,11 +123,16 @@ class UIDataController extends Controller
      */
     private function validateFetchRequest(Request $request): array
     {
-        return $request->validate([
+        $request->validate([
             'component_id' => 'required|integer',
             'action' => 'required|string',
             'query_params' => 'sometimes|array',
         ]);
+
+        return [
+            'component_id' => $request->integer('component_id'),
+            'action' => $request->string('action')->toString(),
+        ];
     }
 
     /**

@@ -1,0 +1,661 @@
+#requires -Version 5.1
+
+<#
+    USIM Development Launcher
+    Windows PowerShell 5.1 / PowerShell 7
+
+    Usage:
+        .\usim.ps1
+        .\usim.ps1 -Reset
+        .\usim.ps1 -Help
+#>
+
+[CmdletBinding()]
+param(
+    [switch]$Reset,
+    [switch]$Help
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# PROJECT DIRECTORY
+# ============================================================
+
+$ProjectDir = $PSScriptRoot
+
+if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
+    $ProjectDir = (Get-Location).Path
+}
+
+Set-Location $ProjectDir
+
+$QueueProcess = $null
+$ServerPort = $null
+$AppUrl = $null
+
+# ============================================================
+# OUTPUT
+# ============================================================
+
+function Write-Info {
+    param([string]$Message)
+    Write-Host "[INFO] $Message" -ForegroundColor Cyan
+}
+
+function Write-Success {
+    param([string]$Message)
+    Write-Host "[OK] $Message" -ForegroundColor Green
+}
+
+function Write-WarningMessage {
+    param([string]$Message)
+    Write-Host "[WARNING] $Message" -ForegroundColor Yellow
+}
+
+function Write-ErrorMessage {
+    param([string]$Message)
+    Write-Host "[ERROR] $Message" -ForegroundColor Red
+}
+
+# ============================================================
+# HELP
+# ============================================================
+
+if ($Help) {
+    @"
+USIM Development Launcher
+
+Usage:
+    .\usim.ps1 [options]
+
+Options:
+    -Reset    Reset database, migrate and seed
+    -Help     Show this help
+
+Examples:
+    .\usim.ps1
+    .\usim.ps1 -Reset
+"@
+    exit 0
+}
+
+# ============================================================
+# EXECUTE PHP
+# ============================================================
+
+function Invoke-PHP {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Code,
+
+        [string[]]$Arguments = @()
+    )
+
+    $Code | & php @Arguments
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "PHP execution failed (exit code: $LASTEXITCODE)."
+    }
+}
+
+# ============================================================
+# EXECUTE ARTISAN
+# ============================================================
+
+function Invoke-Artisan {
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Arguments
+    )
+
+    Write-Info "php artisan $($Arguments -join ' ')"
+
+    & php artisan @Arguments
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Artisan command failed: $($Arguments -join ' ')"
+    }
+}
+
+# ============================================================
+# ENVIRONMENT VALIDATION
+# ============================================================
+
+function Test-Environment {
+
+    $requiredFiles = @(
+        ".env",
+        "artisan",
+        "vendor/autoload.php"
+    )
+
+    foreach ($file in $requiredFiles) {
+        if (-not (Test-Path $file -PathType Leaf)) {
+            throw "Required file not found: $file"
+        }
+    }
+
+    if (-not (Get-Command php -ErrorAction SilentlyContinue)) {
+        throw "PHP executable not found in PATH."
+    }
+
+    # Validate PHP and Composer autoload.
+    & php -r "require 'vendor/autoload.php'; exit(class_exists('Dotenv\Dotenv') ? 0 : 1);"
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "vlucas/phpdotenv is not available."
+    }
+
+    & php artisan --version
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Laravel could not be initialized."
+    }
+
+    Write-Success "Environment validated."
+}
+
+# ============================================================
+# READ ENVIRONMENT VARIABLES
+# ============================================================
+
+function Get-EnvValue {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Key
+    )
+
+    $previousValue = $env:USIM_ENV_KEY
+    $env:USIM_ENV_KEY = $Key
+
+    try {
+        $value = & php -r '
+            require "vendor/autoload.php";
+
+            Dotenv\Dotenv::createImmutable(getcwd())->safeLoad();
+
+            $key = getenv("USIM_ENV_KEY");
+
+            echo $_ENV[$key] ?? $_SERVER[$key] ?? "";
+        '
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not read environment variable: $Key"
+        }
+
+        return ($value -join "`n").Trim()
+    }
+    finally {
+        if ($null -eq $previousValue) {
+            Remove-Item Env:USIM_ENV_KEY -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:USIM_ENV_KEY = $previousValue
+        }
+    }
+}
+
+# ============================================================
+# UPDATE APP_URL
+# ============================================================
+
+function Update-EnvUrl {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Port
+    )
+
+    $newUrl = "http://127.0.0.1:$Port"
+
+    $previousValue = $env:USIM_APP_URL
+    $env:USIM_APP_URL = $newUrl
+
+    try {
+        $phpCode = @'
+<?php
+
+$file = '.env';
+$url = getenv('USIM_APP_URL');
+
+$content = file_get_contents($file);
+
+if ($content === false) {
+    fwrite(STDERR, "Could not read .env\n");
+    exit(1);
+}
+
+if (preg_match('/^APP_URL=.*$/m', $content)) {
+    $content = preg_replace(
+        '/^APP_URL=.*$/m',
+        'APP_URL=' . $url,
+        $content,
+        1
+    );
+} else {
+    $content = rtrim($content) . PHP_EOL . 'APP_URL=' . $url . PHP_EOL;
+}
+
+if (file_put_contents($file, $content) === false) {
+    fwrite(STDERR, "Could not update APP_URL\n");
+    exit(1);
+}
+'@
+
+        Invoke-PHP -Code $phpCode
+
+        $script:AppUrl = $newUrl
+
+        Write-Success "APP_URL configured: $newUrl"
+    }
+    finally {
+        if ($null -eq $previousValue) {
+            Remove-Item Env:USIM_APP_URL -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:USIM_APP_URL = $previousValue
+        }
+    }
+}
+
+# ============================================================
+# PORT MANAGEMENT
+# ============================================================
+
+function Test-PortAvailable {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Port
+    )
+
+    $listener = $null
+
+    try {
+        $listener = [System.Net.Sockets.TcpListener]::new(
+            [System.Net.IPAddress]::Loopback,
+            $Port
+        )
+
+        $listener.Start()
+        return $true
+    }
+    catch {
+        return $false
+    }
+    finally {
+        if ($null -ne $listener) {
+            $listener.Stop()
+        }
+    }
+}
+
+function Find-AvailablePort {
+
+    $port = 8000
+    $maxPort = 8999
+
+    while ($port -le $maxPort) {
+
+        if (Test-PortAvailable -Port $port) {
+            return $port
+        }
+
+        $port++
+    }
+
+    throw "No available port found between 8000 and 8999."
+}
+
+# ============================================================
+# DATABASE RESET
+# ============================================================
+
+function Confirm-DatabaseReset {
+
+    Write-Host ""
+    Write-WarningMessage "You requested a database reset."
+    Write-WarningMessage "ALL DATA in the configured database will be deleted."
+    Write-Host ""
+
+    $confirmation = Read-Host "Type YES to continue"
+
+    if ($confirmation -cne "YES") {
+        Write-WarningMessage "Database reset cancelled."
+        exit 0
+    }
+}
+
+function Reset-Database {
+
+    $connection = Get-EnvValue "DB_CONNECTION"
+
+    Write-Info "Resetting database..."
+
+    switch ($connection) {
+
+        "sqlite" {
+
+            $phpCode = @'
+<?php
+
+require 'vendor/autoload.php';
+
+Dotenv\Dotenv::createImmutable(getcwd())->safeLoad();
+
+$database = $_ENV['DB_DATABASE']
+    ?? $_SERVER['DB_DATABASE']
+    ?? 'database/database.sqlite';
+
+if ($database === ':memory:') {
+    fwrite(STDERR, "Cannot reset an in-memory SQLite database.\n");
+    exit(1);
+}
+
+if (!str_starts_with($database, DIRECTORY_SEPARATOR)) {
+    $database = getcwd() . DIRECTORY_SEPARATOR . $database;
+}
+
+if (file_exists($database) && !unlink($database)) {
+    fwrite(STDERR, "Could not remove SQLite database: {$database}\n");
+    exit(1);
+}
+
+echo "SQLite database reset: {$database}\n";
+'@
+
+            Invoke-PHP -Code $phpCode
+        }
+
+        "mysql" {
+
+            $phpCode = @'
+<?php
+
+require 'vendor/autoload.php';
+
+Dotenv\Dotenv::createImmutable(getcwd())->safeLoad();
+
+function envValue(string $key, string $default = ''): string
+{
+    return (string) (
+        $_ENV[$key]
+        ?? $_SERVER[$key]
+        ?? getenv($key)
+        ?: $default
+    );
+}
+
+$database = envValue('DB_DATABASE');
+
+if ($database === '') {
+    fwrite(STDERR, "DB_DATABASE is not configured.\n");
+    exit(1);
+}
+
+if (!preg_match('/^[a-zA-Z0-9_$]+$/', $database)) {
+    fwrite(STDERR, "DB_DATABASE contains unsupported characters.\n");
+    exit(1);
+}
+
+$host = envValue('DB_HOST', '127.0.0.1');
+$port = envValue('DB_PORT', '3306');
+$username = envValue('DB_USERNAME');
+$password = envValue('DB_PASSWORD');
+
+$dsn = "mysql:host={$host};port={$port};charset=utf8mb4";
+
+try {
+    $pdo = new PDO($dsn, $username, $password, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    ]);
+
+    $quotedDatabase = "`{$database}`";
+
+    $pdo->exec("DROP DATABASE IF EXISTS {$quotedDatabase}");
+
+    $pdo->exec(
+        "CREATE DATABASE {$quotedDatabase} " .
+        "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+    );
+
+    echo "MySQL database reset: {$database}\n";
+
+} catch (Throwable $e) {
+    fwrite(STDERR, "MySQL reset failed: {$e->getMessage()}\n");
+    exit(1);
+}
+'@
+
+            Invoke-PHP -Code $phpCode
+        }
+
+        default {
+            throw "Unsupported DB_CONNECTION: $connection"
+        }
+    }
+
+    Write-Success "Database reset completed."
+
+    # Preserve the original USIM initialization sequence.
+
+    Invoke-Artisan -Arguments @("migrate", "--force")
+
+    Invoke-Artisan -Arguments @(
+        "usim:install",
+        "--no-interaction"
+    )
+
+    Invoke-Artisan -Arguments @(
+        "db:seed",
+        "--no-interaction"
+    )
+
+    Write-Success "Database initialization completed."
+}
+
+# ============================================================
+# CLEAR LARAVEL CACHES
+# ============================================================
+
+function Clear-Caches {
+
+    Write-Info "Clearing Laravel caches..."
+
+    Invoke-Artisan -Arguments @("cache:clear")
+    Invoke-Artisan -Arguments @("config:clear")
+    Invoke-Artisan -Arguments @("route:clear")
+    Invoke-Artisan -Arguments @("view:clear")
+
+    Write-Success "Laravel caches cleared."
+}
+
+# ============================================================
+# USIM DISCOVERY
+# ============================================================
+
+function Discover-Screens {
+
+    Write-Info "Discovering UI screens and components..."
+
+    Invoke-Artisan -Arguments @("usim:discover")
+
+    Write-Success "USIM discovery completed."
+}
+
+# ============================================================
+# QUEUE WORKER
+# ============================================================
+
+function Start-QueueWorker {
+
+    $logDirectory = Join-Path $ProjectDir "storage/logs"
+
+    New-Item -ItemType Directory -Force -Path $logDirectory |
+        Out-Null
+
+    $stdout = Join-Path $logDirectory "queue-worker.log"
+    $stderr = Join-Path $logDirectory "queue-worker-error.log"
+
+    # Start PHP queue worker as an independent process.
+
+    $phpPath = (Get-Command php).Source
+
+    Write-Info "Starting Laravel queue worker..."
+
+    $script:QueueProcess = Start-Process `
+        -FilePath $phpPath `
+        -ArgumentList @(
+            "artisan",
+            "queue:work",
+            "--queue=default,emails",
+            "--tries=3",
+            "--timeout=90",
+            "--sleep=3"
+        ) `
+        -WorkingDirectory $ProjectDir `
+        -RedirectStandardOutput $stdout `
+        -RedirectStandardError $stderr `
+        -PassThru
+
+    Start-Sleep -Seconds 1
+
+    $script:QueueProcess.Refresh()
+
+    if ($script:QueueProcess.HasExited) {
+        throw "Queue worker failed to start. Check storage/logs/queue-worker-error.log"
+    }
+
+    Write-Success "Queue worker started (PID: $($script:QueueProcess.Id))."
+    Write-Info "Queue log: $stdout"
+    Write-Info "Queue errors: $stderr"
+}
+
+# ============================================================
+# STOP QUEUE WORKER
+# ============================================================
+
+function Stop-QueueWorker {
+
+    if ($null -eq $script:QueueProcess) {
+        return
+    }
+
+    $script:QueueProcess.Refresh()
+
+    if ($script:QueueProcess.HasExited) {
+        return
+    }
+
+    Write-Info "Stopping queue worker (PID: $($script:QueueProcess.Id))..."
+
+    # Allow a short grace period before terminating the process.
+    Start-Sleep -Seconds 5
+
+    $script:QueueProcess.Refresh()
+
+    if (-not $script:QueueProcess.HasExited) {
+
+        Write-WarningMessage "Stopping queue worker process."
+
+        Stop-Process `
+            -Id $script:QueueProcess.Id `
+            -Force `
+            -ErrorAction SilentlyContinue
+
+        try {
+            $script:QueueProcess.WaitForExit(5000) | Out-Null
+        }
+        catch {
+            # Process may already have exited.
+        }
+    }
+
+    Write-Success "Queue worker stopped."
+}
+
+# ============================================================
+# OPEN BROWSER
+# ============================================================
+
+function Open-Browser {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Url
+    )
+
+    try {
+        Start-Process $Url | Out-Null
+    }
+    catch {
+        Write-WarningMessage "Could not open browser automatically."
+        Write-Info "Open this URL manually: $Url"
+    }
+}
+
+# ============================================================
+# MAIN
+# ============================================================
+
+function Start-USIM {
+
+    Write-Host ""
+    Write-Host "==========================================" -ForegroundColor Cyan
+    Write-Host "          USIM DEVELOPMENT" -ForegroundColor Cyan
+    Write-Host "==========================================" -ForegroundColor Cyan
+    Write-Host ""
+
+    Test-Environment
+
+    if ($Reset) {
+        Confirm-DatabaseReset
+        Reset-Database
+    }
+
+    $script:ServerPort = Find-AvailablePort
+
+    Update-EnvUrl -Port $script:ServerPort
+
+    Write-Host ""
+    Write-Info "Development server will use port: $script:ServerPort"
+
+    Clear-Caches
+    Discover-Screens
+
+    Start-QueueWorker
+
+    $url = "http://127.0.0.1:$script:ServerPort"
+
+    Write-Host ""
+    Write-Info "Starting Laravel Octane with RoadRunner..."
+    Write-Info "Address: $url"
+    Write-Info "Press Ctrl+C to stop the server and queue worker."
+    Write-Host ""
+
+    Open-Browser -Url $url
+
+    # Run Octane in the foreground.
+    & php artisan octane:start `
+        --server=roadrunner `
+        --host=127.0.0.1 `
+        --port=$script:ServerPort
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Octane exited with code $LASTEXITCODE."
+    }
+}
+
+# ============================================================
+# EXECUTION AND CLEANUP
+# ============================================================
+
+try {
+    Start-USIM
+}
+catch {
+    Write-ErrorMessage $_.Exception.Message
+    exit 1
+}
+finally {
+    Stop-QueueWorker
+}

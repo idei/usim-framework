@@ -1,6 +1,6 @@
 <?php
-// @usim: feature="core", type="test"
 
+// @usim: feature="core", type="test"
 namespace Tests;
 
 use Tests\Traits\UsimTestHelpers;
