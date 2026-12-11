@@ -163,7 +163,9 @@ php artisan usim:crud Projects/ProjectManager \
   --discover \
   --no-interaction
 
-# 6. Preview or undo the last usim:crud generation (LIFO stack with SHA-256 edit guard & --force backup restore):
+# 6. Preview, inspect CLI examples, or undo the last usim:crud generation (LIFO stack with SHA-256 edit guard & --force backup restore):
+php artisan usim:crud --help
+php artisan usim:crud --show-command --dry-run
 php artisan usim:crud --undo --dry-run --no-interaction
 php artisan usim:crud --undo --no-interaction
 php artisan usim:crud --undo --force --no-interaction

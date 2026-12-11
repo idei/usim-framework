@@ -151,6 +151,14 @@ php artisan usim:crud Catalog/ProductManager \
 
 # C) Módulo Master-Detail CRUD conectado a un modelo Eloquent existente
 php artisan usim:crud --model=Product --discover
+
+# D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
+php artisan usim:screen --help
+php artisan usim:screen --show-command --dry-run
+php artisan usim:screen --undo
+php artisan usim:crud --help
+php artisan usim:crud --show-command --dry-run
+php artisan usim:crud --undo
 ```
 
 Cada vez que agregues nuevas clases `Screen` manualmente o modifiques `config/usim.php` (roles, permisos, unidades, usuarios o dispositivos semilla), sincroniza con:
@@ -165,6 +173,7 @@ php artisan usim:sync
 ## 6. Próximos pasos recomendados
 
 - **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).
+- **[SCREEN_SCAFFOLDING_GUIDELINES.md](guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md)** — Guía práctica de `usim:screen` y `usim:crud`: layout-first por defecto, `--help`, `--show-command`, `--dry-run`, `--undo` y stubs vendor-first.
 - **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** — Sintaxis `.layout.yaml`, CSS Grid, proyección de `slots:` e internacionalización en dos niveles.
 - **[NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** — Cómo organizar carpetas, íconos y permisos en el menú lateral y superior.
 - **[SCREEN_TESTING_GUIDE.md](SCREEN_TESTING_GUIDE.md)** — Cómo escribir tests rápidos de UI en Pest con `uiScenario()`.

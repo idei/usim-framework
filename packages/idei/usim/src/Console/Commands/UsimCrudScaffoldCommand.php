@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Console\Commands;
 
 use Idei\Usim\Console\Commands\Support\BaseScaffoldCommand;
+use Idei\Usim\Console\Commands\Support\Crud\CrudCommandLineSpec;
 use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
 use Idei\Usim\Console\Commands\Support\Crud\CrudHistoryManager;
 use Idei\Usim\Console\Commands\Support\Crud\CrudSchemaInspector;
@@ -13,6 +14,9 @@ use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
 use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentModelInspector;
 use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
+use Idei\Usim\Console\Commands\Support\ScaffoldCommandLineBuilder;
+use Idei\Usim\Console\Commands\Support\ScaffoldHelpBuilder;
+use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
@@ -50,6 +54,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview detected capabilities and planned files without writing to disk}
         {--undo : Undo the last usim:crud generation (supports --dry-run and --force; repeatable LIFO stack)}
+        {--show-command : Display the equivalent non-interactive Artisan command when running in interactive mode}
         {--interactive : Launch guided interactive wizard}
         {--force : Overwrite existing files if they exist}';
 
@@ -64,8 +69,11 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         protected EloquentModelInspector $modelInspector = new EloquentModelInspector,
         protected EloquentRepositoryRenderer $eloquentRenderer = new EloquentRepositoryRenderer,
         protected CrudHistoryManager $history = new CrudHistoryManager,
+        protected ScaffoldUndoRunner $undoRunner = new ScaffoldUndoRunner,
+        protected ScaffoldCommandLineBuilder $commandLineBuilder = new ScaffoldCommandLineBuilder,
     ) {
         parent::__construct($config, $filesystem);
+        $this->setHelp(ScaffoldHelpBuilder::forCrud());
     }
 
     public function handle(): int
@@ -130,6 +138,26 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 $withTest,
                 $runDiscover,
             );
+
+            if ((bool) $this->option('show-command') && $name !== '') {
+                $this->displayEquivalentCommand($this->commandLineBuilder->forCrud(new CrudCommandLineSpec(
+                    name: $name,
+                    modelOption: $modelOption,
+                    serviceOption: $serviceOption,
+                    stackDriver: $stackDriver,
+                    fieldsOption: $fieldsOption,
+                    listFieldsOption: is_string($rawListFields) && trim($rawListFields) !== '' ? trim($rawListFields) : null,
+                    exceptOption: $exceptOption,
+                    listMode: $listMode,
+                    layoutOption: $layoutOption,
+                    visibility: $visibility,
+                    i18n: $i18n,
+                    withTest: $withTest,
+                    packageStubs: $this->usePackageStubsOnly,
+                    runDiscover: $runDiscover,
+                    force: $force,
+                )));
+            }
         }
 
         if ($name === '') {
@@ -811,66 +839,13 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
 
     protected function handleUndo(bool $dryRun, bool $force): int
     {
-        $entry = $this->history->peek();
-        if ($entry === null) {
-            $this->warn('No usim:crud history found to undo.');
-
-            return self::FAILURE;
-        }
-
-        $modified = $this->history->detectModifiedFiles($entry);
-
-        if ($dryRun) {
-            $preview = $this->history->revertEntry($entry, dryRun: true);
-            $this->info("Dry-run undo for '{$entry['screen']}' ({$entry['created_at']}):");
-            foreach ($preview['deleted'] as $path) {
-                $this->line("  - [delete] {$path}");
-            }
-            foreach ($preview['restored'] as $path) {
-                $this->line("  ↺ [restore] {$path}");
-            }
-            foreach ($preview['missing'] as $path) {
-                $this->line("  • [already missing] {$path}");
-            }
-            if ($modified !== []) {
-                $this->warn('Modified files detected (would require --force to undo):');
-                foreach ($modified as $path) {
-                    $this->line("  ! {$path}");
-                }
-            }
-
-            return self::SUCCESS;
-        }
-
-        if ($modified !== [] && ! $force) {
-            $this->error("Undo aborted for '{$entry['screen']}': the following generated files were modified manually:");
-            foreach ($modified as $path) {
-                $this->line("  ! {$path}");
-            }
-            $this->line('Re-run with `php artisan usim:crud --undo --force` to discard manual edits.');
-
-            return self::FAILURE;
-        }
-
-        $result = $this->history->revertEntry($entry, dryRun: false);
-        $this->history->pop();
-
-        $this->info("Undid usim:crud generation for '{$entry['screen']}':");
-        foreach ($result['deleted'] as $path) {
-            $this->line("  - Deleted: {$path}");
-        }
-        foreach ($result['restored'] as $path) {
-            $this->line("  ↺ Restored: {$path}");
-        }
-        foreach ($result['pruned_dirs'] as $dir) {
-            $this->line("  ✓ Removed empty directory: {$dir}");
-        }
-
-        if ($entry['discovered']) {
-            $this->call('usim:discover');
-        }
-
-        return self::SUCCESS;
+        return $this->undoRunner->execute(
+            command: $this,
+            history: $this->history,
+            commandName: 'usim:crud',
+            dryRun: $dryRun,
+            force: $force,
+        );
     }
 
     /**

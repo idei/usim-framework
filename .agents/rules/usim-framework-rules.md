@@ -221,7 +221,7 @@ Estos archivos no son decorativos; describen flujos de trabajo esperados y deben
 
 Segun `packages/idei/usim/CHANGELOG.md` y `packages/idei/usim/README.md`, el contexto reciente del paquete incluye:
 
-- Version actual documentada: `0.7.0`.
+- Version actual documentada: `3.5.0`.
 - `Container` tiene API de apariencia con `appearance()`, `card()` y `plain()`.
 - Calendar y Carousel usan CSS theme tokens para consistencia light/dark.
 - `Screen` persiste el estado final luego de `postLoadUI()`, incluyendo recargas con `?reset=true`.
@@ -235,6 +235,7 @@ Segun `packages/idei/usim/CHANGELOG.md` y `packages/idei/usim/README.md`, el con
 - **Navegación con modelos y preservación de URL intended:** Al invocar métodos de navegación (`navigate()`, `show()`, `showInto()`, modales), los modelos Eloquent (`$model->getKey()`) y enums se normalizan automáticamente a escalares para la query string del navegador mientras la instancia se hidrata directamente en memoria. Cuando un usuario no autenticado intenta acceder a una screen protegida, se preserva la URL e intención original en `session(['url.intended' => $intendedUrl])` (omitiendo parámetros internos como `reset` o `parent`) y, tras autenticarse con éxito en `Login`, se redirige automáticamente al destino solicitado.
 - **Refresco de datos en `postLoadUI()` tras restauración de snapshot:** Al navegar con `navigate()` o `embedInto()`, aunque el árbol de componentes se recupere del snapshot cacheado, `postLoadUI()` se ejecuta siempre con los parámetros efectivos actuales, garantizando que los datos dinámicos se recalculen y nunca queden desfasados respecto a la entidad actual.
 - **Layouts declarativos YAML (`.layout.yaml`) y Slots de `Container`:** Los contenedores soportan archivos `.layout.yaml` mediante `->layoutFile('...')`, `->layout('...')` o `->layoutDefinition([...])` (procesados por `ContainerLayoutLoader`). Permiten definir grillas CSS auto-flow (`cols`, `gap`, `padding`, `default_span`, `children` con `slot`, `span`, `at`, `row`, `align`, `justify`), auto-montar propiedades del `Screen` cuyos nombres coincidan con los `slot`s, asignar componentes a slots específicos (`$component->slot(...)`, `$container->add($el, slot: ...)`, `$container->addToSlot(...)`), y embeber múltiples `Screen`s en slots específicos de un mismo contenedor (`$container->embed($screenClass, $params, slot: ...)`, `$container->embedToSlot(...)`) reemplazando únicamente el ocupante del slot destino.
+- **Scaffolding Layout-First y Vendor-First (`v3.5.0`):** `php artisan usim:screen` genera por defecto pantallas declarativas (`declare(strict_types=1);`, `$layout` explícito y `.layout.yaml` hermano autodescubierto) desde stubs vendor-first (`--tag=usim-screen-stubs`, `--package-stubs`, opt-out `--imperative`), con `--dry-run`, reversión segura LIFO `--undo` (protección SHA-256 + restauración `--force`), ayuda `--help` con ejemplos y `--show-command` en modo interactivo (ambos también disponibles en `php artisan usim:crud`). Ver `packages/idei/usim/docs/guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md`.
 
 ## Reglas para decidir donde editar
 
@@ -285,6 +286,7 @@ Cuando el usuario te pida "crear una Screen" o "agregar una screen", debes enten
 
 ### Estructura base y ciclo de vida
 
+0. **Preferir scaffolding CLI:** siempre que corresponda, inicia con `php artisan usim:screen <Name> --no-interaction` (layout-first por defecto con `.layout.yaml` hermano; usa `--help` para ver opciones/ejemplos, `--show-command` en modo interactivo y `--undo` para revertir) o `php artisan usim:crud` para módulos Master-Detail.
 1. **Namespace y clase**: ubica la Screen en `App\UI\Screens\{Category}\{ScreenName}` (e.g., `App\UI\Screens\Admin\UsersManager`).
 2. **Heredar de Screen**: `extends Screen` e implementar obligatoriamente:
    - `buildBaseUI(Container $container, ...$params): void` - construir la interfaz inicial

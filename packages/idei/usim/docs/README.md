@@ -31,6 +31,7 @@ Eso publicará todas estas guías en `docs/usim/` para consulta local del equipo
 
 | Documento | Descripción |
 |---|---|
+| **[guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md](guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md)** | Guía práctica del scaffolding layout-first (`usim:screen` y `usim:crud`): presets/slots, `--help` con ejemplos, `--show-command` interactivo, `--dry-run`, `--undo` LIFO seguro, stubs vendor-first y registros extensibles |
 | **[guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** | Guía práctica del autodescubrimiento de menús por carpeta y permisos (`config/usim.php['navigation']`, `MenuBuilder::autoDiscover()`, `extendGroup()`, i18n de grupos, íconos SVG/emoji, orden puntual por screen y refactor de `Demos`) |
 | **[guidelines/ITEM_LIST_GUIDELINES.md](guidelines/ITEM_LIST_GUIDELINES.md)** | Casos de uso prácticos para `ItemList`: solo lectura con `Listable`, filtrado por contexto y claves foráneas (`parameters`), refresco dinámico y sincronización reactiva (`onServiceMutated`) |
 

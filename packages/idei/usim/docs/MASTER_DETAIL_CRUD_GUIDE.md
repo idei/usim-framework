@@ -497,6 +497,8 @@ php artisan usim:crud [name]
   --discover          # Ejecutar php artisan usim:discover al finalizar
   --dry-run           # Previsualizar capacidades detectadas y rutas sin escribir archivos
   --undo              # Deshacer la última generación usim:crud (pila LIFO; combinable con --dry-run y --force)
+  --show-command      # En modo interactivo, mostrar el comando Artisan no interactivo equivalente
   --interactive       # Forzar asistente interactivo guiado
   --force             # Sobrescribir archivos existentes (o forzar --undo descartando ediciones manuales)
+  --help              # Mostrar todas las opciones junto con ejemplos prácticos de comandos
 ```

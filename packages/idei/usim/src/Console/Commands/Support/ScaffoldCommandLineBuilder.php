@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Console\Commands\Support;
+
+use Idei\Usim\Console\Commands\Support\Crud\CrudCommandLineSpec;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenScaffoldOptions;
+
+/**
+ * Reconstructs copy-paste-ready non-interactive Artisan commands from interactive wizard selections.
+ */
+final class ScaffoldCommandLineBuilder
+{
+    public function forScreen(ScreenScaffoldOptions $options): string
+    {
+        return $this->build(
+            commandName: 'usim:screen',
+            argument: $options->name,
+            options: [
+                'type' => $options->type !== 'basic' ? $options->type : null,
+                'layout' => $options->layoutOption,
+                'slots' => $options->slotsOption,
+                'visibility' => $options->visibility !== 'public' ? $options->visibility : null,
+            ],
+            flags: [
+                'imperative' => $options->imperative,
+                'request' => $options->withRequest,
+                'i18n' => $options->i18n,
+                'test' => $options->withTest,
+                'package-stubs' => $options->packageStubs,
+                'discover' => $options->runDiscover,
+                'force' => $options->force,
+                'no-interaction' => true,
+            ],
+        );
+    }
+
+    public function forCrud(CrudCommandLineSpec $spec): string
+    {
+        return $this->build(
+            commandName: 'usim:crud',
+            argument: $spec->name,
+            options: [
+                'model' => $spec->modelOption,
+                'service' => $spec->serviceOption,
+                'with-stack' => $spec->stackDriver,
+                'fields' => $spec->fieldsOption,
+                'list-fields' => $spec->listFieldsOption,
+                'except' => $spec->exceptOption,
+                'list' => $spec->listMode !== 'panel' ? $spec->listMode : null,
+                'layout' => $spec->layoutOption !== 'workbench' ? $spec->layoutOption : null,
+                'visibility' => $spec->visibility !== 'authenticated' ? $spec->visibility : null,
+            ],
+            flags: [
+                'no-i18n' => ! $spec->i18n,
+                'no-test' => ! $spec->withTest,
+                'package-stubs' => $spec->packageStubs,
+                'discover' => $spec->runDiscover,
+                'force' => $spec->force,
+                'no-interaction' => true,
+            ],
+        );
+    }
+
+    /**
+     * @param  array<string, ?string>  $options
+     * @param  array<string, bool>  $flags
+     */
+    public function build(string $commandName, ?string $argument, array $options, array $flags): string
+    {
+        $parts = ['php artisan '.$commandName];
+
+        if ($argument !== null && trim($argument) !== '') {
+            $parts[] = $this->formatToken(trim($argument));
+        }
+
+        foreach ($options as $key => $value) {
+            if ($value !== null && trim($value) !== '') {
+                $parts[] = "--{$key}=".$this->formatToken(trim($value));
+            }
+        }
+
+        foreach ($flags as $flag => $enabled) {
+            if ($enabled) {
+                $parts[] = "--{$flag}";
+            }
+        }
+
+        return implode(' ', $parts);
+    }
+
+    private function formatToken(string $value): string
+    {
+        if (preg_match('/^[A-Za-z0-9_.\/,-]+$/', $value) === 1) {
+            return $value;
+        }
+
+        $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+
+        return '"'.$escaped.'"';
+    }
+}

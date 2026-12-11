@@ -36,7 +36,7 @@ class BasicPreset implements PresetDefinitionInterface
     {
         return [
             'appearance: card',
-            'max_width: 960',
+            'width: 400',
             'center_horizontal: true',
         ];
     }

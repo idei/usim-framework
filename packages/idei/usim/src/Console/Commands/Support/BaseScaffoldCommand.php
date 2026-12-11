@@ -259,6 +259,15 @@ abstract class BaseScaffoldCommand extends Command
     }
 
     /**
+     * Display the reconstructed non-interactive CLI command produced by an interactive wizard.
+     */
+    protected function displayEquivalentCommand(string $commandLine): void
+    {
+        $this->info('Equivalent command:');
+        $this->line('  '.$commandLine);
+    }
+
+    /**
      * Ensure a scaffolded class name ends with the requested canonical suffix
      * without duplicating it regardless of input casing (e.g. `ProductDto` -> `ProductDTO`).
      */

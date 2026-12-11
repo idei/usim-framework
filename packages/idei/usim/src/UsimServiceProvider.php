@@ -11,7 +11,10 @@ use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
+use Idei\Usim\Console\Commands\Support\ScaffoldCommandLineBuilder;
+use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
 use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenHistoryManager;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenInteractiveWizard;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenLangFileRenderer;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenLayoutResolver;
@@ -441,6 +444,11 @@ class UsimServiceProvider extends ServiceProvider
         $this->app->singleton(ScreenPresetRegistry::class, static fn (): ScreenPresetRegistry => ScreenPresetRegistry::withDefaults());
         $this->app->singleton(ImperativeScreenPatcher::class, static fn (): ImperativeScreenPatcher => new ImperativeScreenPatcher);
         $this->app->singleton(ScreenInteractiveWizard::class, static fn (): ScreenInteractiveWizard => new ScreenInteractiveWizard);
+        $this->app->singleton(ScaffoldUndoRunner::class, static fn (): ScaffoldUndoRunner => new ScaffoldUndoRunner);
+        $this->app->singleton(ScaffoldCommandLineBuilder::class, static fn (): ScaffoldCommandLineBuilder => new ScaffoldCommandLineBuilder);
+        $this->app->singleton(ScreenHistoryManager::class, static function ($app): ScreenHistoryManager {
+            return new ScreenHistoryManager($app->make(Filesystem::class));
+        });
 
         $this->app->singleton(ScreenStubRenderer::class, static function ($app): ScreenStubRenderer {
             return new ScreenStubRenderer(

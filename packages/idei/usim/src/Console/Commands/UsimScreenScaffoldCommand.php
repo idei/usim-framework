@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Idei\Usim\Console\Commands;
 
 use Idei\Usim\Console\Commands\Support\BaseScaffoldCommand;
+use Idei\Usim\Console\Commands\Support\ScaffoldCommandLineBuilder;
+use Idei\Usim\Console\Commands\Support\ScaffoldFileRecorder;
+use Idei\Usim\Console\Commands\Support\ScaffoldHelpBuilder;
+use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
 use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenHistoryManager;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenInteractiveWizard;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenLangFileRenderer;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenScaffoldOptions;
@@ -23,6 +28,7 @@ use InvalidArgumentException;
  * - Explicit page layout declaration (`$layout = 'default' | 'workbench' | 'main' | null | CustomLayout::class`)
  * - Auto-discovered sibling `<kebab-name>.layout.yaml` with optional Workbench `slots:` projections
  * - Synchronized `i18n: auto` language files (`--i18n`) and sibling Pest feature tests (`--test`)
+ * - Safe, repeatable LIFO `--undo` (with `--dry-run`, SHA-256 edit protection, and `--force`)
  *
  * Developers can still opt out with `--imperative` when a PHP-only `startingUI()` Screen is desired.
  */
@@ -47,6 +53,9 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         {--test : Generate a sibling Pest feature test in tests/Feature/}
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
+        {--dry-run : Preview planned files (or undo actions with --undo) without modifying disk}
+        {--undo : Undo the last usim:screen generation (supports --dry-run and --force; repeatable LIFO stack)}
+        {--show-command : Display the equivalent non-interactive Artisan command when running in interactive mode}
         {--interactive : Launch guided interactive wizard}
         {--force : Overwrite existing files if they exist}';
 
@@ -57,7 +66,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
      */
     protected $aliases = ['usim:scaf'];
 
-    protected $description = 'Scaffold a new layout-driven USIM screen (sibling .layout.yaml, page layout, Workbench slots, i18n, and Pest test).';
+    protected $description = 'Scaffold a new layout-driven USIM screen (sibling .layout.yaml, page layout, Workbench slots, i18n, Pest test, and LIFO --undo).';
 
     private readonly ScreenScaffoldPlanner $planner;
 
@@ -69,6 +78,12 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
 
     private readonly ImperativeScreenPatcher $imperativePatcher;
 
+    private readonly ScreenHistoryManager $history;
+
+    private readonly ScaffoldUndoRunner $undoRunner;
+
+    private readonly ScaffoldCommandLineBuilder $commandLineBuilder;
+
     public function __construct(
         UsimConfig $config,
         Filesystem $filesystem,
@@ -77,22 +92,42 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         ?ScreenLangFileRenderer $langRenderer = null,
         ?ScreenInteractiveWizard $wizard = null,
         ?ImperativeScreenPatcher $imperativePatcher = null,
+        ?ScreenHistoryManager $history = null,
+        ?ScaffoldUndoRunner $undoRunner = null,
+        ?ScaffoldCommandLineBuilder $commandLineBuilder = null,
     ) {
         parent::__construct($config, $filesystem);
+        $this->setHelp(ScaffoldHelpBuilder::forScreen());
         $this->planner = $planner ?? ScreenScaffoldPlanner::withDefaults();
         $this->stubRenderer = $stubRenderer ?? ScreenStubRenderer::withDefaults();
         $this->langRenderer = $langRenderer ?? ScreenLangFileRenderer::withDefaults();
         $this->wizard = $wizard ?? new ScreenInteractiveWizard;
         $this->imperativePatcher = $imperativePatcher ?? new ImperativeScreenPatcher;
+        $this->history = $history ?? new ScreenHistoryManager($filesystem);
+        $this->undoRunner = $undoRunner ?? new ScaffoldUndoRunner;
+        $this->commandLineBuilder = $commandLineBuilder ?? new ScaffoldCommandLineBuilder;
     }
 
     public function handle(): int
     {
+        if ((bool) $this->option('undo')) {
+            return $this->undoRunner->execute(
+                command: $this,
+                history: $this->history,
+                commandName: 'usim:screen',
+                dryRun: (bool) $this->option('dry-run'),
+                force: (bool) $this->option('force'),
+            );
+        }
+
         $options = $this->extractOptions();
         $this->usePackageStubsOnly = $options->packageStubs;
 
         if ($this->shouldPromptInteractively($options)) {
             $options = $this->wizard->prompt($this, $options);
+            if ((bool) $this->option('show-command') && $options->name !== '') {
+                $this->displayEquivalentCommand($this->commandLineBuilder->forScreen($options));
+            }
         }
 
         if ($options->name === '') {
@@ -101,6 +136,39 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             return self::FAILURE;
         }
 
+        $spec = $this->buildSpec($options);
+        if ($spec === null) {
+            return self::FAILURE;
+        }
+
+        if ((bool) $this->option('dry-run')) {
+            return $this->renderDryRunPlan($spec, $options->name);
+        }
+
+        $this->info('Scaffolding a new screen...');
+        $recorder = new ScaffoldFileRecorder($this->history, $this->filesystem);
+
+        $generated = $spec->imperative
+            ? $this->scaffoldImperative($spec, $recorder)
+            : $this->scaffoldDeclarative($spec, $recorder);
+
+        if (! $generated) {
+            return self::FAILURE;
+        }
+
+        if ($spec->withTest) {
+            $this->scaffoldFeatureTest($spec, $recorder);
+        }
+
+        $this->line("Route path: {$spec->previewRoutePath()}");
+        $this->runPostScaffoldHooks($spec, $options->name, $recorder);
+        $recorder->commit($this->historyLabelFor($spec), $spec->runDiscover);
+
+        return self::SUCCESS;
+    }
+
+    private function buildSpec(ScreenScaffoldOptions $options): ?ScreenScaffoldSpec
+    {
         $target = $this->resolveTarget(
             $options->name,
             $this->config->screensNamespace,
@@ -109,31 +177,12 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         $langTarget = $this->resolveLangTarget('screens', $options->name);
 
         try {
-            $spec = $this->planner->plan($options, $target, $langTarget);
+            return $this->planner->plan($options, $target, $langTarget);
         } catch (InvalidArgumentException $e) {
             $this->error($e->getMessage());
 
-            return self::FAILURE;
+            return null;
         }
-
-        $this->info('Scaffolding a new screen...');
-
-        $generated = $spec->imperative
-            ? $this->scaffoldImperative($spec)
-            : $this->scaffoldDeclarative($spec);
-
-        if (! $generated) {
-            return self::FAILURE;
-        }
-
-        if ($spec->withTest) {
-            $this->scaffoldFeatureTest($spec);
-        }
-
-        $this->line("Route path: {$spec->previewRoutePath()}");
-        $this->runPostScaffoldHooks($spec, $options->name);
-
-        return self::SUCCESS;
     }
 
     private function extractOptions(): ScreenScaffoldOptions
@@ -175,11 +224,14 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         return (bool) $this->option('interactive') || $options->name === '';
     }
 
-    private function scaffoldDeclarative(ScreenScaffoldSpec $spec): bool
+    private function scaffoldDeclarative(ScreenScaffoldSpec $spec, ScaffoldFileRecorder $recorder): bool
     {
         if (! $this->ensureDeclarativeTargetsWritable($spec)) {
             return false;
         }
+
+        $phpSnapshot = $recorder->snapshot($spec->filePath);
+        $yamlSnapshot = $recorder->snapshot($spec->yamlPath);
 
         $phpGenerated = $this->generateFromScreenStub(
             self::STUB_SCREEN_PHP,
@@ -190,6 +242,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         if (! $phpGenerated) {
             return false;
         }
+        $recorder->recordWritten('Screen PHP', $spec->filePath, $phpSnapshot);
 
         $yamlGenerated = $this->generateFromScreenStub(
             self::STUB_SCREEN_YAML,
@@ -200,12 +253,13 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         if (! $yamlGenerated) {
             return false;
         }
+        $recorder->recordWritten('Layout YAML', $spec->yamlPath, $yamlSnapshot);
 
         $this->info("Screen '{$spec->className}' has been scaffolded at '{$spec->filePath}'.");
         $this->info("Layout YAML created: '{$spec->yamlPath}'");
 
         if ($spec->i18n) {
-            $this->writeDeclarativeLangFiles($spec);
+            $this->writeDeclarativeLangFiles($spec, $recorder);
         }
 
         return true;
@@ -228,7 +282,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         return true;
     }
 
-    private function scaffoldImperative(ScreenScaffoldSpec $spec): bool
+    private function scaffoldImperative(ScreenScaffoldSpec $spec, ScaffoldFileRecorder $recorder): bool
     {
         $stubRelativePath = $this->resolveImperativeStubPath($spec);
         $replacements = [
@@ -238,6 +292,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             'humanName' => $spec->humanName,
         ];
 
+        $phpSnapshot = $recorder->snapshot($spec->filePath);
         $success = $this->generateFromStub($stubRelativePath, $spec->filePath, $replacements, $spec->force);
         if (! $success) {
             return false;
@@ -249,11 +304,14 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             $spec->layout,
         );
         $this->filesystem->put($spec->filePath, $patched);
+        $recorder->recordWritten('Screen PHP', $spec->filePath, $phpSnapshot);
 
         $this->info("Screen '{$spec->className}' has been scaffolded at '{$spec->filePath}'.");
 
         if ($spec->i18n) {
+            $langSnapshots = $recorder->snapshotMany($this->langTargetEntries($spec->relativeLangPath));
             $created = $this->generateLangFiles('screen', $spec->relativeLangPath, $replacements, $spec->force);
+            $recorder->recordChangedSnapshots($langSnapshots);
             $this->reportCreatedLangFiles($created, $spec->langKey);
         }
 
@@ -272,7 +330,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         return "scaffolding/{$spec->type}.php.stub";
     }
 
-    private function scaffoldFeatureTest(ScreenScaffoldSpec $spec): void
+    private function scaffoldFeatureTest(ScreenScaffoldSpec $spec, ScaffoldFileRecorder $recorder): void
     {
         $testPath = $spec->testFilePath(base_path('tests/Feature'));
 
@@ -282,6 +340,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             return;
         }
 
+        $testSnapshot = $recorder->snapshot($testPath);
         $generated = $this->generateFromScreenStub(
             self::STUB_SCREEN_TEST,
             $testPath,
@@ -289,6 +348,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         );
 
         if ($generated) {
+            $recorder->recordWritten('Pest Feature Test', $testPath, $testSnapshot);
             $this->info("Test created: '{$testPath}'");
         }
     }
@@ -305,7 +365,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         return $this->generateFromStub($stubRelativePath, $filePath, $replacements, force: true);
     }
 
-    private function writeDeclarativeLangFiles(ScreenScaffoldSpec $spec): void
+    private function writeDeclarativeLangFiles(ScreenScaffoldSpec $spec, ScaffoldFileRecorder $recorder): void
     {
         $baseLangPath = function_exists('lang_path') ? lang_path() : base_path('lang');
         $created = [];
@@ -319,8 +379,10 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
                 continue;
             }
 
+            $snapshot = $recorder->snapshot($filePath);
             $content = $this->langRenderer->render($locale, $spec->humanName, $spec->type, $spec->slots);
             $this->writeTargetFile($filePath, $content);
+            $recorder->recordWritten("Translations ({$locale})", $filePath, $snapshot);
             $created[] = $filePath;
         }
 
@@ -347,7 +409,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         $this->filesystem->put($filePath, $content);
     }
 
-    private function runPostScaffoldHooks(ScreenScaffoldSpec $spec, string $rawName): void
+    private function runPostScaffoldHooks(ScreenScaffoldSpec $spec, string $rawName, ScaffoldFileRecorder $recorder): void
     {
         if ($spec->runDiscover) {
             $this->call('usim:discover');
@@ -356,12 +418,45 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         }
 
         if ($spec->withRequest) {
-            $this->call('usim:request', [
-                'name' => $this->resolveSiblingRequestName($rawName),
-                '--force' => $spec->force,
-                '--i18n' => $spec->i18n,
-            ]);
+            $this->scaffoldSiblingRequest($spec, $rawName, $recorder);
         }
+    }
+
+    private function scaffoldSiblingRequest(ScreenScaffoldSpec $spec, string $rawName, ScaffoldFileRecorder $recorder): void
+    {
+        $requestName = $this->resolveSiblingRequestName($rawName);
+        $snapshots = $recorder->snapshotMany($this->siblingRequestTargetEntries($rawName, $spec->i18n));
+
+        $this->call('usim:request', [
+            'name' => $requestName,
+            '--force' => $spec->force,
+            '--i18n' => $spec->i18n,
+        ]);
+
+        $recorder->recordChangedSnapshots($snapshots);
+    }
+
+    /**
+     * @return list<array{label: string, path: string}>
+     */
+    private function langTargetEntries(string $relativeLangPath): array
+    {
+        $baseLangPath = function_exists('lang_path') ? lang_path() : base_path('lang');
+        $entries = [];
+
+        foreach ($this->resolveActiveLocales() as $locale) {
+            $entries[] = [
+                'label' => "Translations ({$locale})",
+                'path' => rtrim($baseLangPath, '/\\').'/'.$locale.'/'.ltrim($relativeLangPath, '/\\'),
+            ];
+        }
+
+        return $entries;
+    }
+
+    private function historyLabelFor(ScreenScaffoldSpec $spec): string
+    {
+        return $spec->subPath !== '' ? $spec->subPath.'/'.$spec->className : $spec->className;
     }
 
     private function resolveSiblingRequestName(string $rawName): string
@@ -371,5 +466,64 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         $rawClass = array_pop($parts) ?? 'Screen';
 
         return ($parts !== [] ? implode('/', $parts).'/' : '').$rawClass.'Request';
+    }
+
+    private function renderDryRunPlan(ScreenScaffoldSpec $spec, string $rawName): int
+    {
+        $this->info('Dry-run mode enabled. Planned files:');
+        foreach ($this->collectPlannedEntries($spec, $rawName) as $entry) {
+            $this->line("  • [{$entry['label']}] {$entry['path']}");
+        }
+        $this->line("Route path: {$spec->previewRoutePath()}");
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @return list<array{label: string, path: string}>
+     */
+    private function collectPlannedEntries(ScreenScaffoldSpec $spec, string $rawName): array
+    {
+        $entries = [['label' => 'Screen PHP', 'path' => $spec->filePath]];
+
+        if (! $spec->imperative) {
+            $entries[] = ['label' => 'Layout YAML', 'path' => $spec->yamlPath];
+        }
+
+        if ($spec->i18n) {
+            array_push($entries, ...$this->langTargetEntries($spec->relativeLangPath));
+        }
+
+        if ($spec->withTest) {
+            $entries[] = ['label' => 'Pest Feature Test', 'path' => $spec->testFilePath(base_path('tests/Feature'))];
+        }
+
+        if ($spec->withRequest) {
+            array_push($entries, ...$this->siblingRequestTargetEntries($rawName, $spec->i18n));
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @return list<array{label: string, path: string}>
+     */
+    private function siblingRequestTargetEntries(string $rawName, bool $i18n): array
+    {
+        $requestName = $this->resolveSiblingRequestName($rawName);
+        $requestTarget = $this->resolveTarget(
+            $requestName,
+            $this->config->requestsNamespace,
+            $this->config->requestsPath,
+            forceSuffix: 'Request',
+        );
+
+        $targets = [['label' => 'UIRequest', 'path' => $requestTarget['filePath']]];
+        if ($i18n) {
+            $reqLangTarget = $this->resolveLangTarget('requests', $requestName, forceSuffix: 'Request');
+            array_push($targets, ...$this->langTargetEntries($reqLangTarget['relativePath']));
+        }
+
+        return $targets;
     }
 }

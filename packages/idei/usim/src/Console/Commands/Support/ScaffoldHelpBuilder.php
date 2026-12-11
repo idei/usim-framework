@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Console\Commands\Support;
+
+/**
+ * Provides rich, copy-paste-ready `--help` usage examples for USIM scaffolding commands.
+ */
+final class ScaffoldHelpBuilder
+{
+    public static function forScreen(): string
+    {
+        return <<<'HELP'
+<comment>Examples:</comment>
+  <info>Default layout-driven Screen (generates PHP + sibling .layout.yaml + $layout = 'default'):</info>
+    php artisan usim:screen Orders/OrderSummary
+
+  <info>Full Workbench workspace with slots, auth visibility, i18n: auto, Pest test, and discover:</info>
+    php artisan usim:screen Orders/OrderExplorer \
+      --layout=workbench \
+      --slots=top_bar,left_panel,right_panel,status_bar \
+      --visibility=authenticated \
+      --i18n --test --discover
+
+  <info>Built-in declarative presets (workspace, modal, kiosk):</info>
+    php artisan usim:screen Sales/SalesWorkspace --type=workspace --i18n
+    php artisan usim:screen Orders/EditOrderDialog --type=modal --i18n
+    php artisan usim:screen Displays/LobbyKiosk --type=kiosk
+
+  <info>Custom page layout FQCN & matching UIRequest:</info>
+    php artisan usim:screen Billing/InvoiceEditor --layout="App\UI\Layouts\BillingLayout" --request --i18n
+
+  <info>Imperative opt-out (PHP startingUI() without .layout.yaml):</info>
+    php artisan usim:screen Legacy/CustomWidget --imperative --layout=main
+
+  <info>Interactive wizard (with equivalent non-interactive command output):</info>
+    php artisan usim:screen --show-command
+    php artisan usim:screen --show-command --dry-run
+
+  <info>Vendor-first stub customization & safe LIFO undo:</info>
+    php artisan vendor:publish --tag=usim-screen-stubs
+    php artisan usim:screen Orders/OrderSummary --package-stubs --force
+    php artisan usim:screen --undo --dry-run
+    php artisan usim:screen --undo
+    php artisan usim:screen --undo --force
+HELP;
+    }
+
+    public static function forCrud(): string
+    {
+        return <<<'HELP'
+<comment>Examples:</comment>
+  <info>Full Clean-Architecture CRUD from an existing Eloquent Model (screen name auto-inferred):</info>
+    php artisan usim:crud --model=Product --discover
+    php artisan usim:crud Editorial/ArticleManager \
+      --model=Article \
+      --fields="body:richtext,statusBadge:badge" \
+      --except="internal_score" \
+      --discover
+
+  <info>Master-Detail CRUD from an existing DTO-based Service:</info>
+    php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover
+
+  <info>Rapid prototyping with mock stack (json, session, memory) & rich widgets:</info>
+    php artisan usim:crud Catalog/ProductManager \
+      --with-stack=json \
+      --fields="cover:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService)" \
+      --discover
+
+  <info>Master list presentation modes (panel, grid, table) & column scoping:</info>
+    php artisan usim:crud Catalog/ProductManager --model=Product --list=grid --list-fields="cover,name,price"
+    php artisan usim:crud Catalog/ProductManager --model=Product --list=table --list-fields="sku,name,price,active"
+
+  <info>Interactive wizard (with equivalent non-interactive command output):</info>
+    php artisan usim:crud --show-command
+    php artisan usim:crud --show-command --dry-run
+
+  <info>Preview, vendor-first stub customization & safe LIFO undo:</info>
+    php artisan usim:crud Catalog/ProductManager --model=Product --dry-run
+    php artisan vendor:publish --tag=usim-crud-stubs
+    php artisan usim:crud --undo --dry-run
+    php artisan usim:crud --undo
+    php artisan usim:crud --undo --force
+HELP;
+    }
+}

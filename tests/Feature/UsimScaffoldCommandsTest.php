@@ -2,10 +2,12 @@
 
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
 use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
+use Idei\Usim\Console\Commands\Support\Screen\ScreenHistoryManager;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenLayoutResolver;
 use Idei\Usim\Layout\WorkbenchLayout;
 use Idei\Usim\Support\ContainerLayoutLoader;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\PendingCommand;
 use Symfony\Component\Yaml\Yaml;
@@ -27,6 +29,8 @@ $cleanTempScaffoldDirs = function (): void {
             File::deleteDirectory($dir);
         }
     }
+
+    app(ScreenHistoryManager::class)->clear();
 };
 
 beforeEach(function () use ($cleanTempScaffoldDirs) {
@@ -693,4 +697,195 @@ it('keeps DeclarativeScreenGenerator facade backwards-compatible for direct call
         [],
     );
     expect($test)->toContain('FacadeScreen::getLayoutClass())->toBeNull()');
+});
+
+it('undoes multiple usim:screen generations in LIFO order with --dry-run, sibling --request cleanup, and empty-directory pruning', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/AlphaScreen',
+        '--i18n' => true,
+        '--test' => true,
+        '--request' => true,
+    ])->assertSuccessful();
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/BetaScreen',
+        '--layout' => 'workbench',
+    ])->assertSuccessful();
+
+    $alphaScreen = app_path('UI/Screens/Testing/ScaffoldTemp/AlphaScreen.php');
+    $alphaYaml = app_path('UI/Screens/Testing/ScaffoldTemp/alpha-screen.layout.yaml');
+    $alphaLangEn = lang_path('en/screens/testing/scaffold_temp/alpha_screen.php');
+    $alphaLangEs = lang_path('es/screens/testing/scaffold_temp/alpha_screen.php');
+    $alphaTest = base_path('tests/Feature/Testing/ScaffoldTemp/AlphaScreenScreenTest.php');
+    $alphaRequest = app_path('UI/Requests/Testing/ScaffoldTemp/AlphaScreenRequest.php');
+    $alphaReqLangEn = lang_path('en/requests/testing/scaffold_temp/alpha_screen_request.php');
+    $alphaReqLangEs = lang_path('es/requests/testing/scaffold_temp/alpha_screen_request.php');
+
+    $betaScreen = app_path('UI/Screens/Testing/ScaffoldTemp/BetaScreen.php');
+    $betaYaml = app_path('UI/Screens/Testing/ScaffoldTemp/beta-screen.layout.yaml');
+
+    foreach ([$alphaScreen, $alphaYaml, $alphaLangEn, $alphaLangEs, $alphaTest, $alphaRequest, $alphaReqLangEn, $alphaReqLangEs, $betaScreen, $betaYaml] as $path) {
+        expect(File::exists($path))->toBeTrue("Expected [{$path}] to exist.");
+    }
+
+    // 1. --undo --dry-run previews BetaScreen without modifying disk
+    artisanCommand($this, 'usim:screen', ['--undo' => true, '--dry-run' => true])
+        ->expectsOutputToContain("Dry-run undo for 'Testing/ScaffoldTemp/BetaScreen'")
+        ->expectsOutputToContain('[delete]')
+        ->assertSuccessful();
+
+    expect(File::exists($betaScreen))->toBeTrue();
+    expect(File::exists($betaYaml))->toBeTrue();
+
+    // 2. First --undo reverts BetaScreen only, preserving AlphaScreen
+    artisanCommand($this, 'usim:screen', ['--undo' => true])
+        ->expectsOutputToContain("Undid usim:screen generation for 'Testing/ScaffoldTemp/BetaScreen'")
+        ->assertSuccessful();
+
+    expect(File::exists($betaScreen))->toBeFalse();
+    expect(File::exists($betaYaml))->toBeFalse();
+    expect(File::exists($alphaScreen))->toBeTrue();
+
+    // 3. Second --undo reverts AlphaScreen + its sibling YAML, i18n, test, and UIRequest files, pruning empty dirs
+    artisanCommand($this, 'usim:screen', ['--undo' => true])
+        ->expectsOutputToContain("Undid usim:screen generation for 'Testing/ScaffoldTemp/AlphaScreen'")
+        ->assertSuccessful();
+
+    foreach ([$alphaScreen, $alphaYaml, $alphaLangEn, $alphaLangEs, $alphaTest, $alphaRequest, $alphaReqLangEn, $alphaReqLangEs] as $path) {
+        expect(File::exists($path))->toBeFalse("Expected [{$path}] to be removed.");
+    }
+    expect(File::isDirectory(app_path('UI/Screens/Testing/ScaffoldTemp')))->toBeFalse();
+    expect(File::isDirectory(app_path('UI/Requests/Testing/ScaffoldTemp')))->toBeFalse();
+
+    // 4. Third --undo with empty stack fails cleanly
+    artisanCommand($this, 'usim:screen', ['--undo' => true])
+        ->expectsOutputToContain('No usim:screen history found to undo.')
+        ->assertFailed();
+});
+
+it('protects manually edited screen files on --undo unless --force and restores files overwritten via --force', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/ProtectedScreen',
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/ScaffoldTemp/ProtectedScreen.php');
+    $yamlPath = app_path('UI/Screens/Testing/ScaffoldTemp/protected-screen.layout.yaml');
+    $customContent = File::get($screenPath)."\n// custom developer logic\n";
+    File::put($screenPath, $customContent);
+
+    // 1. --undo --dry-run warns about manual edits without touching disk
+    artisanCommand($this, 'usim:screen', ['--undo' => true, '--dry-run' => true])
+        ->expectsOutputToContain('Modified files detected (would require --force to undo):')
+        ->expectsOutputToContain($screenPath)
+        ->assertSuccessful();
+
+    // 2. --undo without --force aborts and keeps manual edits
+    artisanCommand($this, 'usim:screen', ['--undo' => true])
+        ->expectsOutputToContain('Undo aborted')
+        ->expectsOutputToContain($screenPath)
+        ->assertFailed();
+
+    expect(File::get($screenPath))->toBe($customContent);
+
+    // 3. Overwriting with --force backs up customContent, and --undo restores it!
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/ProtectedScreen',
+        '--layout' => 'workbench',
+        '--force' => true,
+    ])->assertSuccessful();
+
+    expect(File::get($screenPath))->not->toContain('// custom developer logic');
+
+    artisanCommand($this, 'usim:screen', ['--undo' => true])
+        ->expectsOutputToContain('Restored:')
+        ->assertSuccessful();
+
+    expect(File::get($screenPath))->toBe($customContent);
+
+    // 4. --undo --force discards manual edits and deletes the original generation
+    artisanCommand($this, 'usim:screen', ['--undo' => true, '--force' => true])
+        ->expectsOutputToContain("Undid usim:screen generation for 'Testing/ScaffoldTemp/ProtectedScreen'")
+        ->assertSuccessful();
+
+    expect(File::exists($screenPath))->toBeFalse();
+    expect(File::exists($yamlPath))->toBeFalse();
+});
+
+it('displays rich options and practical command examples via usim:screen --help', function () {
+    $exitCode = Artisan::call('help', ['command_name' => 'usim:screen']);
+    $output = Artisan::output();
+
+    expect($exitCode)->toBe(0);
+    expect($output)
+        ->toContain('--layout')
+        ->toContain('--slots')
+        ->toContain('--dry-run')
+        ->toContain('--undo')
+        ->toContain('--show-command')
+        ->toContain('Examples:')
+        ->toContain('php artisan usim:screen Orders/OrderExplorer')
+        ->toContain('php artisan usim:screen --show-command')
+        ->toContain('php artisan usim:screen --undo');
+});
+
+it('shows the equivalent non-interactive command in interactive mode with --show-command and supports --dry-run', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', ['--interactive' => true, '--show-command' => true, '--dry-run' => true])
+        ->expectsQuestion('Screen name (e.g. Orders/OrderExplorer)', 'Testing/ScaffoldTemp/WizardPreview')
+        ->expectsChoice('Which page layout should wrap this screen?', 'workbench', ['default', 'workbench', 'main', 'none'])
+        ->expectsChoice('Which template preset do you want?', 'workspace', ['basic', 'workspace', 'modal', 'kiosk'])
+        ->expectsQuestion('Workbench slots to project (comma-separated: top_bar,left_panel,right_panel,bottom_panel,status_bar,status_bar_right or none)', 'top_bar,left_panel')
+        ->expectsChoice('Screen visibility?', 'authenticated', ['public', 'authenticated', 'guest'])
+        ->expectsConfirmation('Generate declarative sibling .layout.yaml?', 'yes')
+        ->expectsConfirmation('Generate i18n language files (en/es)?', 'yes')
+        ->expectsConfirmation('Generate a Pest feature test?', 'yes')
+        ->expectsConfirmation('Run php artisan usim:discover now?', 'no')
+        ->expectsOutputToContain('Equivalent command:')
+        ->expectsOutputToContain('php artisan usim:screen Testing/ScaffoldTemp/WizardPreview --type=workspace --layout=workbench --slots=top_bar,left_panel --visibility=authenticated --i18n --test --no-interaction')
+        ->expectsOutputToContain('Dry-run mode enabled. Planned files:')
+        ->expectsOutputToContain('[Screen PHP]')
+        ->expectsOutputToContain('[Layout YAML]')
+        ->assertSuccessful();
+
+    expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/WizardPreview.php')))->toBeFalse();
+
+    // Without --dry-run, --show-command displays the command AND executes scaffolding
+    artisanCommand($this, 'usim:screen', ['--show-command' => true])
+        ->expectsQuestion('Screen name (e.g. Orders/OrderExplorer)', 'Testing/ScaffoldTemp/WizardGenerated')
+        ->expectsChoice('Which page layout should wrap this screen?', 'default', ['default', 'workbench', 'main', 'none'])
+        ->expectsChoice('Which template preset do you want?', 'basic', ['basic', 'workspace', 'modal', 'kiosk'])
+        ->expectsChoice('Screen visibility?', 'public', ['public', 'authenticated', 'guest'])
+        ->expectsConfirmation('Generate declarative sibling .layout.yaml?', 'yes')
+        ->expectsConfirmation('Generate i18n language files (en/es)?', 'no')
+        ->expectsConfirmation('Generate a Pest feature test?', 'no')
+        ->expectsConfirmation('Run php artisan usim:discover now?', 'no')
+        ->expectsOutputToContain('Equivalent command:')
+        ->expectsOutputToContain('php artisan usim:screen Testing/ScaffoldTemp/WizardGenerated --layout=default --no-interaction')
+        ->assertSuccessful();
+
+    expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/WizardGenerated.php')))->toBeTrue();
+    expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/wizard-generated.layout.yaml')))->toBeTrue();
+});
+
+it('supports --dry-run preview for usim:screen with --request and --i18n without writing files', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/DryRunFull',
+        '--i18n' => true,
+        '--test' => true,
+        '--request' => true,
+        '--dry-run' => true,
+    ])
+        ->expectsOutputToContain('Dry-run mode enabled. Planned files:')
+        ->expectsOutputToContain('[Screen PHP]')
+        ->expectsOutputToContain('[Layout YAML]')
+        ->expectsOutputToContain('[Pest Feature Test]')
+        ->expectsOutputToContain('[UIRequest]')
+        ->expectsOutputToContain('Route path: /testing/scaffold-temp/dry-run-full')
+        ->assertSuccessful();
+
+    expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/DryRunFull.php')))->toBeFalse();
+    expect(File::exists(app_path('UI/Requests/Testing/ScaffoldTemp/DryRunFullRequest.php')))->toBeFalse();
 });

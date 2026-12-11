@@ -2,9 +2,25 @@
 
 declare(strict_types=1);
 
+use Idei\Usim\Components\CardGrid;
+use Idei\Usim\Components\Checkbox;
+use Idei\Usim\Components\Input;
+use Idei\Usim\Components\ItemList;
+use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Components\RichText;
+use Idei\Usim\Components\Select;
+use Idei\Usim\Components\Table;
+use Idei\Usim\Components\Textarea;
+use Idei\Usim\Components\Uploader;
+use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
+use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+use Idei\Usim\DataTable\ServiceTableModel;
+use Idei\Usim\Enums\Style;
 use Idei\Usim\Screen;
 use Idei\Usim\Testing\ScreenTestHarness;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\PendingCommand;
 use Tests\Fixtures\Crud\FixtureProductRepositoryInterface;
 use Tests\Fixtures\Crud\FixtureProductService;
@@ -119,7 +135,7 @@ it('scaffolds a full Master-Detail CRUD screen with 1:N and M:N DTO relations an
     $harness->assertComponentHidden('btn_delete');
 
     $brandSelect = $harness->getComponent('sel_brand_id');
-    assert($brandSelect instanceof \Idei\Usim\Components\Select);
+    assert($brandSelect instanceof Select);
     $brandOptions = $brandSelect->get('options');
     expect($brandOptions)->toBeArray()->toHaveCount(2);
 
@@ -134,11 +150,11 @@ it('scaffolds a full Master-Detail CRUD screen with 1:N and M:N DTO relations an
     $activeChk = $harness->getComponent('chk_active');
     $brandSelect = $harness->getComponent('sel_brand_id');
     $tagsList = $harness->getComponent('lst_tag_ids');
-    assert($skuInput instanceof \Idei\Usim\Components\Input);
-    assert($nameInput instanceof \Idei\Usim\Components\Input);
-    assert($activeChk instanceof \Idei\Usim\Components\Checkbox);
-    assert($brandSelect instanceof \Idei\Usim\Components\Select);
-    assert($tagsList instanceof \Idei\Usim\Components\ItemList);
+    assert($skuInput instanceof Input);
+    assert($nameInput instanceof Input);
+    assert($activeChk instanceof Checkbox);
+    assert($brandSelect instanceof Select);
+    assert($tagsList instanceof ItemList);
 
     expect($skuInput->get('value'))->toBe('SKU-100');
     expect($nameInput->get('value'))->toBe('Industrial Sensor');
@@ -171,8 +187,8 @@ it('scaffolds a full Master-Detail CRUD screen with 1:N and M:N DTO relations an
     $harness->assertComponentHidden('btn_delete');
     $skuAfterNew = $harness->getComponent('input_sku');
     $masterListAfterNew = $harness->getComponent('lst_items');
-    assert($skuAfterNew instanceof \Idei\Usim\Components\Input);
-    assert($masterListAfterNew instanceof \Idei\Usim\Components\ItemList);
+    assert($skuAfterNew instanceof Input);
+    assert($masterListAfterNew instanceof ItemList);
     expect($skuAfterNew->get('value'))->toBe('');
     expect($masterListAfterNew->get('selected_items'))->toBe([]);
 
@@ -188,7 +204,7 @@ it('scaffolds a full Master-Detail CRUD screen with 1:N and M:N DTO relations an
 
     expect($repo->all())->toHaveCount(3);
     $masterListAfterCreate = $harness->getComponent('lst_items');
-    assert($masterListAfterCreate instanceof \Idei\Usim\Components\ItemList);
+    assert($masterListAfterCreate instanceof ItemList);
     /** @var list<int|string> $selectedAfterCreate */
     $selectedAfterCreate = $masterListAfterCreate->get('selected_items');
     expect($selectedAfterCreate)->toHaveCount(1);
@@ -263,14 +279,14 @@ it('scaffolds full DTO + RepositoryInterface + JSON Mock Repository + Service st
 
     $harness = ScreenTestHarness::for($screenFqcn)->render();
     $masterList = $harness->getComponent('lst_items');
-    assert($masterList instanceof \Idei\Usim\Components\ItemList);
+    assert($masterList instanceof ItemList);
     $items = $masterList->get('items');
     expect($items)->toBeArray()->toHaveCount(3);
 
     $harness->call('item_selected', ['selected' => [1]]);
     $harness->assertComponentVisible('cnt_detail_form');
     $codeInput = $harness->getComponent('input_code');
-    assert($codeInput instanceof \Idei\Usim\Components\Input);
+    assert($codeInput instanceof Input);
     expect($codeInput->get('value'))->toBe('Code 1');
 });
 
@@ -423,8 +439,8 @@ it('scaffolds and runs a Master-Detail CRUD screen with richtext, NewLabel badge
     $harness = ScreenTestHarness::for($screenFqcn)->render();
 
     $toneSelect = $harness->getComponent('sel_tone');
-    assert($toneSelect instanceof \Idei\Usim\Components\Select);
-    expect($toneSelect->get('options'))->toBeArray()->toHaveCount(count(\Idei\Usim\Enums\Style::cases()));
+    assert($toneSelect instanceof Select);
+    expect($toneSelect->get('options'))->toBeArray()->toHaveCount(count(Style::cases()));
 
     // Select item #1 and verify RichText, NewLabel, date, url, and enum select hydration
     $harness->call('item_selected', ['selected' => [1]]);
@@ -432,10 +448,10 @@ it('scaffolds and runs a Master-Detail CRUD screen with richtext, NewLabel badge
     $badge = $harness->getComponent('lbl_status_badge');
     $dateInput = $harness->getComponent('input_published_at');
     $urlInput = $harness->getComponent('input_website');
-    assert($rte instanceof \Idei\Usim\Components\RichText);
-    assert($badge instanceof \Idei\Usim\Components\NewLabel);
-    assert($dateInput instanceof \Idei\Usim\Components\Input);
-    assert($urlInput instanceof \Idei\Usim\Components\Input);
+    assert($rte instanceof RichText);
+    assert($badge instanceof NewLabel);
+    assert($dateInput instanceof Input);
+    assert($urlInput instanceof Input);
 
     expect($rte->get('value'))->toBe('<p>Content 1</p>');
     expect($badge->get('text'))->toBe('Status Badge 1');
@@ -448,24 +464,24 @@ it('scaffolds and runs a Master-Detail CRUD screen with richtext, NewLabel badge
         'rte_content' => '<p>Updated <strong>HTML</strong></p>',
         'input_published_at' => '2026-06-15',
         'input_website' => 'https://usim.dev/docs',
-        'sel_tone' => \Idei\Usim\Enums\Style::SUCCESS->value,
+        'sel_tone' => Style::SUCCESS->value,
     ]);
 
     $rteAfter = $harness->getComponent('rte_content');
     $badgeAfter = $harness->getComponent('lbl_status_badge');
     $toneAfter = $harness->getComponent('sel_tone');
-    assert($rteAfter instanceof \Idei\Usim\Components\RichText);
-    assert($badgeAfter instanceof \Idei\Usim\Components\NewLabel);
-    assert($toneAfter instanceof \Idei\Usim\Components\Select);
+    assert($rteAfter instanceof RichText);
+    assert($badgeAfter instanceof NewLabel);
+    assert($toneAfter instanceof Select);
 
     expect($rteAfter->get('value'))->toBe('<p>Updated <strong>HTML</strong></p>');
     expect($badgeAfter->get('text'))->toBe('Status Badge 1');
-    expect($toneAfter->get('value'))->toBe(\Idei\Usim\Enums\Style::SUCCESS->value);
+    expect($toneAfter->get('value'))->toBe(Style::SUCCESS->value);
 });
 
 it('manages single-Uploader image hydration, deferred state_cleared_media removal, cancel rollback, and upload replacement', function (): void {
     /** @var TestCase $this */
-    \Illuminate\Support\Facades\Storage::fake('local');
+    Storage::fake('local');
 
     runCrudArtisan($this, 'usim:crud', [
         'name' => 'Testing/CrudTemp/BannerManager',
@@ -493,7 +509,7 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
         ->toContain("#[CrudField(type: 'image')]");
 
     // Seed an existing stored image file on disk and attach it to item #1 via the service
-    \Illuminate\Support\Facades\Storage::disk('local')->put('uploads/images/initial-banner.webp', 'binary-banner');
+    Storage::disk('local')->put('uploads/images/initial-banner.webp', 'binary-banner');
     /** @var object $service */
     $service = app('App\\Services\\Testing\\CrudTemp\\BannerService');
     /** @var class-string $dtoClass */
@@ -513,8 +529,8 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
     $harness->call('item_selected', ['selected' => [1]]);
     $uplBanner = $harness->getComponent('upl_banner');
     $uplFree = $harness->getComponent('upl_free_photo');
-    assert($uplBanner instanceof \Idei\Usim\Components\Uploader);
-    assert($uplFree instanceof \Idei\Usim\Components\Uploader);
+    assert($uplBanner instanceof Uploader);
+    assert($uplFree instanceof Uploader);
 
     $bannerJson = $uplBanner->toJson();
     $bannerPayload = reset($bannerJson);
@@ -526,16 +542,16 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
     // 2. Click `×` (clear_media) -> clears preview via server diff, keeps physical file untouched until save
     $harness->call('clear_media', ['component' => 'upl_banner']);
     $uplBannerAfterClear = $harness->getComponent('upl_banner');
-    assert($uplBannerAfterClear instanceof \Idei\Usim\Components\Uploader);
+    assert($uplBannerAfterClear instanceof Uploader);
     expect($uplBannerAfterClear->get('existing_file'))->toBeNull();
-    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
+    expect(Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
 
     // 3. Cancel detail -> rolls back state_cleared_media and restores existing_file preview
     $harness->click('btn_cancel');
     $uplBannerAfterCancel = $harness->getComponent('upl_banner');
-    assert($uplBannerAfterCancel instanceof \Idei\Usim\Components\Uploader);
+    assert($uplBannerAfterCancel instanceof Uploader);
     expect($uplBannerAfterCancel->get('existing_file'))->toBe('initial-banner.webp');
-    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
+    expect(Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeTrue();
 
     // 4. Clear again + Save -> deletes physical file and persists banner = null in DTO
     $harness->call('clear_media', ['component' => 'upl_banner']);
@@ -545,7 +561,7 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
         'upl_free_photo_temp_ids' => '[]',
     ]);
 
-    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeFalse();
+    expect(Storage::disk('local')->exists('uploads/images/initial-banner.webp'))->toBeFalse();
     $updatedDto = $service->findDetail(1);
     expect($updatedDto)->not->toBeNull()
         ->and($updatedDto->banner)->toBeNull()
@@ -566,9 +582,9 @@ it('manages single-Uploader image hydration, deferred state_cleared_media remova
         'upl_free_photo_temp_ids' => (string) json_encode([$tempId]),
     ]);
 
-    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists('uploads/images/stored-free.png'))->toBeTrue();
+    expect(Storage::disk('local')->exists('uploads/images/stored-free.png'))->toBeTrue();
     $uplFreeAfterSave = $harness->getComponent('upl_free_photo');
-    assert($uplFreeAfterSave instanceof \Idei\Usim\Components\Uploader);
+    assert($uplFreeAfterSave instanceof Uploader);
     $freeSerialized = $uplFreeAfterSave->toJson();
     $freePayload = reset($freeSerialized);
     expect($freePayload)->toBeArray()
@@ -636,7 +652,7 @@ it('scaffolds a CardGrid drill-down CRUD screen with --list=grid leaving left_pa
     $harness->assertComponentHidden('btn_delete');
 
     $grid = $harness->getComponent('grd_items');
-    assert($grid instanceof \Idei\Usim\Components\CardGrid);
+    assert($grid instanceof CardGrid);
     $initialCards = $grid->getCards();
     expect($initialCards)->not->toBeEmpty();
 
@@ -856,9 +872,9 @@ it('scaffolds a Table drill-down CRUD screen with --list=table using vendor-firs
     $harness->assertComponentHidden('btn_delete');
 
     $table = $harness->getComponent('tbl_items');
-    assert($table instanceof \Idei\Usim\Components\Table);
+    assert($table instanceof Table);
     $model = $table->getModel();
-    expect($model)->toBeInstanceOf(\Idei\Usim\DataTable\ServiceTableModel::class);
+    expect($model)->toBeInstanceOf(ServiceTableModel::class);
     $rows = $model->getPageData();
     expect($rows)->not->toBeEmpty();
 
@@ -866,11 +882,11 @@ it('scaffolds a Table drill-down CRUD screen with --list=table using vendor-firs
     $harness->call('tbl_items_column_clicked', ['sort_by' => 'code']);
     $harness->call('table_search', ['value' => 'Code 2']);
     $tableAfterSearch = $harness->getComponent('tbl_items');
-    assert($tableAfterSearch instanceof \Idei\Usim\Components\Table);
+    assert($tableAfterSearch instanceof Table);
     expect($tableAfterSearch->getModel()?->getTotalItems())->toBe(1);
     $harness->call('table_search', ['value' => '']);
     $tableAfterClear = $harness->getComponent('tbl_items');
-    assert($tableAfterClear instanceof \Idei\Usim\Components\Table);
+    assert($tableAfterClear instanceof Table);
     expect($tableAfterClear->getModel()?->getTotalItems())->toBeGreaterThanOrEqual(3);
 
     // 3. Click a table row -> drills down into detail form
@@ -938,7 +954,7 @@ it('supports Listable-only services as automatic fallback in Table::service() an
 
     $harness->assertComponentVisible('tbl_items');
     $table = $harness->getComponent('tbl_items');
-    assert($table instanceof \Idei\Usim\Components\Table);
+    assert($table instanceof Table);
     $rows = $table->getModel()?->getPageData() ?? [];
     expect($rows)->toHaveCount(2);
     expect($rows[0])->toHaveKeys(['_model_id', 'label', 'subtitle', 'badge']);
@@ -981,9 +997,9 @@ it('controls visible listing fields in exact order via --list-fields across tabl
 });
 
 it('respects #[CrudField(inList: false|true)] metadata in CrudStubRenderer::buildServiceReplacements', function (): void {
-    $renderer = new \Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
+    $renderer = new CrudStubRenderer;
     $fields = [
-        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+        new CrudFieldDescriptor(
             property: 'secretCode',
             snakeName: 'secret_code',
             phpType: 'string',
@@ -992,11 +1008,11 @@ it('respects #[CrudField(inList: false|true)] metadata in CrudStubRenderer::buil
             defaultValue: null,
             widget: 'text',
             componentName: 'input_secret_code',
-            componentClass: \Idei\Usim\Components\Input::class,
+            componentClass: Input::class,
             validationRules: 'required|string',
             inList: false,
         ),
-        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+        new CrudFieldDescriptor(
             property: 'title',
             snakeName: 'title',
             phpType: 'string',
@@ -1005,11 +1021,11 @@ it('respects #[CrudField(inList: false|true)] metadata in CrudStubRenderer::buil
             defaultValue: null,
             widget: 'text',
             componentName: 'input_title',
-            componentClass: \Idei\Usim\Components\Input::class,
+            componentClass: Input::class,
             validationRules: 'required|string',
             inList: null,
         ),
-        new \Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor(
+        new CrudFieldDescriptor(
             property: 'shortNote',
             snakeName: 'short_note',
             phpType: 'string',
@@ -1018,7 +1034,7 @@ it('respects #[CrudField(inList: false|true)] metadata in CrudStubRenderer::buil
             defaultValue: null,
             widget: 'textarea',
             componentName: 'txt_short_note',
-            componentClass: \Idei\Usim\Components\Textarea::class,
+            componentClass: Textarea::class,
             validationRules: 'nullable|string',
             inList: true,
         ),
@@ -1053,4 +1069,45 @@ it('rejects unknown field names in --list-fields', function (): void {
     ])
         ->expectsOutputToContain('Unknown field(s) in --list-fields: nonExistentField')
         ->assertFailed();
+});
+
+it('displays rich options and practical command examples via usim:crud --help', function (): void {
+    $exitCode = Artisan::call('help', ['command_name' => 'usim:crud']);
+    $output = Artisan::output();
+
+    expect($exitCode)->toBe(0);
+    expect($output)
+        ->toContain('--model')
+        ->toContain('--list-fields')
+        ->toContain('--dry-run')
+        ->toContain('--undo')
+        ->toContain('--show-command')
+        ->toContain('Examples:')
+        ->toContain('php artisan usim:crud --model=Product --discover')
+        ->toContain('php artisan usim:crud --show-command')
+        ->toContain('php artisan usim:crud --undo');
+});
+
+it('shows the equivalent non-interactive command in interactive mode with --show-command on usim:crud', function (): void {
+    /** @var TestCase $this */
+    runCrudArtisan($this, 'usim:crud', ['--show-command' => true, '--dry-run' => true])
+        ->expectsQuestion('Screen name (e.g. Catalog/ProductManager)', 'Testing/CrudTemp/WizardItemManager')
+        ->expectsChoice(
+            'How should this Master-Detail screen connect to data?',
+            'Scaffold a new DTO + Mock Repository + Service stack',
+            ['Use an existing Service', 'Scaffold a new DTO + Mock Repository + Service stack'],
+        )
+        ->expectsChoice('Select mock persistence driver for the Repository', 'json', ['json', 'session', 'memory'])
+        ->expectsQuestion('DTO fields (comma-separated, e.g. sku:string,name:string,price:float,active:bool)', 'sku:string,name:string,active:bool')
+        ->expectsChoice('Master list presentation?', 'table', ['panel', 'grid', 'table'])
+        ->expectsChoice('Screen visibility?', 'public', ['public', 'authenticated', 'guest'])
+        ->expectsConfirmation('Generate i18n translation files?', 'no')
+        ->expectsConfirmation('Generate a Pest feature test?', 'no')
+        ->expectsConfirmation('Run php artisan usim:discover now?', 'no')
+        ->expectsOutputToContain('Equivalent command:')
+        ->expectsOutputToContain('php artisan usim:crud Testing/CrudTemp/WizardItemManager --with-stack=json --fields="sku:string,name:string,active:bool" --list=table --visibility=public --no-i18n --no-test --no-interaction')
+        ->expectsOutputToContain('Dry-run mode enabled. Planned files:')
+        ->assertSuccessful();
+
+    expect(File::exists(app_path('UI/Screens/Testing/CrudTemp/WizardItemManager.php')))->toBeFalse();
 });

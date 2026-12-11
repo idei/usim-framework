@@ -6,6 +6,26 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.5.0)
+- **Layout-First, Vendor-First `php artisan usim:screen` Scaffolding Architecture (`ScreenLayoutResolver`, `ScreenSlotRegistry`, `ScreenPresetRegistry`, `ScreenStubRenderer`, `ScreenLangFileRenderer`, `ScreenScaffoldPlanner`, `ScreenInteractiveWizard`, `ImperativeScreenPatcher`, `StubTemplateRenderer`)**:
+  - Added customizable vendor-first declarative Screen stubs under `stubs/scaffolding/screen/` (`screen.php.stub`, `screen.layout.yaml.stub`, `test.pest.php.stub`), publishable via `php artisan vendor:publish --tag=usim-screen-stubs` (and included in `--tag=usim-stubs`) with file-by-file `stubs/usim/screen/` override resolution and `--package-stubs` opt-out.
+  - Introduced Open/Closed extensible registries (`ScreenSlotRegistry` + `SlotDefinitionInterface` for `top_bar`, `left_panel`, `right_panel`, `bottom_panel`, `status_bar`, `status_bar_right`, and `ScreenPresetRegistry` + `PresetDefinitionInterface` for `basic`, `workspace`, `modal`, `kiosk`), keeping `DeclarativeScreenGenerator` as a thin backwards-compatible facade.
+- **Safe, Repeatable `php artisan usim:screen --undo` & Shared Scaffolding History (`ScaffoldHistoryManager`, `ScreenHistoryManager`, `ScaffoldFileRecorder`, `ScaffoldUndoRunner`)**:
+  - Extracted the LIFO history stack and CLI undo workflow into reusable vendor-first classes shared by `usim:screen` (`.usim-screen-history.json`) and `usim:crud` (`.usim-crud-history.json`).
+  - Added `--undo` and full generation `--dry-run` preview to `usim:screen`, supporting `--undo --dry-run`, SHA-256 manual edit protection, `--force` backup restoration, empty-directory pruning, `usim:discover` re-sync, and atomic rollback of sibling `--request` + translation files.
+- **Rich `--help` Command Examples & Interactive `--show-command` on `usim:screen` and `usim:crud` (`ScaffoldHelpBuilder`, `ScaffoldCommandLineBuilder`, `CrudCommandLineSpec`, `BaseScaffoldCommand::displayEquivalentCommand()`)**:
+  - Added categorized, copy-paste-ready usage examples to `php artisan usim:screen --help` and `php artisan usim:crud --help`.
+  - Added `--show-command` to both commands so interactive wizards print the exact reproducible non-interactive Artisan command (`--no-interaction`, safely quoted) and proceed with execution (or preview planned files without writing when combined with `--dry-run`).
+
+### Changed (v3.5.0)
+- **Layout-First Default in `php artisan usim:screen` (and `usim:scaf`)**:
+  - Default `php artisan usim:screen <Name>` invocations now generate declarative Screens using USIM's unified layout system (`declare(strict_types=1);`, explicit `public static ?string $layout = 'default';`, auto-discovered sibling `<kebab-name>.layout.yaml`, and `i18n: auto` translations when `--i18n` is passed).
+  - Preserved `--imperative` as an explicit opt-out for PHP `startingUI()` Screens (updating `basic.php.stub` and `basic_i18n.php.stub` to also declare `public static ?string $layout = 'default';`).
+
+### Fixed (v3.5.0)
+- Replaced undefined `$this->input_filter->getValue()` / `$this->input_command->getValue()` calls in scaffolded `left_panel` and `bottom_panel` handlers with PHPStan Level 9-compliant `$this->input_*->get('value', '')`.
+- Honored `--no-interaction` when `name` is omitted in `php artisan usim:screen` so non-interactive pipelines fail cleanly instead of attempting to prompt.
+
 ### Changed
 - Replaced the legacy development launcher references across package and application documentation with the new cross-platform launchers:
   - Linux/macOS/WSL: `./usim.sh` with `-r` / `--reset`.
