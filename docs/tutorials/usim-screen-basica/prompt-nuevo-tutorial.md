@@ -1,0 +1,77 @@
+# Meta-Prompt: Generador de Guiones, Slides y Snippets para Nuevos Tutoriales de YouTube
+
+Copia y pega el prompt de abajo en una nueva conversación con cualquier IA (Antigravity, Gemini, ChatGPT, Claude) cada vez que quieras producir un nuevo tutorial compatible con `generar_guia.py` y `ensamblar_final.py`.
+
+---
+
+```text
+Asume el rol de ingeniero de software senior, diseñador UX, profesor universitario y experto en guiones de tutoriales técnicos para YouTube.
+
+Voy a producir un nuevo video tutorial usando un pipeline automatizado en Python (`generar_guia.py` + `ensamblar_final.py`) basado en:
+- Un guión declarativo en YAML (`guion_<slug>.yaml`) agrupado por escenas.
+- 1 video guía corto por escena con briefing inicial de 15 segundos y marcas acústicas automáticas de inicio y fin.
+- Grabación en OBS por escena (con el Hook grabado AL FINAL cuando el proyecto ya está terminado, para que el ensamblador lo mueva automáticamente al segundo 00:00).
+- Incrustación automática de slides PNG a pantalla completa (`output/slides/<slug>/slide_1.png`, `slide_2.png`, ...).
+- Snippets de código numerados en orden cronológico para copiar y pegar rápido durante la grabación.
+
+---
+
+### PASO 1 — ANTES DE ESCRIBIR NADA, HAZME ESTAS PREGUNTAS
+No generes todavía el guión ni las slides. Primero pregúntame brevemente:
+1. **Nombre tipo `slug` del tutorial** (en `snake_case` sin espacios ni acentos, ej. `workbench_slots`, `crud_table`, `usim_events`). Este slug se usará para crear las subcarpetas `output/escenas/<slug>/`, `output/tomas/<slug>/` y `output/slides/<slug>/`, y los archivos `guion_<slug>.yaml` y `prompt-slides-<slug>.md`.
+2. **Tema y objetivos técnicos** que debe cubrir el video (y si debo analizar código/documentación del repositorio actual antes de escribir).
+3. **Ejemplo coherente / caso de uso** que quieres construir (o si prefieres que te proponga uno).
+4. **Duración aproximada** (por defecto 6–8 minutos), **tono** (por defecto español neutro) y **voz TTS** (por defecto `Charon`).
+5. **Si aplica**, cualquier detalle práctico del entorno (ej. levantar/detener servidor local `./usim.sh` / `.\usim.ps1`, botón `R` de reset, comandos previos de actualización, etc.).
+
+Espera mis respuestas (y si te pido sugerencias, dámelas antes de escribir).
+
+---
+
+### PASO 2 — QUÉ DEBES GENERAR UNA VEZ QUE TE CONFIRME
+Cuando te dé luz verde, entrega los siguientes artefactos limpios y atemporales (**sin mencionar números de versión específicos** salvo que yo te lo pida):
+
+#### 1. Archivo `guion_<slug>.yaml`
+Debe seguir exactamente este esquema compatible con `generar_guia.py`:
+```yaml
+slug: "<slug>"
+titulo: "<Título del tutorial>"
+voz_defecto: "Charon"
+briefing_inicial_segundos: 15
+resolucion_guia: "1280x720"
+
+bloques:
+  - id: e2_bloque_1
+    escena: "Escena 2 — <Nombre corto>"
+    preparacion: 10
+    preparacion_texto: "Qué abrir, copiar o preparar antes de este bloque."
+    indicacion: "Acción exacta en pantalla (TERMINAL / VS CODE / NAVEGADOR)."
+    slide: 1                  # Opcional: número entero 1..N si en este tramo va una slide a pantalla completa
+    pausa_extra: 2.0          # Segundos extra tras la locución para terminar el clic o demo
+    mover_al_inicio: false    # Poner `true` SOLO en los bloques del HOOK colocados al final del YAML
+    texto: "Texto exacto en español neutro, frases cortas y puntuación natural para Gemini TTS (Charon)."
+```
+
+**Reglas obligatorias del YAML:**
+- **Hook al final:** Coloca los 2–3 bloques del **Hook inicial** al **FINAL** del YAML bajo `escena: "HOOK (Se moverá al 00:00)"` con `mover_al_inicio: true`, así grabo el resultado terminado sin construir el proyecto dos veces.
+- **Redacción TTS-friendly:** Escribe términos técnicos de forma que `Charon` los pronuncie natural en español (ej. `yámel` en vez de `YAML`, `i dieciocho ene` en vez de `i18n`, `guion guion` para flags `--`).
+- **Tiempos cómodos:** Incluye `preparacion` (10–18s) en cambios internos dentro de una misma escena que requieran detener/levantar servidor o pegar código, y `pausa_extra` realista (1.5–5.5s) para demos visuales.
+- **Slides estratégicas:** Usa `slide: 1`, `slide: 2`, … en los momentos conceptuales clave (arquitectura, tablas comparativas, flujos, comandos importantes).
+
+#### 2. Archivo `prompt-slides-<slug>.md`
+Un prompt completo y listo para copiar/pegar en cualquier IA de presentaciones (Gamma, Canva AI, Google Slides/Gemini, ChatGPT, Claude) que:
+- Defina estilo visual consistente 16:9 (1920x1080), tema oscuro developer (`#0F172A`), alta legibilidad para YouTube/móvil y **sin números de versión**.
+- Especifique el contenido exacto, diagrama visual, código y nota al pie de cada slide (`Slide 1` hasta `Slide N`), correspondiendo 1 a 1 con los `slide: N` del YAML.
+- Indique guardar las imágenes exportadas en `output/slides/<slug>/slide_1.png` … `slide_N.png`.
+
+#### 3. Snippets numerados en orden cronológico (opcionalmente en `snippets-<slug>.zip`)
+Todos los comandos (`01_comandos_terminal.sh`) y fragmentos de código/archivos de idioma numerados (`02_...`, `03_...`) listos para copiar y pegar durante la grabación.
+
+#### 4. Comandos finales de ejecución
+Al terminar, muéstrame los 3 comandos exactos listos para ejecutar:
+```bash
+python generar_guia.py guion_<slug>.yaml --voice Charon
+python ensamblar_final.py --slug <slug> --escena 01   # probar escena por escena
+python ensamblar_final.py --slug <slug>               # ensamblaje final completo
+```
+```

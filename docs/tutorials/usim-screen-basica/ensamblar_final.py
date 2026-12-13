@@ -237,7 +237,8 @@ def merge_contiguous_slide_intervals(scenes: list[dict[str, Any]]) -> list[tuple
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ensambla tomas OBS por escena con detección automática de marca acústica.")
-    parser.add_argument("--timeline", type=Path, default=Path("output/timeline.json"), help="Ruta a timeline.json")
+    parser.add_argument("--slug", type=str, default=None, help="Slug del tutorial (resuelve output/timeline_<slug>.json, output/tomas/<slug>, output/slides/<slug>)")
+    parser.add_argument("--timeline", type=Path, default=None, help="Ruta a timeline.json (opcional si usas --slug)")
     parser.add_argument("--escena", type=str, default=None, help="Prueba solo una o varias tomas separadas por coma (ej. --escena 01 o --escena 01,02)")
     parser.add_argument("--tomas-dir", type=Path, default=None, help="Carpeta con 01.mkv, 02.mkv, ... (por defecto output/tomas)")
     parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png ... slide_7.png")
@@ -251,14 +252,21 @@ def main() -> None:
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         sys.exit("FFmpeg/FFprobe no están instalados o no se encuentran en el PATH.")
 
-    timeline_path = args.timeline.resolve()
+    if args.timeline:
+        timeline_path = args.timeline.resolve()
+    elif args.slug:
+        timeline_path = (Path("output") / f"timeline_{args.slug.strip()}.json").resolve()
+    else:
+        timeline_path = Path("output/timeline.json").resolve()
+
     if not timeline_path.exists():
-        sys.exit(f"No se encontró timeline.json en: {timeline_path}\nEjecuta primero: python generar_guia.py guion.yaml")
+        sys.exit(f"No se encontró timeline en: {timeline_path}\nEjecuta primero: python generar_guia.py <tu_guion.yaml>")
 
     timeline: dict[str, Any] = json.loads(timeline_path.read_text(encoding="utf-8"))
     if timeline.get("mode") != "scenes":
-        sys.exit("Este timeline.json fue generado con una versión anterior. Vuelve a ejecutar `python generar_guia.py guion.yaml`.")
+        sys.exit("Este timeline.json fue generado con una versión anterior. Vuelve a ejecutar `python generar_guia.py <tu_guion.yaml>`.")
 
+    tutorial_slug = str(args.slug or timeline.get("slug") or "").strip()
     all_scenes: list[dict[str, Any]] = timeline.get("scenes", [])
     default_briefing = float(timeline.get("briefing_seconds", 15.0))
     audio_path = (timeline_path.parent / timeline["audio_final"]).resolve()
@@ -280,18 +288,24 @@ def main() -> None:
     if args.slides_dir:
         slides_dir = args.slides_dir.resolve()
     else:
+        slides_rel = timeline.get("slides_dir", f"slides/{tutorial_slug}" if tutorial_slug else "slides")
         candidates = [
+            (timeline_path.parent / slides_rel).resolve(),
+            (Path(__file__).resolve().parent / slides_rel).resolve(),
             (Path(__file__).resolve().parent / "slides").resolve(),
             (timeline_path.parent / "slides").resolve(),
         ]
         slides_dir = next((c for c in candidates if c.exists()), candidates[0])
+
+    slug_prefix = f"{tutorial_slug}_" if tutorial_slug else ""
     if args.output:
         output_path = args.output.resolve()
     elif selected_takes:
         suffix = "_".join(selected_takes)
-        output_path = (timeline_path.parent / f"preview_escena_{suffix}.mp4").resolve()
+        output_path = (timeline_path.parent / f"preview_{slug_prefix}escena_{suffix}.mp4").resolve()
     else:
-        output_path = (timeline_path.parent / "tutorial_final.mp4").resolve()
+        out_name = f"tutorial_final_{tutorial_slug}.mp4" if tutorial_slug else "tutorial_final.mp4"
+        output_path = (timeline_path.parent / out_name).resolve()
 
     if not tomas_dir.exists():
         sys.exit(f"No existe la carpeta de tomas: {tomas_dir}")

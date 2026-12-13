@@ -636,6 +636,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Genera 1 video guía corto por escena + audio_final.wav + timeline.json.")
     parser.add_argument("guion_yaml", type=Path, help="Ruta al archivo guion.yaml")
     parser.add_argument("--voice", default=None, help="Voz de Gemini TTS (por defecto Charon)")
+    parser.add_argument("--slug", default=None, help="Slug del tutorial (ej. screen_basica -> output/escenas/<slug>, output/tomas/<slug>, output/slides/<slug>)")
     parser.add_argument("--api-key", default=None, help="API Key de Gemini (opcional; usa GEMINI_API_KEY o .env)")
     parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png, slide_2.png, etc.")
     parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto output/)")
@@ -669,20 +670,25 @@ def main() -> None:
     res_str: str = str(spec.get("resolucion_guia", "1280x720"))
     width, height = (int(x) for x in res_str.lower().split("x"))
 
+    raw_slug = args.slug or spec.get("slug") or ""
+    tutorial_slug = slugify(str(raw_slug)) if str(raw_slug).strip() else ""
+
     out_dir = (args.out_dir or (yaml_path.parent / "output")).resolve()
-    scenes_dir = out_dir / "escenas"
-    tomas_dir = out_dir / "tomas"
+    scenes_dir = out_dir / "escenas" / tutorial_slug if tutorial_slug else out_dir / "escenas"
+    tomas_dir = out_dir / "tomas" / tutorial_slug if tutorial_slug else out_dir / "tomas"
+    slides_default_out = out_dir / "slides" / tutorial_slug if tutorial_slug else out_dir / "slides"
     cache_dir = out_dir / ".tts_cache_guia"
-    for d in (out_dir, scenes_dir, tomas_dir, cache_dir):
+    for d in (out_dir, scenes_dir, tomas_dir, slides_default_out, cache_dir):
         d.mkdir(parents=True, exist_ok=True)
     if args.slides_dir:
         slides_dir = args.slides_dir.resolve()
     else:
         slide_candidates = [
+            slides_default_out.resolve(),
+            (yaml_path.parent / "slides" / tutorial_slug).resolve() if tutorial_slug else (yaml_path.parent / "slides").resolve(),
             (yaml_path.parent / "slides").resolve(),
-            (out_dir / "slides").resolve(),
         ]
-        slides_dir = next((c for c in slide_candidates if c.exists()), slide_candidates[0])
+        slides_dir = next((c for c in slide_candidates if c.exists()), slides_default_out.resolve())
 
     default_client = genai.Client(api_key=api_key)
     tts_client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1alpha"))
@@ -850,13 +856,18 @@ def main() -> None:
                 "segments": segs_json,
             })
 
-        final_audio_wav = out_dir / "audio_final.wav"
-        print(f"[3/3] Generando audio_final.wav ({format_mmss(final_cursor)}) y timeline.json...")
+        audio_filename = f"audio_final_{tutorial_slug}.wav" if tutorial_slug else "audio_final.wav"
+        final_audio_wav = out_dir / audio_filename
+        print(f"[3/3] Generando {audio_filename} ({format_mmss(final_cursor)}) y timeline...")
         concat_wavs_with_padding(final_audio_items, final_audio_wav)
 
-    timeline_path = out_dir / "timeline.json"
+    timeline_filename = f"timeline_{tutorial_slug}.json" if tutorial_slug else "timeline.json"
+    timeline_path = out_dir / timeline_filename
+    tomas_rel = f"tomas/{tutorial_slug}" if tutorial_slug else "tomas"
+    slides_rel = f"slides/{tutorial_slug}" if tutorial_slug else "slides"
     timeline_payload = {
         "mode": "scenes",
+        "slug": tutorial_slug or None,
         "titulo": spec.get("titulo", ""),
         "voice": voice_name,
         "tts_model": tts_model,
@@ -869,13 +880,15 @@ def main() -> None:
         },
         "content_duration": round(final_cursor, 3),
         "audio_final": final_audio_wav.name,
-        "tomas_dir": "tomas",
+        "tomas_dir": tomas_rel,
+        "slides_dir": slides_rel,
         "scenes": final_scenes_json,
     }
     timeline_path.write_text(json.dumps(timeline_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print("\n¡Listo! Videos guía por escena generados en:", scenes_dir)
-    print("Guarda cada clip corto de OBS en:", tomas_dir)
+    print("Guarda tus slides PNG en:                   ", slides_default_out)
+    print("Guarda cada clip corto de OBS en:           ", tomas_dir)
     print("\nLista de tomas (en orden de grabación):")
     for sc in scenes_meta:
         tag = " [SE MOVERÁ AL 00:00]" if sc["mover_al_inicio"] else ""
