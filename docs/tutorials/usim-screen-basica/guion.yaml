@@ -1,0 +1,321 @@
+# ==============================================================================
+# GUIÓN DECLARATIVO PARA TUTORIAL DE YOUTUBE (USIM — Tu primera Screen)
+# ==============================================================================
+# Orden de grabación:
+#   1. Arrancas con el repo LIMPIO (sin Sales/QuickQuote creado).
+#   2. Antes de cada bloque con `preparacion > 0`, el video guía te da un margen
+#      cómodo (ej. 10s) en color MORADO ("PREPARACIÓN — SE RECORTA DEL VIDEO FINAL")
+#      con beep en 3-2-1 para que leas, abras archivos y copies el snippet sin apuro.
+#   3. Al FINAL, cuando QuickQuote ya está 100% terminada en el navegador, grabas
+#      los 3 bloques del HOOK (`mover_al_inicio: true`).
+#   4. `ensamblar_final.py` RECORTA automáticamente todos los tramos de PREPARACIÓN,
+#      MUEVE el Hook al segundo 00:00, incrusta las slides y sincroniza el audio.
+# ==============================================================================
+
+titulo: "Tu primera Screen en USIM — Layout declarativo, prefijos, i18n, eventos y UIRequest"
+voz_defecto: "Charon"
+briefing_inicial_segundos: 15
+resolucion_guia: "1280x720"
+
+bloques:
+  # ----------------------------------------------------------------------------
+  # ESCENA 2 — MANTENER USIM ACTUALIZADO Y OPCIONES DE usim:screen
+  # ----------------------------------------------------------------------------
+  - id: e2_update_intro
+    escena: "Escena 2 — Actualización y opciones"
+    preparacion: 10
+    preparacion_texto: "Abre una terminal limpia en la raíz del proyecto y ten a mano 01_comandos_terminal.sh."
+    indicacion: "TERMINAL: Muestra la terminal limpia en la raíz del proyecto."
+    pausa_extra: 0.8
+    texto: "Antes de comenzar, ten en cuenta que USIM es un framework en constante evolución. Para aprovechar todas las funciones que veremos hoy, te recomiendo actualizar tu proyecto a la última versión."
+
+  - id: e2_slide_1
+    escena: "Escena 2 — Actualización y opciones"
+    slide: 1
+    preparacion: 0
+    indicacion: "SLIDE 1 EN VIDEO FINAL — Aprovecha para copiar: php artisan usim:screen --help"
+    pausa_extra: 1.5
+    texto: "Solo ejecuta composer update idei barra usim y republica los assets, los íconos y la documentación con vendor publish. Te dejo los cuatro comandos en la descripción del video."
+
+  - id: e2_help_cmd
+    escena: "Escena 2 — Actualización y opciones"
+    preparacion: 10
+    preparacion_texto: "Pega en la terminal `php artisan usim:screen --help` (sin dar Enter aún)."
+    indicacion: "TERMINAL: Da Enter a `php artisan usim:screen --help` y haz scroll suave por opciones y ejemplos."
+    pausa_extra: 3.0
+    texto: "Ahora sí: el comando usim dos puntos screen es declarativo y Layout-First por defecto. Si ejecutamos php artisan usim dos puntos screen guion guion help, verás que incluye ejemplos listos para copiar y pegar. Para no memorizar todas las banderas de golpe, pensemos en sus opciones divididas en tres grupos."
+
+  - id: e2_slide_2_a
+    escena: "Escena 2 — Actualización y opciones"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 EN VIDEO FINAL — Puedes limpiar la terminal (clear) mientras corre la slide."
+    pausa_extra: 0.8
+    texto: "Primero, la estructura: puedes elegir un preset como basic, workspace, modal o kiosk, el layout de página y los slots del Workbench."
+
+  - id: e2_slide_2_b
+    escena: "Escena 2 — Actualización y opciones"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 EN VIDEO FINAL — Sigue la slide (bloque Extras productivos)."
+    pausa_extra: 0.8
+    texto: "Segundo, extras de productividad: internacionalización con guion guion i dieciocho ene, validación con guion guion request, visibilidad, pruebas en Pest y autodescubrimiento."
+
+  - id: e2_slide_2_c
+    escena: "Escena 2 — Actualización y opciones"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 EN VIDEO FINAL — Copia: php artisan usim:screen Sales/QuickQuote --dry-run"
+    pausa_extra: 1.0
+    texto: "Y tercero, las opciones de seguridad y experiencia de desarrollo: dry run para previsualizar antes de escribir, show command en modo interactivo, y undo para deshacer una generación de forma segura sin perder cambios manuales."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 3 — CREAR LA SCREEN BÁSICA Y PROBARLA EN VIVO
+  # ----------------------------------------------------------------------------
+  - id: e3_dry_run
+    escena: "Escena 3 — Crear la Screen básica"
+    preparacion: 10
+    preparacion_texto: "Copia `php artisan usim:screen Sales/QuickQuote --dry-run` y déjalo listo en la terminal."
+    indicacion: "TERMINAL: Ejecuta `php artisan usim:screen Sales/QuickQuote --dry-run` y señala las 2 rutas."
+    pausa_extra: 3.0
+    texto: "Vamos a crear nuestra pantalla Sales barra QuickQuote. Primero usamos dry run para verificar qué archivos va a generar. Solo dos archivos: la clase PHP y su archivo hermano layout punto yámel, además de la ruta sales barra quick guion quote."
+
+  - id: e3_create
+    escena: "Escena 3 — Crear la Screen básica"
+    preparacion: 8
+    preparacion_texto: "Prepara el comando `php artisan usim:screen Sales/QuickQuote --discover` en la terminal."
+    indicacion: "TERMINAL: Ejecuta `php artisan usim:screen Sales/QuickQuote --discover`."
+    pausa_extra: 3.0
+    texto: "Ahora lo ejecutamos de verdad con guion guion discover para que USIM registre la pantalla automáticamente."
+
+  - id: e3_start_server
+    escena: "Escena 3 — Crear la Screen básica"
+    preparacion: 15
+    preparacion_texto: "Ejecuta `./usim.sh` (Linux/Mac) o `.\\usim.ps1` (Windows) y espera ~10s a que levante el servidor."
+    indicacion: "TERMINAL: Muestra el servidor ya levantado con `./usim.sh` o `.\\usim.ps1`."
+    pausa_extra: 1.5
+    texto: "Para ver la pantalla en el navegador, levantamos el entorno de desarrollo ejecutando punto barra usim punto sh en Linux o Mac, o punto barra invertida usim punto ps1 en Windows. Tardará unos diez segundos en iniciar los servicios."
+
+  - id: e3_browser_test
+    escena: "Escena 3 — Crear la Screen básica"
+    preparacion: 10
+    preparacion_texto: "Cambia al navegador y abre `/sales/quick-quote` para que ya esté cargada la pantalla."
+    indicacion: "NAVEGADOR: Muestra `/sales/quick-quote` y haz clic en el botón 'Run Action'."
+    pausa_extra: 3.0
+    texto: "Abrimos el navegador en sales barra quick guion quote y la pantalla ya está viva. Si pulsamos el botón Run Action, el texto se actualiza y aparece una notificación de confirmación. Todo funcionando en menos de diez segundos."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 4 — ANATOMÍA DEL CÓDIGO GENERADO
+  # ----------------------------------------------------------------------------
+  - id: e4_open_split
+    escena: "Escena 4 — Anatomía del código"
+    preparacion: 12
+    preparacion_texto: "Cambia a VS Code y abre en split: `QuickQuote.php` (izq) y `quick-quote.layout.yaml` (der)."
+    indicacion: "VS CODE: Señala `declare(strict_types=1);` y la ausencia de `startingUI()`."
+    pausa_extra: 2.0
+    texto: "Veamos qué generó exactamente USIM. A la izquierda tenemos QuickQuote punto PHP. Nota que arranca con tipos estrictos y sin método startingUI."
+
+  - id: e4_props
+    escena: "Escena 4 — Anatomía del código"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `$visibility`, `$layout = 'default'`, `$lbl_title` y `$lbl_summary`."
+    pausa_extra: 1.5
+    texto: "Primero define visibility para controlar el acceso, y luego layout igual a default, que indica qué marco de página envuelve a esta pantalla. Debajo, las propiedades protegidas lbl_title y lbl_summary se auto-instancian y se enlazan solas con el archivo yámel hermano, simplemente por coincidir en el nombre."
+
+  - id: e4_handler
+    escena: "Escena 4 — Anatomía del código"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `onPrimaryAction()` y sus 2 líneas."
+    pausa_extra: 1.5
+    texto: "Y al final tenemos el método onPrimaryAction, que reacciona al clic del botón, cambia el texto de lbl_summary y dispara un toast."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 5 — CONFIGURACIÓN DEL LAYOUT: PÁGINA VS. CONTENIDO
+  # ----------------------------------------------------------------------------
+  - id: e5_intro
+    escena: "Escena 5 — Configuración del Layout"
+    preparacion: 0
+    indicacion: "VS CODE: Enfoca el panel derecho (`quick-quote.layout.yaml`)."
+    pausa_extra: 1.0
+    texto: "Antes de modificar el diseño, hay una distinción clave en USIM que te va a ahorrar muchas dudas."
+
+  - id: e5_slide_3
+    escena: "Escena 5 — Configuración del Layout"
+    slide: 3
+    preparacion: 0
+    indicacion: "SLIDE 3 EN VIDEO FINAL — Mantén `quick-quote.layout.yaml` visible al volver."
+    pausa_extra: 1.2
+    texto: "En PHP, la propiedad layout elige el marco general de la página, como el Workbench o un layout limpio. En cambio, el archivo layout punto yámel controla la distribución interna de tu pantalla usando CSS Grid."
+
+  - id: e5_yaml_walk
+    escena: "Escena 5 — Configuración del Layout"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `appearance: card`, `width`, `center_horizontal` y `grid: cols, gap, padding`."
+    pausa_extra: 1.5
+    texto: "En la raíz del yámel configuramos la caja: appearance card, el ancho y el centrado horizontal. Dentro de grid, definimos las columnas con cols, el espacio entre elementos con gap y el relleno con padding, usando la escala semántica de USIM: xs, s, m, l y xl."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 6 — AGREGAR COMPONENTES, PREFIJOS Y BOTÓN "R" (RESET)
+  # ----------------------------------------------------------------------------
+  - id: e6_intro
+    escena: "Escena 6 — Componentes y prefijos"
+    preparacion: 0
+    indicacion: "VS CODE: Deja el split visible mientras presentas los componentes a agregar."
+    pausa_extra: 1.0
+    texto: "Transformemos esta pantalla básica en nuestro cotizador rápido. Necesitamos un campo para el monto base, un interruptor para aplicar un quince por ciento de descuento a clientes VIP, y dos botones lado a lado: Calcular y Limpiar. Al declarar componentes en USIM, usamos una convención de prefijos muy importante."
+
+  - id: e6_slide_4
+    escena: "Escena 6 — Componentes y prefijos"
+    slide: 4
+    preparacion: 0
+    indicacion: "SLIDE 4 EN VIDEO FINAL — Puedes abrir `02_escena6_QuickQuote.php` y `03_escena6_quick-quote.layout.yaml`."
+    pausa_extra: 1.5
+    texto: "Estos prefijos no son solo una cuestión de orden: lbl para etiquetas, input para campos de texto, chk para checkboxes, sel para selectores y btn para botones. Como verás en un momento, son el puente que permite traducir toda la pantalla automáticamente."
+
+  - id: e6_edit_php_yaml
+    escena: "Escena 6 — Componentes y prefijos"
+    preparacion: 14
+    preparacion_texto: "Pega `02_escena6_QuickQuote.php` en QuickQuote.php y `03_escena6_quick-quote.layout.yaml` en el YAML. Guarda ambos."
+    indicacion: "VS CODE: Señala las 4 propiedades en PHP y luego `cols: [1fr, 1fr]`, `default_span: 2` y `span: 1` en YAML."
+    pausa_extra: 2.0
+    texto: "Declaramos en PHP input_amount, chk_vip, btn_calculate y btn_reset. En el yámel cambiamos el grid a dos columnas iguales con cols uno fr, uno fr y default_span igual a dos para que los campos ocupen todo el ancho. Solo a los dos botones les ponemos span igual a uno para que queden uno al lado del otro."
+
+  - id: e6_reset_button
+    escena: "Escena 6 — Componentes y prefijos"
+    preparacion: 10
+    preparacion_texto: "Cambia al navegador (`/sales/quick-quote`) SIN pulsar R todavía; ubica el cursor cerca del botón 'R' abajo."
+    indicacion: "NAVEGADOR: Señala el botón 'R' (Reset) en la status bar inferior y haz clic para ver la tarjeta nueva."
+    pausa_extra: 3.0
+    texto: "Ahora un detalle muy importante al desarrollar en USIM: para ver los cambios en el navegador, no basta con presionar F5. Como el motor de diffing mantiene en caché el estado anterior de la pantalla para calcular los deltas, debes pulsar el botón R de reset en la barra de estado inferior. Al presionarlo, USIM reconstruye la pantalla desde cero y el nuevo diseño aparece limpio, equilibrado y responsivo."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 7 — INTERNACIONALIZACIÓN AUTOMÁTICA (i18n: auto)
+  # ----------------------------------------------------------------------------
+  - id: e7_i18n_yaml
+    escena: "Escena 7 — Internacionalización (i18n: auto)"
+    preparacion: 12
+    preparacion_texto: "En VS Code, pega `04_escena7_quick-quote.layout.yaml` en `quick-quote.layout.yaml` y guarda."
+    indicacion: "VS CODE: Muestra `i18n: auto` y cómo desaparecieron todos los textos hardcodeados del YAML."
+    pausa_extra: 2.0
+    texto: "Ahora viene una de las funciones más cómodas de USIM: la internacionalización automática. Si creaste la pantalla con la opción i dieciocho ene, USIM genera los diccionarios en lang y agrega i dieciocho ene auto al archivo yámel. Con esto activo, podemos borrar todos los textos, etiquetas y placeholders del yámel. Mira qué limpio queda."
+
+  - id: e7_slide_5
+    escena: "Escena 7 — Internacionalización (i18n: auto)"
+    slide: 5
+    preparacion: 0
+    indicacion: "SLIDE 5 EN VIDEO FINAL — Copia `lang/{es,en}/screens/sales/quick_quote.php` al `lang/` del proyecto."
+    pausa_extra: 1.5
+    texto: "USIM toma el nombre del componente, quita el prefijo estándar y busca automáticamente sus atributos en el archivo de idioma de la pantalla. Así, input_amount hidrata su etiqueta y su placeholder desde inputs punto amount, y btn_calculate toma su texto desde actions punto calculate."
+
+  - id: e7_browser_lang
+    escena: "Escena 7 — Internacionalización (i18n: auto)"
+    preparacion: 10
+    preparacion_texto: "Verifica que copiaste `lang/{es,en}/screens/sales/quick_quote.php` y cambia al navegador."
+    indicacion: "NAVEGADOR: Pulsa 'R' en la status bar y cambia el idioma entre Español e Inglés."
+    pausa_extra: 3.5
+    texto: "Pulsamos el botón R en la barra de estado para refrescar la caché, cambiamos de Español a Inglés y toda la interfaz se traduce sin escribir ni una llamada manual en el yámel."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 8 — EVENTOS Y VALIDACIÓN ENCAPSULADA CON UIRequest
+  # ----------------------------------------------------------------------------
+  - id: e8_events_intro
+    escena: "Escena 8 — Eventos y UIRequest"
+    preparacion: 8
+    preparacion_texto: "Cambia a VS Code dejando `QuickQuote.php` visible."
+    indicacion: "VS CODE: Mantén `QuickQuote.php` en pantalla."
+    pausa_extra: 0.8
+    texto: "Nos falta darle vida a los botones. Para eso, entendamos en veinte segundos cómo funcionan los eventos en USIM."
+
+  - id: e8_slide_6
+    escena: "Escena 8 — Eventos y UIRequest"
+    slide: 6
+    preparacion: 0
+    indicacion: "SLIDE 6 EN VIDEO FINAL — Copia el comando: php artisan usim:request Sales/QuickQuoteRequest --i18n"
+    pausa_extra: 1.2
+    texto: "Cuando el usuario hace clic en un botón, el cliente no llama a una ruta REST personalizada. Envía un evento JSON al endpoint unificado POST api barra ui guion event, y USIM transforma la acción calculate_quote al método onCalculateQuote."
+
+  - id: e8_create_request
+    escena: "Escena 8 — Eventos y UIRequest"
+    preparacion: 12
+    preparacion_texto: "En la terminal: detén `./usim.sh` / `.\\usim.ps1` con Ctrl+C y deja pegado `php artisan usim:request Sales/QuickQuoteRequest --i18n`."
+    indicacion: "TERMINAL: Ejecuta `php artisan usim:request Sales/QuickQuoteRequest --i18n`."
+    pausa_extra: 3.0
+    texto: "En lugar de ensuciar la pantalla con validaciones manuales sobre los parámetros, en USIM encapsulamos toda la validación en un UIRequest. Podemos generarlo con php artisan usim dos puntos request, o desde el inicio pasando guion guion request a usim dos puntos screen."
+
+  - id: e8_slide_7
+    escena: "Escena 8 — Eventos y UIRequest"
+    slide: 7
+    preparacion: 0
+    indicacion: "SLIDE 7 EN VIDEO FINAL — Abre `QuickQuoteRequest.php` y prepara `05_escena8_QuickQuoteRequest.php`."
+    pausa_extra: 1.5
+    texto: "En QuickQuoteRequest declaramos solo tres cosas: las propiedades tipadas amount y vip, el mapa que las vincula con input_amount y chk_vip, y las reglas estándar de Laravel en rules con mensajes traducidos usando t con clave relativa."
+
+  - id: e8_show_request_and_screen
+    escena: "Escena 8 — Eventos y UIRequest"
+    preparacion: 16
+    preparacion_texto: "Pega `05_escena8_QuickQuoteRequest.php`, copia `lang/{es,en}/requests/...` y pega `06_escena8_QuickQuote_FINAL.php`. Abre ambos en split."
+    indicacion: "VS CODE: Señala `QuickQuoteRequest.php` (propiedades, `$map`, `rules`) y luego `onCalculateQuote(QuickQuoteRequest $request)`."
+    pausa_extra: 2.0
+    texto: "Ahora mira qué limpio queda onCalculateQuote en nuestra pantalla: solo inyectamos QuickQuoteRequest. Si el monto viene vacío o es menor o igual a cero, USIM frena la ejecución, marca el error automáticamente en input_amount y muestra el toast de error, sin escribir ni un if en la Screen."
+
+  - id: e8_explain_logic
+    escena: "Escena 8 — Eventos y UIRequest"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `$request->amount`, `$request->vip`, `$this->lbl_summary` y `onResetQuote()`."
+    pausa_extra: 1.5
+    texto: "Si los datos son válidos, amount ya llega como float y vip como booleano. Calculamos el quince por ciento de descuento, actualizamos lbl_summary y mostramos el toast de éxito. En onResetQuote devolvemos cada componente a su estado inicial y USIM envía al navegador solo los cambios mínimos."
+
+  - id: e8_browser_demo
+    escena: "Escena 8 — Eventos y UIRequest"
+    preparacion: 18
+    preparacion_texto: "Vuelve a levantar `./usim.sh` o `.\\usim.ps1` (~10s), cambia al navegador en `/sales/quick-quote` y pulsa 'R'."
+    indicacion: "NAVEGADOR: 1) Clic Calcular vacío (error). 2) Escribe 250 + VIP + Calcular ($212.50). 3) Clic Limpiar."
+    pausa_extra: 5.5
+    texto: "Volvemos a levantar el servidor y probamos en el navegador tras pulsar R: con el campo vacío el UIRequest muestra el error en el input y el toast rojo; con doscientos cincuenta y VIP activo calcula doscientos doce con cincuenta; y con Limpiar vuelve todo a cero."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 9 — CIERRE Y TIP FINAL (--undo)
+  # ----------------------------------------------------------------------------
+  - id: e9_undo_tip
+    escena: "Escena 9 — Cierre"
+    preparacion: 12
+    preparacion_texto: "En la terminal: detén `./usim.sh` / `.\\usim.ps1` con Ctrl+C y deja pegado `php artisan usim:screen --undo --dry-run`."
+    indicacion: "TERMINAL: Ejecuta `php artisan usim:screen --undo --dry-run` (solo vista previa)."
+    pausa_extra: 2.5
+    texto: "Y un último detalle muy práctico: si alguna vez generas una pantalla de prueba con request y quieres limpiarla, php artisan usim dos puntos screen guion guion undo guion guion dry run te muestra exactamente qué archivos revertirá, incluyendo el UIRequest y sus traducciones, protegiendo cualquier edición manual con verificación SHA doscientos cincuenta y seis."
+
+  - id: e9_outro
+    escena: "Escena 9 — Cierre"
+    preparacion: 18
+    preparacion_texto: "Vuelve a levantar `./usim.sh` o `.\\usim.ps1` (~10s) y cambia al navegador con `QuickQuote` lista (servirá también para el Hook)."
+    indicacion: "NAVEGADOR: Deja la pantalla QuickQuote terminada en primer plano."
+    pausa_extra: 1.5
+    texto: "Ya sabes crear pantallas declarativas, configurar grids en yámel, aprovechar los prefijos con i dieciocho ene auto, manejar eventos reactivos y encapsular validaciones con UIRequest. Si quieres que en el próximo video veamos cómo proyectar paneles en el Workbench con slots o comunicar pantallas con UsimEvent, déjalo en los comentarios. ¡Nos vemos en el próximo tutorial!"
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 1 (HOOK) — SE GRABA AL FINAL Y SE MUEVE AUTOMÁTICAMENTE AL INICIO (00:00)
+  # ----------------------------------------------------------------------------
+  - id: e1_hook_1
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 10
+    preparacion_texto: "GRABANDO HOOK AL FINAL (irá al inicio del video). En navegador: QuickQuote limpia en Español."
+    indicacion: "NAVEGADOR (HOOK): Escribe 250, activa Cliente VIP y pulsa Calcular."
+    pausa_extra: 2.0
+    texto: "Mira esta pantalla: un cotizador rápido con validación, cálculo reactivo en el servidor y cambio de idioma en vivo."
+
+  - id: e1_hook_2
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 0
+    indicacion: "NAVEGADOR (HOOK): Cambia el idioma de Español a Inglés en el menú y deja ver el cambio."
+    pausa_extra: 2.0
+    texto: "Lo mejor es que no escribimos ni una línea de JavaScript, ni una vista Blade, ni un controlador REST."
+
+  - id: e1_hook_3
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 0
+    indicacion: "NAVEGADOR (HOOK): Vuelve a Español (o deja la pantalla terminada en foco)."
+    pausa_extra: 1.0
+    texto: "En los próximos minutos vas a aprender a construirla paso a paso aprovechando el enfoque declarativo de USIM: arquitectura Layout-First, prefijos de componentes, internacionalización automática, eventos y validación con UIRequest. Empecemos."

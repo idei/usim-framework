@@ -1,0 +1,8 @@
+# Artefactos generados localmente (no trackeados por git)
+output/
+.tts_cache_guia/
+.env
+*.mp4
+*.mkv
+*.wav
+timeline.json

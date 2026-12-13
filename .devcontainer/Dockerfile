@@ -52,6 +52,10 @@ RUN node --version && npm --version
 # Instalar Mailpit (servidor SMTP local para desarrollo)
 RUN curl -sL https://raw.githubusercontent.com/axllent/mailpit/develop/install.sh | bash
 
+# Instalar Python 3, pip, dependencias de Python y ffmpeg
+RUN apt-get install -y python3 python3-pip ffmpeg && \
+    pip install --no-cache-dir google-genai pyyaml pillow
+
 # Limpieza
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 
