@@ -675,7 +675,14 @@ def main() -> None:
     cache_dir = out_dir / ".tts_cache_guia"
     for d in (out_dir, scenes_dir, tomas_dir, cache_dir):
         d.mkdir(parents=True, exist_ok=True)
-    slides_dir = (args.slides_dir or (yaml_path.parent / "slides")).resolve()
+    if args.slides_dir:
+        slides_dir = args.slides_dir.resolve()
+    else:
+        slide_candidates = [
+            (yaml_path.parent / "slides").resolve(),
+            (out_dir / "slides").resolve(),
+        ]
+        slides_dir = next((c for c in slide_candidates if c.exists()), slide_candidates[0])
 
     default_client = genai.Client(api_key=api_key)
     tts_client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1alpha"))

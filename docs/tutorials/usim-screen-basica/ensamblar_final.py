@@ -277,7 +277,14 @@ def main() -> None:
         scenes = all_scenes
 
     tomas_dir = (args.tomas_dir or (timeline_path.parent / timeline.get("tomas_dir", "tomas"))).resolve()
-    slides_dir = (args.slides_dir or (Path(__file__).resolve().parent / "slides")).resolve()
+    if args.slides_dir:
+        slides_dir = args.slides_dir.resolve()
+    else:
+        candidates = [
+            (Path(__file__).resolve().parent / "slides").resolve(),
+            (timeline_path.parent / "slides").resolve(),
+        ]
+        slides_dir = next((c for c in candidates if c.exists()), candidates[0])
     if args.output:
         output_path = args.output.resolve()
     elif selected_takes:
@@ -365,13 +372,17 @@ def main() -> None:
         print(f"[Info] Resolución objetivo: {target_w}x{target_h} | Tomas encontradas: {len(resolved_takes)}")
 
         active_slides: list[tuple[int, float, float, Path]] = []
-        if not args.no_slides and slides_dir.exists():
-            for slide_num, start, end in slide_intervals:
-                img_path = slides_dir / f"slide_{slide_num}.png"
-                if img_path.exists():
-                    active_slides.append((slide_num, start, end, img_path))
-                else:
-                    print(f"       [Aviso] Falta '{img_path.name}'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
+        if not args.no_slides:
+            if not slides_dir.exists():
+                print(f"       [Aviso] No se encontró carpeta de slides (busqué en 'slides/' y '{timeline_path.parent.name}/slides/').")
+            else:
+                print(f"[Info] Usando slides desde: {slides_dir}")
+                for slide_num, start, end in slide_intervals:
+                    img_path = slides_dir / f"slide_{slide_num}.png"
+                    if img_path.exists():
+                        active_slides.append((slide_num, start, end, img_path))
+                    else:
+                        print(f"       [Aviso] Falta '{img_path.name}'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
 
         ffmpeg_inputs: list[str] = []
         filter_parts: list[str] = []
