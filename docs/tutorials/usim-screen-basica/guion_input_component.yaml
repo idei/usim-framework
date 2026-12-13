@@ -1,0 +1,250 @@
+# ==============================================================================
+# GUIÓN DECLARATIVO PARA TUTORIAL DE YOUTUBE (USIM — Componente Input + UIRequest)
+# ==============================================================================
+# Orden de grabación:
+#   1. Arrancas con el repo LIMPIO (sin Account/DeveloperProfile creado).
+#   2. Antes de cada bloque con `preparacion > 0`, el video guía te da un margen
+#      cómodo en color MORADO ("PREPARACIÓN — SE RECORTA DEL VIDEO FINAL")
+#      con beep en 3-2-1 para abrir archivos, copiar snippets o levantar servidor.
+#   3. Al FINAL, cuando DeveloperProfile ya está 100% terminada en el navegador,
+#      grabas los bloques del HOOK (`mover_al_inicio: true`).
+#   4. `ensamblar_final.py` RECORTA las preparaciones, MUEVE el Hook al 00:00,
+#      incrusta las slides PNG de `output/slides/input_component/` y sincroniza el audio.
+# ==============================================================================
+
+slug: "input_component"
+titulo: "Componente Input en USIM — Atributos, Eventos Reactivos, UIRequest, Layouts, i18n y Autenticación"
+voz_defecto: "Charon"
+briefing_inicial_segundos: 15
+resolucion_guia: "1280x720"
+
+bloques:
+  # ----------------------------------------------------------------------------
+  # ESCENA 2 — SCAFFOLDING AUTENTICADO EN UN SOLO COMANDO
+  # ----------------------------------------------------------------------------
+  - id: e2_intro_scaffold
+    escena: "Escena 2 — Scaffolding autenticado"
+    preparacion: 10
+    preparacion_texto: "Abre una terminal limpia en la raíz del proyecto y ten a mano 01_comandos_terminal.sh."
+    indicacion: "TERMINAL: Muestra la terminal limpia y pega el comando con --dry-run (sin dar Enter aún)."
+    pausa_extra: 1.0
+    texto: "Vamos a construir una pantalla real de Perfil de Desarrollador que solo pueden abrir usuarios autenticados. Con USIM podemos generar toda la estructura base en un solo comando."
+
+  - id: e2_slide_1
+    escena: "Escena 2 — Scaffolding autenticado"
+    slide: 1
+    preparacion: 0
+    indicacion: "SLIDE 1 EN VIDEO FINAL — Deja listo en la terminal el comando con --dry-run."
+    pausa_extra: 1.2
+    texto: "Al pasar guion guion visibility igual a authenticated, guion guion request, guion guion i dieciocho ene y guion guion discover, USIM prepara siete archivos listos para trabajar: la pantalla, su yámel de layout, el UIRequest y los diccionarios en español e inglés."
+
+  - id: e2_run_dry_and_create
+    escena: "Escena 2 — Scaffolding autenticado"
+    preparacion: 10
+    preparacion_texto: "Deja listo el comando con --dry-run y luego ten a mano el mismo comando sin --dry-run."
+    indicacion: "TERMINAL: Ejecuta primero con --dry-run, señala los 7 archivos y luego ejecútalo sin --dry-run."
+    pausa_extra: 3.5
+    texto: "Primero verificamos con dry run que todo coincide con lo esperado. Ahora lo ejecutamos sin dry run para crear los siete archivos y registrar automáticamente la ruta account barra developer guion profile."
+
+  - id: e2_start_server
+    escena: "Escena 2 — Scaffolding autenticado"
+    preparacion: 15
+    preparacion_texto: "Ejecuta `./usim.sh` (Linux/Mac) o `.\\usim.ps1` (Windows) y espera ~10s a que levante el servidor."
+    indicacion: "TERMINAL: Muestra el servidor levantado con `./usim.sh` o `.\\usim.ps1`."
+    pausa_extra: 1.5
+    texto: "Levantamos el servidor local con punto barra usim punto sh en Linux o Mac, o punto barra invertida usim punto ps1 en Windows."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 3 — VISIBILIDAD AUTENTICADA EN ACCIÓN
+  # ----------------------------------------------------------------------------
+  - id: e3_show_visibility
+    escena: "Escena 3 — Pantalla autenticada"
+    preparacion: 10
+    preparacion_texto: "Abre `app/UI/Screens/Account/DeveloperProfile.php` en VS Code."
+    indicacion: "VS CODE: Señala `public static Visibility $visibility = Visibility::AUTHENTICATED;`."
+    pausa_extra: 1.5
+    texto: "Si abrimos DeveloperProfile punto PHP, veremos que la propiedad estática visibility quedó configurada como Visibility dos puntos dos puntos AUTHENTICATED. Con esa sola línea, USIM protege la ruta y controla la visibilidad en el menú."
+
+  - id: e3_slide_2
+    escena: "Escena 3 — Pantalla autenticada"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 EN VIDEO FINAL — Abre el navegador SIN sesión iniciada listo para ir a /account/developer-profile."
+    pausa_extra: 1.2
+    texto: "En USIM existen tres niveles de visibilidad: PUBLIC para acceso libre, AUTHENTICATED para usuarios con sesión activa, y GUEST para pantallas exclusivas de visitantes como inicio de sesión o registro."
+
+  - id: e3_browser_auth_demo
+    escena: "Escena 3 — Pantalla autenticada"
+    preparacion: 10
+    preparacion_texto: "En el navegador (sin sesión), ten lista la URL `/account/developer-profile` y tus credenciales de prueba."
+    indicacion: "NAVEGADOR: Intenta abrir `/account/developer-profile` sin login (bloqueo/redirección), inicia sesión y vuelve a entrar."
+    pausa_extra: 4.5
+    texto: "Si intentamos abrir account barra developer guion profile sin iniciar sesión, USIM impide el acceso automáticamente. En cuanto iniciamos sesión con nuestra cuenta, la pantalla carga sin escribir ni un middleware manual."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 4 — CATÁLOGO DE ATRIBUTOS DE INPUT, LAYOUT GRID E i18n: auto
+  # ----------------------------------------------------------------------------
+  - id: e4_attributes_intro
+    escena: "Escena 4 — Atributos de Input y Layout"
+    preparacion: 8
+    preparacion_texto: "Vuelve a VS Code y ten abiertos `DeveloperProfile.php` y `developer-profile.layout.yaml` en split."
+    indicacion: "VS CODE: Muestra el split vacío listo para pegar el layout del formulario."
+    pausa_extra: 1.0
+    texto: "Ahora exploremos casi todo lo que ofrece el componente Input de USIM organizando sus atributos en cuatro grupos claros."
+
+  - id: e4_slide_3
+    escena: "Escena 4 — Atributos de Input y Layout"
+    slide: 3
+    preparacion: 0
+    indicacion: "SLIDE 3 EN VIDEO FINAL — Aprovecha para preparar `02_escena4_developer-profile.layout.yaml` y `03_escena4_DeveloperProfile.php`."
+    pausa_extra: 1.5
+    texto: "Primero, tipos HTML cinco como text, email, url, number, date, color y password. Segundo, restricciones y experiencia de usuario como required, disabled, autofocus, autocomplete, min_length, max_length, min, max, step y pattern. Tercero, ayuda contextual con help_text y estado de error. Y cuarto, eventos reactivos con on_input, debounce, on_change y on_enter."
+
+  - id: e4_paste_layout_and_php
+    escena: "Escena 4 — Atributos de Input y Layout"
+    preparacion: 16
+    preparacion_texto: "Pega `02_escena4_developer-profile.layout.yaml`, `03_escena4_DeveloperProfile.php` y copia `lang/{es,en}/screens/account/developer_profile.php`. Guarda todo."
+    indicacion: "VS CODE: Recorre el YAML señalando `cols: [1fr, 1fr]`, `default_span: 2`, `span: 1`, `i18n: auto` y los atributos de cada input."
+    pausa_extra: 2.5
+    texto: "En el archivo layout punto yámel definimos una tarjeta centrada con un grid de dos columnas iguales y default_span igual a dos. Los campos amplios como nombre completo y correo ocupan todo el ancho, mientras que pares como tarifa por hora con fecha de nacimiento, o color con PIN de API, usan span igual a uno para alinearse lado a lado."
+
+  - id: e4_highlight_i18n_and_disabled
+    escena: "Escena 4 — Atributos de Input y Layout"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `input_account_id` (`disabled: true`), `i18n: auto` y el archivo `lang/es/screens/account/developer_profile.php`."
+    pausa_extra: 2.0
+    texto: "Fíjate en dos detalles clave: el código de cuenta está marcado como disabled y se rellena en postLoadUI con los datos del usuario autenticado. Además, gracias a i dieciocho ene auto, no escribimos ni una etiqueta, placeholder ni texto de ayuda en el yámel: USIM los hidrata automáticamente desde nuestros diccionarios en lang."
+
+  - id: e4_browser_reset_and_i18n
+    escena: "Escena 4 — Atributos de Input y Layout"
+    preparacion: 10
+    preparacion_texto: "Cambia al navegador en `/account/developer-profile` y ubica el cursor cerca del botón 'R' en la barra inferior."
+    indicacion: "NAVEGADOR: 1) Pulsa 'R' (Reset) para cargar el layout nuevo. 2) Pasa el cursor sobre un ícono '?' de help_text. 3) Cambia el idioma entre ES y EN."
+    pausa_extra: 4.5
+    texto: "En el navegador pulsamos el botón R de reset en la barra de estado para reconstruir la pantalla desde cero. Mira cómo cada campo muestra su asterisco de obligatorio, el ícono de interrogación con tooltip para help_text, el selector nativo de fecha y de color, y al cambiar entre español e inglés se traduce toda la pantalla al instante."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 5 — EVENTOS REACTIVOS: on_input, on_change Y on_enter
+  # ----------------------------------------------------------------------------
+  - id: e5_reactive_intro
+    escena: "Escena 5 — Eventos reactivos"
+    preparacion: 8
+    preparacion_texto: "Vuelve a VS Code con `DeveloperProfile.php` visible en los métodos `onPreviewHandle`, `onCheckHandle` y `onNormalizeWebsite`."
+    indicacion: "VS CODE: Muestra los tres manejadores de eventos reactivos en `DeveloperProfile.php`."
+    pausa_extra: 1.0
+    texto: "Un Input en USIM no solo envía datos al pulsar un botón: también puede reaccionar en tiempo real mientras escribes, al salir del campo o al presionar Enter."
+
+  - id: e5_slide_4
+    escena: "Escena 5 — Eventos reactivos"
+    slide: 4
+    preparacion: 0
+    indicacion: "SLIDE 4 EN VIDEO FINAL — Mantén `DeveloperProfile.php` visible al volver."
+    pausa_extra: 1.2
+    texto: "Usa on_input junto con debounce en milisegundos para vistas previas o búsquedas sin saturar el servidor; usa on_change para normalizar un valor cuando el usuario sale del campo; y on_enter para disparar una acción rápida al pulsar la tecla Enter."
+
+  - id: e5_code_walk_events
+    escena: "Escena 5 — Eventos reactivos"
+    preparacion: 0
+    indicacion: "VS CODE: Señala `onPreviewHandle`, `onCheckHandle` y `onNormalizeWebsite`."
+    pausa_extra: 2.0
+    texto: "En nuestro perfil, input_handle dispara preview_handle con un debounce de trescientos cincuenta milisegundos para actualizar la etiqueta de vista previa con arroba, y al pulsar Enter ejecuta check_handle. Por su parte, input_website usa on_change para anteponer https automáticamente si el usuario olvidó el protocolo."
+
+  - id: e5_browser_reactive_demo
+    escena: "Escena 5 — Eventos reactivos"
+    preparacion: 10
+    preparacion_texto: "Cambia al navegador en `/account/developer-profile`."
+    indicacion: "NAVEGADOR: 1) Escribe 'ana_dev' en Handle (muestra preview @ana_dev) y pulsa Enter (toast). 2) Escribe 'anadev.io' en Sitio Web y sal del campo (se completa https://anadev.io)."
+    pausa_extra: 5.0
+    texto: "Probémoslo en vivo: escribimos un alias y la vista previa se actualiza sola tras la pausa del debounce; pulsamos Enter y recibimos la verificación instantánea. Luego escribimos un dominio sin protocolo en Sitio Web, salimos del campo y el backend lo normaliza agregando https automáticamente."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 6 — VALIDACIÓN ENCAPSULADA CON UIRequest
+  # ----------------------------------------------------------------------------
+  - id: e6_uirequest_intro
+    escena: "Escena 6 — Validación con UIRequest"
+    preparacion: 8
+    preparacion_texto: "En la terminal: detén `./usim.sh` / `.\\usim.ps1` con Ctrl+C para editar el UIRequest con calma."
+    indicacion: "VS CODE: Abre `app/UI/Requests/Account/DeveloperProfileRequest.php`."
+    pausa_extra: 1.0
+    texto: "Aunque los atributos HTML como required o pattern ayudan al navegador, la validación real siempre debe vivir en el servidor. En USIM nunca validamos a mano dentro de la pantalla: usamos un UIRequest."
+
+  - id: e6_slide_5
+    escena: "Escena 6 — Validación con UIRequest"
+    slide: 5
+    preparacion: 0
+    indicacion: "SLIDE 5 EN VIDEO FINAL — Pega `04_escena6_DeveloperProfileRequest.php`, copia `lang/{es,en}/requests/account/developer_profile_request.php` y pega `05_escena6_DeveloperProfile_FINAL.php`."
+    pausa_extra: 1.5
+    texto: "El UIRequest conecta los campos visuales con propiedades limpias mediante el mapa, sanitiza los datos en prepareForValidation, aplica reglas estándar de Laravel y, si algo falla, pinta el error directamente sobre cada Input y dispara el toast automáticamente."
+
+  - id: e6_walk_request
+    escena: "Escena 6 — Validación con UIRequest"
+    preparacion: 14
+    preparacion_texto: "Verifica que pegaste `04_escena6_DeveloperProfileRequest.php`, las traducciones del request y `05_escena6_DeveloperProfile_FINAL.php`. Abre ambos PHP en split."
+    indicacion: "VS CODE: Señala en `DeveloperProfileRequest.php` las propiedades `public protected(set)`, `$map`, `prepareForValidation()`, `rules()` y `messages()`."
+    pausa_extra: 2.5
+    texto: "En DeveloperProfileRequest declaramos propiedades tipadas con public protected set, el arreglo map que vincula cada propiedad con su input en el yámel, y prepareForValidation para limpiar espacios y pasar el alias a minúsculas. Luego definimos las reglas en rules y los mensajes traducidos con t y clave relativa en messages."
+
+  - id: e6_walk_screen_handler
+    escena: "Escena 6 — Validación con UIRequest"
+    preparacion: 0
+    indicacion: "VS CODE: En el panel derecho (`DeveloperProfile.php`), señala `onSaveProfile(DeveloperProfileRequest $request)` y `onValidationFailed()`."
+    pausa_extra: 2.0
+    texto: "Ahora mira onSaveProfile en la pantalla: solo inyectamos DeveloperProfileRequest. Si la validación falla, USIM ni siquiera ejecuta este método, marca cada campo con su ícono de advertencia e invoca onValidationFailed para actualizar nuestro resumen en rojo. Si todo pasa, los datos llegan ya limpios y tipados."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 7 — DEMO COMPLETA EN EL NAVEGADOR
+  # ----------------------------------------------------------------------------
+  - id: e7_browser_full_demo
+    escena: "Escena 7 — Demo completa"
+    preparacion: 18
+    preparacion_texto: "Vuelve a levantar `./usim.sh` o `.\\usim.ps1` (~10s), abre `/account/developer-profile` en el navegador y pulsa 'R' (Reset)."
+    indicacion: "NAVEGADOR: 1) Pulsa Guardar con campos inválidos (pasa el cursor sobre un ícono ⚠️ para ver el tooltip). 2) Completa datos válidos y pulsa Guardar (resumen verde + toast). 3) Pulsa Limpiar."
+    pausa_extra: 5.5
+    texto: "Volvemos a levantar el servidor, pulsamos R en la barra de estado y hacemos la prueba completa. Al pulsar Guardar con campos vacíos o inválidos, cada Input con error se resalta en rojo y muestra su mensaje exacto en el tooltip de advertencia junto al toast. Ahora completamos el perfil con datos válidos, guardamos y vemos el resumen confirmado en verde; y con Limpiar todo vuelve a su estado inicial."
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 8 — RESUMEN Y CIERRE
+  # ----------------------------------------------------------------------------
+  - id: e8_slide_6
+    escena: "Escena 8 — Cierre"
+    slide: 6
+    preparacion: 0
+    indicacion: "SLIDE 6 EN VIDEO FINAL — Mantén el navegador con DeveloperProfile lista para el cierre y el Hook."
+    pausa_extra: 1.5
+    texto: "En resumen: usa el archivo layout punto yámel para el grid y los atributos del Input, i dieciocho ene auto para mantener tus vistas sin textos fijos, Visibility AUTHENTICATED para proteger la pantalla y UIRequest para validar sin ensuciar tu lógica."
+
+  - id: e8_outro
+    escena: "Escena 8 — Cierre"
+    preparacion: 8
+    preparacion_texto: "Deja el navegador en primer plano con `/account/developer-profile` limpia y lista (también la usarás en el Hook)."
+    indicacion: "NAVEGADOR: Muestra la pantalla DeveloperProfile terminada en primer plano."
+    pausa_extra: 1.5
+    texto: "Con esto ya dominas el componente Input de USIM de punta a punta. En la descripción te dejo el comando de scaffolding y los snippets del ejemplo. Si quieres que el próximo video cubra Select, Checkbox o Table con modelos de datos, cuéntamelo en los comentarios. ¡Nos vemos en el próximo tutorial!"
+
+  # ----------------------------------------------------------------------------
+  # ESCENA 1 (HOOK) — SE GRABA AL FINAL Y SE MUEVE AUTOMÁTICAMENTE AL INICIO (00:00)
+  # ----------------------------------------------------------------------------
+  - id: e1_hook_1
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 10
+    preparacion_texto: "Con `/account/developer-profile` terminada en el navegador, pulsa 'R' para dejarla limpia y lista."
+    indicacion: "NAVEGADOR: Pulsa Guardar vacío para mostrar los errores automáticos con tooltip ⚠️ en los inputs."
+    pausa_extra: 2.5
+    texto: "¿Cómo construyes en Laravel un formulario autenticado, multiidioma, reactivo y con validación automática por campo sin escribir ni una línea de JavaScript?"
+
+  - id: e1_hook_2
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 0
+    indicacion: "NAVEGADOR: Escribe en Handle (muestra preview en vivo), normaliza Sitio Web y cambia de ES a EN."
+    pausa_extra: 2.5
+    texto: "Hoy vamos a exprimir el componente Input de USIM construyendo un Perfil de Desarrollador con layout declarativo en yámel, eventos en vivo con debounce, traducción automática y validación encapsulada con UIRequest."
+
+  - id: e1_hook_3
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 0
+    indicacion: "NAVEGADOR: Completa y pulsa Guardar mostrando el resultado verde y el toast de confirmación."
+    pausa_extra: 1.5
+    texto: "Todo desde PHP y en pocos minutos. ¡Empecemos!"

@@ -14,7 +14,8 @@
 
 titulo: "Tu primera Screen en USIM — Layout declarativo, prefijos, i18n, eventos y UIRequest"
 voz_defecto: "Charon"
-briefing_inicial_segundos: 15
+voz_director: "Aoede"
+briefing_inicial_segundos: 22
 resolucion_guia: "1280x720"
 
 bloques:
@@ -43,7 +44,7 @@ bloques:
     preparacion_texto: "Pega en la terminal `php artisan usim:screen --help` (sin dar Enter aún)."
     indicacion: "TERMINAL: Da Enter a `php artisan usim:screen --help` y haz scroll suave por opciones y ejemplos."
     pausa_extra: 3.0
-    texto: "Ahora sí: el comando usim dos puntos screen es declarativo y Layout-First por defecto. Si ejecutamos php artisan usim dos puntos screen guion guion help, verás que incluye ejemplos listos para copiar y pegar. Para no memorizar todas las banderas de golpe, pensemos en sus opciones divididas en tres grupos."
+    texto: "Ahora sí: el comando usim dos puntos screen es declarativo y Layout-First por defecto. Si ejecutamos php artisan usim dos puntos screen con la opción help, verás que incluye ejemplos listos para copiar y pegar. Para no memorizar todas las banderas de golpe, pensemos en sus opciones divididas en tres grupos."
 
   - id: e2_slide_2_a
     escena: "Escena 2 — Actualización y opciones"
@@ -59,7 +60,7 @@ bloques:
     preparacion: 0
     indicacion: "SLIDE 2 EN VIDEO FINAL — Sigue la slide (bloque Extras productivos)."
     pausa_extra: 0.8
-    texto: "Segundo, extras de productividad: internacionalización con guion guion i dieciocho ene, validación con guion guion request, visibilidad, pruebas en Pest y autodescubrimiento."
+    texto: "Segundo, extras de productividad: internacionalización con la opción i dieciocho ene, validación con la opción request, visibilidad, pruebas en Pest y autodescubrimiento."
 
   - id: e2_slide_2_c
     escena: "Escena 2 — Actualización y opciones"
@@ -86,7 +87,7 @@ bloques:
     preparacion_texto: "Prepara el comando `php artisan usim:screen Sales/QuickQuote --discover` en la terminal."
     indicacion: "TERMINAL: Ejecuta `php artisan usim:screen Sales/QuickQuote --discover`."
     pausa_extra: 3.0
-    texto: "Ahora lo ejecutamos de verdad con guion guion discover para que USIM registre la pantalla automáticamente."
+    texto: "Ahora lo ejecutamos de verdad con la opción discover para que USIM registre la pantalla automáticamente."
 
   - id: e3_start_server
     escena: "Escena 3 — Crear la Screen básica"
@@ -174,7 +175,7 @@ bloques:
 
   - id: e6_edit_php_yaml
     escena: "Escena 6 — Componentes y prefijos"
-    preparacion: 14
+    preparacion: 18
     preparacion_texto: "Pega `02_escena6_QuickQuote.php` en QuickQuote.php y `03_escena6_quick-quote.layout.yaml` en el YAML. Guarda ambos."
     indicacion: "VS CODE: Señala las 4 propiedades en PHP y luego `cols: [1fr, 1fr]`, `default_span: 2` y `span: 1` en YAML."
     pausa_extra: 2.0
@@ -240,7 +241,7 @@ bloques:
     preparacion_texto: "En la terminal: detén `./usim.sh` / `.\\usim.ps1` con Ctrl+C y deja pegado `php artisan usim:request Sales/QuickQuoteRequest --i18n`."
     indicacion: "TERMINAL: Ejecuta `php artisan usim:request Sales/QuickQuoteRequest --i18n`."
     pausa_extra: 3.0
-    texto: "En lugar de ensuciar la pantalla con validaciones manuales sobre los parámetros, en USIM encapsulamos toda la validación en un UIRequest. Podemos generarlo con php artisan usim dos puntos request, o desde el inicio pasando guion guion request a usim dos puntos screen."
+    texto: "En lugar de ensuciar la pantalla con validaciones manuales sobre los parámetros, en USIM encapsulamos toda la validación en un UIRequest. Podemos generarlo con php artisan usim dos puntos request, o desde el inicio pasando la opción request a usim dos puntos screen."
 
   - id: e8_slide_7
     escena: "Escena 8 — Eventos y UIRequest"
@@ -252,7 +253,7 @@ bloques:
 
   - id: e8_show_request_and_screen
     escena: "Escena 8 — Eventos y UIRequest"
-    preparacion: 16
+    preparacion: 22
     preparacion_texto: "Pega `05_escena8_QuickQuoteRequest.php`, copia `lang/{es,en}/requests/...` y pega `06_escena8_QuickQuote_FINAL.php`. Abre ambos en split."
     indicacion: "VS CODE: Señala `QuickQuoteRequest.php` (propiedades, `$map`, `rules`) y luego `onCalculateQuote(QuickQuoteRequest $request)`."
     pausa_extra: 2.0
@@ -282,7 +283,7 @@ bloques:
     preparacion_texto: "En la terminal: detén `./usim.sh` / `.\\usim.ps1` con Ctrl+C y deja pegado `php artisan usim:screen --undo --dry-run`."
     indicacion: "TERMINAL: Ejecuta `php artisan usim:screen --undo --dry-run` (solo vista previa)."
     pausa_extra: 2.5
-    texto: "Y un último detalle muy práctico: si alguna vez generas una pantalla de prueba con request y quieres limpiarla, php artisan usim dos puntos screen guion guion undo guion guion dry run te muestra exactamente qué archivos revertirá, incluyendo el UIRequest y sus traducciones, protegiendo cualquier edición manual con verificación SHA doscientos cincuenta y seis."
+    texto: "Y un último detalle muy práctico: si alguna vez generas una pantalla de prueba con la opción request y quieres limpiarla, php artisan usim dos puntos screen con las opciones undo y dry run te muestra exactamente qué archivos revertirá, incluyendo el UIRequest y sus traducciones, protegiendo cualquier edición manual con verificación SHA doscientos cincuenta y seis."
 
   - id: e9_outro
     escena: "Escena 9 — Cierre"

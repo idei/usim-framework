@@ -37,7 +37,8 @@ Debe seguir exactamente este esquema compatible con `generar_guia.py`:
 slug: "<slug>"
 titulo: "<Título del tutorial>"
 voz_defecto: "Charon"
-briefing_inicial_segundos: 15
+voz_director: "Aoede"
+briefing_inicial_segundos: 22
 resolucion_guia: "1280x720"
 
 bloques:
@@ -54,8 +55,8 @@ bloques:
 
 **Reglas obligatorias del YAML:**
 - **Hook al final:** Coloca los 2–3 bloques del **Hook inicial** al **FINAL** del YAML bajo `escena: "HOOK (Se moverá al 00:00)"` con `mover_al_inicio: true`, así grabo el resultado terminado sin construir el proyecto dos veces.
-- **Redacción TTS-friendly:** Escribe términos técnicos de forma que `Charon` los pronuncie natural en español (ej. `yámel` en vez de `YAML`, `i dieciocho ene` en vez de `i18n`, `guion guion` para flags `--`).
-- **Tiempos cómodos:** Incluye `preparacion` (10–18s) en cambios internos dentro de una misma escena que requieran detener/levantar servidor o pegar código, y `pausa_extra` realista (1.5–5.5s) para demos visuales.
+- **Redacción TTS-friendly:** Escribe términos técnicos de forma que `Charon` los pronuncie natural en español (ej. `yámel` en vez de `YAML`, `i dieciocho ene` en vez de `i18n`). **NUNCA digas "guion guion" para banderas CLI**: di siempre **"la opción ..."** (por ejemplo, `"con la opción i dieciocho ene"`, `"con la opción discover"`, `"con las opciones undo y dry run"`).
+- **Tiempos cómodos + voz de director:** El pipeline usa una segunda voz pausada (`voz_director: "Aoede"` a velocidad `0.90x`) para leer en voz alta las indicaciones de `preparacion_texto` (solo en el video guía, nunca en el video final), y garantiza al menos 8 segundos libres después de terminar de hablar. Usa `preparacion` generosa (15–22s) en pasos con snippets, ventanas en split o reinicio de servidor, y `pausa_extra` realista (1.5–5.5s) para demos visuales.
 - **Slides estratégicas:** Usa `slide: 1`, `slide: 2`, … en los momentos conceptuales clave (arquitectura, tablas comparativas, flujos, comandos importantes).
 
 #### 2. Archivo `prompt-slides-<slug>.md`

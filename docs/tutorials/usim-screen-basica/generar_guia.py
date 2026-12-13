@@ -127,19 +127,81 @@ def make_sync_chime_frames(freqs: tuple[float, float, float], volume: float = 0.
     return b"".join(parts)
 
 
-def build_briefing_wav(out_wav: Path, seconds: int) -> None:
-    """Construye `seconds` segundos de silencio terminando exactamente con la marca acústica de inicio."""
+def build_briefing_wav(out_wav: Path, seconds: int, voice_wav: Path | None = None) -> int:
+    """
+    Construye el audio del briefing inicial:
+      - Opcionalmente reproduce primero `voice_wav` (voz pausada del director indicando qué preparar).
+      - Deja al menos 8 segundos libres después de la voz para preparar con calma.
+      - Termina exactamente con la marca acústica ascendente (C6 -> E6 -> G6).
+    Devuelve la duración entera final en segundos.
+    """
     chime = make_sync_chime_frames(SYNC_START_FREQS)
     chime_samples = len(chime) // 2
-    total_samples = max(chime_samples, int(round(seconds * SAMPLE_RATE)))
-    lead_silence = total_samples - chime_samples
+
+    voice_frames = b""
+    voice_samples = 0
+    if voice_wav and voice_wav.exists() and voice_wav.stat().st_size > 44:
+        with wave.open(str(voice_wav), "rb") as vf:
+            voice_frames = vf.readframes(vf.getnframes())
+            voice_samples = vf.getnframes()
+
+    min_needed_s = math.ceil((voice_samples / float(SAMPLE_RATE)) + 8.0 + SYNC_TOTAL_DUR) if voice_samples > 0 else seconds
+    final_seconds = max(seconds, min_needed_s)
+    total_samples = max(chime_samples + voice_samples, int(round(final_seconds * SAMPLE_RATE)))
+    mid_silence = max(0, total_samples - voice_samples - chime_samples)
+
     with wave.open(str(out_wav), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(SAMPLE_RATE)
-        if lead_silence > 0:
-            wf.writeframes(b"\x00" * (lead_silence * 2))
+        if voice_frames:
+            wf.writeframes(voice_frames)
+        if mid_silence > 0:
+            wf.writeframes(b"\x00" * (mid_silence * 2))
         wf.writeframes(chime)
+    return final_seconds
+
+
+def build_prep_wav_with_voice(out_wav: Path, seconds: int, voice_wav: Path | None = None, beep_last_n: int = 3) -> int:
+    """
+    Construye el audio de un bloque interno de PREPARACIÓN (morado):
+      - Reproduce la indicación con la voz pausada del director (si existe).
+      - Deja al menos 8s libres después de la voz para preparar con calma.
+      - Emite beeps suaves en los últimos 3 segundos (3-2-1).
+    Devuelve la duración entera final en segundos.
+    """
+    voice_frames = b""
+    voice_samples = 0
+    if voice_wav and voice_wav.exists() and voice_wav.stat().st_size > 44:
+        with wave.open(str(voice_wav), "rb") as vf:
+            voice_frames = vf.readframes(vf.getnframes())
+            voice_samples = vf.getnframes()
+
+    min_needed_s = math.ceil((voice_samples / float(SAMPLE_RATE)) + 8.0) if voice_samples > 0 else seconds
+    final_seconds = max(seconds, min_needed_s)
+
+    tail_buf = bytearray()
+    for sec in range(min(beep_last_n, final_seconds), 0, -1):
+        beep = make_beep_frames(0.12, 880.0 if sec > 1 else 1320.0)
+        tail_buf.extend(beep)
+        rem = SAMPLE_RATE - (len(beep) // 2)
+        if rem > 0:
+            tail_buf.extend(b"\x00" * (rem * 2))
+    tail_samples = len(tail_buf) // 2
+
+    total_samples = max(voice_samples + tail_samples, int(round(final_seconds * SAMPLE_RATE)))
+    mid_silence = max(0, total_samples - voice_samples - tail_samples)
+
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        if voice_frames:
+            wf.writeframes(voice_frames)
+        if mid_silence > 0:
+            wf.writeframes(b"\x00" * (mid_silence * 2))
+        wf.writeframes(bytes(tail_buf))
+    return final_seconds
 
 
 def build_end_chime_wav(out_wav: Path, tail_seconds: float = 1.0) -> float:
@@ -267,6 +329,7 @@ def synthesize_tts(
     text: str,
     raw_wav: Path,
     norm_wav: Path,
+    tempo: float = 1.0,
 ) -> None:
     speech_cfg = types.SpeechConfig(
         voice_config=types.VoiceConfig(
@@ -316,17 +379,16 @@ def synthesize_tts(
         raise RuntimeError(f"No se pudo sintetizar audio para '{clean_text[:50]}': {last_err}")
 
     save_audio_bytes(audio_bytes, raw_wav)
-    # Frame final durante la marca acústica de cierre (1s)
-    end_img = render_end_frame(width, height, take_label)
-    end_img.save(frames_dir / f"frame_{frame_idx:06d}.png")
 
-    run_ffmpeg([
+    ff_args = [
         "-i", str(raw_wav),
         "-ac", "1",
         "-ar", str(SAMPLE_RATE),
-        "-c:a", "pcm_s16le",
-        str(norm_wav),
-    ])
+    ]
+    if abs(tempo - 1.0) > 0.01:
+        ff_args.extend(["-filter:a", f"atempo={tempo:.3f}"])
+    ff_args.extend(["-c:a", "pcm_s16le", str(norm_wav)])
+    run_ffmpeg(ff_args)
 
 
 # ==============================================================================
@@ -517,6 +579,7 @@ def group_blocks_by_scene(blocks: list[dict[str, Any]]) -> list[tuple[str, list[
 def render_scene_video(
     scene_name: str,
     prep_hint: str,
+    briefing_voice_wav: Path | None,
     scene_events: list[dict[str, Any]],
     scene_audio_items: list[tuple[Path, float]],
     scene_guide_duration: float,
@@ -527,7 +590,7 @@ def render_scene_video(
     slides_dir: Path,
     out_mp4: Path,
     tmp_dir: Path,
-) -> None:
+) -> int:
     scene_dir = tmp_dir / f"scene_{take_label}"
     frames_dir = scene_dir / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
@@ -535,17 +598,17 @@ def render_scene_video(
     guide_audio_wav = scene_dir / "guide_audio.wav"
     brief_wav = scene_dir / "briefing.wav"
     end_wav = scene_dir / "end_chime.wav"
-    build_briefing_wav(brief_wav, max(1, briefing_s))
+    actual_briefing_s = build_briefing_wav(brief_wav, max(1, briefing_s), voice_wav=briefing_voice_wav)
     end_dur = build_end_chime_wav(end_wav, tail_seconds=1.0)
 
     concat_wavs_with_padding(
-        [(brief_wav, float(max(1, briefing_s))), *scene_audio_items, (end_wav, end_dur)],
+        [(brief_wav, float(actual_briefing_s)), *scene_audio_items, (end_wav, end_dur)],
         guide_audio_wav,
     )
 
     frame_idx = 0
-    for sec in range(max(1, briefing_s), 0, -1):
-        img = render_briefing_frame(width, height, sec, max(1, briefing_s), take_label, scene_name, prep_hint)
+    for sec in range(actual_briefing_s, 0, -1):
+        img = render_briefing_frame(width, height, sec, actual_briefing_s, take_label, scene_name, prep_hint)
         img.save(frames_dir / f"frame_{frame_idx:06d}.png")
         frame_idx += 1
 
@@ -627,6 +690,7 @@ def render_scene_video(
         "-shortest",
         str(out_mp4),
     ])
+    return actual_briefing_s
 
 
 # ==============================================================================
@@ -635,7 +699,9 @@ def render_scene_video(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Genera 1 video guía corto por escena + audio_final.wav + timeline.json.")
     parser.add_argument("guion_yaml", type=Path, help="Ruta al archivo guion.yaml")
-    parser.add_argument("--voice", default=None, help="Voz de Gemini TTS (por defecto Charon)")
+    parser.add_argument("--voice", default=None, help="Voz principal del tutorial (por defecto Charon)")
+    parser.add_argument("--director-voice", default=None, help="Voz pausada que lee las indicaciones de preparación (por defecto Aoede)")
+    parser.add_argument("--no-director-voice", action="store_true", help="Desactiva la voz hablada en los bloques de preparación")
     parser.add_argument("--slug", default=None, help="Slug del tutorial (ej. screen_basica -> output/escenas/<slug>, output/tomas/<slug>, output/slides/<slug>)")
     parser.add_argument("--api-key", default=None, help="API Key de Gemini (opcional; usa GEMINI_API_KEY o .env)")
     parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png, slide_2.png, etc.")
@@ -666,7 +732,12 @@ def main() -> None:
         sys.exit("El YAML no contiene 'bloques'.")
 
     voice_name: str = args.voice or spec.get("voz_defecto") or "Charon"
-    briefing_s: int = int(args.briefing if args.briefing is not None else spec.get("briefing_inicial_segundos", 15))
+    director_voice: str | None = (
+        None
+        if args.no_director_voice
+        else (args.director_voice or spec.get("voz_director") or "Aoede")
+    )
+    briefing_s: int = int(args.briefing if args.briefing is not None else spec.get("briefing_inicial_segundos", 22))
     res_str: str = str(spec.get("resolucion_guia", "1280x720"))
     width, height = (int(x) for x in res_str.lower().split("x"))
 
@@ -695,7 +766,28 @@ def main() -> None:
     tts_model = resolve_tts_model(default_client)
 
     scene_groups = group_blocks_by_scene(blocks)
-    print(f"[1/3] Sintetizando {len(blocks)} bloques agrupados en {len(scene_groups)} escenas (voz: {voice_name})...")
+    dir_info = f" | director: {director_voice} (0.90x)" if director_voice else " | director: desactivado"
+    print(f"[1/3] Sintetizando {len(blocks)} bloques agrupados en {len(scene_groups)} escenas (voz: {voice_name}{dir_info})...")
+
+    def get_director_wav(label: str, spoken_text: str, tmp_dir_local: Path) -> Path | None:
+        if not director_voice or not spoken_text.strip():
+            return None
+        clean_dir = re.sub(r"[`*_]", "", spoken_text.strip())
+        d_hash = hashlib.sha1(f"dir:{tts_model}:{director_voice}:0.90:{clean_dir}".encode("utf-8")).hexdigest()[:12]
+        d_wav = cache_dir / f"dir_{label}_{d_hash}.wav"
+        if not (d_wav.exists() and d_wav.stat().st_size > 44):
+            print(f"      [Director:{director_voice}] {label}: {clean_dir[:50]}...")
+            synthesize_tts(
+                default_client,
+                tts_client,
+                tts_model,
+                director_voice,
+                clean_dir,
+                tmp_dir_local / f"raw_dir_{label}.wav",
+                d_wav,
+                tempo=0.90,
+            )
+        return d_wav
 
     scenes_meta: list[dict[str, Any]] = []
 
@@ -727,10 +819,15 @@ def main() -> None:
 
                 if prep_s > 0:
                     prep_wav = tmp_dir / f"prep_{global_blk_idx:04d}.wav"
-                    build_countdown_wav(prep_wav, prep_s, beep_last_n=3)
+                    dir_prep_wav = get_director_wav(
+                        f"prep_{blk_id}",
+                        f"Preparación. {prep_text}",
+                        tmp_dir,
+                    )
+                    actual_prep_s = build_prep_wav_with_voice(prep_wav, prep_s, voice_wav=dir_prep_wav, beep_last_n=3)
                     p_start = scene_cursor
-                    scene_cursor += float(prep_s)
-                    scene_audio_items.append((prep_wav, float(prep_s)))
+                    scene_cursor += float(actual_prep_s)
+                    scene_audio_items.append((prep_wav, float(actual_prep_s)))
                     scene_events.append({
                         "kind": "prep",
                         "id": f"{blk_id}_prep",
@@ -738,7 +835,7 @@ def main() -> None:
                         "main_text": prep_text,
                         "next_text": str(blk.get("indicacion", "")),
                         "start": p_start,
-                        "duration": float(prep_s),
+                        "duration": float(actual_prep_s),
                         "slide": int(slide_num) if slide_num is not None else None,
                     })
 
@@ -785,11 +882,17 @@ def main() -> None:
                 })
 
             first_prep_hint = str(scene_blocks[0].get("preparacion_texto") or scene_blocks[0].get("indicacion", "")).strip()
+            briefing_dir_wav = get_director_wav(
+                f"brief_{take_num}",
+                f"Toma {int(take_num)}. Prepara lo siguiente: {first_prep_hint}",
+                tmp_dir,
+            )
             out_scene_mp4 = scenes_dir / guide_filename
-            print(f"[2/3] Renderizando toma {take_num}/{len(scene_groups)}: {guide_filename} ({briefing_s}s briefing + {format_mmss(scene_cursor)})...")
-            render_scene_video(
+            print(f"[2/3] Renderizando toma {take_num}/{len(scene_groups)}: {guide_filename}...")
+            actual_brief_s = render_scene_video(
                 scene_name=scene_name,
                 prep_hint=first_prep_hint,
+                briefing_voice_wav=briefing_dir_wav,
                 scene_events=scene_events,
                 scene_audio_items=scene_audio_items,
                 scene_guide_duration=scene_cursor,
@@ -801,6 +904,7 @@ def main() -> None:
                 out_mp4=out_scene_mp4,
                 tmp_dir=tmp_dir,
             )
+            print(f"      -> {guide_filename} listo ({actual_brief_s}s briefing + {format_mmss(scene_cursor)} toma).")
 
             scenes_meta.append({
                 "take": take_num,
