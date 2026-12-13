@@ -246,6 +246,7 @@ def main() -> None:
     parser.add_argument("--end-trim", type=float, default=0.0, help="Fallback manual de recorte final si no se detecta marca de fin")
     parser.add_argument("--no-auto-sync", action="store_true", help="Desactiva la detección acústica y usa solo offsets manuales")
     parser.add_argument("--no-slides", action="store_true", help="No incrustar slides aunque exista slides/")
+    parser.add_argument("--fade", type=float, default=0.45, help="Duración en segundos del fade-in / fade-out de cada slide (0 para corte seco)")
     parser.add_argument("--output", type=Path, default=None, help="Ruta del video final (.mp4)")
     args = parser.parse_args()
 
@@ -473,12 +474,28 @@ def main() -> None:
             in_idx = audio_input_idx + 1 + s_idx
             scaled_lbl = f"s{s_idx}"
             out_lbl = f"v{s_idx + 1}"
+            slide_dur = max(0.1, end - start)
+            fade_d = min(max(0.0, float(args.fade)), slide_dur / 3.0)
+
+            fade_chain = ""
+            if fade_d > 0.01:
+                fade_out_st = max(0.0, slide_dur - fade_d)
+                fade_chain = (
+                    f",fade=t=in:st=0:d={fade_d:.3f}:alpha=1"
+                    f",fade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}:alpha=1"
+                )
+
+            # fps=30 + trim exacto + format=rgba + fade alpha elimina el flickering de 25fps vs 30fps
             filter_parts.append(
-                f"[{in_idx}:v]scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
-                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=#0F172A[{scaled_lbl}]"
+                f"[{in_idx}:v]fps=30,"
+                f"scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
+                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=#0F172A,setsar=1,"
+                f"format=rgba,trim=duration={slide_dur:.3f},setpts=PTS-STARTPTS"
+                f"{fade_chain},setpts=PTS+{start:.3f}/TB[{scaled_lbl}]"
             )
             filter_parts.append(
-                f"[{last_label}][{scaled_lbl}]overlay=0:0:shortest=0:enable='between(t,{start:.3f},{end:.3f})'[{out_lbl}]"
+                f"[{last_label}][{scaled_lbl}]overlay=0:0:eof_action=pass:format=yuv420:"
+                f"enable='between(t,{start:.3f},{end:.3f})'[{out_lbl}]"
             )
             last_label = out_lbl
 
