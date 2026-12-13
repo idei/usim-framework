@@ -509,7 +509,15 @@ slots:
 
 - **`grid:` raíz vs. `slots.main` / `slots.center`:** Puedes usar `grid:` en la raíz **o** declarar el contenido principal en `slots.main` / `slots.center` (declarar ambos simultáneamente lanza `InvalidArgumentException`).
 - **Sub-slots contextuales en `StatusBar`:** `status_bar` (alias de `status_bar_center`), `status_bar_left` y `status_bar_right` preservan siempre `unit_menu` y `btn_reset`. Cuando una `Screen` proyecta en `status_bar` / `status_bar_center`, `lbl_status_message` se oculta automáticamente y vuelve a mostrarse al limpiar o navegar fuera de la pantalla.
-- **Limpieza automática al navegar:** Al navegar `main` hacia otra `Screen`, los portales con `persist_on_navigate: false` (default) se limpian automáticamente, sus `Split` se colapsan y se restauran los tamaños por defecto del `AbstractLayout`.
+- **Limpieza automática al navegar (SPA y URL directa):** Tanto al navegar `main` mediante `showInto()` como al abrir otra `Screen` directamente por URL en el navegador (`LayoutRenderCoordinator`), los portales y slots auxiliares con `persist_on_navigate: false` (default) se limpian automáticamente, sus `Split` se colapsan y se restauran los tamaños por defecto del `AbstractLayout`, evitando paneles vacíos residuales (como un `left_panel` abierto de una pantalla anterior).
+- **Botón de Reset configurable (`config/usim.php`):** El botón `btn_reset` (`R`, acción `reset_app`) se muestra a la derecha tanto en la barra de estado (`StatusBar` en `WorkbenchLayout`) como en la barra de menú superior (`Menu` en `MainLayout` / pantallas guest). Su disponibilidad se controla mediante `config('usim.reset_button')` (`UsimConfig::shouldShowResetButton()`):
+  ```php
+  'reset_button' => [
+      'enabled' => env('USIM_RESET_BUTTON_ENABLED', true),
+      'environments' => ['local', 'development', 'staging', 'testing'], // env: USIM_RESET_BUTTON_ENVIRONMENTS
+  ],
+  ```
+  Si `enabled` es `false` o el entorno activo (`APP_ENV`, p. ej. `production`) no está incluido en `environments`, el botón se omite y la acción `reset_app` se ignora.
 - **Modos de `fallback`:** `ignore` (default, seguro para `MainLayout` o `$layout = null`), `inline` / `inline_bottom` e `inline_top`.
 
 ### 12.3 Control desde PHP (`Screen`)

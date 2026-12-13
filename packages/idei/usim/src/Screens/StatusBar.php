@@ -14,6 +14,7 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Concerns\HandlesPackageShellActions;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
@@ -127,7 +128,7 @@ class StatusBar extends Screen
             ->layoutSlot('status_bar_right', [], null, false);
         $right->add($rightSlot);
 
-        if (! app()->isProduction()) {
+        if (UsimConfig::shouldShowResetButton()) {
             $resetBtn = UI::button('btn_reset')
                 ->label('R')
                 ->style('danger')
@@ -172,7 +173,7 @@ class StatusBar extends Screen
      */
     public function onResetApp(array $params): void
     {
-        if (app()->isProduction()) {
+        if (! UsimConfig::shouldShowResetButton()) {
             return;
         }
 

@@ -518,6 +518,26 @@ return [
 
     /*
      |--------------------------------------------------------------------------
+     | Reset Button
+     |--------------------------------------------------------------------------
+     | Controla la visibilidad y disponibilidad del botón de Reset (R) en el shell
+     | (barra de menú superior en pantallas guest y barra de estado en Workbench).
+     |
+     | - `enabled`: habilita o deshabilita globalmente el botón de Reset.
+     | - `environments`: lista de entornos (APP_ENV) en los que está permitido
+     |   mostrar el botón (ej. ['local', 'development', 'staging', 'testing']).
+     |   En 'production' permanece deshabilitado salvo que se incluya explícitamente.
+     */
+    'reset_button' => [
+        'enabled' => env('USIM_RESET_BUTTON_ENABLED', true),
+        'environments' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('USIM_RESET_BUTTON_ENVIRONMENTS', 'local,development,staging,testing'))
+        ))),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
      | Headless Mode
      |--------------------------------------------------------------------------
      | Cuando está activado (true), USIM no sirve vistas HTML desde el catch-all

@@ -1127,3 +1127,118 @@ it('handles POST /api/ui-event actions on built-in SidebarMenu and StatusBar acr
         config()->set('usim.default_status_bar_screen', StatusBar::class);
     }
 });
+
+it('collapses non-persistent left_panel portal when opening another screen directly via URL without leaving an empty panel', function () {
+    /** @var TestCase $this */
+    $user = User::factory()->create(['name' => 'Direct Nav Tester']);
+    $this->actingAs($user);
+    $clientId = 'direct-nav-left-panel-'.uniqid();
+
+    // 1. Open SlotProjectionDemo which projects a non-persistent portal into left_panel (open: true)
+    $demoResponse = $this->withCookie('ui_client_id', $clientId)
+        ->getJson(screenApiUrl(SlotProjectionDemo::class, ['reset' => true]));
+    $demoResponse->assertOk();
+
+    $demoSplitShell = findComponentByName($demoResponse->json(), 'split_shell');
+    expect($demoSplitShell)->not->toBeNull();
+    expect($demoSplitShell['collapsed_panel'] ?? null)->toBeNull();
+
+    // 2. Directly navigate via URL (without ?reset=true) to Home (which has no left_panel portal)
+    $homeResponse = $this->withCookie('ui_client_id', $clientId)
+        ->getJson(screenApiUrl(Home::class));
+    $homeResponse->assertOk();
+
+    $homeSplitShell = findComponentByName($homeResponse->json(), 'split_shell');
+    expect($homeSplitShell)->not->toBeNull();
+    expect($homeSplitShell['collapsed_panel'] ?? null)->toBe('first');
+});
+
+it('renders reset button in guest top menu bar and respects config/usim.php reset_button and environment', function () {
+    /** @var TestCase $this */
+    Auth::logout();
+
+    $originalConfig = config('usim.reset_button');
+    $originalEnv = $this->app['env'];
+
+    try {
+        // 1. Default config in testing environment: guest Menu includes btn_reset on the right and handles reset_app
+        $guestResponse = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $guestResponse->assertOk();
+        $payload = $guestResponse->json();
+
+        $rightSection = findComponentByName($payload, 'menu_right_section');
+        $resetBtn = findComponentByName($payload, 'btn_reset');
+        expect($rightSection)->not->toBeNull();
+        expect($resetBtn)->not->toBeNull();
+        expect($resetBtn['action'] ?? null)->toBe('reset_app');
+
+        $rightSectionId = null;
+        $resetBtnId = null;
+        foreach ($payload as $id => $node) {
+            if (! is_numeric($id) || ! is_array($node)) {
+                continue;
+            }
+            if (($node['name'] ?? null) === 'menu_right_section') {
+                $rightSectionId = (int) $id;
+            }
+            if (($node['name'] ?? null) === 'btn_reset') {
+                $resetBtnId = (int) $id;
+            }
+        }
+        expect($resetBtn['parent'] ?? null)->toBe($rightSectionId);
+
+        $clickResponse = $this->postJson('/api/ui-event', [
+            'component_id' => $resetBtnId,
+            'event' => 'click',
+            'action' => 'reset_app',
+            'parameters' => [],
+        ]);
+        $clickResponse->assertOk();
+        expect($clickResponse->json('redirect'))->toContain('reset=true');
+
+        // 2. Master toggle disabled in config/usim.php omits btn_reset in both guest Menu and authenticated StatusBar
+        config()->set('usim.reset_button', [
+            'enabled' => false,
+            'environments' => ['local', 'testing'],
+        ]);
+
+        $guestDisabled = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $guestDisabled->assertOk();
+        expect(findComponentByName($guestDisabled->json(), 'btn_reset'))->toBeNull();
+
+        $user = User::factory()->create(['name' => 'Reset Config User']);
+        $this->actingAs($user);
+
+        $authDisabled = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $authDisabled->assertOk();
+        expect(findComponentByName($authDisabled->json(), 'btn_reset'))->toBeNull();
+
+        // 3. Environment filter excludes current env ('testing') when only ['local'] is allowed
+        config()->set('usim.reset_button', [
+            'enabled' => true,
+            'environments' => ['local'],
+        ]);
+
+        Auth::logout();
+        $guestWrongEnv = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $guestWrongEnv->assertOk();
+        expect(findComponentByName($guestWrongEnv->json(), 'btn_reset'))->toBeNull();
+
+        $this->actingAs($user);
+        $authWrongEnv = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $authWrongEnv->assertOk();
+        expect(findComponentByName($authWrongEnv->json(), 'btn_reset'))->toBeNull();
+
+        // 4. Production environment omits btn_reset on guest Menu with default config
+        config()->set('usim.reset_button', $originalConfig);
+        $this->app['env'] = 'production';
+        Auth::logout();
+
+        $guestProd = $this->getJson(screenApiUrl(Home::class, ['reset' => true]));
+        $guestProd->assertOk();
+        expect(findComponentByName($guestProd->json(), 'btn_reset'))->toBeNull();
+    } finally {
+        $this->app['env'] = $originalEnv;
+        config()->set('usim.reset_button', $originalConfig);
+    }
+});

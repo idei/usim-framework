@@ -1113,6 +1113,7 @@ return [
 | `default_menu_screen` | Default Screen mounted into `top_menu` / `menu` slot (`MainLayout`) | `App\UI\Screens\Menu` |
 | `default_sidebar_menu_screen` | Default Screen mounted into `sidebar` slot (`WorkbenchLayout`) | `App\UI\Screens\SidebarMenu` |
 | `default_status_bar_screen` | Default Screen mounted into `status_bar` slot (`WorkbenchLayout`) | `App\UI\Screens\StatusBar` |
+| `reset_button` | Controls the shell Reset (`R`) button in `StatusBar` and guest top-bar `Menu` via `enabled` (bool) and `environments` (list of `APP_ENV` values) | `['enabled' => true, 'environments' => ['local', 'development', 'staging', 'testing']]` (override via `USIM_RESET_BUTTON_ENABLED` / `USIM_RESET_BUTTON_ENVIRONMENTS`) |
 | `screens_namespace` | PSR-4 namespace where screens live | `App\UI\Screens` |
 | `screens_path` | Filesystem path to scan for screens | `app/UI/Screens` |
 | `api_url` | Base URL for internal HTTP calls | `APP_URL` |

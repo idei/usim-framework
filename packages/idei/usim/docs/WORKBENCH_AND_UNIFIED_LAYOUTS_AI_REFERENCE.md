@@ -304,12 +304,14 @@ Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement 
 - **`SidebarSubmenuPanel` (Legacy / Optional Server-Driven Side Bar):**
   - Retained in `Idei\Usim\Screens\SidebarSubmenuPanel` for backwards compatibility if a custom screen explicitly opts into `->flyout(false)->onGroupClick('open_menu_group')`.
 
-### 7.2 `StatusBar` (`app/UI/Screens/StatusBar.php`)
-- Declares `public static ?string $layout = null;` and uses `HandlesShellActions`.
+### 7.2 `StatusBar` (`Idei\Usim\Screens\StatusBar`) & Top-Bar `Menu` (`App\UI\Screens\Menu`)
+- `StatusBar` declares `public static ?string $layout = null;` and uses `HandlesPackageShellActions` (served vendor-first from `vendor/idei/usim`, overridable via `App\UI\Screens\StatusBar`).
 - Structure (`.usim-statusbar-shell`, height `28px`):
   - **Left:** `unit_menu` (`position('top-left')->floating(true)`, styled as blue accent badge `.usim-statusbar-unit`), followed by contextual projection slot **`status_bar_left`** (`status_bar_left_slot`, `persist_on_navigate: false`). Hidden for guests and users without operational units. Switching units updates `UIStateManager::setActiveUnit()`, Spatie team ID, dispatches `UsimEvent('unit_changed')` (which refreshes `SidebarMenu`'s `NavTree`), and navigates to the role's `home_screen`.
   - **Center:** `lbl_status_message` (updated from any Screen via `UsimEvent('status_bar_message', ['text' => ...])`) and contextual projection slot **`status_bar_center`** (`status_bar_center_slot`, aliases `status_bar` / `status_bar_items`, `persist_on_navigate: false`). While a Screen projects components into `status_bar` / `status_bar_center`, `lbl_status_message` is automatically hidden (`visible: false`) and restored when cleared or upon navigation.
-  - **Right:** contextual projection slot **`status_bar_right`** (`status_bar_right_slot`, `persist_on_navigate: false`), followed by **`btn_reset`** (`action: 'reset_app'`), which is **only created when `!app()->isProduction()`** and always remains anchored on the far right.
+  - **Right:** contextual projection slot **`status_bar_right`** (`status_bar_right_slot`, `persist_on_navigate: false`), followed by **`btn_reset`** (`action: 'reset_app'`), which is **controlled by `UsimConfig::shouldShowResetButton()`** (`config('usim.reset_button')`: `enabled` master toggle + `environments` allowlist defaulting to `['local', 'development', 'staging', 'testing']`, env vars `USIM_RESET_BUTTON_ENABLED` and `USIM_RESET_BUTTON_ENVIRONMENTS`) and always remains anchored on the far right.
+- **Top-Bar `Menu` (`App\UI\Screens\Menu` / `stubs/screens/MenuStub.php.stub`, used by `MainLayout` / guest screens):**
+  - Also renders **`btn_reset`** (`action: 'reset_app'`, handler `onResetApp()`) at the far right of `menu_right_section` under the exact same `UsimConfig::shouldShowResetButton()` configuration and environment gate.
 
 ---
 
@@ -318,18 +320,19 @@ Menu providers (`MainMenu`, `DemosMenuProvider`, `AdminMenuProvider`) implement 
 1. **NEVER recreate `WorkbenchLayout` or `MainLayout` from scratch in a consuming app:** both layouts ship built into `idei/usim` (`Idei\Usim\Layout\WorkbenchLayout` + `workbench-layout.layout.yaml` and `Idei\Usim\Layout\MainLayout`), and `Screen::resolveLayoutClass()` resolves `'workbench'` and `'main'` automatically (preferring `App\UI\Layouts\*` when published and falling back to the package classes).
 2. **PREFER `php artisan usim:screen` before hand-coding new Screens (layout-first by default since v3.5.0):** run `php artisan usim:screen <Name> --layout=workbench --slots=... --visibility=authenticated --i18n --test --no-interaction` (or `--type=workspace|modal|kiosk`, `--dry-run`, `--undo`, `--help`, or `--show-command` in interactive mode) so the PHP class (`declare(strict_types=1);` + explicit `$layout`), sibling `.layout.yaml`, `i18n: auto` lang files, and Pest test follow vendor-first USIM conventions from the start (stubs publishable via `--tag=usim-screen-stubs`).
 3. **NEVER hardcode container IDs** (such as legacy `104921240`) in JS or tests. Always use `UIIdGenerator::generateFromName($layoutClass, $containerName)` in PHP tests and `data-layout-slot` / `slot_container_id` in JS.
-4. **NEVER add `#reset-btn` back to `app.blade.php`:** the dev reset control belongs exclusively in `StatusBar` (guarded by `!app()->isProduction()`), keeping standalone/kiosk screens and production builds clean.
-5. **NEVER target descendant `.ui-split-pane .ui-container` with `!important` resets in CSS:** only target direct children `.ui-split-pane > .ui-container`, otherwise embedded Screens lose their card borders, padding, gap, and `max-width`.
-6. **ALWAYS use `->floating(true)`** (or `right-*` / `top-*` positions) on `MenuDropdown` instances placed inside a `Split` pane or `StatusBar` so the popup portals to `document.body` and escapes `contain: paint`.
-7. **NEVER instantiate a layout for `$layout = null` screens** and never force shell screen event notifications in `UsimEventDispatcher` when a standalone screen (`$layout = null`) is active.
-8. **NEVER clear `status_bar_container` directly from a Screen:** always project into `status_bar` (`status_bar_center`), `status_bar_left`, or `status_bar_right` so `StatusBar`'s permanent `unit_menu` and dev `btn_reset` remain intact and `lbl_status_message` hides/restores automatically.
-9. **ALWAYS use `UIChangesCollector::patchComponent()`** when emitting incremental property deltas on components that may already have a full payload in the same request (e.g. `Split` collapse/size diffs or `lbl_status_message` visibility during initial render).
-10. **ALWAYS gate Workbench-panel-dependent screens on the `Screen` itself** (e.g. `RightPanelDemo::shouldShowInMenu()` / `SlotProjectionDemo::shouldShowInMenu()` returning `Auth::check()` when `guest_layout` uses `MainLayout`), and NEVER hardcode lists of folder screens in `MainMenu` or `DemosMenuProvider` — use `$menu->autoDiscover()`, `config/usim.php['navigation']`, and `$menu->extendGroup(...)` (see `NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md`).
-11. **ALWAYS sync published assets** after modifying files under `packages/idei/usim/resources/assets/`:
+4. **NEVER add `#reset-btn` back to `app.blade.php`:** the shell reset control belongs in `StatusBar` (Workbench) and top-bar `Menu` (guest/`MainLayout`), always gated by `UsimConfig::shouldShowResetButton()` (`config('usim.reset_button')`), keeping standalone/kiosk screens and disallowed environments (such as `production`) clean.
+5. **NEVER leave non-persistent auxiliary slots expanded without an owner:** `LayoutRenderCoordinator::renderWrappedLayout()` automatically calls `AbstractLayout::clearNonPersistentAuxiliarySlots(emitClearContainer: false)` before embedding `main` and `AbstractLayout::collapseEmptyNonPersistentSlots()` after mounting slots, ensuring direct URL navigation never renders an empty `left_panel` / `right_panel` / `bottom_panel`.
+6. **NEVER target descendant `.ui-split-pane .ui-container` with `!important` resets in CSS:** only target direct children `.ui-split-pane > .ui-container`, otherwise embedded Screens lose their card borders, padding, gap, and `max-width`.
+7. **ALWAYS use `->floating(true)`** (or `right-*` / `top-*` positions) on `MenuDropdown` instances placed inside a `Split` pane or `StatusBar` so the popup portals to `document.body` and escapes `contain: paint`.
+8. **NEVER instantiate a layout for `$layout = null` screens** and never force shell screen event notifications in `UsimEventDispatcher` when a standalone screen (`$layout = null`) is active.
+9. **NEVER clear `status_bar_container` directly from a Screen:** always project into `status_bar` (`status_bar_center`), `status_bar_left`, or `status_bar_right` so `StatusBar`'s permanent `unit_menu` and configurable `btn_reset` remain intact and `lbl_status_message` hides/restores automatically.
+10. **ALWAYS use `UIChangesCollector::patchComponent()`** when emitting incremental property deltas on components that may already have a full payload in the same request (e.g. `Split` collapse/size diffs or `lbl_status_message` visibility during initial render).
+11. **ALWAYS gate Workbench-panel-dependent screens on the `Screen` itself** (e.g. `RightPanelDemo::shouldShowInMenu()` / `SlotProjectionDemo::shouldShowInMenu()` returning `Auth::check()` when `guest_layout` uses `MainLayout`), and NEVER hardcode lists of folder screens in `MainMenu` or `DemosMenuProvider` — use `$menu->autoDiscover()`, `config/usim.php['navigation']`, and `$menu->extendGroup(...)` (see `NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md`).
+12. **ALWAYS sync published assets** after modifying files under `packages/idei/usim/resources/assets/`:
    ```bash
    php artisan vendor:publish --tag=usim-assets --force
    ```
-12. **ALWAYS verify** changes with both:
+13. **ALWAYS verify** changes with both:
    ```bash
    composer phpstan
    php artisan test

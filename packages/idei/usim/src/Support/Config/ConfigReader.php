@@ -54,6 +54,11 @@ final readonly class ConfigReader
         return array_key_exists($key, $this->data);
     }
 
+    public function raw(string $key, mixed $default = null): mixed
+    {
+        return $this->data[$key] ?? $default;
+    }
+
     public function bool(string $key, bool $default = false): bool
     {
         $value = $this->data[$key] ?? null;

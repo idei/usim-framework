@@ -153,6 +153,9 @@ final class LayoutRenderCoordinator
             // 0. Pre-discover external sub-slots declared by shell screens (e.g. StatusBar)
             $this->preDiscoverShellExternalSlots($layout, $orchestrator);
 
+            // 0.5. Clear & collapse non-persistent auxiliary slots from previous screens (e.g. left_panel portals)
+            $layout->clearNonPersistentAuxiliarySlots(emitClearContainer: false);
+
             // 1. Re-embed main content slot (triggers Screen portal projections & declared slot screens)
             $mainSlot = $this->embedMainSlot($layout, $screen, $buildParams, $orchestrator);
 
@@ -163,6 +166,9 @@ final class LayoutRenderCoordinator
             $embeddedContainerIds = $this->collectContainerIds($mainSlot, $menuSlot);
             $embeddedContainerIds = $this->embedPrimaryAuxiliarySlots($layout, $embeddedContainerIds, $orchestrator);
             $this->embedRemainingActiveSlots($layout, $embeddedContainerIds, $orchestrator);
+
+            // 4. Safety net: never leave an empty non-persistent collapsible auxiliary slot expanded
+            $layout->collapseEmptyNonPersistentSlots();
 
             $layout->persistLayoutState();
             UIStateManager::setClientActiveLayout($layoutClass);

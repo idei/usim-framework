@@ -20,6 +20,9 @@ use Illuminate\Support\Str;
 
 final class UsimConfig
 {
+    /** @var list<string> */
+    public const array DEFAULT_RESET_BUTTON_ENVIRONMENTS = ['local', 'development', 'staging', 'testing'];
+
     // Escalares Base
     public private(set) string $appName;
 
@@ -56,6 +59,11 @@ final class UsimConfig
     public private(set) ?string $defaultStatusBarScreen = null;
 
     public private(set) int $uiCacheTtl;
+
+    public private(set) bool $resetButtonEnabled = true;
+
+    /** @var list<string> */
+    public private(set) array $resetButtonEnvironments = self::DEFAULT_RESET_BUTTON_ENVIRONMENTS;
 
     /** @var array<string, string> */
     public private(set) array $models = [];
@@ -122,6 +130,105 @@ final class UsimConfig
         $this->defaultSidebarMenuScreen = $config->nonEmptyString('default_sidebar_menu_screen');
         $this->defaultStatusBarScreen = $config->nonEmptyString('default_status_bar_screen');
         $this->uiCacheTtl = $config->int('ui_cache_ttl', 7200);
+
+        $resetButton = self::parseResetButtonConfig($config->raw('reset_button'));
+        $this->resetButtonEnabled = $resetButton['enabled'];
+        $this->resetButtonEnvironments = $resetButton['environments'];
+    }
+
+    /**
+     * Determine whether the shell Reset button is enabled for this config instance and environment.
+     */
+    public function isResetButtonEnabled(?string $environment = null): bool
+    {
+        return self::evaluateResetButtonState(
+            $this->resetButtonEnabled,
+            $this->resetButtonEnvironments,
+            $environment
+        );
+    }
+
+    /**
+     * Determine whether the shell Reset button should be shown using the live `config('usim.reset_button')`
+     * and the current application environment.
+     */
+    public static function shouldShowResetButton(?string $environment = null): bool
+    {
+        $parsed = self::parseResetButtonConfig(config('usim.reset_button'));
+
+        return self::evaluateResetButtonState(
+            $parsed['enabled'],
+            $parsed['environments'],
+            $environment
+        );
+    }
+
+    /**
+     * @return array{enabled: bool, environments: list<string>}
+     */
+    private static function parseResetButtonConfig(mixed $raw): array
+    {
+        if (is_bool($raw)) {
+            return [
+                'enabled' => $raw,
+                'environments' => self::DEFAULT_RESET_BUTTON_ENVIRONMENTS,
+            ];
+        }
+
+        if (! is_array($raw)) {
+            return [
+                'enabled' => true,
+                'environments' => self::DEFAULT_RESET_BUTTON_ENVIRONMENTS,
+            ];
+        }
+
+        $enabled = true;
+        if (array_key_exists('enabled', $raw)) {
+            $parsedBool = filter_var($raw['enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $enabled = $parsedBool ?? (bool) $raw['enabled'];
+        }
+
+        $environments = self::DEFAULT_RESET_BUTTON_ENVIRONMENTS;
+        if (array_key_exists('environments', $raw)) {
+            $rawEnvs = $raw['environments'];
+            if (is_string($rawEnvs)) {
+                $environments = array_values(array_filter(
+                    array_map('trim', explode(',', $rawEnvs)),
+                    static fn (string $env): bool => $env !== ''
+                ));
+            } elseif (is_array($rawEnvs)) {
+                $environments = array_values(array_filter(
+                    array_map(
+                        static fn (mixed $env): string => is_string($env) ? trim($env) : '',
+                        $rawEnvs
+                    ),
+                    static fn (string $env): bool => $env !== ''
+                ));
+            }
+        }
+
+        return [
+            'enabled' => $enabled,
+            'environments' => $environments,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $environments
+     */
+    private static function evaluateResetButtonState(bool $enabled, array $environments, ?string $environment = null): bool
+    {
+        if (! $enabled || $environments === []) {
+            return false;
+        }
+
+        if (in_array('*', $environments, true)) {
+            return true;
+        }
+
+        $currentEnv = $environment ?? (string) app()->environment();
+
+        return in_array($currentEnv, $environments, true);
     }
 
     /**

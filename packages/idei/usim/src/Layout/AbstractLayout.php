@@ -761,7 +761,7 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
     /**
      * Clear all non-persistent auxiliary slots (both sub-Screens and Screen portals) when navigating `main`.
      */
-    protected function clearNonPersistentAuxiliarySlots(): void
+    public function clearNonPersistentAuxiliarySlots(bool $emitClearContainer = true): void
     {
         $reservedMainAndShell = ['main', 'content', 'center', 'top_menu', 'menu', 'sidebar', 'activity_bar', 'status_bar'];
         $candidateSlots = array_values(array_unique(array_merge(
@@ -785,7 +785,7 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
                         continue;
                     }
                 }
-                $this->clearSlot($slotName, collapse: true);
+                $this->clearSlot($slotName, collapse: true, emitClearContainer: $emitClearContainer);
 
                 continue;
             }
@@ -800,7 +800,33 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
                 ) {
                     continue;
                 }
-                $this->clearSlot($slotName, collapse: true);
+                $this->clearSlot($slotName, collapse: true, emitClearContainer: $emitClearContainer);
+            }
+        }
+    }
+
+    /**
+     * Collapse any non-persistent collapsible auxiliary slot that is currently expanded
+     * while having neither a portal owner nor an active sub-Screen.
+     */
+    public function collapseEmptyNonPersistentSlots(): void
+    {
+        foreach ($this->getPrimarySlots() as $slotName) {
+            if ($this->isReservedAlwaysVisibleSlot($slotName)) {
+                continue;
+            }
+
+            if (($this->state_slot_persistence[$slotName] ?? true) !== false) {
+                continue;
+            }
+
+            if ($this->getSlotOwner($slotName) !== null || $this->getActiveScreen($slotName) !== null) {
+                continue;
+            }
+
+            if ($this->isSlotExpanded($slotName)) {
+                $this->restoreSlotSize($slotName);
+                $this->collapseSlot($slotName);
             }
         }
     }
@@ -1048,7 +1074,7 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
     /**
      * Clear the contents of a slot and optionally collapse its parent Split pane.
      */
-    public function clearSlot(string $slot, bool $collapse = true): bool
+    public function clearSlot(string $slot, bool $collapse = true, bool $emitClearContainer = true): bool
     {
         $resolved = $this->resolveProjectionSlot($slot);
         if ($resolved === null) {
@@ -1071,9 +1097,11 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
             $this->state_slot_owners[$canonical]
         );
 
-        app(UIChangesCollector::class)->add([
-            'clear_container' => $containerId,
-        ]);
+        if ($emitClearContainer) {
+            app(UIChangesCollector::class)->add([
+                'clear_container' => $containerId,
+            ]);
+        }
 
         $this->restoreSlotSize($canonical);
 

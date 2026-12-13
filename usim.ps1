@@ -6,6 +6,7 @@
 
     Usage:
         .\usim.ps1
+        .\usim.ps1 -OpenBrowser
         .\usim.ps1 -Reset
         .\usim.ps1 -Help
 #>
@@ -13,6 +14,7 @@
 [CmdletBinding()]
 param(
     [switch]$Reset,
+    [switch]$OpenBrowser,
     [switch]$Help
 )
 
@@ -72,11 +74,13 @@ Usage:
     .\usim.ps1 [options]
 
 Options:
-    -Reset    Reset database, migrate and seed
-    -Help     Show this help
+    -Reset          Reset database, migrate and seed
+    -OpenBrowser    Open the default browser automatically when the server is ready
+    -Help           Show this help
 
 Examples:
     .\usim.ps1
+    .\usim.ps1 -OpenBrowser
     .\usim.ps1 -Reset
 "@
     exit 0
@@ -172,15 +176,19 @@ function Get-EnvValue {
     $env:USIM_ENV_KEY = $Key
 
     try {
-        $value = & php -r '
-            require "vendor/autoload.php";
+        $phpCode = @'
+<?php
 
-            Dotenv\Dotenv::createImmutable(getcwd())->safeLoad();
+require 'vendor/autoload.php';
 
-            $key = getenv("USIM_ENV_KEY");
+Dotenv\Dotenv::createImmutable(getcwd())->safeLoad();
 
-            echo $_ENV[$key] ?? $_SERVER[$key] ?? "";
-        '
+$key = getenv('USIM_ENV_KEY');
+
+echo $_ENV[$key] ?? $_SERVER[$key] ?? '';
+'@
+
+        $value = $phpCode | & php
 
         if ($LASTEXITCODE -ne 0) {
             throw "Could not read environment variable: $Key"
@@ -266,14 +274,12 @@ if (file_put_contents($file, $content) === false) {
 
 function Find-RoadRunnerBinary {
 
-    foreach ($candidate in @("rr.exe", "rr")) {
-        $localPath = Join-Path $ProjectDir $candidate
-        if (Test-Path $localPath -PathType Leaf) {
-            return $localPath
-        }
+    $localPath = Join-Path $ProjectDir "rr.exe"
+    if (Test-Path $localPath -PathType Leaf) {
+        return $localPath
     }
 
-    $cmd = Get-Command rr -ErrorAction SilentlyContinue
+    $cmd = Get-Command rr.exe -ErrorAction SilentlyContinue
     if ($null -ne $cmd -and $cmd.Source -notmatch 'vendor[\\/]bin[\\/]rr') {
         return $cmd.Source
     }
@@ -288,7 +294,7 @@ function Ensure-RoadRunnerBinary {
     }
 
     Write-Host ""
-    Write-WarningMessage "RoadRunner binary (rr.exe / rr) was not found."
+    Write-WarningMessage "RoadRunner binary (rr.exe) was not found."
 
     $rrCli = Join-Path $ProjectDir "vendor/bin/rr"
     if (-not (Test-Path $rrCli -PathType Leaf)) {
@@ -301,17 +307,21 @@ function Ensure-RoadRunnerBinary {
     }
 
     if ($answer -notmatch '^(y|yes)$') {
-        throw "RoadRunner installation cancelled. Cannot start Octane."
+        throw "RoadRunner installation cancelled. Cannot start RoadRunner."
     }
 
     Write-Info "Downloading RoadRunner binary..."
 
-    $args = @("./vendor/bin/rr", "get-binary", "-n", "--ansi")
-    if (Test-Path (Join-Path $ProjectDir ".rr.yaml") -PathType Leaf) {
-        $args += "--no-config"
-    }
+    $rrDownloadArgs = @(
+        "-d", "memory_limit=-1",
+        "./vendor/bin/rr",
+        "get-binary",
+        "-n",
+        "--ansi",
+        "--no-config"
+    )
 
-    & php @args
+    & php @rrDownloadArgs
 
     if ($LASTEXITCODE -ne 0 -or $null -eq (Find-RoadRunnerBinary)) {
         throw "RoadRunner binary download failed."
@@ -352,11 +362,14 @@ function Test-PortAvailable {
 }
 
 function Find-AvailablePort {
+    param(
+        [int]$StartPort = 8000,
+        [int]$MaxPort = 8999
+    )
 
-    $port = 8000
-    $maxPort = 8999
+    $port = $StartPort
 
-    while ($port -le $maxPort) {
+    while ($port -le $MaxPort) {
 
         if (Test-PortAvailable -Port $port) {
             return $port
@@ -365,7 +378,7 @@ function Find-AvailablePort {
         $port++
     }
 
-    throw "No available port found between 8000 and 8999."
+    throw "No available port found between $StartPort and $MaxPort."
 }
 
 # ============================================================
@@ -577,6 +590,7 @@ function Start-QueueWorker {
         -WorkingDirectory $ProjectDir `
         -RedirectStandardOutput $stdout `
         -RedirectStandardError $stderr `
+        -NoNewWindow `
         -PassThru
 
     Start-Sleep -Seconds 1
@@ -715,6 +729,128 @@ function Stop-BrowserWaiter {
 }
 
 # ============================================================
+# ROADRUNNER + OCTANE SERVER (NATIVE WINDOWS)
+# ============================================================
+
+function Start-RoadRunnerServer {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Port
+    )
+
+    $rrBinary = Find-RoadRunnerBinary
+    if ($null -eq $rrBinary) {
+        throw "RoadRunner binary (rr.exe) was not found."
+    }
+
+    $phpBinary = (Get-Command php).Source
+
+    $workerCommand = Get-EnvValue "OCTANE_ROADRUNNER_COMMAND"
+    if ([string]::IsNullOrWhiteSpace($workerCommand)) {
+        $workerCommand = "vendor/bin/roadrunner-worker"
+    }
+
+    if ([System.IO.Path]::IsPathRooted($workerCommand)) {
+        $workerPath = $workerCommand
+    }
+    else {
+        $workerPath = Join-Path $ProjectDir $workerCommand
+    }
+
+    if (-not (Test-Path $workerPath -PathType Leaf)) {
+        throw "Octane RoadRunner worker not found: $workerPath. Run 'composer install' first."
+    }
+
+    $rrConfig = Join-Path $ProjectDir ".rr.yaml"
+    if (-not (Test-Path $rrConfig -PathType Leaf)) {
+        New-Item -ItemType File -Path $rrConfig -Force | Out-Null
+    }
+
+    $appEnv = Get-EnvValue "APP_ENV"
+    if ([string]::IsNullOrWhiteSpace($appEnv)) {
+        $appEnv = "local"
+    }
+
+    $workers = Get-EnvValue "OCTANE_WORKERS"
+    if ([string]::IsNullOrWhiteSpace($workers) -or $workers -eq "auto") {
+        $workers = "0"
+    }
+
+    $httpMiddleware = Get-EnvValue "OCTANE_ROADRUNNER_HTTP_MIDDLEWARE"
+    if ([string]::IsNullOrWhiteSpace($httpMiddleware)) {
+        $httpMiddleware = "static"
+    }
+
+    $rpcStartPort = [Math]::Max(6001, $Port - 1999)
+    $rpcPort = Find-AvailablePort -StartPort $rpcStartPort -MaxPort 6999
+
+    $phpFwd = $phpBinary -replace '\\', '/'
+    $workerFwd = $workerPath -replace '\\', '/'
+    $publicFwd = (Join-Path $ProjectDir "public") -replace '\\', '/'
+
+    $rrArgs = @(
+        "-c", $rrConfig,
+        "-o", "version=3",
+        "-o", "http.address=127.0.0.1:$Port",
+        "-o", "server.command=$phpFwd,$workerFwd",
+        "-o", "server.relay=pipes",
+        "-o", "http.pool.num_workers=$workers",
+        "-o", "http.pool.max_jobs=500",
+        "-o", "rpc.listen=tcp://127.0.0.1:$rpcPort",
+        "-o", "http.pool.supervisor.exec_ttl=30s",
+        "-o", "http.static.dir=$publicFwd",
+        "-o", "http.middleware=$httpMiddleware",
+        "-o", "logs.mode=development",
+        "-o", "logs.level=info",
+        "-o", "logs.output=stdout",
+        "serve"
+    )
+
+    $previousAppEnv = $env:APP_ENV
+    $previousBasePath = $env:APP_BASE_PATH
+    $previousOctane = $env:LARAVEL_OCTANE
+    $previousErrorAction = $ErrorActionPreference
+
+    $env:APP_ENV = $appEnv
+    $env:APP_BASE_PATH = $ProjectDir
+    $env:LARAVEL_OCTANE = "1"
+    $ErrorActionPreference = "Continue"
+
+    try {
+        & $rrBinary @rrArgs
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorAction
+
+        if ($null -eq $previousAppEnv) {
+            Remove-Item Env:APP_ENV -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:APP_ENV = $previousAppEnv
+        }
+
+        if ($null -eq $previousBasePath) {
+            Remove-Item Env:APP_BASE_PATH -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:APP_BASE_PATH = $previousBasePath
+        }
+
+        if ($null -eq $previousOctane) {
+            Remove-Item Env:LARAVEL_OCTANE -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:LARAVEL_OCTANE = $previousOctane
+        }
+    }
+
+    if ($exitCode -ne 0) {
+        throw "RoadRunner exited with code $exitCode."
+    }
+}
+
+# ============================================================
 # MAIN
 # ============================================================
 
@@ -749,22 +885,19 @@ function Start-USIM {
     $url = "http://127.0.0.1:$script:ServerPort"
 
     Write-Host ""
-    Write-Info "Starting Laravel Octane with RoadRunner..."
+    Write-Info "Starting RoadRunner with Laravel Octane worker..."
     Write-Info "Address: $url"
     Write-Info "Press Ctrl+C to stop the server and queue worker."
     Write-Host ""
 
-    Start-BrowserWaiter -Port $script:ServerPort -Url $url
-
-    # Run Octane in the foreground.
-    & php artisan octane:start `
-        --server=roadrunner `
-        --host=127.0.0.1 `
-        --port=$script:ServerPort
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Octane exited with code $LASTEXITCODE."
+    if ($OpenBrowser) {
+        Start-BrowserWaiter -Port $script:ServerPort -Url $url
     }
+
+    # Run RoadRunner directly with Laravel Octane's worker in the foreground.
+    # On native Windows, PHP lacks the pcntl and posix extensions required by
+    # `php artisan octane:start`, while rr.exe + roadrunner-worker run natively.
+    Start-RoadRunnerServer -Port $script:ServerPort
 }
 
 # ============================================================

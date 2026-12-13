@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.6.0)
+- **Environment-Aware Shell Reset Button Configuration (`config/usim.php`, `UsimConfig`, `ConfigReader`, `StatusBar`, `Menu`, `MenuStub.php.stub`, `StatusBar.php.stub`)**:
+  - Added the `reset_button` configuration block to `config/usim.php` (`enabled` master toggle + `environments` allowlist defaulting to `['local', 'development', 'staging', 'testing']`, configurable via `USIM_RESET_BUTTON_ENABLED` and `USIM_RESET_BUTTON_ENVIRONMENTS`).
+  - Added `UsimConfig::$resetButtonEnabled`, `UsimConfig::$resetButtonEnvironments`, `UsimConfig::isResetButtonEnabled(?string $environment = null)`, and live `UsimConfig::shouldShowResetButton(?string $environment = null)` (backed by `ConfigReader::raw()`), replacing hardcoded `app()->isProduction()` checks in `StatusBar` and `StatusBar.php.stub`.
+  - Added the Reset (`R`) button (`btn_reset`, action `reset_app` + `onResetApp()`) to the right side of the top navigation bar (`menu_right_section`) in `App\UI\Screens\Menu` and the installable `stubs/screens/MenuStub.php.stub` so guest screens (`MainLayout` / `Home`) have the same environment-gated reset control as `WorkbenchLayout`'s `StatusBar`.
+
+### Fixed (v3.6.0)
+- **Empty `left_panel` on Direct URL Navigation (`AbstractLayout`, `LayoutRenderCoordinator`)**:
+  - Exposed `AbstractLayout::clearNonPersistentAuxiliarySlots(bool $emitClearContainer = true)` and added `AbstractLayout::collapseEmptyNonPersistentSlots()`.
+  - Updated `LayoutRenderCoordinator::renderWrappedLayout()` to clear and collapse non-persistent auxiliary slots from cached layouts before embedding `main` and to collapse any empty non-persistent collapsible slot as a safety net after slot mounting, preventing stale empty `left_panel` (or `right_panel` / `bottom_panel` / `top_bar`) panes when opening a Screen directly via URL while preserving `$persistOnNavigate = true` panels.
+
 ### Added (v3.5.0)
 - **Layout-First, Vendor-First `php artisan usim:screen` Scaffolding Architecture (`ScreenLayoutResolver`, `ScreenSlotRegistry`, `ScreenPresetRegistry`, `ScreenStubRenderer`, `ScreenLangFileRenderer`, `ScreenScaffoldPlanner`, `ScreenInteractiveWizard`, `ImperativeScreenPatcher`, `StubTemplateRenderer`)**:
   - Added customizable vendor-first declarative Screen stubs under `stubs/scaffolding/screen/` (`screen.php.stub`, `screen.layout.yaml.stub`, `test.pest.php.stub`), publishable via `php artisan vendor:publish --tag=usim-screen-stubs` (and included in `--tag=usim-stubs`) with file-by-file `stubs/usim/screen/` override resolution and `--package-stubs` opt-out.

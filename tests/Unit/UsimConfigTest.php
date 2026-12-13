@@ -253,3 +253,48 @@ it('builds config DTOs directly from raw arrays via fromArray factories and Conf
         ->and(UserConfig::fromArray(['email' => 'u@test.local'])->email)->toBe('u@test.local')
         ->and(DeviceConfig::fromArray(['name' => 'dev'])->name)->toBe('dev');
 });
+
+it('evaluates reset_button config against environments and master toggle', function () {
+    config()->set('usim.reset_button', null);
+    $defaultConfig = new UsimConfig;
+
+    expect($defaultConfig->resetButtonEnabled)->toBeTrue()
+        ->and($defaultConfig->resetButtonEnvironments)->toBe(UsimConfig::DEFAULT_RESET_BUTTON_ENVIRONMENTS)
+        ->and($defaultConfig->isResetButtonEnabled('local'))->toBeTrue()
+        ->and($defaultConfig->isResetButtonEnabled('testing'))->toBeTrue()
+        ->and($defaultConfig->isResetButtonEnabled('staging'))->toBeTrue()
+        ->and($defaultConfig->isResetButtonEnabled('production'))->toBeFalse();
+
+    config()->set('usim.reset_button', [
+        'enabled' => false,
+        'environments' => ['local', 'testing'],
+    ]);
+    $disabledConfig = new UsimConfig;
+
+    expect($disabledConfig->resetButtonEnabled)->toBeFalse()
+        ->and($disabledConfig->isResetButtonEnabled('local'))->toBeFalse()
+        ->and(UsimConfig::shouldShowResetButton('local'))->toBeFalse();
+
+    config()->set('usim.reset_button', [
+        'enabled' => true,
+        'environments' => 'local, qa',
+    ]);
+    $customEnvConfig = new UsimConfig;
+
+    expect($customEnvConfig->resetButtonEnvironments)->toBe(['local', 'qa'])
+        ->and($customEnvConfig->isResetButtonEnabled('local'))->toBeTrue()
+        ->and($customEnvConfig->isResetButtonEnabled('qa'))->toBeTrue()
+        ->and($customEnvConfig->isResetButtonEnabled('testing'))->toBeFalse()
+        ->and(UsimConfig::shouldShowResetButton('qa'))->toBeTrue()
+        ->and(UsimConfig::shouldShowResetButton('testing'))->toBeFalse();
+
+    config()->set('usim.reset_button', false);
+    expect((new UsimConfig)->isResetButtonEnabled('local'))->toBeFalse()
+        ->and(UsimConfig::shouldShowResetButton('local'))->toBeFalse();
+
+    config()->set('usim.reset_button', [
+        'enabled' => true,
+        'environments' => ['*'],
+    ]);
+    expect(UsimConfig::shouldShowResetButton('production'))->toBeTrue();
+});

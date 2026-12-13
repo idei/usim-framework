@@ -17,6 +17,7 @@ BROWSER_WAITER_PID=""
 SERVER_PORT=""
 APP_URL=""
 RESET_DATABASE=false
+OPEN_BROWSER=false
 
 # ------------------------------------------------------------
 # Colors
@@ -53,11 +54,13 @@ Usage:
     ./usim.sh [options]
 
 Options:
-    -r, --reset    Reset the database, migrate and seed
-    -h, --help     Show this help
+    -r, --reset           Reset the database, migrate and seed
+    -o, --open-browser    Open the default browser automatically when the server is ready
+    -h, --help            Show this help
 
 Examples:
     ./usim.sh
+    ./usim.sh --open-browser
     ./usim.sh --reset
 EOF
 }
@@ -67,6 +70,9 @@ parse_arguments() {
         case "$1" in
             -r|--reset)
                 RESET_DATABASE=true
+                ;;
+            -o|--open-browser)
+                OPEN_BROWSER=true
                 ;;
             -h|--help)
                 show_help
@@ -606,7 +612,9 @@ main() {
     info "Press Ctrl+C to stop the server and queue worker."
     echo
 
-    wait_and_open_browser "$SERVER_PORT" "http://127.0.0.1:${SERVER_PORT}"
+    if [[ "$OPEN_BROWSER" == true ]]; then
+        wait_and_open_browser "$SERVER_PORT" "http://127.0.0.1:${SERVER_PORT}"
+    fi
 
     php artisan octane:start \
         --server=roadrunner \

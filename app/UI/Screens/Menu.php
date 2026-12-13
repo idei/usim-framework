@@ -24,6 +24,7 @@ use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\Upload\UploadService;
 use Idei\Usim\ValueObjects\Size;
@@ -57,6 +58,8 @@ class Menu extends Screen
     protected ?MenuDropdown $unit_menu = null;
 
     protected Button $theme_toggle;
+
+    protected ?Button $btn_reset = null;
 
     // The first value is the default aspect ratio, the other values are the available options for the user to choose from.
     /** @var array<int, string> */
@@ -108,6 +111,18 @@ class Menu extends Screen
         $rightSection->add($this->unit_menu);
         $rightSection->add($this->lang_menu);
         $rightSection->add($this->user_menu);
+
+        if (UsimConfig::shouldShowResetButton()) {
+            $resetBtn = UI::button('btn_reset')
+                ->label('R')
+                ->style('danger')
+                ->size('xs')
+                ->tooltip('Reset UI state')
+                ->customClass('usim-statusbar-reset-btn')
+                ->action('reset_app');
+            $this->btn_reset = $resetBtn;
+            $rightSection->add($resetBtn);
+        }
 
         $container->add($this->main_menu);
         $container->add($rightSection);
@@ -666,6 +681,21 @@ class Menu extends Screen
     }
 
     /**
+     * Resets the current UI state when the reset button is enabled for the active environment.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onResetApp(array $params): void
+    {
+        if (! UsimConfig::shouldShowResetButton()) {
+            return;
+        }
+
+        event(new UsimEvent('reset_screen'));
+        $this->redirect($this->buildResetRedirectUrl());
+    }
+
+    /**
      * Retrieves a string parameter from the provided array, returning a default value if the parameter is not set or is not a string.
      *
      * @param  array<string, mixed>  $params
@@ -675,6 +705,26 @@ class Menu extends Screen
         $value = $params[$key] ?? null;
 
         return is_string($value) ? $value : $default;
+    }
+
+    private function buildResetRedirectUrl(): string
+    {
+        $referer = request()->headers->get('referer');
+        if (empty($referer) || str_contains($referer, '/api/ui-event')) {
+            $currentRoute = UIStateManager::getClientCurrentScreenRoute();
+            $referer = ! empty($currentRoute) ? url($currentRoute) : url('/');
+        }
+
+        $parts = parse_url($referer);
+        $path = $parts['path'] ?? '/';
+        $query = [];
+        $queryString = $parts['query'] ?? '';
+        if (! empty($queryString)) {
+            parse_str((string) $queryString, $query);
+        }
+        $query['reset'] = 'true';
+
+        return $path.'?'.http_build_query($query);
     }
 
     /**
