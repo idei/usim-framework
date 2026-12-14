@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>USIM — Slides Animadas (QuickQuote)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1e293b;
+      --border: #2c3c59;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --purple: #c084fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: radial-gradient(circle at 18% 15%, #172544 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 72px 96px 56px;
+    }
+    .slide.active { display: flex; }
+
+    /* Header & Footer */
+    .hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 36px;
+      animation: fadeDown 0.55s ease-out both;
+    }
+    .hdr h1 {
+      font-size: 54px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #f8fafc 0%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hdr .pill {
+      font-size: 22px;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--blue);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    .ftr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      font-size: 24px;
+      color: var(--muted);
+      animation: fadeUp 0.6s ease-out 0.25s both;
+    }
+    .ftr strong { color: var(--blue); }
+    .ftr .brand { font-weight: 800; letter-spacing: 0.12em; color: var(--blue); }
+
+    code, pre {
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
+    }
+    .code-inline {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      padding: 4px 12px;
+      border-radius: 8px;
+      font-size: 0.92em;
+    }
+
+    /* Animaciones de entrada y spotlight por pasos */
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-22px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes popIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+    .stagger-1 { animation: fadeUp 0.55s ease-out 0.15s both; }
+    .stagger-2 { animation: fadeUp 0.55s ease-out 0.35s both; }
+    .stagger-3 { animation: fadeUp 0.55s ease-out 0.55s both; }
+    .stagger-4 { animation: fadeUp 0.55s ease-out 0.75s both; }
+    .stagger-5 { animation: fadeUp 0.55s ease-out 0.95s both; }
+    .stagger-6 { animation: fadeUp 0.55s ease-out 1.15s both; }
+
+    /* Spotlight controlado por window.setStep(k) */
+    .step-item {
+      transition: transform 0.45s cubic-bezier(.22,1,.36,1), opacity 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease;
+    }
+    .step-item.dim {
+      opacity: 0.32;
+      transform: scale(0.97);
+    }
+    .step-item.focus {
+      opacity: 1;
+      transform: scale(1.03);
+      border-color: var(--blue) !important;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35), 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Terminal (Slide 1) */
+    .terminal {
+      background: #0a0f1d;
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+      max-width: 1460px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .term-bar {
+      background: #172033;
+      padding: 18px 26px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .dot { width: 16px; height: 16px; border-radius: 50%; }
+    .dot.r { background: #ef4444; } .dot.y { background: #f59e0b; } .dot.g { background: #22c55e; }
+    .term-title { margin-left: 14px; color: var(--muted); font-size: 20px; }
+    .term-body {
+      padding: 44px 52px;
+      font-size: 34px;
+      line-height: 1.95;
+      color: #e2e8f0;
+    }
+    .term-line { display: flex; gap: 18px; }
+    .prompt { color: var(--green); font-weight: 700; }
+
+    /* Grid 3 columnas (Slide 2 & Slide 7) */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 36px;
+    }
+    .card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .card-badge {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 8px 18px;
+      border-radius: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .b-blue { background: rgba(56,189,248,.16); color: var(--blue); }
+    .b-green { background: rgba(52,211,153,.16); color: var(--green); }
+    .b-amber { background: rgba(251,191,36,.16); color: var(--amber); }
+    .b-purple { background: rgba(192,132,252,.16); color: var(--purple); }
+    .card h2 { font-size: 34px; font-weight: 800; }
+    .card ul { list-style: none; display: flex; flex-direction: column; gap: 18px; font-size: 25px; color: #cbd5e1; line-height: 1.45; }
+
+    /* Cajas anidadas (Slide 3) */
+    .outer-box {
+      border: 3px solid var(--blue);
+      background: rgba(56, 189, 248, 0.06);
+      border-radius: 28px;
+      padding: 40px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .inner-box {
+      border: 3px solid var(--green);
+      background: rgba(52, 211, 153, 0.08);
+      border-radius: 22px;
+      padding: 40px 44px;
+      margin-left: 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .box-title { font-size: 34px; font-weight: 800; }
+    .box-desc { font-size: 26px; color: #cbd5e1; line-height: 1.5; }
+
+    /* Tabla Prefijos (Slide 4) */
+    .prefix-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 14px;
+      font-size: 27px;
+    }
+    .prefix-table th {
+      text-align: left;
+      padding: 12px 28px;
+      color: var(--muted);
+      font-size: 22px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .prefix-table td {
+      background: var(--surface);
+      padding: 22px 28px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .prefix-table td:first-child { border-left: 1px solid var(--border); border-radius: 14px 0 0 14px; }
+    .prefix-table td:last-child { border-right: 1px solid var(--border); border-radius: 0 14px 14px 0; }
+
+    /* Flujos (Slide 5 & Slide 6) */
+    .flow-rows { display: flex; flex-direction: column; gap: 22px; }
+    .flow-row {
+      display: grid;
+      grid-template-columns: 280px 70px 260px 70px 430px 70px 1fr;
+      align-items: center;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 24px 32px;
+      font-size: 26px;
+    }
+    .arrow { text-align: center; color: var(--blue); font-weight: 800; font-size: 32px; }
+
+    .steps-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 34px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .step-num {
+      width: 52px; height: 52px;
+      border-radius: 14px;
+      background: var(--blue);
+      color: #0b1120;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 900;
+    }
+    .step-card h3 { font-size: 28px; font-weight: 800; }
+    .step-card p { font-size: 22px; color: #cbd5e1; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+  <!-- SLIDE 1: Mantén USIM actualizado -->
+  <section class="slide" data-slide="1">
+    <div class="hdr">
+      <h1>Mantén USIM actualizado antes de empezar</h1>
+      <span class="pill">Slide 1 / 7</span>
+    </div>
+    <div class="content">
+      <div class="terminal stagger-1">
+        <div class="term-bar">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <span class="term-title">bash — proyecto-usim</span>
+        </div>
+        <div class="term-body">
+          <div class="term-line stagger-1"><span class="prompt">$</span><code>composer update idei/usim</code></div>
+          <div class="term-line stagger-2"><span class="prompt">$</span><code>php artisan vendor:publish --tag=usim-assets --force</code></div>
+          <div class="term-line stagger-3"><span class="prompt">$</span><code>php artisan vendor:publish --tag=usim-icons --force</code></div>
+          <div class="term-line stagger-4"><span class="prompt">$</span><code>php artisan vendor:publish --tag=usim-docs --force</code></div>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Actualiza el paquete y sincroniza <strong>assets, íconos SVG y documentación</strong> más reciente.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: Opciones de usim:screen en 3 bloques (3 pasos sincronizados con la voz!) -->
+  <section class="slide" data-slide="2">
+    <div class="hdr">
+      <h1><code>php artisan usim:screen</code> — Opciones en 3 bloques</h1>
+      <span class="pill">Slide 2 / 7</span>
+    </div>
+    <div class="content">
+      <div class="grid-3">
+        <div class="card step-item" data-step-target="0">
+          <span class="card-badge b-blue">1. ESTRUCTURA</span>
+          <h2>Diseño y Slots</h2>
+          <ul>
+            <li><code class="code-inline">--type</code> basic, workspace, modal, kiosk</li>
+            <li><code class="code-inline">--layout</code> default, workbench, main, none</li>
+            <li><code class="code-inline">--slots</code> top_bar, left_panel, right_panel, status_bar</li>
+          </ul>
+        </div>
+        <div class="card step-item" data-step-target="1">
+          <span class="card-badge b-green">2. PRODUCTIVIDAD</span>
+          <h2>Extras integrados</h2>
+          <ul>
+            <li><code class="code-inline">--i18n</code> diccionarios + <code>i18n: auto</code></li>
+            <li><code class="code-inline">--request</code> genera <code>UIRequest</code></li>
+            <li><code class="code-inline">--visibility</code> public, authenticated, guest</li>
+            <li><code class="code-inline">--test</code> y <code class="code-inline">--discover</code></li>
+          </ul>
+        </div>
+        <div class="card step-item" data-step-target="2">
+          <span class="card-badge b-amber">3. SEGURIDAD Y DX</span>
+          <h2>Itera sin miedo</h2>
+          <ul>
+            <li><code class="code-inline">--dry-run</code> previsualiza sin escribir</li>
+            <li><code class="code-inline">--show-command</code> imprime comando reproducible</li>
+            <li><code class="code-inline">--undo</code> reversión LIFO con SHA-256</li>
+            <li><code class="code-inline">--imperative</code> opt-out a <code>startingUI()</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span><strong>Tip:</strong> ejecuta <code>php artisan usim:screen --help</code> para ver ejemplos listos para copiar.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: Dos niveles de Layout -->
+  <section class="slide" data-slide="3">
+    <div class="hdr">
+      <h1>Dos niveles de Layout en USIM</h1>
+      <span class="pill">Slide 3 / 7</span>
+    </div>
+    <div class="content">
+      <div class="outer-box stagger-1">
+        <div class="box-title" style="color: var(--blue);">1. Marco de página — <code class="code-inline">public static ?string $layout = 'default';</code></div>
+        <div class="box-desc">Define la estructura externa (Workbench, Main o <code>null</code>): barra superior, menú lateral y barra de estado, resuelto en modo <strong>vendor-first</strong>.</div>
+        <div class="inner-box stagger-3">
+          <div class="box-title" style="color: var(--green);">2. Contenido de la Screen — <code class="code-inline">quick-quote.layout.yaml</code></div>
+          <div class="box-desc">Define la distribución interna de tu pantalla dentro de <code>main</code>: tarjeta (<code>appearance: card</code>), ancho, columnas CSS Grid, espaciados y componentes hijos.</div>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>El archivo YAML se procesa <strong>100% en el backend PHP</strong>; el navegador solo recibe JSON.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: Convención de prefijos -->
+  <section class="slide" data-slide="4">
+    <div class="hdr">
+      <h1>Convención de prefijos en USIM</h1>
+      <span class="pill">Slide 4 / 7</span>
+    </div>
+    <div class="content">
+      <table class="prefix-table">
+        <thead>
+          <tr><th>Prefijo</th><th>Componente</th><th>Ejemplo en PHP / YAML</th></tr>
+        </thead>
+        <tbody>
+          <tr class="stagger-1"><td><code class="code-inline">lbl_</code></td><td>NewLabel</td><td><code>$lbl_title</code>, <code>$lbl_summary</code></td></tr>
+          <tr class="stagger-2"><td><code class="code-inline">input_</code></td><td>Input / Textarea</td><td><code>$input_amount</code></td></tr>
+          <tr class="stagger-3"><td><code class="code-inline">chk_</code></td><td>Checkbox / Switch</td><td><code>$chk_vip</code></td></tr>
+          <tr class="stagger-4"><td><code class="code-inline">sel_</code></td><td>Select</td><td><code>$sel_currency</code></td></tr>
+          <tr class="stagger-5"><td><code class="code-inline">btn_</code></td><td>Button</td><td><code>$btn_calculate</code>, <code>$btn_reset</code></td></tr>
+          <tr class="stagger-6"><td><code class="code-inline">cnt_ / tbl_ / lst_ / grd_</code></td><td>Container, Table, ItemList, CardGrid</td><td><code>$tbl_items</code>, <code>$lst_orders</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="ftr">
+      <span><strong>¿Por qué importan?</strong> Legibilidad + autocompletado + son la clave para <code>i18n: auto</code>.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: i18n: auto -->
+  <section class="slide" data-slide="5">
+    <div class="hdr">
+      <h1>Cómo conecta <code>i18n: auto</code> prefijos con tu diccionario</h1>
+      <span class="pill">Slide 5 / 7</span>
+    </div>
+    <div class="content">
+      <div class="flow-rows">
+        <div class="flow-row stagger-1"><code class="code-inline">lbl_title</code><span class="arrow">→</span><span>quita <code>lbl_</code></span><span class="arrow">→</span><code>labels.title</code><span class="arrow">→</span><strong style="color:var(--green)">text</strong></div>
+        <div class="flow-row stagger-2"><code class="code-inline">input_amount</code><span class="arrow">→</span><span>quita <code>input_</code></span><span class="arrow">→</span><code>inputs.amount.*</code><span class="arrow">→</span><strong style="color:var(--green)">label, placeholder</strong></div>
+        <div class="flow-row stagger-3"><code class="code-inline">chk_vip</code><span class="arrow">→</span><span>quita <code>chk_</code></span><span class="arrow">→</span><code>checkboxes.vip.label</code><span class="arrow">→</span><strong style="color:var(--green)">label</strong></div>
+        <div class="flow-row stagger-4"><code class="code-inline">btn_calculate</code><span class="arrow">→</span><span>quita <code>btn_</code></span><span class="arrow">→</span><code>actions.calculate</code><span class="arrow">→</span><strong style="color:var(--green)">label</strong></div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Prioridad: <strong>PHP runtime &gt; YAML explícito &gt; i18n: auto &gt; Default</strong></span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: Fundamentos de Eventos -->
+  <section class="slide" data-slide="6">
+    <div class="hdr">
+      <h1>Fundamentos del Sistema de Eventos (Server-Driven UI)</h1>
+      <span class="pill">Slide 6 / 7</span>
+    </div>
+    <div class="content">
+      <div class="steps-4">
+        <div class="step-card stagger-1">
+          <div class="step-num">1</div>
+          <h3>Cliente (Browser)</h3>
+          <p>Clic en <code>btn_calculate</code> envía <code>POST /api/ui-event</code> con <code>action: "calculate_quote"</code> y los valores del contenedor.</p>
+        </div>
+        <div class="step-card stagger-2">
+          <div class="step-num">2</div>
+          <h3>Enrutamiento</h3>
+          <p>USIM mapea <code>snake_case</code> a <code>onCalculateQuote()</code> e inyecta y valida <code>QuickQuoteRequest</code>.</p>
+        </div>
+        <div class="step-card stagger-3">
+          <div class="step-num">3</div>
+          <h3>Lógica PHP</h3>
+          <p>Tu <code>Screen</code> recibe datos tipados, calcula y muta sus componentes (<code>$this-&gt;lbl_summary-&gt;text(...)</code>).</p>
+        </div>
+        <div class="step-card stagger-4">
+          <div class="step-num">4</div>
+          <h3>UIDiffer (Deltas)</h3>
+          <p>USIM compara el árbol antes y después y devuelve un JSON mínimo solo con los cambios.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Si falta el método <code>on...()</code>, USIM responde <strong>HTTP 404</strong>. Para comunicar pantallas existe <strong>UsimEvent</strong>.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: Validación limpia con UIRequest -->
+  <section class="slide" data-slide="7">
+    <div class="hdr">
+      <h1>Validación limpia con <code>UIRequest</code> en 3 piezas</h1>
+      <span class="pill">Slide 7 / 7</span>
+    </div>
+    <div class="content">
+      <div class="grid-3">
+        <div class="card stagger-1">
+          <span class="card-badge b-blue">PIEZA 1</span>
+          <h2><code>$map</code></h2>
+          <ul>
+            <li>Conecta atributos limpios con componentes visuales:</li>
+            <li><code class="code-inline">'amount' =&gt; 'input_amount'</code></li>
+            <li><code class="code-inline">'vip' =&gt; 'chk_vip'</code></li>
+          </ul>
+        </div>
+        <div class="card stagger-2">
+          <span class="card-badge b-green">PIEZA 2</span>
+          <h2><code>rules()</code> + i18n</h2>
+          <ul>
+            <li>Reglas estándar de Laravel:</li>
+            <li><code class="code-inline">'required|numeric|gt:0'</code></li>
+            <li>Mensajes con clave relativa <code class="code-inline">t('.validation.*')</code></li>
+          </ul>
+        </div>
+        <div class="card stagger-3">
+          <span class="card-badge b-purple">PIEZA 3</span>
+          <h2>DTO Tipado</h2>
+          <ul>
+            <li>Propiedades auto-hidratadas:</li>
+            <li><code class="code-inline">float $amount</code></li>
+            <li><code class="code-inline">bool $vip</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Si falla la validación, <strong>UIRequest pinta el error en el input y lanza el toast</strong> sin ejecutar la Screen.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <script>
+    let currentSlideEl = null;
+
+    function applyStep(stepIdx) {
+      if (!currentSlideEl) return;
+      const items = currentSlideEl.querySelectorAll('[data-step-target]');
+      if (!items.length) return;
+      items.forEach((el) => {
+        const target = parseInt(el.getAttribute('data-step-target'), 10);
+        el.classList.remove('focus', 'dim');
+        if (target === stepIdx) {
+          el.classList.add('focus');
+        } else {
+          el.classList.add('dim');
+        }
+      });
+    }
+
+    window.showSlide = function (slideNum, initialStep = 0) {
+      document.querySelectorAll('.slide').forEach((el) => el.classList.remove('active'));
+      const target = document.querySelector(`.slide[data-slide="${slideNum}"]`);
+      if (target) {
+        // Reinicia animaciones CSS limpiamente
+        target.classList.add('active');
+        currentSlideEl = target;
+        applyStep(initialStep);
+      }
+    };
+
+    window.setStep = function (stepIdx) {
+      applyStep(stepIdx);
+    };
+
+    // Preview manual en navegador: permite usar flechas Izq/Der o ?slide=2
+    const params = new URLSearchParams(window.location.search);
+    const initSlide = parseInt(params.get('slide') || '1', 10);
+    window.showSlide(initSlide, 0);
+    let previewSlide = initSlide;
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { previewSlide = Math.min(7, previewSlide + 1); window.showSlide(previewSlide, 0); }
+      if (e.key === 'ArrowLeft') { previewSlide = Math.max(1, previewSlide - 1); window.showSlide(previewSlide, 0); }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>USIM — Slides Animadas (Componente Input + UIRequest)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --coral: #fb7185;
+      --purple: #c084fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: radial-gradient(circle at 18% 15%, #172544 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 68px 92px 52px;
+    }
+    .slide.active { display: flex; }
+
+    .hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 28px;
+      animation: fadeDown 0.55s ease-out both;
+    }
+    .hdr-left { display: flex; flex-direction: column; gap: 10px; }
+    .hdr h1 {
+      font-size: 52px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #f8fafc 0%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hdr .sub { font-size: 26px; color: var(--muted); }
+    .hdr .pill {
+      font-size: 22px;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--blue);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      white-space: nowrap;
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 28px;
+    }
+
+    .ftr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      font-size: 23px;
+      color: var(--muted);
+      animation: fadeUp 0.6s ease-out 0.25s both;
+    }
+    .ftr strong { color: var(--blue); }
+    .ftr .brand { font-weight: 800; letter-spacing: 0.12em; color: var(--blue); }
+
+    code, pre { font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace; }
+    .pill-code {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      padding: 5px 13px;
+      border-radius: 8px;
+      font-size: 22px;
+      font-weight: 600;
+    }
+    .pill-green { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
+    .pill-amber { background: rgba(251, 191, 36, 0.14); color: #fde68a; }
+    .pill-coral { background: rgba(251, 113, 133, 0.14); color: #fda4af; }
+
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35), 0 20px 50px rgba(0, 0, 0, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0.6), 0 24px 60px rgba(52, 211, 153, 0.18); }
+    }
+
+    .stagger-1 { animation: fadeUp 0.55s ease-out 0.15s both; }
+    .stagger-2 { animation: fadeUp 0.55s ease-out 0.40s both; }
+    .stagger-3 { animation: fadeUp 0.55s ease-out 0.65s both; }
+    .stagger-4 { animation: fadeUp 0.55s ease-out 0.90s both; }
+    .stagger-5 { animation: fadeUp 0.55s ease-out 1.15s both; }
+
+    /* Terminal (Slide 1) */
+    .terminal {
+      background: #0a0f1d;
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55);
+    }
+    .term-bar {
+      background: #172033;
+      padding: 14px 24px;
+      display: flex; gap: 10px; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .dot { width: 14px; height: 14px; border-radius: 50%; }
+    .dot.r { background: #ef4444; } .dot.y { background: #f59e0b; } .dot.g { background: #22c55e; }
+    .term-body { padding: 30px 42px; font-size: 30px; line-height: 1.75; }
+    .flag-b { color: var(--blue); font-weight: 700; }
+    .flag-g { color: var(--green); font-weight: 700; }
+    .flag-a { color: var(--amber); font-weight: 700; }
+
+    /* Cards */
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+    .card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 34px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card.bd-blue { border-color: rgba(56,189,248,.65); }
+    .card.bd-green { border-color: rgba(52,211,153,.75); }
+    .card.bd-amber { border-color: rgba(251,191,36,.65); }
+    .card.bd-coral { border-color: rgba(251,113,133,.65); }
+    .card.glow-green {
+      border-color: var(--green);
+      animation: fadeUp 0.55s ease-out 0.40s both, pulseGlow 2.8s ease-in-out 1.2s infinite;
+    }
+    .card h2 { font-size: 30px; font-weight: 800; }
+    .card p, .card li { font-size: 23px; color: #cbd5e1; line-height: 1.5; }
+    .card ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .pills-wrap { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    /* Slide 4 rows */
+    .ev-row {
+      display: grid;
+      grid-template-columns: 380px 440px 1fr;
+      gap: 28px;
+      align-items: center;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 30px 36px;
+    }
+    .ev-row h3 { font-size: 28px; font-weight: 800; }
+    .ev-row p { font-size: 23px; color: #cbd5e1; line-height: 1.45; }
+
+    /* Slide 5 flow */
+    .flow-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr; gap: 24px; align-items: stretch; }
+    .step-num {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: var(--blue); color: #0b1120;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 25px; font-weight: 900;
+    }
+    .branch {
+      border-radius: 14px;
+      padding: 16px 20px;
+      font-size: 21px;
+      line-height: 1.45;
+    }
+    .branch.ok { background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.45); color: #d1fae5; }
+    .branch.err { background: rgba(251,113,133,.12); border: 1px solid rgba(251,113,133,.45); color: #ffe4e6; }
+
+    /* Slide 6 checklist */
+    .check-list { display: flex; flex-direction: column; gap: 18px; }
+    .check-item {
+      display: flex; align-items: center; gap: 24px;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 32px;
+      font-size: 25px;
+      color: #e2e8f0;
+    }
+    .chk-icon {
+      width: 44px; height: 44px; flex-shrink: 0;
+      border-radius: 12px;
+      background: rgba(52,211,153,.18);
+      color: var(--green);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 900;
+    }
+    .check-item strong { color: #f8fafc; }
+  </style>
+</head>
+<body>
+
+  <!-- SLIDE 1: Un solo comando, 7 archivos listos -->
+  <section class="slide" data-slide="1">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Un solo comando, 7 archivos listos</h1>
+        <div class="sub">Scaffolding completo con autenticación, <code>UIRequest</code>, <code>i18n</code> y descubrimiento de ruta</div>
+      </div>
+      <span class="pill">Slide 1 / 6</span>
+    </div>
+    <div class="content">
+      <div class="terminal stagger-1">
+        <div class="term-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+        <div class="term-body">
+          <code>
+            <span style="color:var(--green)">$</span> php artisan usim:screen Account/DeveloperProfile \<br/>
+            &nbsp;&nbsp;<span class="flag-b">--visibility=authenticated</span> \<br/>
+            &nbsp;&nbsp;<span class="flag-g">--request</span> <span class="flag-a">--i18n</span> <span class="flag-b">--discover</span>
+          </code>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="card bd-blue stagger-2">
+          <span class="pill-code">1. PANTALLA + LAYOUT</span>
+          <h2>Screen Declarativa</h2>
+          <p><code>DeveloperProfile.php</code><br/><code>developer-profile.layout.yaml</code></p>
+        </div>
+        <div class="card bd-green stagger-3">
+          <span class="pill-code pill-green">2. VALIDACIÓN</span>
+          <h2>UIRequest</h2>
+          <p><code>DeveloperProfileRequest.php</code><br/>Listo para <code>$map</code>, <code>rules()</code> y DTO.</p>
+        </div>
+        <div class="card bd-amber stagger-4">
+          <span class="pill-code pill-amber">3. DICCIONARIOS i18n</span>
+          <h2>ES / EN Sincronizados</h2>
+          <p><code>lang/{es,en}/screens/...</code><br/><code>lang/{es,en}/requests/...</code></p>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Usa <strong>--dry-run</strong> primero para previsualizar rutas sin modificar archivos en disco.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: Niveles de visibilidad -->
+  <section class="slide" data-slide="2">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Niveles de visibilidad en USIM (<code>Visibility</code>)</h1>
+        <div class="sub">Control de acceso declarativo directamente en tu <code>Screen</code></div>
+      </div>
+      <span class="pill">Slide 2 / 6</span>
+    </div>
+    <div class="content">
+      <div class="grid-3">
+        <div class="card bd-blue stagger-1">
+          <span class="pill-code">Visibility::PUBLIC</span>
+          <h2>Acceso libre</h2>
+          <ul>
+            <li>Accesible para cualquier usuario, con o sin sesión.</li>
+            <li>Ideal para páginas informativas o demos abiertas.</li>
+          </ul>
+        </div>
+        <div class="card glow-green stagger-2">
+          <span class="pill-code pill-green">Visibility::AUTHENTICATED</span>
+          <h2>Sesión requerida</h2>
+          <ul>
+            <li>Requiere sesión activa para abrir la ruta y mostrarse en el menú.</li>
+            <li>Ideal para perfiles, paneles y operaciones protegidas.</li>
+          </ul>
+        </div>
+        <div class="card bd-amber stagger-3">
+          <span class="pill-code pill-amber">Visibility::GUEST</span>
+          <h2>Solo visitantes</h2>
+          <ul>
+            <li>Solo visible cuando NO hay sesión iniciada.</li>
+            <li>Ideal para login, registro o recuperación de clave.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span><code>public static Visibility $visibility = Visibility::AUTHENTICATED;</code> protege ruta y menú <strong>sin middlewares manuales</strong>.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: Anatomía de atributos del componente Input -->
+  <section class="slide" data-slide="3">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Anatomía de atributos del componente <code>Input</code></h1>
+        <div class="sub">Declarables directamente en <code>.layout.yaml</code> o en PHP fluido</div>
+      </div>
+      <span class="pill">Slide 3 / 6</span>
+    </div>
+    <div class="content">
+      <div class="grid-2">
+        <div class="card bd-blue stagger-1">
+          <h2 style="color:var(--blue)">1. Tipos HTML5 (<code>type</code>)</h2>
+          <div class="pills-wrap">
+            <span class="pill-code">text</span><span class="pill-code">email</span><span class="pill-code">url</span>
+            <span class="pill-code">password</span><span class="pill-code">number</span><span class="pill-code">date</span>
+            <span class="pill-code">color</span><span class="pill-code">tel</span><span class="pill-code">time</span><span class="pill-code">range</span>
+          </div>
+        </div>
+        <div class="card bd-green stagger-2">
+          <h2 style="color:var(--green)">2. Restricciones y UX</h2>
+          <div class="pills-wrap">
+            <span class="pill-code pill-green">required</span><span class="pill-code pill-green">disabled</span>
+            <span class="pill-code pill-green">readonly</span><span class="pill-code pill-green">autofocus</span>
+            <span class="pill-code pill-green">autocomplete</span><span class="pill-code pill-green">min_length</span>
+            <span class="pill-code pill-green">max_length</span><span class="pill-code pill-green">min / max / step</span>
+            <span class="pill-code pill-green">pattern</span>
+          </div>
+        </div>
+        <div class="card bd-coral stagger-3">
+          <h2 style="color:var(--coral)">3. Ayuda y Estado de Error</h2>
+          <ul>
+            <li><span class="pill-code pill-coral">help_text</span> ícono <code>?</code> con tooltip, auto-traducible con <code>i18n: auto</code>.</li>
+            <li><span class="pill-code pill-coral">error</span> borde rojo + ícono de advertencia gestionado por <code>UIRequest</code>.</li>
+          </ul>
+        </div>
+        <div class="card bd-amber stagger-4">
+          <h2 style="color:var(--amber)">4. Eventos Reactivos</h2>
+          <ul>
+            <li><span class="pill-code pill-amber">on_input</span> + <span class="pill-code pill-amber">debounce</span> (ms)</li>
+            <li><span class="pill-code pill-amber">on_change</span> al cambiar y salir del campo</li>
+            <li><span class="pill-code pill-amber">on_enter</span> al pulsar Enter</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>En <code>.layout.yaml</code>, cualquier clave <strong>snake_case</strong> (ej. <code>min_length</code>) se delega automáticamente al método <strong>camelCase</strong> (<code>minLength()</code>).</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: Los 3 eventos reactivos de Input -->
+  <section class="slide" data-slide="4">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Los 3 eventos reactivos de <code>Input</code></h1>
+        <div class="sub">Interactividad desde el backend PHP sin escribir JavaScript</div>
+      </div>
+      <span class="pill">Slide 4 / 6</span>
+    </div>
+    <div class="content">
+      <div class="ev-row bd-blue stagger-1">
+        <div><span class="pill-code">on_input + debounce: 350</span></div>
+        <p>Dispara mientras el usuario escribe, esperando una pausa de <strong>350 ms</strong>.</p>
+        <p><strong style="color:var(--blue)">Caso ideal:</strong> vista previa en vivo (<code>@handle</code>) o búsqueda filtrada sin saturar el servidor.</p>
+      </div>
+      <div class="ev-row bd-green stagger-2">
+        <div><span class="pill-code pill-green">on_change</span></div>
+        <p>Dispara cuando el valor cambia y el usuario sale del campo (<em>blur</em>).</p>
+        <p><strong style="color:var(--green)">Caso ideal:</strong> normalizar valores (ej. anteponer <code>https://</code> a una URL).</p>
+      </div>
+      <div class="ev-row bd-amber stagger-3">
+        <div><span class="pill-code pill-amber">on_enter</span></div>
+        <p>Dispara al presionar la tecla <strong>Enter</strong> dentro del campo.</p>
+        <p><strong style="color:var(--amber)">Caso ideal:</strong> verificación rápida o acción inmediata sobre ese campo.</p>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Los eventos de <code>Input</code> envían el valor actual del campo; para enviar todo el formulario usa un <strong>Button con UIRequest</strong>.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: Ciclo de validación con UIRequest -->
+  <section class="slide" data-slide="5">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Ciclo de validación con <code>UIRequest</code></h1>
+        <div class="sub">Validación, sanitización y errores visuales fuera de la <code>Screen</code></div>
+      </div>
+      <span class="pill">Slide 5 / 6</span>
+    </div>
+    <div class="content">
+      <div class="flow-4">
+        <div class="card bd-blue stagger-1">
+          <div class="step-num">1</div>
+          <h2><code>$map</code></h2>
+          <p>Conecta nombres limpios del backend con cada <code>input_*</code> del YAML.</p>
+        </div>
+        <div class="card bd-blue stagger-2">
+          <div class="step-num">2</div>
+          <h2><code>prepareForValidation()</code></h2>
+          <p>Sanitiza datos antes de validar (<code>trim</code>, <code>strtolower</code>).</p>
+        </div>
+        <div class="card bd-blue stagger-3">
+          <div class="step-num">3</div>
+          <h2><code>rules()</code> + <code>messages()</code></h2>
+          <p>Reglas estándar de Laravel + traducciones con <code>t('.validation.*')</code>.</p>
+        </div>
+        <div class="card bd-green stagger-4">
+          <div class="step-num" style="background:var(--green)">4</div>
+          <h2>Resultado automático</h2>
+          <div class="branch ok"><strong>Si pasa:</strong> hidrata propiedades tipadas y ejecuta <code>onSaveProfile($request)</code>.</div>
+          <div class="branch err"><strong>Si falla:</strong> pinta <code>error</code> + tooltip en cada <code>Input</code>, lanza el toast e invoca <code>onValidationFailed()</code>.</div>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>La <code>Screen</code> se mantiene limpia: <strong>cero <code>if</code> manuales de validación</strong> en el manejador principal.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: Checklist de buenas prácticas -->
+  <section class="slide" data-slide="6">
+    <div class="hdr">
+      <div class="hdr-left">
+        <h1>Checklist: Formularios limpios en USIM</h1>
+        <div class="sub">5 pilares para pantallas mantenibles y escalables</div>
+      </div>
+      <span class="pill">Slide 6 / 6</span>
+    </div>
+    <div class="content">
+      <div class="check-list">
+        <div class="check-item stagger-1"><span class="chk-icon">✓</span><div><strong>Layout declarativo:</strong> define Grid (<code>cols</code>, <code>default_span</code>, <code>span</code>) y atributos de <code>Input</code> en <code>.layout.yaml</code>.</div></div>
+        <div class="check-item stagger-2"><span class="chk-icon">✓</span><div><strong>i18n automático:</strong> activa <code>i18n: auto</code> y usa prefijos <code>input_</code> / <code>btn_</code> / <code>lbl_</code> para hidratar <code>label</code>, <code>placeholder</code> y <code>help_text</code>.</div></div>
+        <div class="check-item stagger-3"><span class="chk-icon">✓</span><div><strong>Seguridad por defecto:</strong> declara <code>Visibility::AUTHENTICATED</code> en pantallas privadas.</div></div>
+        <div class="check-item stagger-4"><span class="chk-icon">✓</span><div><strong>Reactividad medida:</strong> combina <code>on_input</code> siempre con <code>debounce</code>, y usa <code>on_change</code> para normalizar datos.</div></div>
+        <div class="check-item stagger-5"><span class="chk-icon">✓</span><div><strong>Validación encapsulada:</strong> centraliza sanitización, reglas y errores visuales en un <code>UIRequest</code>.</div></div>
+      </div>
+    </div>
+    <div class="ftr">
+      <span>Recuerda usar el botón <strong>R (Reset)</strong> en la barra de estado tras modificar el layout o los diccionarios.</span>
+      <span class="brand">USIM</span>
+    </div>
+  </section>
+
+  <script>
+    window.showSlide = function (slideNum) {
+      document.querySelectorAll('.slide').forEach((el) => el.classList.remove('active'));
+      const target = document.querySelector(`.slide[data-slide="${slideNum}"]`);
+      if (target) target.classList.add('active');
+    };
+    window.setStep = function () {};
+
+    const params = new URLSearchParams(window.location.search);
+    let previewSlide = parseInt(params.get('slide') || '1', 10);
+    window.showSlide(previewSlide);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { previewSlide = Math.min(6, previewSlide + 1); window.showSlide(previewSlide); }
+      if (e.key === 'ArrowLeft') { previewSlide = Math.max(1, previewSlide - 1); window.showSlide(previewSlide); }
+    });
+  </script>
+</body>
+</html>

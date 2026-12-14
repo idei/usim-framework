@@ -386,18 +386,24 @@ def main() -> None:
         target_h = resolved_takes[0][6]
         print(f"[Info] Resolución objetivo: {target_w}x{target_h} | Tomas encontradas: {len(resolved_takes)}")
 
-        active_slides: list[tuple[int, float, float, Path]] = []
+        active_slides: list[tuple[int, float, float, Path, bool]] = []
         if not args.no_slides:
             if not slides_dir.exists():
-                print(f"       [Aviso] No se encontró carpeta de slides (busqué en 'slides/' y '{timeline_path.parent.name}/slides/').")
+                print(f"       [Aviso] No se encontró carpeta de slides (busqué en '{slides_dir}').")
             else:
                 print(f"[Info] Usando slides desde: {slides_dir}")
                 for slide_num, start, end in slide_intervals:
-                    img_path = slides_dir / f"slide_{slide_num}.png"
-                    if img_path.exists():
-                        active_slides.append((slide_num, start, end, img_path))
+                    mp4_path = slides_dir / f"slide_{slide_num}.mp4"
+                    png_path = slides_dir / f"slide_{slide_num}.png"
+                    if mp4_path.exists():
+                        active_slides.append((slide_num, start, end, mp4_path, True))
+                    elif png_path.exists():
+                        active_slides.append((slide_num, start, end, png_path, False))
                     else:
-                        print(f"       [Aviso] Falta '{img_path.name}'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
+                        print(f"       [Aviso] Falta 'slide_{slide_num}.mp4' o '.png'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
+                n_mp4 = sum(1 for s in active_slides if s[4])
+                n_png = len(active_slides) - n_mp4
+                print(f"[Info] Slides cargadas: {n_mp4} animada(s) (.mp4) | {n_png} estática(s) (.png)")
 
         ffmpeg_inputs: list[str] = []
         filter_parts: list[str] = []
@@ -446,8 +452,11 @@ def main() -> None:
         audio_input_idx = len(resolved_takes)
         ffmpeg_inputs.extend(["-i", str(audio_path)])
 
-        for _, _, _, img_path in active_slides:
-            ffmpeg_inputs.extend(["-loop", "1", "-i", str(img_path)])
+        for _, _, _, slide_path, is_video in active_slides:
+            if is_video:
+                ffmpeg_inputs.extend(["-i", str(slide_path)])
+            else:
+                ffmpeg_inputs.extend(["-loop", "1", "-i", str(slide_path)])
 
         filter_parts.append(f"{''.join(concat_labels)}concat=n={len(concat_labels)}:v=1:a=0[v0]")
 
@@ -470,7 +479,7 @@ def main() -> None:
             audio_map = f"{audio_input_idx}:a:0"
 
         last_label = "v0"
-        for s_idx, (slide_num, start, end, _) in enumerate(active_slides):
+        for s_idx, (slide_num, start, end, _, is_video) in enumerate(active_slides):
             in_idx = audio_input_idx + 1 + s_idx
             scaled_lbl = f"s{s_idx}"
             out_lbl = f"v{s_idx + 1}"
@@ -485,12 +494,13 @@ def main() -> None:
                     f",fade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}:alpha=1"
                 )
 
-            # fps=30 + trim exacto + format=rgba + fade alpha elimina el flickering de 25fps vs 30fps
+            # Para .mp4 animado usamos tpad=stop_mode=clone por si falta algún milisegundo al final
+            pad_tail = ",tpad=stop_mode=clone:stop_duration=2" if is_video else ""
             filter_parts.append(
                 f"[{in_idx}:v]fps=30,"
                 f"scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
-                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=#0F172A,setsar=1,"
-                f"format=rgba,trim=duration={slide_dur:.3f},setpts=PTS-STARTPTS"
+                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=#0F172A,setsar=1"
+                f"{pad_tail},format=rgba,trim=duration={slide_dur:.3f},setpts=PTS-STARTPTS"
                 f"{fade_chain},setpts=PTS+{start:.3f}/TB[{scaled_lbl}]"
             )
             filter_parts.append(

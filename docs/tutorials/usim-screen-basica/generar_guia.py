@@ -705,6 +705,8 @@ def main() -> None:
     parser.add_argument("--slug", default=None, help="Slug del tutorial (ej. screen_basica -> output/escenas/<slug>, output/tomas/<slug>, output/slides/<slug>)")
     parser.add_argument("--api-key", default=None, help="API Key de Gemini (opcional; usa GEMINI_API_KEY o .env)")
     parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png, slide_2.png, etc.")
+    parser.add_argument("--slides-html", type=Path, default=None, help="Archivo HTML de slides animadas (si existe slides_<slug>.html o slides.html, se renderiza automáticamente)")
+    parser.add_argument("--no-render-slides", action="store_true", help="No renderizar automáticamente las slides HTML a MP4 al terminar")
     parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto output/)")
     parser.add_argument("--briefing", type=int, default=None, help="Segundos de briefing inicial con marca acústica (por defecto 15)")
     parser.add_argument("--con-prep-inicial", action="store_true", help="Mantiene la preparación también en el primer bloque de cada escena")
@@ -991,13 +993,38 @@ def main() -> None:
     timeline_path.write_text(json.dumps(timeline_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print("\n¡Listo! Videos guía por escena generados en:", scenes_dir)
-    print("Guarda tus slides PNG en:                   ", slides_default_out)
+    print("Guarda tus slides en:                       ", slides_default_out)
     print("Guarda cada clip corto de OBS en:           ", tomas_dir)
     print("\nLista de tomas (en orden de grabación):")
     for sc in scenes_meta:
         tag = " [SE MOVERÁ AL 00:00]" if sc["mover_al_inicio"] else ""
         print(f"  • {sc['take']}.mkv  ←  {sc['guide_file']}  ({format_mmss(sc['guide_content_duration'])}){tag}")
         print(f"      Antes de dar Rec: {sc['prepara_antes_de_grabar']}")
+
+    # Renderizado automático de slides animadas HTML -> MP4 si existe slides_<slug>.html (o slides.html)
+    if not args.no_render_slides:
+        html_candidate: Path | None = args.slides_html.resolve() if args.slides_html else None
+        if html_candidate is None:
+            auto_candidates = (
+                [yaml_path.parent / f"slides_{tutorial_slug}.html", yaml_path.parent / "slides.html"]
+                if tutorial_slug
+                else [yaml_path.parent / "slides.html"]
+            )
+            html_candidate = next((p for p in auto_candidates if p.exists()), None)
+
+        render_script = Path(__file__).resolve().parent / "generar_slides.py"
+        if html_candidate and html_candidate.exists() and render_script.exists():
+            print(f"\n[Auto-Slides] Detectado '{html_candidate.name}'. Renderizando slides animadas (.mp4)...")
+            cmd = [
+                sys.executable,
+                str(render_script),
+                str(html_candidate),
+                "--timeline", str(timeline_path),
+                "--out-dir", str(slides_default_out),
+            ]
+            proc = subprocess.run(cmd, check=False)
+            if proc.returncode != 0:
+                print("[Aviso] No se pudieron renderizar las slides automáticamente. Puedes reintentar manualmente con generar_slides.py.")
 
 
 if __name__ == "__main__":
