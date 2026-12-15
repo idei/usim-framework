@@ -1,0 +1,342 @@
+# ==============================================================================
+# GUIÓN DECLARATIVO PARA TUTORIAL DE YOUTUBE — EDITORIAL APP (CRUDs BÁSICOS EN USIM)
+# ==============================================================================
+# Requisitos previos al comenzar la grabación:
+#   1. Contar con un proyecto limpio recién creado con:
+#        composer create-project idei/usim-project EditorialApp
+#      (con `php artisan usim:install` ya completado y credenciales de prueba listas).
+#   2. Tener descomprimido `snippets-editorial_tutorial.zip` en una carpeta paralela
+#      para copiar/pegar comandos y archivos en cada bloque de PREPARACIÓN.
+#   3. Al FINAL, cuando EditorialApp ya esté 100% terminada (con BD, 3 layouts e íconos),
+#      grabar los bloques del HOOK (`mover_al_inicio: true`). `ensamblar_final.py` los
+#      moverá automáticamente al segundo 00:00 e incrustará las 5 slides animadas.
+# ==============================================================================
+
+name: "editorial_tutorial"
+titulo: "CRUDs Básicos en USIM — Arquitectura Limpia, Uploader Minimizado, Layouts Panel, Table y Grid, Swap a Base de Datos e Íconos"
+voz_defecto: "Charon"
+voz_director: "Aoede"
+briefing_inicial_segundos: 22
+resolucion_guia: "1280x720"
+
+bloques:
+  # ============================================================================
+  # ESCENA 2 — PROYECTO LIMPIO, OBJETIVO Y ENUM DE DOMINIO
+  # ============================================================================
+  - id: e2_intro_proyecto
+    escena: "Escena 2 — Proyecto base y Enum"
+    preparacion: 15
+    preparacion_texto: "Abre VS Code en la raíz del proyecto limpio EditorialApp y una terminal integrada limpia. Ten a mano 01_comandos_terminal.sh."
+    indicacion: "VS CODE + TERMINAL: Muestra el árbol limpio de EditorialApp y la terminal lista en la raíz."
+    pausa_extra: 2.5
+    texto: "Partimos de un proyecto limpio creado con composer create guion project idei barra usim guion project EditorialApp. Vamos a construir un módulo editorial completo para entender qué genera el comando usim crud, cómo funciona cada pieza y por qué está diseñada así."
+
+  - id: e2_slide_1_step_0
+    escena: "Escena 2 — Proyecto base y Enum"
+    slide: 1
+    preparacion: 0
+    indicacion: "SLIDE 1 (Paso 0) — Objetivo del tutorial y las tres vistas de EditorialApp."
+    pausa_extra: 1.0
+    texto: "Este es nuestro mapa de trabajo. Primero generaremos un CRUD completo con persistencia en archivo JSON para gestionar artículos con portada, texto enriquecido, fecha, casilla de destacado y estado editorial."
+
+  - id: e2_slide_1_step_1
+    escena: "Escena 2 — Proyecto base y Enum"
+    slide: 1
+    preparacion: 0
+    indicacion: "SLIDE 1 (Paso 1) — Reutilización en layouts panel, table y grid público."
+    pausa_extra: 1.0
+    texto: "Después aprovecharemos el mismo núcleo de negocio para exponer tres vistas distintas: un panel maestro detalle, una tabla ordenable y una galería pública de solo lectura donde los visitantes ven únicamente artículos publicados con los destacados arriba."
+
+  - id: e2_slide_1_step_2
+    escena: "Escena 2 — Proyecto base y Enum"
+    slide: 1
+    preparacion: 0
+    indicacion: "SLIDE 1 (Paso 2) — Swap de repositorio a base de datos e íconos del menú."
+    pausa_extra: 1.2
+    texto: "Por último, veremos los demás stacks disponibles, migraremos las tres vistas a base de datos cambiando solo el repositorio, y personalizaremos los íconos del menú lateral."
+
+  - id: e2_crear_enum
+    escena: "Escena 2 — Proyecto base y Enum"
+    preparacion: 25
+    preparacion_texto: "Crea el archivo app/Enums/ArticleStatus.php copiando el contenido de 02_ArticleStatus.php y guárdalo abierto en VS Code."
+    indicacion: "VS CODE: Recorre app/Enums/ArticleStatus.php señalando los cuatro casos y el método label()."
+    pausa_extra: 3.0
+    texto: "Primero creamos el BackedEnum ArticleStatus en app barra Enums con cuatro estados: borrador, en revisión, publicado y archivado. Usar un enum tipado elimina cadenas mágicas, cumple el principio DRY y garantiza seguridad de tipos en P H P Stan nivel nueve. Además, al incluir el método label, USIM llena automáticamente la lista desplegable con estas etiquetas en español."
+
+  # ============================================================================
+  # ESCENA 3 — GENERAR EL PRIMER CRUD CON STACK JSON Y ANATOMÍA DE CAPAS
+  # ============================================================================
+  - id: e3_run_crud_dry_and_create
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    preparacion: 22
+    preparacion_texto: "En la terminal integrada, ten listo el comando 1a de 01_comandos_terminal.sh (con --dry-run) y el comando 1b (sin --dry-run)."
+    indicacion: "TERMINAL: Ejecuta primero con --dry-run para mostrar los archivos previstos; luego ejecuta el mismo comando sin --dry-run."
+    pausa_extra: 4.0
+    texto: "Ejecutamos php artisan usim dos puntos crud Editorial barra ArticleManager con la opción with stack igual a json, la opción visibility igual a authenticated y la opción discover. En la opción fields definimos cover como imagen dieciséis novenos opcional, title como texto, status como enum de ArticleStatus, publishedAt como fecha opcional, featured como booleano y content como richtext. Primero verificamos con la opción dry run sin tocar disco, y ahora lo ejecutamos en real. Si luego necesitas revertirlo, usa las opciones undo y dry run para previsualizar, o solo undo para deshacerlo."
+
+  - id: e3_slide_2_step_0
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 (Paso 0) — Vista general de las capas generadas: Screen, Layout y UIRequest."
+    pausa_extra: 1.0
+    texto: "Entendamos ahora qué generó USIM y el porqué de cada capa. En el borde superior viven la Screen, su archivo layout punto yámel y el UIRequest, responsables únicamente de presentar la interfaz y validar las entradas."
+
+  - id: e3_slide_2_step_1
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 (Paso 1) — DTO inmutable como contrato único entre capas."
+    pausa_extra: 1.0
+    texto: "Todas las capas se comunican mediante ArticleDTO, un objeto inmutable y tipado que transporta los datos sin exponer jamás un modelo de Eloquent hacia la interfaz."
+
+  - id: e3_slide_2_step_2
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 (Paso 2) — Service con contratos segregados (ISP)."
+    pausa_extra: 1.0
+    texto: "En el centro vive ArticleService, que implementa interfaces pequeñas y específicas según los principios SOLID de segregación: listar en panel, tarjetas o tabla, leer detalle, crear, actualizar y eliminar."
+
+  - id: e3_slide_2_step_3
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    slide: 2
+    preparacion: 0
+    indicacion: "SLIDE 2 (Paso 3) — RepositoryInterface, JsonRepository, i18n y Pest Test."
+    pausa_extra: 1.2
+    texto: "Y abajo, el servicio depende solo de ArticleRepositoryInterface, nunca de una implementación concreta. Hoy usa JsonArticleRepository para prototipar sin base de datos, acompañado por diccionarios de i dieciocho ene y un test automático en Pest."
+
+  - id: e3_inspect_dto_and_repo
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    preparacion: 25
+    preparacion_texto: "Abre en pestañas de VS Code: ArticleDTO.php, ArticleRepositoryInterface.php y JsonArticleRepository.php."
+    indicacion: "VS CODE: Recorre brevemente ArticleDTO (readonly + atributos CrudField), el contrato del repositorio y el archivo JSON en JsonArticleRepository."
+    pausa_extra: 3.5
+    texto: "Veámoslo en el código. ArticleDTO es final readonly con declare strict types igual a uno y atributos CrudField para la portada, el enum y el richtext, cumpliendo P H P Stan nivel nueve. ArticleRepositoryInterface declara solo cinco métodos puros de persistencia, y JsonArticleRepository los guarda en storage barra app barra usim barra articles punto json con registros iniciales tomados del enum."
+
+  - id: e3_inspect_service_and_request
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    preparacion: 25
+    preparacion_texto: "Abre en split vertical: app/Services/Editorial/ArticleService.php y app/UI/Requests/Editorial/SaveArticleManagerRequest.php."
+    indicacion: "VS CODE: Señala el constructor con app()->bound() y las interfaces en ArticleService; luego señala $map, Rule::enum y toDetailDto() en SaveArticleManagerRequest."
+    pausa_extra: 3.5
+    texto: "En ArticleService, el constructor revisa si existe un binding para ArticleRepositoryInterface y, si no, usa JsonArticleRepository por defecto. Al lado, SaveArticleManagerRequest centraliza las reglas con Rule enum, mapea errores visuales en la propiedad map y construye el DTO validado. Sacar la validación de la pantalla aplica responsabilidad única y mantiene bajo el índice CRAP, una métrica que relaciona la complejidad del código con su cobertura de pruebas."
+
+  - id: e3_inspect_screen_yaml_i18n_test
+    escena: "Escena 3 — CRUD JSON y arquitectura"
+    preparacion: 25
+    preparacion_texto: "Abre ArticleManager.php, article-manager.layout.yaml, lang/es/screens/editorial/article_manager.php y el test generado en tests/Feature."
+    indicacion: "VS CODE: Señala InteractsWithMasterDetail en ArticleManager.php, los slots top_bar y left_panel en el yámel, las traducciones en lang y el test de Pest."
+    pausa_extra: 3.5
+    texto: "ArticleManager usa InteractsWithMasterDetail, así que su clase solo hidrata y limpia campos. Su yámel declara el panel izquierdo, la barra superior con eliminar y el formulario central con i dieciocho ene auto. Todos los textos viven en la carpeta lang sin duplicarse en PHP, y además recibes un test funcional en Pest."
+
+  # ============================================================================
+  # ESCENA 4 — UPLOADER MINIMIZADO Y DEMO COMPLETA DEL FORMULARIO
+  # ============================================================================
+  - id: e4_start_server_default_view
+    escena: "Escena 4 — Uploader minimizado y demo"
+    preparacion: 30
+    preparacion_texto: "Levanta el servidor local ejecutando `./usim.sh` en la terminal. Abre el navegador, inicia sesión y entra a Editorial -> Article Manager. Selecciona un registro para ver el formulario inicial."
+    indicacion: "NAVEGADOR: Muestra Article Manager con el registro seleccionado y señala el Uploader grande arriba del formulario."
+    pausa_extra: 3.0
+    texto: "Levantamos el servidor con punto barra usim punto sh, iniciamos sesión y abrimos Article Manager desde el grupo Editorial. Al seleccionar un registro ya funciona todo el CRUD: portada, título, enum, fecha, destacado y Rich Text. Observa que por defecto el Uploader ocupa un bloque grande arriba."
+
+  - id: e4_edit_yaml_minimized
+    escena: "Escena 4 — Uploader minimizado y demo"
+    preparacion: 25
+    preparacion_texto: "Vuelve a VS Code, abre app/UI/Screens/Editorial/article-manager.layout.yaml y prepara 03_article-manager.layout.yaml para pegar el bloque de cnt_detail_form (con cnt_article_header y minimized: true)."
+    indicacion: "VS CODE: Pega/muestra el bloque cnt_article_header en article-manager.layout.yaml señalando `cols: [2fr, 1fr, auto]` y `minimized: true` en `upl_cover`. Guarda el archivo."
+    pausa_extra: 3.5
+    texto: "Para lograr una cabecera más compacta sin tocar PHP ni JavaScript, editamos article guion manager punto layout punto yámel: agrupamos título, estado y upl_cover en una fila con columnas dos fr, uno fr y auto, y añadimos minimized igual a true en upl_cover. Así aparece una miniatura de cuarenta y dos píxeles que abre el dropzone y el recortador dieciséis novenos en un overlay al hacer clic."
+
+  - id: e4_demo_create_published_featured
+    escena: "Escena 4 — Uploader minimizado y demo"
+    preparacion: 25
+    preparacion_texto: "Vuelve al navegador en Article Manager, pulsa el botón 'R' de Reset en la barra inferior y ten a mano 1 o 2 imágenes de portada en tu equipo para subir."
+    indicacion: "NAVEGADOR: Pulsa '+ Nuevo'. Sube portada haciendo clic en el Uploader minimizado (recorta 16:9), completa título 'Arquitectura Limpia con USIM', estado 'Publicado', fecha de hoy, marca 'Featured', escribe contenido con formato en RichText y guarda."
+    pausa_extra: 9.0
+    texto: "Pulsamos R para aplicar el yámel y creamos un artículo nuevo. Mira la cabecera compacta: título, selector del enum en español y el Uploader minimizado a la derecha. Al pulsarlo se abre el overlay, elegimos portada y recortamos en dieciséis novenos. Marcamos estado Publicado, elegimos fecha, activamos la casilla de destacado y formateamos el texto en Rich Text. Al guardar, se persiste en JSON y la lista lateral se actualiza al instante."
+
+  - id: e4_demo_create_normal_and_draft
+    escena: "Escena 4 — Uploader minimizado y demo"
+    preparacion: 20
+    preparacion_texto: "Prepárate para crear rápidamente dos registros más en el navegador: uno 'Publicado' SIN marcar destacado, y otro en estado 'Borrador'."
+    indicacion: "NAVEGADOR: Crea un artículo 'Guía de Layouts Declarativos' (Publicado, SIN destacado) y otro 'Borrador interno de hoja de ruta' (Borrador, SIN destacado). Muestra los registros en el panel izquierdo."
+    pausa_extra: 9.0
+    texto: "Aprovechemos para cargar dos artículos más que pondrán a prueba las siguientes vistas: primero uno publicado sin marcar como destacado, y segundo un artículo en estado borrador. Así comprobaremos en unos minutos cómo la galería pública oculta los borradores y promueve los destacados a la parte superior."
+
+  # ============================================================================
+  # ESCENA 5 — LAYOUT TABLE: REUTILIZAR EL MISMO SERVICE CON --list-fields
+  # ============================================================================
+  - id: e5_slide_3_step_0
+    escena: "Escena 5 — Layout Table"
+    slide: 3
+    preparacion: 0
+    indicacion: "SLIDE 3 (Paso 0) — Layout panel (ItemList en left_panel)."
+    pausa_extra: 1.0
+    texto: "USIM ofrece tres layouts maestros para tus CRUDs que puedes elegir con la opción list. El modo panel, que acabamos de usar, coloca una lista buscable en el panel izquierdo junto al formulario central."
+
+  - id: e5_slide_3_step_1
+    escena: "Escena 5 — Layout Table"
+    slide: 3
+    preparacion: 0
+    indicacion: "SLIDE 3 (Paso 1) — Layout table (Table en main + --list-fields + drill-down)."
+    pausa_extra: 1.0
+    texto: "El modo table renderiza una tabla paginada, buscable y ordenable en el área principal con navegación de detalle al hacer clic en una fila, y con la opción list fields decides exactamente qué columnas mostrar."
+
+  - id: e5_slide_3_step_2
+    escena: "Escena 5 — Layout Table"
+    slide: 3
+    preparacion: 0
+    indicacion: "SLIDE 3 (Paso 2) — Layout grid (CardGrid en main + drill-down y paneles libres)."
+    pausa_extra: 1.2
+    texto: "Y el modo grid muestra una galería visual de tarjetas con portada y botón ver más, dejando libres los paneles laterales para futuras vistas anidadas."
+
+  - id: e5_generate_table_screen
+    escena: "Escena 5 — Layout Table"
+    preparacion: 25
+    preparacion_texto: "Detén `./usim.sh` con Ctrl+C en la terminal y ten listo el comando 2 de 01_comandos_terminal.sh (ArticleTable con --service y --list=table)."
+    indicacion: "TERMINAL: Ejecuta el comando para crear Editorial/ArticleTable reutilizando Editorial/ArticleService con --list=table y --list-fields."
+    pausa_extra: 3.5
+    texto: "Detenemos el servidor y generamos la tabla sin duplicar negocio: ejecutamos usim crud Editorial barra ArticleTable con la opción service igual a Editorial barra ArticleService, la opción list igual a table, la opción list fields con title, status, publishedAt y featured, la opción visibility igual a authenticated y la opción discover. Así el Rich Text y la portada siguen en el detalle, pero la tabla muestra solo cuatro columnas limpias."
+
+  - id: e5_demo_table_browser
+    escena: "Escena 5 — Layout Table"
+    preparacion: 30
+    preparacion_texto: "Vuelve a levantar `./usim.sh`. En el navegador (con sesión iniciada), abre Editorial -> Article Table."
+    indicacion: "NAVEGADOR: Muestra la tabla con los artículos compartidos del JSON, ordena por una columna, busca por texto y haz clic en una fila para entrar al detalle y regresar con 'Volver'."
+    pausa_extra: 5.5
+    texto: "Levantamos el servidor y abrimos Article Table. Sin haber escrito código nuevo de servicio ni de persistencia, todos los artículos que creamos en el panel ya están aquí: podemos ordenar columnas, filtrar con el buscador y hacer clic en cualquier fila para entrar al formulario de edición y regresar con el botón Volver de la barra superior. Eso es el principio DRY llevado a la arquitectura."
+
+  # ============================================================================
+  # ESCENA 6 — LAYOUT GRID PÚBLICO: SOLO PUBLICADOS Y DESTACADOS ARRIBA (ISP)
+  # ============================================================================
+  - id: e6_create_published_service
+    escena: "Escena 6 — Grid público solo lectura"
+    preparacion: 30
+    preparacion_texto: "Detén `./usim.sh` con Ctrl+C. Crea `app/Services/Editorial/PublishedArticleService.php` copiando 04_PublishedArticleService.php y ábrelo en VS Code."
+    indicacion: "VS CODE: Recorre PublishedArticleService señalando que implementa SOLO CardListable, Detailable y Listable, el filtro por PUBLISHED, el usort por featured y la guarda en findDetail()."
+    pausa_extra: 4.0
+    texto: "Ahora necesitamos una galería pública en modo grid visible tanto para invitados como para usuarios logueados, mostrando solo artículos publicados con los destacados arriba y en modo solo lectura. Aplicando segregación de interfaces de los principios SOLID, creamos PublishedArticleService: inyecta la misma ArticleRepositoryInterface, pero implementa solo Listable, CardListable y Detailable, sin contratos de escritura. Filtra el estado publicado en la consulta y en findDetail, y ordena primero los destacados con su badge en CardItemDTO."
+
+  - id: e6_generate_public_grid
+    escena: "Escena 6 — Grid público solo lectura"
+    preparacion: 20
+    preparacion_texto: "En la terminal, ten listo el comando 3 de 01_comandos_terminal.sh para generar Editorial/ArticleGallery."
+    indicacion: "TERMINAL + VS CODE: Ejecuta usim:crud Editorial/ArticleGallery con --service=Editorial/PublishedArticleService --list=grid --visibility=public --discover. Abre brevemente ArticleGallery.php para mostrar que no hay UIRequest ni botones de escritura."
+    pausa_extra: 4.0
+    texto: "Generamos Editorial barra ArticleGallery pasando la opción service igual a Editorial barra PublishedArticleService, la opción list igual a grid, la opción visibility igual a public y la opción discover. Si abrimos ArticleGallery punto PHP, veremos la magia de la segregación de interfaces: como el servicio no implementa contratos de escritura, USIM genera automáticamente una pantalla de solo lectura sin UIRequest, sin botones de guardar ni borrar, y reemplazando el Uploader por un componente Image de solo lectura."
+
+  - id: e6_demo_grid_logged_and_guest
+    escena: "Escena 6 — Grid público solo lectura"
+    preparacion: 35
+    preparacion_texto: "Levanta `./usim.sh`. Ten abiertas dos ventanas del navegador: tu ventana normal (logueado) en Editorial -> Article Gallery, y una ventana privada o incógnito (sin sesión) en la misma URL."
+    indicacion: "NAVEGADOR: 1) Logueado: muestra Article Gallery con el destacado primero y sin borradores. 2) Cambia a ventana incógnito (guest): muestra que el invitado ve la galería pública en solo lectura, entra a una tarjeta y no ve Article Manager ni Article Table."
+    pausa_extra: 6.5
+    texto: "Levantamos el servidor y abrimos Article Gallery estando logueados: los borradores desaparecieron y nuestro artículo destacado aparece en primer lugar con su portada dieciséis novenos y su insignia visual. Ahora cambiamos a una ventana de incógnito sin iniciar sesión: cualquier visitante ve exactamente esta misma galería pública, puede abrir una tarjeta para leer el artículo en modo solo lectura, y el menú protege automáticamente Article Manager y Article Table para que solo aparezcan al iniciar sesión."
+
+  # ============================================================================
+  # ESCENA 7 — OTROS STACKS Y SWAP DE REPOSITORIO A BASE DE DATOS (DIP)
+  # ============================================================================
+  - id: e7_slide_4_step_0
+    escena: "Escena 7 — Stacks y Swap a Base de Datos"
+    slide: 4
+    preparacion: 0
+    indicacion: "SLIDE 4 (Paso 0) — Comparativa de stacks disponibles en usim:crud."
+    pausa_extra: 1.0
+    texto: "Hoy usamos la opción with stack igual a json porque persiste en un archivo local y te deja trabajar sin configurar tablas. Pero USIM incluye más opciones: session guarda datos aislados por sesión HTTP, memory vive solo en RAM ideal para tests y prototipos efímeros, y si ya tienes tus modelos de Laravel puedes usar la opción model para generar todo el stack Eloquent en un solo paso."
+
+  - id: e7_slide_4_step_1
+    escena: "Escena 7 — Stacks y Swap a Base de Datos"
+    slide: 4
+    preparacion: 0
+    indicacion: "SLIDE 4 (Paso 1) — Desacoplamiento mediante ArticleRepositoryInterface (DIP)."
+    pausa_extra: 1.0
+    texto: "Pero lo más potente es qué pasa cuando un prototipo JSON necesita crecer a base de datos real. Como tanto ArticleService como PublishedArticleService dependen únicamente de ArticleRepositoryInterface, ninguna pantalla ni servicio sabe dónde se guardan los datos."
+
+  - id: e7_slide_4_step_2
+    escena: "Escena 7 — Stacks y Swap a Base de Datos"
+    slide: 4
+    preparacion: 0
+    indicacion: "SLIDE 4 (Paso 2) — Reemplazo de binding en AppServiceProvider (1 sola línea)."
+    pausa_extra: 1.2
+    texto: "Basta implementar EloquentArticleRepository con el mismo contrato y registrar un único binding en AppServiceProvider para que las tres pantallas pasen a base de datos sin tocar ni una sola línea de interfaz o negocio."
+
+  - id: e7_implement_eloquent_swap
+    escena: "Escena 7 — Stacks y Swap a Base de Datos"
+    preparacion: 40
+    preparacion_texto: "Detén `./usim.sh`. Crea la migración y modelo con el comando 4 de 01_comandos_terminal.sh, copia 05_create_articles_table.php, 06_Article.php y 07_EloquentArticleRepository.php, ejecuta `php artisan migrate` y agrega el binding de 08_AppServiceProvider_binding.php en AppServiceProvider::register(). Abre EloquentArticleRepository.php y AppServiceProvider.php en split."
+    indicacion: "VS CODE: Señala EloquentArticleRepository implementando ArticleRepositoryInterface (mapeo Model <-> ArticleDTO) y luego señala la única línea `$this->app->bind(...)` en AppServiceProvider::register()."
+    pausa_extra: 4.0
+    texto: "Ya creamos la tabla articles con su migración, el modelo Eloquent Article y nuestra clase EloquentArticleRepository, que traduce entre registros de base de datos y ArticleDTO respetando exactamente la misma interfaz. Ahora mira AppServiceProvider en el método register: agregamos una sola línea que vincula ArticleRepositoryInterface con EloquentArticleRepository. Eso es el principio SOLID de inversión de dependencias en la vida real: cero cambios en ArticleService, cero cambios en PublishedArticleService y cero cambios en las tres pantallas."
+
+  - id: e7_demo_db_persistence
+    escena: "Escena 7 — Stacks y Swap a Base de Datos"
+    preparacion: 30
+    preparacion_texto: "Levanta `./usim.sh`. Abre el navegador en Article Manager (ahora la lista arranca vacía porque lee la tabla SQL recién migrada)."
+    indicacion: "NAVEGADOR: Crea un artículo publicado y destacado ('Persistencia Real con Eloquent') en Article Manager y luego abre Article Table y Article Gallery para mostrarlo guardado en base de datos."
+    pausa_extra: 8.0
+    texto: "Levantamos el servidor y abrimos Article Manager: la lista aparece vacía porque ya no lee el archivo JSON sino nuestra tabla real de base de datos. Creamos un artículo publicado y destacado, lo guardamos, y al pasar tanto a Article Table como a la galería pública Article Gallery vemos el registro persistido en base de datos en las tres pantallas al instante."
+
+  # ============================================================================
+  # ESCENA 8 — PERSONALIZAR ÍCONOS DEL MENÚ Y CONCLUSIÓN
+  # ============================================================================
+  - id: e8_customize_menu_icons
+    escena: "Escena 8 — Íconos del menú y cierre"
+    preparacion: 35
+    preparacion_texto: "Detén `./usim.sh`. Aplica 09_config_usim_navigation.php en `config/usim.php` (grupo Editorial con icon: 'bookmark') y agrega `public static ?string $menuIcon` de 10_screen_menu_icons.php en ArticleManager ('edit'), ArticleTable ('list') y ArticleGallery ('layout-grid'). Abre `config/usim.php` y `ArticleManager.php` en split."
+    indicacion: "VS CODE: Señala el grupo 'Editorial' en `config/usim.php` (`navigation.groups`) y la propiedad `public static ?string $menuIcon` en `ArticleManager.php`."
+    pausa_extra: 3.5
+    texto: "Para el toque final, personalicemos los íconos del menú. USIM trae una biblioteca S V G adaptativa al tema claro y oscuro, y también lee íconos propios en public barra images barra icons. En config barra usim punto PHP definimos el grupo Editorial con el ícono bookmark, y en cada pantalla agregamos la propiedad estática menuIcon: edit, list y layout guion grid. La prioridad es clara: primero config barra usim punto PHP, luego menuIcon en la Screen y por último la clave icon en lang."
+
+  - id: e8_demo_icons_browser
+    escena: "Escena 8 — Íconos del menú y cierre"
+    preparacion: 25
+    preparacion_texto: "Levanta `./usim.sh` y recarga el navegador (o pulsa 'R'). Abre el grupo Editorial en el menú lateral."
+    indicacion: "NAVEGADOR: Muestra el ícono 'bookmark' del grupo Editorial y los íconos 'edit', 'list' y 'layout-grid' de cada pantalla; alterna opcionalmente tema claro/oscuro para ver el contraste automático."
+    pausa_extra: 4.0
+    texto: "Levantamos el servidor, abrimos el menú Editorial y ahí los tienes: íconos vectoriales nítidos que se adaptan de forma automática tanto en tema oscuro como en tema claro."
+
+  - id: e8_slide_5_step_0
+    escena: "Escena 8 — Íconos del menú y cierre"
+    slide: 5
+    preparacion: 0
+    indicacion: "SLIDE 5 (Paso 0) — Resumen ejecutivo: arquitectura limpia y CRUD desacoplado."
+    pausa_extra: 1.0
+    texto: "Repasemos lo más importante que construiste hoy. Con un solo comando generaste un CRUD desacoplado por capas: DTO inmutable, servicio con interfaces segregadas, validación en UIRequest y vista declarativa en yámel."
+
+  - id: e8_slide_5_step_1
+    escena: "Escena 8 — Íconos del menú y cierre"
+    slide: 5
+    preparacion: 0
+    indicacion: "SLIDE 5 (Paso 1) — Tres layouts, Uploader minimizado y swap a BD."
+    pausa_extra: 1.0
+    texto: "Personalizaste el Uploader en modo minimizado sin tocar PHP, reutilizaste el núcleo en tres layouts distintos protegiendo la galería pública por segregación de interfaces, y migraste todo a base de datos cambiando un único binding en AppServiceProvider."
+
+  - id: e8_slide_5_step_2
+    escena: "Escena 8 — Íconos del menú y cierre"
+    slide: 5
+    preparacion: 0
+    indicacion: "SLIDE 5 (Paso 2) — Cierre y adelanto del próximo tutorial (roles y permisos)."
+    pausa_extra: 1.5
+    texto: "Con esto ya dominas los fundamentos sólidos de los CRUDs básicos en USIM con código limpio, testeable y listo para escalar. En un próximo video daremos el siguiente paso: configurar roles, unidades organizacionales y permisos granulares en config barra usim punto PHP para controlar exactamente quién puede ver borradores o aprobar publicaciones. Nos vemos allá."
+
+  # ============================================================================
+  # HOOK (GRABAR AL FINAL — EL ENSAMBLADOR LO MUEVE AUTOMÁTICAMENTE AL 00:00)
+  # ============================================================================
+  - id: hook_1_demo_completa
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 25
+    preparacion_texto: "Con EditorialApp 100% terminada y `./usim.sh` corriendo, asegúrate de tener al menos 2 artículos publicados (1 destacado con portada) y 1 borrador en BD. Abre Article Manager en el navegador y ten la ventana incógnito lista en Article Gallery."
+    indicacion: "NAVEGADOR (logueado): Recorre rápido el menú Editorial con íconos personalizados -> Article Manager (Uploader minimizado + RichText + enum + fecha + checkbox) -> Article Table -> Article Gallery."
+    pausa_extra: 4.5
+    texto: "¿Y si pudieras generar un módulo editorial completo con portada recortable, editor de texto enriquecido, fechas, estados tipados, vista en panel, vista en tabla y una galería pública con los destacados arriba, sin acoplar tu interfaz a la base de datos?"
+
+  - id: hook_2_guest_y_promesa
+    escena: "HOOK (Se moverá al 00:00)"
+    mover_al_inicio: true
+    preparacion: 0
+    indicacion: "NAVEGADOR (cambia a ventana incógnito / guest): Muestra Article Gallery pública con el destacado arriba, sin borradores y en modo solo lectura."
+    pausa_extra: 3.0
+    texto: "Y que además puedas empezar guardando en JSON y pasar las tres pantallas a base de datos cambiando una sola línea de configuración. En este tutorial vamos a construirlo desde cero en USIM entendiendo el qué, el cómo y el porqué de cada componente."

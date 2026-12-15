@@ -670,8 +670,10 @@ def render_scene_video(
         "-c:v", "libx264",
         "-pix_fmt", "yuv420p",
         "-r", "30",
-        "-c:a", "aac",
+        "-c:a", "libmp3lame",
+        "-ar", "44100",
         "-b:a", "192k",
+        "-movflags", "+faststart",
         "-shortest",
         str(out_mp4),
     ])

@@ -494,8 +494,10 @@ def main() -> None:
             "-preset", "medium",
             "-crf", "18",
             "-pix_fmt", "yuv420p",
-            "-c:a", "aac",
+            "-c:a", "libmp3lame",
+            "-ar", "44100",
             "-b:a", "192k",
+            "-movflags", "+faststart",
             "-t", f"{final_content_duration:.3f}",
             str(output_path),
         ]
