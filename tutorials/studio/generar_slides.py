@@ -3,12 +3,12 @@
 Renderizador de Slides Animadas (HTML/CSS -> MP4 1920x1080 @ 30fps) sincronizadas con timeline.json.
 
 Cómo funciona:
-  1. Lee `output/timeline[_<slug>].json` para conocer la duración exacta de cada slide y sus pasos
+  1. Lee `tutorials/<name>/output/timeline.json` para conocer la duración exacta de cada slide y sus pasos
      (si una misma slide abarca varios bloques consecutivos en el YAML, cada bloque dispara `setStep(k)`
      en el segundo exacto en que Charon empieza a hablar de ese punto).
-  2. Abre `slides.html` en Chromium headless (Playwright) a 1920x1080, ejecuta `showSlide(N, 0)` y
+  2. Abre `tutorials/<name>/slides.html` en Chromium headless (Playwright) a 1920x1080, ejecuta `showSlide(N, 0)` y
      avanza los pasos en tiempo real grabando video WebM.
-  3. Convierte cada grabación a `output/slides[/<slug>]/slide_N.mp4` (H.264 30fps exacto) listo para
+  3. Convierte cada grabación a `tutorials/<name>/output/slides/slide_N.mp4` (H.264 30fps exacto) listo para
      que `ensamblar_final.py` lo incruste automáticamente con fade-in y fade-out.
 
 Requisitos (una sola vez):
@@ -16,9 +16,9 @@ Requisitos (una sola vez):
   playwright install chromium
 
 Uso:
-  python generar_slides.py slides.html
-  python generar_slides.py slides.html --slug screen_basica
-  python generar_slides.py slides.html --slide 2   # re-renderiza solo la Slide 2
+  python3 tutorials/studio/generar_slides.py --name input_component
+  python3 tutorials/studio/generar_slides.py --name input_component --slide 2   # re-renderiza solo la Slide 2
+  python3 tutorials/studio/generar_slides.py tutorials/input_component/slides.html
 """
 
 from __future__ import annotations
@@ -32,6 +32,9 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+STUDIO_DIR = Path(__file__).resolve().parent
+TUTORIALS_ROOT = STUDIO_DIR.parent
 
 try:
     from playwright.sync_api import sync_playwright
@@ -88,7 +91,6 @@ def render_single_slide(
     steps: list[float],
     total_dur: float,
     out_mp4: Path,
-    out_thumb_png: Path,
     width: int,
     height: int,
     tmp_dir: Path,
@@ -114,8 +116,6 @@ def render_single_slide(
         "([n, totalSteps]) => { if (window.showSlide) window.showSlide(n, 0, totalSteps); }",
         [slide_num, len(steps)],
     )
-    # Guardamos miniatura PNG para el HUD de generar_guia.py
-    page.screenshot(path=str(out_thumb_png))
 
     # Avanzamos paso a paso exactamente según las duraciones de cada bloque hablado
     elapsed_target = 0.0
@@ -162,10 +162,10 @@ def render_single_slide(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Renderiza slides HTML/CSS animadas a MP4 sincronizadas con timeline.json.")
-    parser.add_argument("slides_html", type=Path, help="Ruta al archivo slides.html")
-    parser.add_argument("--slug", type=str, default=None, help="Slug del tutorial (resuelve output/timeline_<slug>.json y output/slides/<slug>/)")
-    parser.add_argument("--timeline", type=Path, default=None, help="Ruta a timeline.json (opcional si usas --slug)")
-    parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto output/slides[/<slug>])")
+    parser.add_argument("slides_html", nargs="?", type=Path, default=None, help="Ruta a slides.html o a la carpeta del tutorial (opcional si usas --name)")
+    parser.add_argument("--name", type=str, default=None, help="Nombre de la carpeta del tutorial dentro de tutorials/ (ej. --name input_component)")
+    parser.add_argument("--timeline", type=Path, default=None, help="Ruta a timeline.json (por defecto <tutorial>/output/timeline.json)")
+    parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto <tutorial>/output/slides/)")
     parser.add_argument("--slide", type=str, default=None, help="Renderiza solo ciertas slides separadas por coma (ej. --slide 2 o --slide 1,2)")
     parser.add_argument("--resolution", default="1920x1080", help="Resolución de salida (por defecto 1920x1080)")
     args = parser.parse_args()
@@ -173,19 +173,24 @@ def main() -> None:
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         sys.exit("FFmpeg/FFprobe no están instalados o no se encuentran en el PATH.")
 
-    html_path = args.slides_html.resolve()
+    if args.slides_html is not None:
+        raw_input = args.slides_html.resolve()
+        html_path = (raw_input / "slides.html") if raw_input.is_dir() else raw_input
+    elif args.name:
+        html_path = (TUTORIALS_ROOT / args.name.strip() / "slides.html").resolve()
+    else:
+        sys.exit("Debes indicar --name <tutorial> o la ruta a slides.html (ej. python3 tutorials/studio/generar_slides.py --name input_component).")
+
     if not html_path.exists():
         sys.exit(f"No se encontró el archivo HTML: {html_path}")
 
     if args.timeline:
         timeline_path = args.timeline.resolve()
-    elif args.slug:
-        timeline_path = (html_path.parent / "output" / f"timeline_{args.slug.strip()}.json").resolve()
     else:
         timeline_path = (html_path.parent / "output" / "timeline.json").resolve()
 
     if not timeline_path.exists():
-        sys.exit(f"No se encontró timeline en: {timeline_path}\nEjecuta primero: python generar_guia.py <guion.yaml>")
+        sys.exit(f"No se encontró timeline en: {timeline_path}\nEjecuta primero: python3 tutorials/studio/generar_guia.py --name {html_path.parent.name}")
 
     timeline: dict[str, Any] = json.loads(timeline_path.read_text(encoding="utf-8"))
     plans = collect_slide_plans(timeline)
@@ -198,7 +203,7 @@ def main() -> None:
         if not plans:
             sys.exit(f"Ninguna slide coincide con --slide {args.slide}")
 
-    slides_rel = timeline.get("slides_dir", f"slides/{args.slug}" if args.slug else "slides")
+    slides_rel = timeline.get("slides_dir", "slides")
     out_dir = (args.out_dir or (timeline_path.parent / slides_rel)).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -216,7 +221,6 @@ def main() -> None:
                     dur = plan["duration"]
                     steps = plan["steps"]
                     out_mp4 = out_dir / f"slide_{s_num}.mp4"
-                    out_png = out_dir / f"slide_{s_num}.png"
                     print(f"  • Slide {s_num}: {dur:.1f}s ({len(steps)} paso(s): {[round(x, 1) for x in steps]}) -> {out_mp4.name}")
                     render_single_slide(
                         browser=browser,
@@ -225,7 +229,6 @@ def main() -> None:
                         steps=steps,
                         total_dur=dur,
                         out_mp4=out_mp4,
-                        out_thumb_png=out_png,
                         width=width,
                         height=height,
                         tmp_dir=tmp_dir,
@@ -234,7 +237,7 @@ def main() -> None:
                 browser.close()
 
     print(f"\n¡Listo! Slides animadas guardadas en: {out_dir}")
-    print("Ahora ejecuta `python ensamblar_final.py` (detectará automáticamente los .mp4).")
+    print(f"Ahora ejecuta `python3 tutorials/studio/ensamblar_final.py --name {html_path.parent.name}`.")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@
 #      MUEVE el Hook al segundo 00:00, incrusta las slides y sincroniza el audio.
 # ==============================================================================
 
+name: "usim_screen_basica"
 titulo: "Tu primera Screen en USIM — Layout declarativo, prefijos, i18n, eventos y UIRequest"
 voz_defecto: "Charon"
 voz_director: "Aoede"

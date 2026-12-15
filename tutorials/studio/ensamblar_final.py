@@ -10,16 +10,16 @@ Qué hace automáticamente:
      Inmune a sonidos de error del sistema, clics o voz (usa filtro Goertzel en 3 frecuencias puras
      + verificación de relación señal/ruido).
   3. Recorta automáticamente inicio, fin y cualquier bloque interno de PREPARACIÓN.
-  4. Mueve el Hook (`09`) al `00:00`, superpone `slides/slide_N.png` a pantalla completa y
+  4. Mueve el Hook (`09`) al `00:00`, superpone `slides/slide_N.mp4` a pantalla completa y
      reemplaza todo el audio por `output/audio_final.wav` (limpio, sin marcas de sync).
 
 Uso:
-  # Ensamblar todo el tutorial completo (tomas 01..09):
-  python ensamblar_final.py
+  # Ensamblar todo el tutorial completo:
+  python3 tutorials/studio/ensamblar_final.py --name input_component
 
   # Probar el ensamblaje de UNA sola escena (o varias) apenas termines de grabarla:
-  python ensamblar_final.py --escena 01
-  python ensamblar_final.py --escena 01,02,03
+  python3 tutorials/studio/ensamblar_final.py --name input_component --escena 01
+  python3 tutorials/studio/ensamblar_final.py --name input_component --escena 01,02
 """
 
 from __future__ import annotations
@@ -35,6 +35,9 @@ import tempfile
 import wave
 from pathlib import Path
 from typing import Any
+
+STUDIO_DIR = Path(__file__).resolve().parent
+TUTORIALS_ROOT = STUDIO_DIR.parent
 
 try:
     import yaml
@@ -192,12 +195,12 @@ def detect_sync_markers(
     return round(detected_start, 3), (round(detected_end, 3) if detected_end is not None else None)
 
 
-def find_take_file(tomas_dir: Path, take_num: str, slug: str) -> Path | None:
+def find_take_file(tomas_dir: Path, take_num: str, scene_name: str) -> Path | None:
     for ext in VIDEO_EXTS:
         direct = tomas_dir / f"{take_num}{ext}"
         if direct.exists():
             return direct
-        named = tomas_dir / f"{take_num}_{slug}{ext}"
+        named = tomas_dir / f"{take_num}_{scene_name}{ext}"
         if named.exists():
             return named
     for p in sorted(tomas_dir.glob(f"{take_num}*")):
@@ -217,31 +220,13 @@ def load_per_take_offsets(tomas_dir: Path) -> dict[str, dict[str, float]]:
     return {str(k).zfill(2): v for k, v in raw.items() if isinstance(v, dict)}
 
 
-def merge_contiguous_slide_intervals(scenes: list[dict[str, Any]]) -> list[tuple[int, float, float]]:
-    merged: list[tuple[int, float, float]] = []
-    for sc in scenes:
-        for seg in sc.get("segments", []):
-            slide = seg.get("slide")
-            if slide is None:
-                continue
-            slide_num = int(slide)
-            start = float(seg["final_start"])
-            end = float(seg["final_end"])
-            if merged and merged[-1][0] == slide_num and abs(merged[-1][2] - start) < 0.05:
-                prev_slide, prev_start, _ = merged[-1]
-                merged[-1] = (prev_slide, prev_start, end)
-            else:
-                merged.append((slide_num, start, end))
-    return merged
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ensambla tomas OBS por escena con detección automática de marca acústica.")
-    parser.add_argument("--slug", type=str, default=None, help="Slug del tutorial (resuelve output/timeline_<slug>.json, output/tomas/<slug>, output/slides/<slug>)")
-    parser.add_argument("--timeline", type=Path, default=None, help="Ruta a timeline.json (opcional si usas --slug)")
+    parser.add_argument("--name", type=str, default=None, help="Nombre de la carpeta del tutorial dentro de tutorials/ (ej. --name input_component)")
+    parser.add_argument("--timeline", type=Path, default=None, help="Ruta explícita a timeline.json (opcional si usas --name)")
     parser.add_argument("--escena", type=str, default=None, help="Prueba solo una o varias tomas separadas por coma (ej. --escena 01 o --escena 01,02)")
-    parser.add_argument("--tomas-dir", type=Path, default=None, help="Carpeta con 01.mkv, 02.mkv, ... (por defecto output/tomas)")
-    parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png ... slide_7.png")
+    parser.add_argument("--tomas-dir", type=Path, default=None, help="Carpeta con 01.mkv, 02.mkv, ... (por defecto <tutorial>/output/tomas)")
+    parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.mp4 ... slide_N.mp4 (por defecto <tutorial>/output/slides)")
     parser.add_argument("--start-offset", type=float, default=None, help="Fallback manual si una toma no tiene audio de escritorio")
     parser.add_argument("--end-trim", type=float, default=0.0, help="Fallback manual de recorte final si no se detecta marca de fin")
     parser.add_argument("--no-auto-sync", action="store_true", help="Desactiva la detección acústica y usa solo offsets manuales")
@@ -255,21 +240,22 @@ def main() -> None:
 
     if args.timeline:
         timeline_path = args.timeline.resolve()
-    elif args.slug:
-        timeline_path = (Path("output") / f"timeline_{args.slug.strip()}.json").resolve()
+    elif args.name:
+        timeline_path = (TUTORIALS_ROOT / args.name.strip() / "output" / "timeline.json").resolve()
     else:
         timeline_path = Path("output/timeline.json").resolve()
 
     if not timeline_path.exists():
-        sys.exit(f"No se encontró timeline en: {timeline_path}\nEjecuta primero: python generar_guia.py <tu_guion.yaml>")
+        hint = f"--name {args.name.strip()}" if args.name else "--name <tutorial>"
+        sys.exit(f"No se encontró timeline en: {timeline_path}\nEjecuta primero: python3 tutorials/studio/generar_guia.py {hint}")
 
     timeline: dict[str, Any] = json.loads(timeline_path.read_text(encoding="utf-8"))
     if timeline.get("mode") != "scenes":
-        sys.exit("Este timeline.json fue generado con una versión anterior. Vuelve a ejecutar `python generar_guia.py <tu_guion.yaml>`.")
+        sys.exit("Este timeline.json fue generado con una versión anterior. Vuelve a ejecutar `generar_guia.py`.")
 
-    tutorial_slug = str(args.slug or timeline.get("slug") or "").strip()
+    tutorial_name = str(args.name or timeline.get("name") or "").strip()
     all_scenes: list[dict[str, Any]] = timeline.get("scenes", [])
-    default_briefing = float(timeline.get("briefing_seconds", 15.0))
+    default_briefing = float(timeline.get("briefing_seconds", 22.0))
     audio_path = (timeline_path.parent / timeline["audio_final"]).resolve()
     if not audio_path.exists():
         sys.exit(f"No se encontró el audio final: {audio_path}")
@@ -289,23 +275,17 @@ def main() -> None:
     if args.slides_dir:
         slides_dir = args.slides_dir.resolve()
     else:
-        slides_rel = timeline.get("slides_dir", f"slides/{tutorial_slug}" if tutorial_slug else "slides")
-        candidates = [
-            (timeline_path.parent / slides_rel).resolve(),
-            (Path(__file__).resolve().parent / slides_rel).resolve(),
-            (Path(__file__).resolve().parent / "slides").resolve(),
-            (timeline_path.parent / "slides").resolve(),
-        ]
-        slides_dir = next((c for c in candidates if c.exists()), candidates[0])
+        slides_rel = timeline.get("slides_dir", "slides")
+        slides_dir = (timeline_path.parent / slides_rel).resolve()
 
-    slug_prefix = f"{tutorial_slug}_" if tutorial_slug else ""
+    name_prefix = f"{tutorial_name}_" if tutorial_name else ""
     if args.output:
         output_path = args.output.resolve()
     elif selected_takes:
         suffix = "_".join(selected_takes)
-        output_path = (timeline_path.parent / f"preview_{slug_prefix}escena_{suffix}.mp4").resolve()
+        output_path = (timeline_path.parent / f"preview_{name_prefix}escena_{suffix}.mp4").resolve()
     else:
-        out_name = f"tutorial_final_{tutorial_slug}.mp4" if tutorial_slug else "tutorial_final.mp4"
+        out_name = f"tutorial_final_{tutorial_name}.mp4" if tutorial_name else "tutorial_final.mp4"
         output_path = (timeline_path.parent / out_name).resolve()
 
     if not tomas_dir.exists():
@@ -346,8 +326,8 @@ def main() -> None:
         print("[1/2] Analizando tomas de OBS y detectando marcas acústicas...")
         for sc in scenes:
             take_num = str(sc["take"])
-            slug = str(sc["slug"])
-            take_path = find_take_file(tomas_dir, take_num, slug)
+            scene_name = str(sc["name"])
+            take_path = find_take_file(tomas_dir, take_num, scene_name)
             if take_path is None:
                 missing.append(f"  • {tomas_dir / f'{take_num}.mkv'}  ({sc['escena']})")
                 continue
@@ -369,7 +349,8 @@ def main() -> None:
                     sync_mode = "AUTO-SYNC(inicio+fin)" if auto_end is not None else "AUTO-SYNC(inicio)"
 
             if st_off is None:
-                st_off = args.start_offset if args.start_offset is not None else default_briefing
+                scene_briefing = float(sc.get("briefing_seconds", default_briefing))
+                st_off = args.start_offset if args.start_offset is not None else scene_briefing
                 end_ts = obs_dur - args.end_trim
                 sync_mode = "FALLBACK(manual)"
 
@@ -386,7 +367,7 @@ def main() -> None:
         target_h = resolved_takes[0][6]
         print(f"[Info] Resolución objetivo: {target_w}x{target_h} | Tomas encontradas: {len(resolved_takes)}")
 
-        active_slides: list[tuple[int, float, float, Path, bool]] = []
+        active_slides: list[tuple[int, float, float, Path]] = []
         if not args.no_slides:
             if not slides_dir.exists():
                 print(f"       [Aviso] No se encontró carpeta de slides (busqué en '{slides_dir}').")
@@ -394,16 +375,11 @@ def main() -> None:
                 print(f"[Info] Usando slides desde: {slides_dir}")
                 for slide_num, start, end in slide_intervals:
                     mp4_path = slides_dir / f"slide_{slide_num}.mp4"
-                    png_path = slides_dir / f"slide_{slide_num}.png"
                     if mp4_path.exists():
-                        active_slides.append((slide_num, start, end, mp4_path, True))
-                    elif png_path.exists():
-                        active_slides.append((slide_num, start, end, png_path, False))
+                        active_slides.append((slide_num, start, end, mp4_path))
                     else:
-                        print(f"       [Aviso] Falta 'slide_{slide_num}.mp4' o '.png'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
-                n_mp4 = sum(1 for s in active_slides if s[4])
-                n_png = len(active_slides) - n_mp4
-                print(f"[Info] Slides cargadas: {n_mp4} animada(s) (.mp4) | {n_png} estática(s) (.png)")
+                        print(f"       [Aviso] Falta 'slide_{slide_num}.mp4'; se conservará el video OBS en [{start:.1f}s-{end:.1f}s].")
+                print(f"[Info] Slides animadas cargadas (.mp4): {len(active_slides)}")
 
         ffmpeg_inputs: list[str] = []
         filter_parts: list[str] = []
@@ -452,11 +428,8 @@ def main() -> None:
         audio_input_idx = len(resolved_takes)
         ffmpeg_inputs.extend(["-i", str(audio_path)])
 
-        for _, _, _, slide_path, is_video in active_slides:
-            if is_video:
-                ffmpeg_inputs.extend(["-i", str(slide_path)])
-            else:
-                ffmpeg_inputs.extend(["-loop", "1", "-i", str(slide_path)])
+        for _, _, _, slide_path in active_slides:
+            ffmpeg_inputs.extend(["-i", str(slide_path)])
 
         filter_parts.append(f"{''.join(concat_labels)}concat=n={len(concat_labels)}:v=1:a=0[v0]")
 
@@ -479,7 +452,7 @@ def main() -> None:
             audio_map = f"{audio_input_idx}:a:0"
 
         last_label = "v0"
-        for s_idx, (slide_num, start, end, _, is_video) in enumerate(active_slides):
+        for s_idx, (slide_num, start, end, _) in enumerate(active_slides):
             in_idx = audio_input_idx + 1 + s_idx
             scaled_lbl = f"s{s_idx}"
             out_lbl = f"v{s_idx + 1}"
@@ -494,13 +467,12 @@ def main() -> None:
                     f",fade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}:alpha=1"
                 )
 
-            # Para .mp4 animado usamos tpad=stop_mode=clone por si falta algún milisegundo al final
-            pad_tail = ",tpad=stop_mode=clone:stop_duration=2" if is_video else ""
+            # Usamos tpad=stop_mode=clone por si falta algún milisegundo al final del .mp4 animado
             filter_parts.append(
                 f"[{in_idx}:v]fps=30,"
                 f"scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
                 f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:color=#0F172A,setsar=1"
-                f"{pad_tail},format=rgba,trim=duration={slide_dur:.3f},setpts=PTS-STARTPTS"
+                f",tpad=stop_mode=clone:stop_duration=2,format=rgba,trim=duration={slide_dur:.3f},setpts=PTS-STARTPTS"
                 f"{fade_chain},setpts=PTS+{start:.3f}/TB[{scaled_lbl}]"
             )
             filter_parts.append(

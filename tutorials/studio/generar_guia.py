@@ -61,15 +61,17 @@ PREFERRED_TTS_MODELS = [
 
 SAMPLE_RATE = 24000
 GUIDE_FPS = 1
+STUDIO_DIR = Path(__file__).resolve().parent
+TUTORIALS_ROOT = STUDIO_DIR.parent
 
 
 # ==============================================================================
 # UTILIDADES GENERALES Y AUDIO
 # ==============================================================================
-def slugify(text: str) -> str:
+def normalize_name(text: str) -> str:
     norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    slug = re.sub(r"[^a-zA-Z0-9]+", "_", norm.lower()).strip("_")
-    return slug[:40] or "escena"
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", norm.lower()).strip("_")
+    return cleaned[:40] or "escena"
 
 
 def run_ffmpeg(args: list[str]) -> None:
@@ -220,22 +222,6 @@ def build_end_chime_wav(out_wav: Path, tail_seconds: float = 1.0) -> float:
     return total_samples / float(SAMPLE_RATE)
 
 
-def build_countdown_wav(out_wav: Path, seconds: int, beep_last_n: int = 3) -> None:
-    with wave.open(str(out_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(SAMPLE_RATE)
-        for sec in range(seconds, 0, -1):
-            if sec <= beep_last_n:
-                beep = make_beep_frames(0.12, 880.0 if sec > 1 else 1320.0)
-                wf.writeframes(beep)
-                rem_samples = SAMPLE_RATE - (len(beep) // 2)
-                if rem_samples > 0:
-                    wf.writeframes(b"\x00" * (rem_samples * 2))
-            else:
-                wf.writeframes(b"\x00" * (SAMPLE_RATE * 2))
-
-
 def concat_wavs_with_padding(items: list[tuple[Path, float]], out_wav: Path) -> None:
     with wave.open(str(out_wav), "wb") as out_wf:
         out_wf.setnchannels(1)
@@ -262,7 +248,12 @@ def load_api_key(cli_key: str | None, base_dir: Path) -> str | None:
     if env_key:
         return env_key.strip()
 
-    for candidate in (base_dir / ".env", Path.cwd() / ".env"):
+    for candidate in (
+        base_dir / ".env",
+        STUDIO_DIR / ".env",
+        TUTORIALS_ROOT / ".env",
+        Path.cwd() / ".env",
+    ):
         if candidate.is_file():
             for raw_line in candidate.read_text(encoding="utf-8").splitlines():
                 line = raw_line.strip()
@@ -494,19 +485,11 @@ def render_bottom_hud(
     seg_duration: int,
     scene_elapsed: int,
     scene_total: int,
-    slide_img_path: Path | None = None,
 ) -> Image.Image:
     img = Image.new("RGB", (width, height), "#090E1A")
     draw = ImageDraw.Draw(img)
 
     strip_top = height - 300
-    if slide_img_path and slide_img_path.exists():
-        try:
-            thumb = Image.open(slide_img_path).convert("RGB")
-            thumb.thumbnail((560, strip_top - 48))
-            img.paste(thumb, ((width - thumb.width) // 2, (strip_top - thumb.height) // 2))
-        except Exception:
-            pass
 
     panel_bg = "#1D1030" if mode == "prep" else "#0F172A"
     draw.rectangle([0, strip_top, width, height], fill=panel_bg)
@@ -587,7 +570,6 @@ def render_scene_video(
     width: int,
     height: int,
     take_label: str,
-    slides_dir: Path,
     out_mp4: Path,
     tmp_dir: Path,
 ) -> int:
@@ -616,7 +598,6 @@ def render_scene_video(
     for ev_idx, ev in enumerate(scene_events):
         dur_int = int(round(ev["duration"]))
         start_int = int(round(ev["start"]))
-        slide_path = slides_dir / f"slide_{ev['slide']}.png" if ev["slide"] is not None else None
 
         if ev["kind"] == "prep":
             for local_sec in range(dur_int):
@@ -634,7 +615,6 @@ def render_scene_video(
                     seg_duration=dur_int,
                     scene_elapsed=start_int + local_sec,
                     scene_total=total_int,
-                    slide_img_path=slide_path,
                 )
                 img.save(frames_dir / f"frame_{frame_idx:06d}.png")
                 frame_idx += 1
@@ -669,7 +649,6 @@ def render_scene_video(
                     seg_duration=dur_int,
                     scene_elapsed=start_int + local_sec,
                     scene_total=total_int,
-                    slide_img_path=slide_path,
                 )
                 img.save(frames_dir / f"frame_{frame_idx:06d}.png")
                 frame_idx += 1
@@ -698,34 +677,41 @@ def render_scene_video(
 # ==============================================================================
 def main() -> None:
     parser = argparse.ArgumentParser(description="Genera 1 video guía corto por escena + audio_final.wav + timeline.json.")
-    parser.add_argument("guion_yaml", type=Path, help="Ruta al archivo guion.yaml")
+    parser.add_argument("guion", nargs="?", type=Path, default=None, help="Ruta a guion.yaml o a la carpeta del tutorial (opcional si usas --name)")
+    parser.add_argument("--name", default=None, help="Nombre de la carpeta del tutorial dentro de tutorials/ (ej. --name input_component)")
     parser.add_argument("--voice", default=None, help="Voz principal del tutorial (por defecto Charon)")
     parser.add_argument("--director-voice", default=None, help="Voz pausada que lee las indicaciones de preparación (por defecto Aoede)")
     parser.add_argument("--no-director-voice", action="store_true", help="Desactiva la voz hablada en los bloques de preparación")
-    parser.add_argument("--slug", default=None, help="Slug del tutorial (ej. screen_basica -> output/escenas/<slug>, output/tomas/<slug>, output/slides/<slug>)")
-    parser.add_argument("--api-key", default=None, help="API Key de Gemini (opcional; usa GEMINI_API_KEY o .env)")
-    parser.add_argument("--slides-dir", type=Path, default=None, help="Carpeta con slide_1.png, slide_2.png, etc.")
-    parser.add_argument("--slides-html", type=Path, default=None, help="Archivo HTML de slides animadas (si existe slides_<slug>.html o slides.html, se renderiza automáticamente)")
+    parser.add_argument("--api-key", default=None, help="API Key de Gemini (opcional; usa GEMINI_API_KEY o tutorials/.env)")
+    parser.add_argument("--slides-html", type=Path, default=None, help="Archivo HTML de slides animadas (por defecto busca slides.html en la carpeta del tutorial)")
     parser.add_argument("--no-render-slides", action="store_true", help="No renderizar automáticamente las slides HTML a MP4 al terminar")
-    parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto output/)")
-    parser.add_argument("--briefing", type=int, default=None, help="Segundos de briefing inicial con marca acústica (por defecto 15)")
+    parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto <tutorial>/output/)")
+    parser.add_argument("--briefing", type=int, default=None, help="Segundos de briefing inicial con marca acústica (por defecto 22)")
     parser.add_argument("--con-prep-inicial", action="store_true", help="Mantiene la preparación también en el primer bloque de cada escena")
     args = parser.parse_args()
 
     if not shutil.which("ffmpeg"):
         sys.exit("FFmpeg no está instalado o no se encuentra en el PATH.")
 
-    yaml_path = args.guion_yaml.resolve()
+    if args.guion is not None:
+        raw_input = args.guion.resolve()
+        yaml_path = (raw_input / "guion.yaml") if raw_input.is_dir() else raw_input
+    elif args.name:
+        yaml_path = (TUTORIALS_ROOT / args.name.strip() / "guion.yaml").resolve()
+    else:
+        sys.exit("Debes indicar --name <tutorial> o la ruta a guion.yaml (ej. python3 tutorials/studio/generar_guia.py --name input_component).")
+
     if not yaml_path.exists():
         sys.exit(f"No se encontró el archivo: {yaml_path}")
 
-    api_key = load_api_key(args.api_key, yaml_path.parent)
+    tutorial_dir = yaml_path.parent
+    api_key = load_api_key(args.api_key, tutorial_dir)
     if not api_key:
         sys.exit(
             "No se encontró GEMINI_API_KEY. Configúrala con:\n"
             "  Linux/macOS: export GEMINI_API_KEY='tu_api_key'\n"
             "  PowerShell:  $env:GEMINI_API_KEY='tu_api_key'\n"
-            "  O guárdala en .env local (ignorado por git): GEMINI_API_KEY=tu_api_key"
+            f"  O guárdala en {TUTORIALS_ROOT / '.env'} (ignorado por git): GEMINI_API_KEY=tu_api_key"
         )
 
     spec: dict[str, Any] = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
@@ -743,25 +729,16 @@ def main() -> None:
     res_str: str = str(spec.get("resolucion_guia", "1280x720"))
     width, height = (int(x) for x in res_str.lower().split("x"))
 
-    raw_slug = args.slug or spec.get("slug") or ""
-    tutorial_slug = slugify(str(raw_slug)) if str(raw_slug).strip() else ""
+    raw_name = args.name or spec.get("name") or tutorial_dir.name
+    tutorial_name = normalize_name(str(raw_name)) if str(raw_name).strip() else ""
 
-    out_dir = (args.out_dir or (yaml_path.parent / "output")).resolve()
-    scenes_dir = out_dir / "escenas" / tutorial_slug if tutorial_slug else out_dir / "escenas"
-    tomas_dir = out_dir / "tomas" / tutorial_slug if tutorial_slug else out_dir / "tomas"
-    slides_default_out = out_dir / "slides" / tutorial_slug if tutorial_slug else out_dir / "slides"
+    out_dir = (args.out_dir or (tutorial_dir / "output")).resolve()
+    scenes_dir = out_dir / "escenas"
+    tomas_dir = out_dir / "tomas"
+    slides_default_out = out_dir / "slides"
     cache_dir = out_dir / ".tts_cache_guia"
     for d in (out_dir, scenes_dir, tomas_dir, slides_default_out, cache_dir):
         d.mkdir(parents=True, exist_ok=True)
-    if args.slides_dir:
-        slides_dir = args.slides_dir.resolve()
-    else:
-        slide_candidates = [
-            slides_default_out.resolve(),
-            (yaml_path.parent / "slides" / tutorial_slug).resolve() if tutorial_slug else (yaml_path.parent / "slides").resolve(),
-            (yaml_path.parent / "slides").resolve(),
-        ]
-        slides_dir = next((c for c in slide_candidates if c.exists()), slides_default_out.resolve())
 
     default_client = genai.Client(api_key=api_key)
     tts_client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1alpha"))
@@ -799,8 +776,8 @@ def main() -> None:
 
         for s_idx, (scene_name, scene_blocks) in enumerate(scene_groups, start=1):
             take_num = f"{s_idx:02d}"
-            slug = slugify(scene_name)
-            guide_filename = f"{take_num}_{slug}.mp4"
+            scene_key = normalize_name(scene_name)
+            guide_filename = f"{take_num}_{scene_key}.mp4"
             move_to_start = any(bool(b.get("mover_al_inicio", False)) for b in scene_blocks)
 
             scene_audio_items: list[tuple[Path, float]] = []
@@ -902,7 +879,6 @@ def main() -> None:
                 width=width,
                 height=height,
                 take_label=take_num,
-                slides_dir=slides_dir,
                 out_mp4=out_scene_mp4,
                 tmp_dir=tmp_dir,
             )
@@ -911,8 +887,9 @@ def main() -> None:
             scenes_meta.append({
                 "take": take_num,
                 "escena": scene_name,
-                "slug": slug,
+                "name": scene_key,
                 "guide_file": f"escenas/{guide_filename}",
+                "briefing_seconds": actual_brief_s,
                 "mover_al_inicio": move_to_start,
                 "prepara_antes_de_grabar": first_prep_hint,
                 "guide_content_duration": round(scene_cursor, 3),
@@ -951,8 +928,9 @@ def main() -> None:
             final_scenes_json.append({
                 "take": sc["take"],
                 "escena": sc["escena"],
-                "slug": sc["slug"],
+                "name": sc["name"],
                 "guide_file": sc["guide_file"],
+                "briefing_seconds": sc["briefing_seconds"],
                 "mover_al_inicio": sc["mover_al_inicio"],
                 "prepara_antes_de_grabar": sc["prepara_antes_de_grabar"],
                 "guide_content_duration": sc["guide_content_duration"],
@@ -962,18 +940,15 @@ def main() -> None:
                 "segments": segs_json,
             })
 
-        audio_filename = f"audio_final_{tutorial_slug}.wav" if tutorial_slug else "audio_final.wav"
+        audio_filename = "audio_final.wav"
         final_audio_wav = out_dir / audio_filename
         print(f"[3/3] Generando {audio_filename} ({format_mmss(final_cursor)}) y timeline...")
         concat_wavs_with_padding(final_audio_items, final_audio_wav)
 
-    timeline_filename = f"timeline_{tutorial_slug}.json" if tutorial_slug else "timeline.json"
-    timeline_path = out_dir / timeline_filename
-    tomas_rel = f"tomas/{tutorial_slug}" if tutorial_slug else "tomas"
-    slides_rel = f"slides/{tutorial_slug}" if tutorial_slug else "slides"
+    timeline_path = out_dir / "timeline.json"
     timeline_payload = {
         "mode": "scenes",
-        "slug": tutorial_slug or None,
+        "name": tutorial_name or None,
         "titulo": spec.get("titulo", ""),
         "voice": voice_name,
         "tts_model": tts_model,
@@ -986,14 +961,14 @@ def main() -> None:
         },
         "content_duration": round(final_cursor, 3),
         "audio_final": final_audio_wav.name,
-        "tomas_dir": tomas_rel,
-        "slides_dir": slides_rel,
+        "tomas_dir": "tomas",
+        "slides_dir": "slides",
         "scenes": final_scenes_json,
     }
     timeline_path.write_text(json.dumps(timeline_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print("\n¡Listo! Videos guía por escena generados en:", scenes_dir)
-    print("Guarda tus slides en:                       ", slides_default_out)
+    print("Carpeta de slides animadas (.mp4):          ", slides_default_out)
     print("Guarda cada clip corto de OBS en:           ", tomas_dir)
     print("\nLista de tomas (en orden de grabación):")
     for sc in scenes_meta:
@@ -1001,18 +976,16 @@ def main() -> None:
         print(f"  • {sc['take']}.mkv  ←  {sc['guide_file']}  ({format_mmss(sc['guide_content_duration'])}){tag}")
         print(f"      Antes de dar Rec: {sc['prepara_antes_de_grabar']}")
 
-    # Renderizado automático de slides animadas HTML -> MP4 si existe slides_<slug>.html (o slides.html)
+    # Renderizado automático de slides animadas HTML -> MP4 si existe slides.html en la carpeta del tutorial
     if not args.no_render_slides:
         html_candidate: Path | None = args.slides_html.resolve() if args.slides_html else None
         if html_candidate is None:
-            auto_candidates = (
-                [yaml_path.parent / f"slides_{tutorial_slug}.html", yaml_path.parent / "slides.html"]
-                if tutorial_slug
-                else [yaml_path.parent / "slides.html"]
-            )
+            auto_candidates = [tutorial_dir / "slides.html"]
+            if tutorial_name:
+                auto_candidates.append(tutorial_dir / f"slides_{tutorial_name}.html")
             html_candidate = next((p for p in auto_candidates if p.exists()), None)
 
-        render_script = Path(__file__).resolve().parent / "generar_slides.py"
+        render_script = STUDIO_DIR / "generar_slides.py"
         if html_candidate and html_candidate.exists() and render_script.exists():
             print(f"\n[Auto-Slides] Detectado '{html_candidate.name}'. Renderizando slides animadas (.mp4)...")
             cmd = [

@@ -12,7 +12,7 @@
 #      incrusta las slides PNG de `output/slides/input_component/` y sincroniza el audio.
 # ==============================================================================
 
-slug: "input_component"
+name: "input_component"
 titulo: "Componente Input en USIM — Atributos, Eventos Reactivos, UIRequest, Layouts, i18n y Autenticación"
 voz_defecto: "Charon"
 briefing_inicial_segundos: 15
