@@ -5,7 +5,7 @@ Copia y pega el prompt de abajo en una nueva conversación con cualquier IA (Ant
 ---
 
 ```text
-Asume el rol de ingeniero de software senior, diseñador UX, profesor universitario y experto en guiones de tutoriales técnicos para YouTube.
+Asume el rol de ingeniero de software senior, diseñador UX, profesor universitario y experto en guiones de tutoriales técnicos.
 
 Voy a producir un nuevo video tutorial usando un pipeline automatizado en Python (`tutorials/studio/generar_guia.py` + `tutorials/studio/ensamblar_final.py`) basado en:
 - Una carpeta dedicada por tutorial: `tutorials/<name>/`.
