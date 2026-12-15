@@ -74,7 +74,7 @@ python3 tutorials/studio/generar_guia.py --name mi_tutorial --voice Charon
 
 Este único comando:
 1. Sintetiza la narración principal con **`Charon`** y las indicaciones de preparación con la voz pausada de director **`Aoede`** (`0.90x`, nunca incluida en el video final), usando caché local en `tutorials/mi_tutorial/output/.tts_cache_guia/`.
-2. Genera 1 video guía corto por escena con briefing inicial (22s), HUD en los **300px inferiores**, y marcas acústicas únicas de inicio (`C6 → E6 → G6`) y fin (`G6 → E6 → C6`).
+2. Genera 1 video guía corto por escena con briefing inicial (voz de `Aoede` + tiempo libre garantizado), HUD en los **300px inferiores**, y marcas acústicas únicas de inicio (`C6 → E6 → G6`) y fin (`G6 → E6 → C6`).
 3. Detecta automáticamente `tutorials/mi_tutorial/slides.html` y ejecuta `generar_slides.py` para renderizar cada slide animada a `1920x1080 @ 30fps`.
 
 ### Archivos y carpetas generados automáticamente:

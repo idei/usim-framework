@@ -133,7 +133,7 @@ def build_briefing_wav(out_wav: Path, seconds: int, voice_wav: Path | None = Non
     """
     Construye el audio del briefing inicial:
       - Opcionalmente reproduce primero `voice_wav` (voz pausada del director indicando qué preparar).
-      - Deja al menos 8 segundos libres después de la voz para preparar con calma.
+      - Garantiza `seconds` completos (y al menos 8s) de tiempo libre DESPUÉS de que termina la voz.
       - Termina exactamente con la marca acústica ascendente (C6 -> E6 -> G6).
     Devuelve la duración entera final en segundos.
     """
@@ -147,8 +147,11 @@ def build_briefing_wav(out_wav: Path, seconds: int, voice_wav: Path | None = Non
             voice_frames = vf.readframes(vf.getnframes())
             voice_samples = vf.getnframes()
 
-    min_needed_s = math.ceil((voice_samples / float(SAMPLE_RATE)) + 8.0 + SYNC_TOTAL_DUR) if voice_samples > 0 else seconds
-    final_seconds = max(seconds, min_needed_s)
+    if voice_samples > 0:
+        free_s = max(seconds, 8)
+        final_seconds = math.ceil((voice_samples / float(SAMPLE_RATE)) + free_s + SYNC_TOTAL_DUR)
+    else:
+        final_seconds = seconds
     total_samples = max(chime_samples + voice_samples, int(round(final_seconds * SAMPLE_RATE)))
     mid_silence = max(0, total_samples - voice_samples - chime_samples)
 
@@ -168,7 +171,7 @@ def build_prep_wav_with_voice(out_wav: Path, seconds: int, voice_wav: Path | Non
     """
     Construye el audio de un bloque interno de PREPARACIÓN (morado):
       - Reproduce la indicación con la voz pausada del director (si existe).
-      - Deja al menos 8s libres después de la voz para preparar con calma.
+      - Garantiza `seconds` completos (y al menos 8s) de tiempo libre DESPUÉS de que termina la voz.
       - Emite beeps suaves en los últimos 3 segundos (3-2-1).
     Devuelve la duración entera final en segundos.
     """
@@ -179,8 +182,11 @@ def build_prep_wav_with_voice(out_wav: Path, seconds: int, voice_wav: Path | Non
             voice_frames = vf.readframes(vf.getnframes())
             voice_samples = vf.getnframes()
 
-    min_needed_s = math.ceil((voice_samples / float(SAMPLE_RATE)) + 8.0) if voice_samples > 0 else seconds
-    final_seconds = max(seconds, min_needed_s)
+    if voice_samples > 0:
+        free_s = max(seconds, 8)
+        final_seconds = math.ceil((voice_samples / float(SAMPLE_RATE)) + free_s)
+    else:
+        final_seconds = seconds
 
     tail_buf = bytearray()
     for sec in range(min(beep_last_n, final_seconds), 0, -1):
