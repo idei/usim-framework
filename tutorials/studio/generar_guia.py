@@ -250,16 +250,16 @@ def concat_wavs_with_padding(items: list[tuple[Path, float]], out_wav: Path) -> 
 OUTPUT_GITIGNORE_CONTENT = """# Generado automáticamente al crear output/ (no se recrea si lo editas o eliminas).
 #
 # 1. Caché TTS — comenta esta línea si quieres compartirla en Git y evitar gastar tokens:
-.tts_cache_guia/
+/.tts_cache_guia/
 
 # 2. Videos y artefactos pesados — mantener ignorados (GitHub rechaza archivos >100 MB):
-escenas/
-slides/
-tomas/
-*.mp4
-*.mkv
-*.wav
-timeline.json
+/escenas/
+/slides/
+/tomas/
+/*.mp4
+/*.mkv
+/*.wav
+/timeline.json
 """
 
 
