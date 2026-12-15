@@ -43,7 +43,11 @@ playwright install --with-deps chromium
 Configura tu API Key de Gemini (`https://aistudio.google.com/apikey`) en `tutorials/.env` (ignorado por Git):
 ```env
 GEMINI_API_KEY=AIzaSy...tu_clave...
+# Opcional: carpeta compartida entre repos/máquinas (ej. Drive/OneDrive) para reutilizar la caché TTS sin subirla a Git:
+# TTS_CACHE_DIR=/ruta/a/carpeta/compartida/usim_tts_cache
 ```
+
+> **Control de Git por tutorial (`output/.gitignore`):** Al crear `tutorials/<name>/output/`, `generar_guia.py` genera automáticamente un archivo `output/.gitignore` (y **no vuelve a crearlo** si lo editas o eliminas). Por defecto ignora todo; si deseas subir solo la caché TTS a GitHub para ahorrar tokens en otro equipo, simplemente comenta la línea `.tts_cache_guia/` dentro de `output/.gitignore` (o elimínalo por completo si también quieres versionar las salidas). También puedes pasar `--tts-cache-dir /ruta/compartida` por CLI.
 
 ---
 

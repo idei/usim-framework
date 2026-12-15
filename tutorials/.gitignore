@@ -1,10 +1,4 @@
-# Artefactos generados localmente (no trackeados por git)
-output/
-.tts_cache_guia/
+# Secretos y caché de Python (el control por tutorial vive en <tutorial>/output/.gitignore)
 __pycache__/
 *.pyc
 .env
-*.mp4
-*.mkv
-*.wav
-timeline.json

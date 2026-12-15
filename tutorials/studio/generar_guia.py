@@ -245,14 +245,30 @@ def concat_wavs_with_padding(items: list[tuple[Path, float]], out_wav: Path) -> 
 
 
 # ==============================================================================
-# GEMINI TTS Y API KEY
+# GEMINI TTS, VARIABLES DE ENTORNO Y CACHÉ COMPARTIDA
 # ==============================================================================
-def load_api_key(cli_key: str | None, base_dir: Path) -> str | None:
-    if cli_key:
-        return cli_key.strip()
-    env_key = os.environ.get("GEMINI_API_KEY")
-    if env_key:
-        return env_key.strip()
+OUTPUT_GITIGNORE_CONTENT = """# Generado automáticamente al crear output/ (no se recrea si lo editas o eliminas).
+#
+# 1. Caché TTS — comenta esta línea si quieres compartirla en Git y evitar gastar tokens:
+.tts_cache_guia/
+
+# 2. Videos y artefactos pesados — mantener ignorados (GitHub rechaza archivos >100 MB):
+escenas/
+slides/
+tomas/
+*.mp4
+*.mkv
+*.wav
+timeline.json
+"""
+
+
+def load_env_var(var_name: str, cli_value: str | None, base_dir: Path) -> str | None:
+    if cli_value:
+        return cli_value.strip()
+    env_val = os.environ.get(var_name)
+    if env_val:
+        return env_val.strip()
 
     for candidate in (
         base_dir / ".env",
@@ -266,11 +282,28 @@ def load_api_key(cli_key: str | None, base_dir: Path) -> str | None:
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                if k.strip() == "GEMINI_API_KEY":
+                if k.strip() == var_name:
                     val = v.strip().strip('"').strip("'")
                     if val:
                         return val
     return None
+
+
+def load_api_key(cli_key: str | None, base_dir: Path) -> str | None:
+    return load_env_var("GEMINI_API_KEY", cli_key, base_dir)
+
+
+def resolve_tts_cache_dir(cli_cache_dir: Path | None, base_dir: Path, out_dir: Path) -> tuple[Path, bool]:
+    """Devuelve (cache_dir, is_shared). Prioridad: --tts-cache-dir > TTS_CACHE_DIR (.env/env) > <out_dir>/.tts_cache_guia."""
+    raw = str(cli_cache_dir) if cli_cache_dir is not None else load_env_var("TTS_CACHE_DIR", None, base_dir)
+    if raw:
+        candidate = Path(raw).expanduser()
+        if not candidate.is_absolute():
+            candidate = (TUTORIALS_ROOT / candidate).resolve()
+        else:
+            candidate = candidate.resolve()
+        return candidate, True
+    return (out_dir / ".tts_cache_guia").resolve(), False
 
 
 def resolve_tts_model(client: genai.Client) -> str:
@@ -694,6 +727,7 @@ def main() -> None:
     parser.add_argument("--slides-html", type=Path, default=None, help="Archivo HTML de slides animadas (por defecto busca slides.html en la carpeta del tutorial)")
     parser.add_argument("--no-render-slides", action="store_true", help="No renderizar automáticamente las slides HTML a MP4 al terminar")
     parser.add_argument("--out-dir", type=Path, default=None, help="Carpeta de salida (por defecto <tutorial>/output/)")
+    parser.add_argument("--tts-cache-dir", type=Path, default=None, help="Carpeta compartida de caché TTS (opcional; usa TTS_CACHE_DIR o <output>/.tts_cache_guia)")
     parser.add_argument("--briefing", type=int, default=None, help="Segundos de briefing inicial con marca acústica (por defecto 22)")
     parser.add_argument("--con-prep-inicial", action="store_true", help="Mantiene la preparación también en el primer bloque de cada escena")
     args = parser.parse_args()
@@ -741,12 +775,17 @@ def main() -> None:
     tutorial_name = normalize_name(str(raw_name)) if str(raw_name).strip() else ""
 
     out_dir = (args.out_dir or (tutorial_dir / "output")).resolve()
+    out_dir_was_new = not out_dir.exists()
     scenes_dir = out_dir / "escenas"
     tomas_dir = out_dir / "tomas"
     slides_default_out = out_dir / "slides"
-    cache_dir = out_dir / ".tts_cache_guia"
+    cache_dir, is_shared_cache = resolve_tts_cache_dir(args.tts_cache_dir, tutorial_dir, out_dir)
     for d in (out_dir, scenes_dir, tomas_dir, slides_default_out, cache_dir):
         d.mkdir(parents=True, exist_ok=True)
+    if out_dir_was_new:
+        (out_dir / ".gitignore").write_text(OUTPUT_GITIGNORE_CONTENT, encoding="utf-8")
+    if is_shared_cache:
+        print(f"[Caché TTS compartida] {cache_dir}")
 
     default_client = genai.Client(api_key=api_key)
     tts_client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1alpha"))
