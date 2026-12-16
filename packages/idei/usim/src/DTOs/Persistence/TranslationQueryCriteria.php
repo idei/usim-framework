@@ -42,6 +42,9 @@ final readonly class TranslationQueryCriteria
         return in_array($this->sortBy, ['key', 'group'], true) ? $this->sortBy : 'key';
     }
 
+    /**
+     * @return 'asc'|'desc'
+     */
     public function normalizedDirection(): string
     {
         return strtolower($this->sortDirection) === 'desc' ? 'desc' : 'asc';

@@ -29,9 +29,6 @@ parameters:
             identifier: larastan.noEnvCallsOutsideOfConfig
             path: packages/idei/usim/config/usim.php
         -
-            identifier: variable.undefined
-            path: packages/idei/usim/src/Testing/UsimExpectations.php
-        -
             message: '#Method .*::buildBaseUI\(\) has parameter \$params with no type specified\.#'
             identifier: missingType.parameter
 
