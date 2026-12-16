@@ -1,1 +1,56 @@
+# Version control & editor metadata
+.git
+.gitignore
+.gitattributes
+.github
+.devcontainer
+.vscode
+.idea
+.fleet
+.zed
 .ssh
+
+# Environment & secrets (never bake into image)
+.env
+.env.*
+!.env.example
+auth.json
+
+# Local dependencies & build caches
+vendor
+node_modules
+public/build
+public/hot
+public/storage
+public/.vendor_old
+bootstrap/cache/*.php
+
+# Runtime / local data
+database/*.sqlite*
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/public/*
+storage/app/usim/*
+storage/pail
+*.log
+
+# Dev/tutorial/tooling files not needed in production runtime
+tutorials
+build
+dev
+.laravel-template
+tests
+rr
+.rr.yaml
+.phpunit.cache
+.phpunit.result.cache
+phpstan.neon
+phpunit.xml
+group-baseline.php
+data_schema.py
+usim.sh
+usim.ps1
+*_old
+*_trash

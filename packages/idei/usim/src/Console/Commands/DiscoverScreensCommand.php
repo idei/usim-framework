@@ -11,17 +11,33 @@ use Illuminate\Support\Str;
 
 class DiscoverScreensCommand extends Command
 {
-    protected $signature = 'usim:discover';
+    protected $signature = 'usim:discover
+                            {--force : Allow running in production environment without modifying lang files}
+                            {--manifest-only : Only generate bootstrap/cache/usim_screens.php without syncing permissions or lang files}';
 
     protected $description = 'Discover UI Screens and cache their metadata';
 
     public function handle(ScreenDiscoveryService $discoveryService, UsimConfig $usimConfig): int
     {
-        $this->checkNotInProduction();
+        $isProduction = app()->environment('production');
+        $force = (bool) $this->option('force');
+        $manifestOnly = (bool) $this->option('manifest-only');
+
+        if ($isProduction && ! $force) {
+            $this->error('This command cannot be run in production environment. Pass --force to continue.');
+
+            return self::FAILURE;
+        }
 
         $this->info('Discovering USIM Screens...');
 
-        $screens = $discoveryService->discover();
+        $syncPermissions = ! $manifestOnly;
+        $writeTranslations = ! $isProduction && ! $manifestOnly;
+
+        $screens = $discoveryService->discover(
+            syncPermissions: $syncPermissions,
+            writeTranslations: $writeTranslations,
+        );
 
         $count = \count($screens);
         $this->info("Found {$count} screens.");
@@ -32,7 +48,10 @@ class DiscoverScreensCommand extends Command
         }
 
         $this->writeManifest($screens);
-        $this->writeScreenTranslations($screens, $usimConfig);
+
+        if ($writeTranslations) {
+            $this->writeScreenTranslations($screens, $usimConfig);
+        }
 
         $this->info('USIM manifest generated successfully!');
 
@@ -210,13 +229,5 @@ class DiscoverScreensCommand extends Command
     private function getManifestPath(): string
     {
         return app()->bootstrapPath('cache/usim_screens.php');
-    }
-
-    private function checkNotInProduction(): void
-    {
-        if (app()->environment('production')) {
-            $this->error('This command cannot be run in production environment.');
-            exit(1);
-        }
     }
 }

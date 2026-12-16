@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trust reverse proxy headers (Host Nginx TLS terminator -> Docker container)
+        $middleware->trustProxies(at: '*');
+
         // Use custom EncryptCookies to exclude ui_client_id from encryption
         $middleware->encryptCookies(except: [
             'ui_client_id',

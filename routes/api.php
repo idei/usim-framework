@@ -3,13 +3,10 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FileController;
+use App\Http\Controllers\Api\SystemStatusController;
 use App\Http\Controllers\Api\UserController;
 
-Route::get('/ping', fn() => response()->json([
-    'success' => true,
-    'data' => ['status' => 'ok'],
-    'message' => 'API is running correctly'
-]));
+Route::get('/ping', [SystemStatusController::class, 'ping'])->name('api.ping');
 
 Route::post('/register', [AuthController::class, 'register'])->name('api.register');
 Route::post('/login', [AuthController::class, 'login'])->name('api.login');
@@ -39,34 +36,11 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Ejemplo de ruta con permiso específico
-    Route::get('/admin/dashboard', function () {
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Bienvenido al panel de administración',
-            'data' => [
-                'stats' => [
-                    'users' => 150,
-                    'posts' => 320,
-                    'comments' => 1240,
-                ]
-            ]
-        ]);
-    })->middleware('permission:access-admin-panel');
+    Route::get('/admin/dashboard', [SystemStatusController::class, 'adminDashboard'])
+        ->middleware('permission:access-admin-panel');
 
     // Ejemplo de ruta para usuarios autenticados
-    Route::get('/user/profile', function () {
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Perfil de usuario',
-            'data' => [
-                'profile' => [
-                    'bio' => 'Usuario activo del sistema',
-                    'posts_count' => 15,
-                    'followers' => 42,
-                ]
-            ]
-        ]);
-    });
+    Route::get('/user/profile', [SystemStatusController::class, 'userProfile']);
 });
 
 

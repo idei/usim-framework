@@ -3,11 +3,10 @@
 use App\Http\Controllers\DocumentationController;
 use App\Http\Controllers\LogViewerController;
 use App\Http\Controllers\TermsController;
+use App\Http\Controllers\UsimScreenController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/welcome', function () {
-    return view('welcome-usim');
-})->name('welcome');
+Route::view('/welcome', 'welcome-usim')->name('welcome');
 
 if (config('app.env') === 'local') {
     // Rutas para el visor de logs - Solo en entorno local
@@ -23,30 +22,9 @@ if (config('app.env') === 'local') {
 // Allows URLs like /admin/dashboard to resolve to Admin\UsersManager screen class
 // Now also handles the root path '/' defaulting to 'landing'
 // Must be the LAST route definition to not intercept other specific routes
-Route::get('/{screen?}', function (?string $screen = 'home') {
-    if ($screen === 'favicon.ico') {
-        return abort(404);
-    }
-
-    /** @var \Idei\Usim\Support\UsimConfig $usimConfig */
-    $usimConfig = app(\Idei\Usim\Support\UsimConfig::class);
-
-    // Check if headless mode is enabled.
-    if ($usimConfig->headlessMode) {
-        return response()->json([
-            'error' => 'Headless mode enabled',
-            'message' => 'USIM is running in headless mode. Use /api/ui endpoints directly.',
-            'api_documentation' => 'Consume GET /api/ui/{screen} for initial load and POST /api/ui-event for interactions.',
-        ], 406);
-    }
-
-    $screenRoute = $screen ?? 'home';
-    $reset = (bool) request()->query('reset', false);
-    return view('usim::app', [
-        'screen' => $screenRoute,
-        'reset' => $reset,
-    ]);
-})->where('screen', '^(?!api|docs|terms|vendor|storage|css|js|images|telescope|_debugbar).*$')->name('ui.catchall');
+Route::get('/{screen?}', UsimScreenController::class)
+    ->where('screen', '^(?!api|docs|terms|vendor|storage|css|js|images|telescope|_debugbar).*$')
+    ->name('ui.catchall');
 
 // Terms of Service Route
 Route::get('/terms', TermsController::class)->name('terms');
@@ -66,6 +44,6 @@ Route::prefix('docs')->group(function () {
     Route::get('/file-upload-examples', [DocumentationController::class, 'fileUploadExamplesDocs'])->name('docs.file-upload-examples');
 
     // Rutas de compatibilidad con enlaces antiguos (redirects)
-    Route::get('/api-client', fn() => redirect()->route('docs.api-complete'))->name('docs.api-client.redirect');
-    Route::get('/css-structure', fn() => redirect()->route('docs.technical-components'))->name('docs.css-structure.redirect');
+    Route::redirect('/api-client', '/docs/api-complete')->name('docs.api-client.redirect');
+    Route::redirect('/css-structure', '/docs/technical-components')->name('docs.css-structure.redirect');
 });

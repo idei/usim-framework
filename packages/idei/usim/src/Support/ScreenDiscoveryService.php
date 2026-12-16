@@ -35,8 +35,12 @@ class ScreenDiscoveryService
      *
      * @return array<string, array<string, mixed>>
      */
-    public function discover(?string $screensPath = null, ?string $screensNamespace = null): array
-    {
+    public function discover(
+        ?string $screensPath = null,
+        ?string $screensNamespace = null,
+        bool $syncPermissions = true,
+        bool $writeTranslations = true,
+    ): array {
         $screens = $this->scanner->scan($screensPath, $screensNamespace);
 
         if ($screens === []) {
@@ -72,9 +76,17 @@ class ScreenDiscoveryService
             ];
         }
 
-        $this->createOrUpdateSpatiePermissions($permissions);
-        $this->upsertScreenPermissionTranslations($permissionTranslationKeys);
-        $this->pruneOrphanedPermissions($permissions);
+        if ($syncPermissions) {
+            $this->createOrUpdateSpatiePermissions($permissions);
+        }
+
+        if ($writeTranslations) {
+            $this->upsertScreenPermissionTranslations($permissionTranslationKeys);
+        }
+
+        if ($syncPermissions) {
+            $this->pruneOrphanedPermissions($permissions, $writeTranslations);
+        }
 
         return $manifest;
     }
@@ -322,7 +334,7 @@ class ScreenDiscoveryService
      *
      * @param  array<int, string>  $activePermissions
      */
-    public function pruneOrphanedPermissions(array $activePermissions): int
+    public function pruneOrphanedPermissions(array $activePermissions, bool $pruneTranslations = true): int
     {
         $activeMap = $this->buildProtectedPermissionMap($activePermissions);
 
@@ -340,7 +352,7 @@ class ScreenDiscoveryService
             }
         }
 
-        if ($prunedCount > 0) {
+        if ($prunedCount > 0 && $pruneTranslations) {
             $this->prunePermissionTranslations(array_values(array_unique($prunedNames)));
         }
 
