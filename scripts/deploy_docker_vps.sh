@@ -6,13 +6,14 @@ set -euo pipefail
 # =============================================================================
 #
 # Configure via environment variables or flags:
-#   VPS_HOST=usim-vps                (SSH alias from ~/.ssh/config or user@host)
+#   VPS_HOST=vps-test                (SSH alias from ~/.ssh/config or user@host)
 #   VPS_APP_DIR=/var/www/usim-app    (Directory of the git repo on the VPS)
 #   DEPLOY_BRANCH=main
 #
 # Example:
-#   VPS_HOST=usim-vps ./scripts/deploy_docker_vps.sh
-#   VPS_HOST=root@usim.idei.unsj.edu.ar ./scripts/deploy_docker_vps.sh -d
+#   ./scripts/deploy_docker_vps.sh
+#   ./scripts/deploy_docker_vps.sh -d
+#   ./scripts/deploy_docker_vps.sh --host otro-vps --dir /var/www/app
 # =============================================================================
 
 RED='\033[0;31m'
@@ -26,7 +27,7 @@ warn()    { echo -e "${YELLOW}[LOCAL] ${1}${NC}"; }
 success() { echo -e "${GREEN}[LOCAL] ${1}${NC}"; }
 error()   { echo -e "${RED}[LOCAL] ${1}${NC}" >&2; }
 
-VPS_HOST="${VPS_HOST:-}"
+VPS_HOST="${VPS_HOST:-vps-test}"
 VPS_APP_DIR="${VPS_APP_DIR:-/var/www/usim-app}"
 BRANCH="${DEPLOY_BRANCH:-main}"
 PUSH_FIRST=true
@@ -37,7 +38,7 @@ show_help() {
 Usage: scripts/deploy_docker_vps.sh [options]
 
 Options:
-  --host <ssh_target>   SSH host or alias (overrides VPS_HOST)
+  --host <ssh_target>   SSH host or alias (default: vps-test, overrides VPS_HOST)
   --dir <remote_dir>    Remote repo directory (default: /var/www/usim-app)
   -b <branch>           Git branch to push and deploy (default: main)
   --no-push             Do not run 'git push origin <branch>' before deploying
@@ -48,8 +49,9 @@ Options:
   -h, --help            Show this help
 
 Examples:
-  ./scripts/deploy_docker_vps.sh --host usim-vps
-  VPS_HOST=deploy@usim.idei.unsj.edu.ar ./scripts/deploy_docker_vps.sh -d
+  ./scripts/deploy_docker_vps.sh
+  ./scripts/deploy_docker_vps.sh -d
+  ./scripts/deploy_docker_vps.sh --host vps-test --dir /var/www/app
 EOF
 }
 
