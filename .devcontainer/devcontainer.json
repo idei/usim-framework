@@ -4,11 +4,16 @@
     "shutdownAction": "none",
     "forwardPorts": [
         8000,
+        8080,
         8025
     ],
     "portsAttributes": {
         "8000": {
             "label": "Laravel Octane",
+            "onAutoForward": "notify"
+        },
+        "8080": {
+            "label": "Laravel Reverb (WebSockets)",
             "onAutoForward": "notify"
         },
         "8025": {
