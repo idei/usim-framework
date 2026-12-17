@@ -13,6 +13,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 QUEUE_PID=""
+REVERB_PID=""
 BROWSER_WAITER_PID=""
 SERVER_PORT=""
 APP_URL=""
@@ -486,6 +487,92 @@ start_queue_worker() {
 }
 
 # ------------------------------------------------------------
+# Reverb WebSocket server (Broadcasting)
+# ------------------------------------------------------------
+
+is_env_truthy() {
+    local value
+    value="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
+    [[ "$value" == "true" || "$value" == "1" || "$value" == "yes" || "$value" == "on" ]]
+}
+
+start_reverb_server() {
+    local broadcasting_enabled
+    broadcasting_enabled="$(get_env_value USIM_BROADCASTING_ENABLED)"
+
+    if ! is_env_truthy "$broadcasting_enabled"; then
+        return 0
+    fi
+
+    local broadcast_connection
+    broadcast_connection="$(printf '%s' "$(get_env_value BROADCAST_CONNECTION)" | tr '[:upper:]' '[:lower:]')"
+
+    if [[ "$broadcast_connection" != "reverb" ]]; then
+        return 0
+    fi
+
+    if ! php artisan reverb:start --help >/dev/null 2>&1; then
+        warning "USIM_BROADCASTING_ENABLED is true, but 'reverb:start' is unavailable. Install laravel/reverb to enable local WebSockets."
+        return 0
+    fi
+
+    local reverb_host
+    reverb_host="$(get_env_value REVERB_SERVER_HOST)"
+    if [[ -z "$reverb_host" ]]; then
+        reverb_host="$(get_env_value REVERB_HOST)"
+    fi
+    reverb_host="${reverb_host:-127.0.0.1}"
+    if [[ "$(printf '%s' "$reverb_host" | tr '[:upper:]' '[:lower:]')" == "localhost" ]]; then
+        reverb_host="127.0.0.1"
+    fi
+
+    local reverb_port
+    reverb_port="$(get_env_value REVERB_SERVER_PORT)"
+    if [[ -z "$reverb_port" ]]; then
+        reverb_port="$(get_env_value REVERB_PORT)"
+    fi
+    reverb_port="${reverb_port:-8080}"
+
+    if ! port_is_available "$reverb_port"; then
+        warning "Reverb port ${reverb_port} is already in use. Skipping Reverb startup."
+        return 0
+    fi
+
+    mkdir -p storage/logs
+
+    local app_debug
+    app_debug="$(get_env_value APP_DEBUG)"
+
+    local reverb_args=(
+        "artisan"
+        "reverb:start"
+        "--host=${reverb_host}"
+        "--port=${reverb_port}"
+    )
+
+    if is_env_truthy "$app_debug"; then
+        reverb_args+=("--debug")
+    fi
+
+    info "Starting Laravel Reverb server on ${reverb_host}:${reverb_port}..."
+
+    php "${reverb_args[@]}" > storage/logs/reverb.log 2>&1 &
+
+    REVERB_PID=$!
+
+    sleep 1
+
+    if ! kill -0 "$REVERB_PID" 2>/dev/null; then
+        error "Reverb server failed to start."
+        cat storage/logs/reverb.log
+        exit 1
+    fi
+
+    success "Reverb server started (PID: $REVERB_PID) on ${reverb_host}:${reverb_port}."
+    info "Reverb log: storage/logs/reverb.log"
+}
+
+# ------------------------------------------------------------
 # Browser
 # ------------------------------------------------------------
 
@@ -536,6 +623,28 @@ cleanup() {
     if [[ -n "$BROWSER_WAITER_PID" ]] && kill -0 "$BROWSER_WAITER_PID" 2>/dev/null; then
         kill "$BROWSER_WAITER_PID" 2>/dev/null || true
         wait "$BROWSER_WAITER_PID" 2>/dev/null || true
+    fi
+
+    if [[ -n "$REVERB_PID" ]] && kill -0 "$REVERB_PID" 2>/dev/null; then
+        echo
+        info "Stopping Reverb server (PID: $REVERB_PID)..."
+
+        kill -TERM "$REVERB_PID" 2>/dev/null || true
+
+        for _ in {1..5}; do
+            if ! kill -0 "$REVERB_PID" 2>/dev/null; then
+                break
+            fi
+            sleep 1
+        done
+
+        if kill -0 "$REVERB_PID" 2>/dev/null; then
+            warning "Reverb server did not stop in time. Sending SIGKILL."
+            kill -KILL "$REVERB_PID" 2>/dev/null || true
+        fi
+
+        wait "$REVERB_PID" 2>/dev/null || true
+        success "Reverb server stopped."
     fi
 
     if [[ -n "$QUEUE_PID" ]] && kill -0 "$QUEUE_PID" 2>/dev/null; then
@@ -605,11 +714,16 @@ main() {
     trap 'exit 143' TERM
 
     start_queue_worker
+    start_reverb_server
 
     echo
     info "Starting Laravel Octane with RoadRunner..."
     info "Address: http://127.0.0.1:${SERVER_PORT}"
-    info "Press Ctrl+C to stop the server and queue worker."
+    if [[ -n "$REVERB_PID" ]]; then
+        info "Press Ctrl+C to stop the server, queue worker, and Reverb."
+    else
+        info "Press Ctrl+C to stop the server and queue worker."
+    fi
     echo
 
     if [[ "$OPEN_BROWSER" == true ]]; then

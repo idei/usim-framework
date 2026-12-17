@@ -151,4 +151,12 @@ return [
             'description' => 'Permission to access Pepito.',
         ],
     ],
+    'demo' => [
+        'chat_demo' => [
+            'access' => [
+                'name' => 'Access Demo Chat Demo',
+                'description' => 'Permission to access Demo Chat Demo.',
+            ],
+        ],
+    ],
 ];

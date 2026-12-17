@@ -34,6 +34,7 @@ if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
 Set-Location $ProjectDir
 
 $QueueProcess = $null
+$ReverbProcess = $null
 $BrowserWaiterJob = $null
 $ServerPort = $null
 $AppUrl = $null
@@ -650,6 +651,142 @@ function Stop-QueueWorker {
 }
 
 # ============================================================
+# REVERB WEBSOCKET SERVER (BROADCASTING)
+# ============================================================
+
+function Test-EnvTruthy {
+    param(
+        [string]$Value
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        return $false
+    }
+
+    return ($Value.Trim().ToLowerInvariant() -in @("true", "1", "yes", "on"))
+}
+
+function Start-ReverbServer {
+
+    $broadcastingEnabled = Get-EnvValue "USIM_BROADCASTING_ENABLED"
+    if (-not (Test-EnvTruthy $broadcastingEnabled)) {
+        return
+    }
+
+    $broadcastConnection = (Get-EnvValue "BROADCAST_CONNECTION").Trim().ToLowerInvariant()
+    if ($broadcastConnection -ne "reverb") {
+        return
+    }
+
+    & php artisan reverb:start --help *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-WarningMessage "USIM_BROADCASTING_ENABLED is true, but 'reverb:start' is unavailable. Install laravel/reverb to enable local WebSockets."
+        return
+    }
+
+    $reverbHost = Get-EnvValue "REVERB_SERVER_HOST"
+    if ([string]::IsNullOrWhiteSpace($reverbHost)) {
+        $reverbHost = Get-EnvValue "REVERB_HOST"
+    }
+    if ([string]::IsNullOrWhiteSpace($reverbHost) -or $reverbHost.Trim().ToLowerInvariant() -eq "localhost") {
+        $reverbHost = "127.0.0.1"
+    }
+    else {
+        $reverbHost = $reverbHost.Trim()
+    }
+
+    $reverbPortText = Get-EnvValue "REVERB_SERVER_PORT"
+    if ([string]::IsNullOrWhiteSpace($reverbPortText)) {
+        $reverbPortText = Get-EnvValue "REVERB_PORT"
+    }
+    $reverbPort = 8080
+    if (-not [string]::IsNullOrWhiteSpace($reverbPortText)) {
+        $parsedPort = 0
+        if ([int]::TryParse($reverbPortText.Trim(), [ref]$parsedPort) -and $parsedPort -gt 0) {
+            $reverbPort = $parsedPort
+        }
+    }
+
+    if (-not (Test-PortAvailable -Port $reverbPort)) {
+        Write-WarningMessage "Reverb port $reverbPort is already in use. Skipping Reverb startup."
+        return
+    }
+
+    $logDirectory = Join-Path $ProjectDir "storage/logs"
+
+    New-Item -ItemType Directory -Force -Path $logDirectory |
+        Out-Null
+
+    $stdout = Join-Path $logDirectory "reverb.log"
+    $stderr = Join-Path $logDirectory "reverb-error.log"
+
+    $phpPath = (Get-Command php).Source
+
+    $reverbArgs = @(
+        "artisan",
+        "reverb:start",
+        "--host=$reverbHost",
+        "--port=$reverbPort"
+    )
+
+    if (Test-EnvTruthy (Get-EnvValue "APP_DEBUG")) {
+        $reverbArgs += "--debug"
+    }
+
+    Write-Info "Starting Laravel Reverb server on ${reverbHost}:${reverbPort}..."
+
+    $script:ReverbProcess = Start-Process `
+        -FilePath $phpPath `
+        -ArgumentList $reverbArgs `
+        -WorkingDirectory $ProjectDir `
+        -RedirectStandardOutput $stdout `
+        -RedirectStandardError $stderr `
+        -NoNewWindow `
+        -PassThru
+
+    Start-Sleep -Seconds 1
+
+    $script:ReverbProcess.Refresh()
+
+    if ($script:ReverbProcess.HasExited) {
+        throw "Reverb server failed to start. Check storage/logs/reverb-error.log"
+    }
+
+    Write-Success "Reverb server started (PID: $($script:ReverbProcess.Id)) on ${reverbHost}:${reverbPort}."
+    Write-Info "Reverb log: $stdout"
+    Write-Info "Reverb errors: $stderr"
+}
+
+function Stop-ReverbServer {
+
+    if ($null -eq $script:ReverbProcess) {
+        return
+    }
+
+    $script:ReverbProcess.Refresh()
+
+    if ($script:ReverbProcess.HasExited) {
+        return
+    }
+
+    Write-Info "Stopping Reverb server (PID: $($script:ReverbProcess.Id))..."
+
+    Stop-Process `
+        -Id $script:ReverbProcess.Id `
+        -Force `
+        -ErrorAction SilentlyContinue
+
+    try {
+        $script:ReverbProcess.WaitForExit(5000) | Out-Null
+    }
+    catch {
+        # Process may already have exited.
+    }
+
+    Write-Success "Reverb server stopped."
+}
+
+# ============================================================
 # OPEN BROWSER
 # ============================================================
 
@@ -881,13 +1018,19 @@ function Start-USIM {
     Discover-Screens
 
     Start-QueueWorker
+    Start-ReverbServer
 
     $url = "http://127.0.0.1:$script:ServerPort"
 
     Write-Host ""
     Write-Info "Starting RoadRunner with Laravel Octane worker..."
     Write-Info "Address: $url"
-    Write-Info "Press Ctrl+C to stop the server and queue worker."
+    if ($null -ne $script:ReverbProcess) {
+        Write-Info "Press Ctrl+C to stop the server, queue worker, and Reverb."
+    }
+    else {
+        Write-Info "Press Ctrl+C to stop the server and queue worker."
+    }
     Write-Host ""
 
     if ($OpenBrowser) {
@@ -913,5 +1056,6 @@ catch {
 }
 finally {
     Stop-BrowserWaiter
+    Stop-ReverbServer
     Stop-QueueWorker
 }

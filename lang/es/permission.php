@@ -151,4 +151,12 @@ return [
             'description' => 'Permite acceder a la pantalla Pepito.',
         ],
     ],
+    'demo' => [
+        'chat_demo' => [
+            'access' => [
+                'name' => 'Acceder a Demo Chat Demo',
+                'description' => 'Permite acceder a la pantalla Demo Chat Demo.',
+            ],
+        ],
+    ],
 ];
