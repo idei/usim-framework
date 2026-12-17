@@ -335,6 +335,27 @@ Una `Screen` puede declarar una sección raíz **`slots:`** (al mismo nivel que 
 - **Sub-slots de `StatusBar`:** proyectar en `status_bar` (alias de `status_bar_center`), `status_bar_left` o `status_bar_right` preserva `unit_menu` y `btn_reset`; mientras haya proyección en `status_bar` / `status_bar_center`, `lbl_status_message` se oculta automáticamente y se restaura al limpiar o salir.
 - **Helpers PHP en `Screen`:** `$this->openSlot($slot, $size)`, `$this->closeSlot($slot, $collapse, $clear)` (colapsa portales propios preservando estado salvo `clear: true`), `$this->toggleSlot($slot)`, `$this->isSlotOpen($slot)` y `$this->slotContainer($slot)`. Ver ejemplos completos en [LAYOUTS_COMPOSITION_GUIDE.md](LAYOUTS_COMPOSITION_GUIDE.md#12-proyección-declarativa-de-slots-hacia-el-abstractlayout-slots) y `App\UI\Screens\Demo\SlotProjectionDemo`.
 
+### 4.10 Refresco Declarativo (`refresh:`)
+
+Desde **v3.8.0**, una `.layout.yaml` puede declarar la sección raíz `refresh:` (procesada por `RefreshConfigApplier` y excluida de propiedades CSS/custom por `ElementPropertyApplier`). Configura automáticamente un componente `Timer` no visual (`tmr_auto_refresh` por defecto):
+
+```yaml
+refresh:
+  name: tmr_auto_refresh   # Nombre de componente/propiedad en Screen (default: tmr_auto_refresh)
+  action: refresh          # Acción PHP destino (default: refresh -> onRefresh)
+  interval: 15000          # Milisegundos entre ticks; 0 = modo pasivo (solo foco/topics)
+  repeat: true             # Default: true si interval > 0; false si interval = 0
+  pause_when_hidden: true  # Pausa polling en pestaña oculta (default: true)
+  on_focus: true           # true (cooldown default) o milisegundos >= 100
+  topics:                  # Lista o CSV de tópicos suscritos (UsimEvent / BroadcastChannel / Echo)
+    - crud.product
+    - crud.order
+  enabled: true
+  immediate: false
+  parameters:
+    scope: active
+```
+
 ---
 
 ## 5. Sistema de Slots y Composición de Sub-Screens

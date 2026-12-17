@@ -54,7 +54,10 @@ FROM php:8.5-cli-bookworm AS runtime
 ENV TZ=America/Argentina/San_Juan \
     APP_ENV=production \
     APP_DEBUG=false \
-    OCTANE_SERVER=roadrunner
+    OCTANE_SERVER=roadrunner \
+    PORT=8000 \
+    OCTANE_WORKERS=auto \
+    OCTANE_MAX_REQUESTS=500
 
 COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
 
@@ -100,7 +103,7 @@ USER www-data
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8000/up || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/up" || exit 1
 
 ENTRYPOINT ["usim-entrypoint"]
-CMD ["php", "artisan", "octane:start", "--server=roadrunner", "--host=0.0.0.0", "--port=8000", "--workers=auto", "--max-requests=500"]
+CMD ["octane"]

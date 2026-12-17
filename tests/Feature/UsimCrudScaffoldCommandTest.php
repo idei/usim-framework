@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Idei\Usim\Components\Button;
 use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Checkbox;
 use Idei\Usim\Components\Input;
@@ -11,17 +12,26 @@ use Idei\Usim\Components\RichText;
 use Idei\Usim\Components\Select;
 use Idei\Usim\Components\Table;
 use Idei\Usim\Components\Textarea;
+use Idei\Usim\Components\Timer;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
 use Idei\Usim\Console\Commands\Support\Crud\CrudStubRenderer;
 use Idei\Usim\DataTable\ServiceTableModel;
 use Idei\Usim\Enums\Style;
+use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Testing\ScreenTestHarness;
+use Illuminate\Broadcasting\Channel;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\PendingCommand;
+use Symfony\Component\Yaml\Yaml;
+use Tests\Fixtures\Crud\FixtureBrandService;
+use Tests\Fixtures\Crud\FixtureProductDTO;
 use Tests\Fixtures\Crud\FixtureProductRepositoryInterface;
 use Tests\Fixtures\Crud\FixtureProductService;
 use Tests\Fixtures\Crud\FixtureReadOnlyCatalogService;
@@ -1110,4 +1120,370 @@ it('shows the equivalent non-interactive command in interactive mode with --show
         ->assertSuccessful();
 
     expect(File::exists(app_path('UI/Screens/Testing/CrudTemp/WizardItemManager.php')))->toBeFalse();
+});
+
+it('refreshes panel CRUD via btn_refresh, protects unsaved edits on automatic timer refresh, and warns on external change', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/RefreshPanelManager',
+        '--service' => FixtureProductService::class,
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/RefreshPanelManager.php');
+    $requestPath = app_path('UI/Requests/Testing/CrudTemp/SaveRefreshPanelManagerRequest.php');
+    require_once $requestPath;
+    require_once $screenPath;
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\RefreshPanelManager';
+
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $harness->assertComponentVisible('btn_refresh');
+
+    // Select item #1 in editing mode
+    $harness->call('item_selected', ['selected' => [1]]);
+    expect($harness->getComponent('input_name')?->get('value'))->toBe('Industrial Sensor');
+
+    // Simulate external update in repository (e.g. another user/process)
+    $repo->update(1, new FixtureProductDTO(
+        id: 1,
+        sku: 'SKU-100',
+        name: 'Industrial Sensor External V2',
+        price: 159.90,
+        active: true,
+        notes: 'Updated externally',
+        brandId: 'acme',
+        tagIds: ['featured'],
+    ));
+    $repo->create(new FixtureProductDTO(
+        id: null,
+        sku: 'SKU-300',
+        name: 'External New Item',
+        price: 55.00,
+        active: true,
+    ));
+
+    // Automatic timer refresh while editing -> master list updates, detail form is NOT overwritten, warning toast emitted
+    $harness->call('refresh', ['timer_name' => 'tmr_auto_refresh']);
+    $harness->assertToast(type: 'warning');
+
+    $masterList = $harness->getComponent('lst_items');
+    assert($masterList instanceof ItemList);
+    expect($masterList->get('items'))->toHaveCount(3);
+    expect($harness->getComponent('input_name')?->get('value'))->toBe('Industrial Sensor');
+
+    // Manual btn_refresh click -> forces detail re-hydration with external update
+    $harness->click('btn_refresh');
+    $harness->assertToast(type: 'info');
+    expect($harness->getComponent('input_name')?->get('value'))->toBe('Industrial Sensor External V2');
+});
+
+it('eliminates stale cache on cached re-render and supports refresh in grid and table CRUD modes', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    // 1. Grid mode
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/RefreshGridManager',
+        '--service' => FixtureProductService::class,
+        '--list' => 'grid',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $gridScreenPath = app_path('UI/Screens/Testing/CrudTemp/RefreshGridManager.php');
+    $gridRequestPath = app_path('UI/Requests/Testing/CrudTemp/SaveRefreshGridManagerRequest.php');
+    require_once $gridRequestPath;
+    require_once $gridScreenPath;
+
+    /** @var class-string<Screen> $gridFqcn */
+    $gridFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\RefreshGridManager';
+
+    $gridHarness = ScreenTestHarness::for($gridFqcn)->render();
+    $grid = $gridHarness->getComponent('grd_items');
+    assert($grid instanceof CardGrid);
+    expect($grid->getCards())->toHaveCount(2);
+
+    // External creation in repo
+    $repo->create(new FixtureProductDTO(
+        id: null,
+        sku: 'SKU-GRID-NEW',
+        name: 'Grid External Card',
+        price: 75.00,
+        active: true,
+    ));
+
+    // Re-render WITHOUT reset (simulating F5 / revisiting cached screen) -> postLoadUI refreshes CardGrid!
+    $reloadedGridHarness = ScreenTestHarness::for($gridFqcn)->render();
+    $reloadedGrid = $reloadedGridHarness->getComponent('grd_items');
+    assert($reloadedGrid instanceof CardGrid);
+    expect($reloadedGrid->getCards())->toHaveCount(3);
+
+    // 2. Table mode
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/RefreshTableManager',
+        '--service' => FixtureProductService::class,
+        '--list' => 'table',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $tableScreenPath = app_path('UI/Screens/Testing/CrudTemp/RefreshTableManager.php');
+    $tableRequestPath = app_path('UI/Requests/Testing/CrudTemp/SaveRefreshTableManagerRequest.php');
+    require_once $tableRequestPath;
+    require_once $tableScreenPath;
+
+    /** @var class-string<Screen> $tableFqcn */
+    $tableFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\RefreshTableManager';
+
+    $tableHarness = ScreenTestHarness::for($tableFqcn)->render();
+    $table = $tableHarness->getComponent('tbl_items');
+    assert($table instanceof Table);
+    expect($table->getModel()?->getPageData())->toHaveCount(3);
+
+    $repo->create(new FixtureProductDTO(
+        id: null,
+        sku: 'SKU-TBL-NEW',
+        name: 'Table External Row',
+        price: 95.00,
+        active: true,
+    ));
+
+    // Cached re-render without reset refreshes Table rows via postLoadUI()
+    $reloadedTableHarness = ScreenTestHarness::for($tableFqcn)->render();
+    $reloadedTable = $reloadedTableHarness->getComponent('tbl_items');
+    assert($reloadedTable instanceof Table);
+    expect($reloadedTable->getModel()?->getPageData())->toHaveCount(4);
+
+    // Clicking btn_refresh also refreshes Table after further changes
+    $repo->create(new FixtureProductDTO(
+        id: null,
+        sku: 'SKU-TBL-BTN',
+        name: 'Table Refreshed Row',
+        price: 105.00,
+        active: true,
+    ));
+    $reloadedTableHarness->click('btn_refresh');
+    $tableAfterBtn = $reloadedTableHarness->getComponent('tbl_items');
+    assert($tableAfterBtn instanceof Table);
+    expect($tableAfterBtn->getModel()?->getPageData())->toHaveCount(5);
+});
+
+it('auto-hydrates detail fields on automatic timer refresh when CRUD screen is in viewing (read-only) mode', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    $readOnlyService = new FixtureReadOnlyCatalogService;
+    $repoProp = new ReflectionProperty(FixtureReadOnlyCatalogService::class, 'repository');
+    $repoProp->setValue($readOnlyService, $repo);
+    app()->instance(FixtureReadOnlyCatalogService::class, $readOnlyService);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/ReadOnlyViewingRefresh',
+        '--service' => FixtureReadOnlyCatalogService::class,
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/CrudTemp/ReadOnlyViewingRefresh.php');
+    require_once $screenPath;
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\ReadOnlyViewingRefresh';
+
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $harness->call('item_selected', ['selected' => [1]]);
+
+    expect($harness->getComponent('input_name')?->get('value'))->toBe('Industrial Sensor');
+
+    // External update -> automatic refresh in viewing mode SHOULD auto-hydrate the detail field
+    $repo->update(1, new FixtureProductDTO(
+        id: 1,
+        sku: 'SKU-100',
+        name: 'Industrial Sensor Live Viewing',
+        price: 149.90,
+        active: true,
+    ));
+
+    $harness->call('refresh', ['timer_name' => 'tmr_auto_refresh']);
+    expect($harness->getComponent('input_name')?->get('value'))->toBe('Industrial Sensor Live Viewing');
+});
+
+it('supports --poll and --no-refresh-button on usim:crud and validates invalid --poll intervals', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/PolledCrudScreen',
+        '--service' => FixtureProductService::class,
+        '--poll' => '20',
+        '--no-refresh-button' => true,
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $screenContent = File::get(app_path('UI/Screens/Testing/CrudTemp/PolledCrudScreen.php'));
+    $yamlPath = app_path('UI/Screens/Testing/CrudTemp/polled-crud-screen.layout.yaml');
+    $yamlContent = File::get($yamlPath);
+    $parsedYaml = Yaml::parseFile($yamlPath);
+
+    expect($screenContent)
+        ->toContain('protected Timer $tmr_auto_refresh;')
+        ->not->toContain('protected Button $btn_refresh;');
+
+    expect($yamlContent)->not->toContain('btn_refresh');
+    expect($parsedYaml['refresh'] ?? null)->toBe([
+        'action' => 'refresh',
+        'on_focus' => true,
+        'interval' => 20000,
+        'pause_when_hidden' => true,
+        'topics' => [
+            Screen::resolveServiceTopic(FixtureProductService::class),
+            Screen::resolveServiceTopic(FixtureBrandService::class),
+        ],
+    ]);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/BadPollCrud',
+        '--service' => FixtureProductService::class,
+        '--poll' => '-5',
+    ])
+        ->expectsOutputToContain("Invalid --poll interval '-5'")
+        ->assertFailed();
+});
+
+it('automatically synchronizes open CRUD ScreenB when ScreenA mutates shared service without --poll, and emits broadcast_topics', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/SyncPanelScreenA',
+        '--service' => FixtureProductService::class,
+        '--list' => 'panel',
+        '--topics' => 'custom.alerts',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/SyncGridScreenB',
+        '--service' => FixtureProductService::class,
+        '--list' => 'grid',
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    $screenAPath = app_path('UI/Screens/Testing/CrudTemp/SyncPanelScreenA.php');
+    $requestAPath = app_path('UI/Requests/Testing/CrudTemp/SaveSyncPanelScreenARequest.php');
+    $yamlAPath = app_path('UI/Screens/Testing/CrudTemp/sync-panel-screen-a.layout.yaml');
+    $screenBPath = app_path('UI/Screens/Testing/CrudTemp/SyncGridScreenB.php');
+    $requestBPath = app_path('UI/Requests/Testing/CrudTemp/SaveSyncGridScreenBRequest.php');
+
+    foreach ([$requestAPath, $screenAPath, $requestBPath, $screenBPath] as $file) {
+        require_once $file;
+    }
+
+    expect(File::get($screenAPath))->toContain('protected function relatedCrudTopics(): array');
+    $parsedYamlA = Yaml::parseFile($yamlAPath);
+    expect($parsedYamlA['refresh']['topics'] ?? [])->toContain('custom.alerts');
+
+    /** @var class-string<Screen> $screenAFqcn */
+    $screenAFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\SyncPanelScreenA';
+    /** @var class-string<Screen> $screenBFqcn */
+    $screenBFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\SyncGridScreenB';
+
+    // Open ScreenB (grid) first, then ScreenA (panel) in the same client session
+    $harnessB = ScreenTestHarness::for($screenBFqcn)->render();
+    $gridBefore = $harnessB->getComponent('grd_items');
+    assert($gridBefore instanceof CardGrid);
+    expect($gridBefore->getCards())->toHaveCount(2);
+
+    $harnessA = ScreenTestHarness::for($screenAFqcn)->render();
+    $harnessA->click('btn_new');
+    $harnessA->call('save_detail', [
+        'input_sku' => 'SKU-SYNC-3',
+        'input_name' => 'Cross-Screen Synced Product',
+        'input_price' => '299.00',
+        'chk_active' => true,
+        'txt_notes' => 'Synced automatically',
+        'sel_brand_id' => 'acme',
+        'lst_tag_ids' => ['featured'],
+    ]);
+
+    $expectedTopic = Screen::resolveServiceTopic(FixtureProductService::class);
+
+    // 1. Sibling browser tab signal queued in response meta-key
+    expect($harnessA->getChanges()->getBroadcastTopics())->toContain($expectedTopic);
+
+    // 2. Open ScreenB snapshot in the same tab was updated automatically during ScreenA save_detail (without polling or manual click)
+    $cachedScreenB = UIStateManager::get($screenBFqcn);
+    expect($cachedScreenB)->toBeArray();
+    $itemCardsInCache = array_filter(
+        $cachedScreenB ?? [],
+        static fn (mixed $node): bool => is_array($node) && ($node['type'] ?? null) === 'item_card'
+    );
+    expect($itemCardsInCache)->toHaveCount(3);
+});
+
+it('dispatches Signal-then-Sync UsimTopicChanged broadcast event when usim.broadcasting.enabled is true', function (): void {
+    /** @var TestCase $this */
+    $repo = new InMemoryFixtureProductRepository;
+    app()->instance(FixtureProductRepositoryInterface::class, $repo);
+
+    config([
+        'usim.broadcasting.enabled' => true,
+        'usim.broadcasting.channel_prefix' => 'usim.topics',
+        'usim.broadcasting.channel_type' => 'private',
+    ]);
+
+    Event::fake([UsimTopicChanged::class]);
+
+    runCrudArtisan($this, 'usim:crud', [
+        'name' => 'Testing/CrudTemp/BroadcastProductManager',
+        '--service' => FixtureProductService::class,
+        '--visibility' => 'public',
+        '--no-test' => true,
+    ])->assertSuccessful();
+
+    require_once app_path('UI/Requests/Testing/CrudTemp/SaveBroadcastProductManagerRequest.php');
+    require_once app_path('UI/Screens/Testing/CrudTemp/BroadcastProductManager.php');
+
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\CrudTemp\\BroadcastProductManager';
+    $expectedTopic = Screen::resolveServiceTopic(FixtureProductService::class);
+
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $harness->click('btn_new');
+    $harness->call('save_detail', [
+        'input_sku' => 'SKU-BCAST-1',
+        'input_name' => 'Broadcasted Item',
+        'input_price' => '120.00',
+        'chk_active' => true,
+        'txt_notes' => '',
+        'sel_brand_id' => 'acme',
+        'lst_tag_ids' => ['featured'],
+    ]);
+
+    Event::assertDispatched(UsimTopicChanged::class, function (UsimTopicChanged $event) use ($expectedTopic): bool {
+        $channels = $event->broadcastOn();
+
+        return $event->topic === $expectedTopic
+            && $event->broadcastAs() === 'usim.topic.changed'
+            && count($channels) === 1
+            && $channels[0] instanceof PrivateChannel
+            && $channels[0]->name === 'private-'.UsimTopicChanged::channelNameFor($expectedTopic)
+            && array_keys($event->broadcastWith()) === ['topic', 'version'];
+    });
+
+    config(['usim.broadcasting.channel_type' => 'public']);
+    $publicEvent = new UsimTopicChanged('catalog.product', 'v1');
+    expect($publicEvent->broadcastOn()[0])->toBeInstanceOf(Channel::class);
+    expect($publicEvent->broadcastOn()[0])->not->toBeInstanceOf(PrivateChannel::class);
 });

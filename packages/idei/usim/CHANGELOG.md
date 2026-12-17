@@ -6,6 +6,31 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.8.0)
+- **Progressive Live Refresh & Version Gating (`Screen`, `HandlesScreenProperties`, `Timer`, `RefreshConfigApplier`, `LayoutDefinitionParser`)**:
+  - Added `$state_data_fingerprint`, `Screen::hasDataChanged(string $fingerprint): bool`, and `Screen::resetDataFingerprint(): void`, backed by `HandlesScreenProperties` persisting `state_*` properties declared on base `Screen::class` while skipping `null` base defaults so empty snapshots stay `[]`.
+  - Added declarative root `refresh:` YAML block (`LayoutDefinitionParser::extractRefreshConfig()`, `RefreshConfigApplier`, wired in `LayoutOrchestrator`, ignored by `ElementPropertyApplier`) supporting `action`, `interval` (ms, `0` = passive event/focus mode), `repeat`, `pause_when_hidden`, `on_focus` (`bool|int` ms cooldown), `topics`, `enabled`, `immediate`, and `parameters`.
+  - Hardened `Timer` (PHP + `components/timer/index.js`) with `pauseWhenHidden()`, `onFocus()`, `topics()`, non-overlapping chained `setTimeout` + `inFlight` lock, automatic `visibilitychange` pause/revalidate, `window.focus` revalidation, exponential backoff capped at `60000ms`, `window.online` recovery, and full `destroy()` listener teardown.
+- **Automatic Cross-Screen, Sibling-Tab & Master-Detail CRUD Sync (`InteractsWithMasterDetail`, `UsimEventDispatcher`, `UIChangesCollector`, `ui-renderer.js`, `UiMemoryRenderer`)**:
+  - Eliminated stale-cache re-renders in `InteractsWithMasterDetail` (`postLoadUI()` and `onBackToList()` refresh master collections), added `onRefresh()`, `onUnitChanged()`, `refreshView()`, `refreshActiveDetail()` with **dirty-form protection** (warns with toast in `editing` mode on automatic refresh instead of overwriting user inputs, while auto-hydrating `viewing` mode and manual refreshes), and added `afterDetailCreated()` / `afterDetailUpdated()` / `afterDetailDeleted()` hooks.
+  - Added domain topic pub/sub (`Screen::resolveServiceTopic()`, `subscribedTopics()`, `getDeclaredTopics()`, `notifyTopicChanged()`, `onTopicChanged()`, `resolveTopicTargetAction()`) with filtered `topic_changed` dispatch in `UsimEventDispatcher` (skipping `source_screen` and unsubscribed screens) plus automatic CRUD emission (`crudMutationTopic()`, `relatedCrudTopics()`, `notifyCrudMutation()`) for `crud.<entity>` and `#[BelongsTo]` topics.
+  - Added the `broadcast_topics` reserved response meta-key (`UIChangesCollector::addBroadcastTopic()`, `SPECIAL_UI_KEYS` in `ui-renderer.js`, `RESERVED_KEYS` in `UiMemoryRenderer` + `.stub`) and the `window.USIM_PUSH` bus using `BroadcastChannel('usim:topics')` for zero-infrastructure sibling-tab sync.
+- **Vendor-First *Signal-then-Sync* Multi-User Broadcasting (`UsimTopicChanged`, `UsimBroadcastClientConfig`, `UsimServiceProvider`, `usim-echo.js`, `app.blade.php`)**:
+  - Added `Idei\Usim\Events\UsimTopicChanged` (`ShouldBroadcastNow`, carrying only `['topic', 'version']`, with dot-safe `channelNameFor()` segment sanitization, `channelPattern()`, and `registerDefaultChannel()`), `UsimBroadcastClientConfig::resolve()` (safe public client config without exposing secrets), and automatic vendor-first registration of `/broadcasting/auth` + default channel authorization (`web` and `device` guards, respecting app-level `routes/channels.php` overrides) in `UsimServiceProvider::registerUsimBroadcasting()`.
+  - Bundled browser-ready `pusher.min.js`, `echo.iife.js`, and `usim-echo.js` loaded conditionally in `app.blade.php` only when `usim.broadcasting.enabled` is active and a public key is configured, bridging `window.Echo` into `window.USIM_PUSH`.
+- **Live-Refresh CLI Flags in `php artisan usim:screen` and `php artisan usim:crud`**:
+  - Added `--refresh`, `--poll=`, `--on-focus`, and `--topics=` to `usim:screen` (and defaulted `--type=kiosk` to 15s polling + `onRefresh()`).
+  - Added `--poll=`, `--topics=`, and `--no-refresh-button` to `usim:crud`, generating `btn_refresh`, `refresh:` (`on_focus: true`, entity + `#[BelongsTo]` topics), `relatedCrudTopics()`, and `protected Timer $tmr_auto_refresh;` cleanly by default.
+  - Added [LIVE_REFRESH_AND_REALTIME_GUIDE.md](docs/LIVE_REFRESH_AND_REALTIME_GUIDE.md) and [LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md](docs/LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md).
+
+### Changed (v3.8.0)
+- Updated `config/usim.php` (package + app) with `broadcasting` (`enabled`, `register_routes`, `channel_prefix`, `channel_type`, and `client` settings) and added `"laravel/reverb"` to `packages/idei/usim/composer.json` `suggest`.
+- Aligned production Docker/Compose/Deploy/Nginx templates for VPS multi-app isolation (`COMPOSE_PROJECT_NAME`, `REVERB_HOST_PORT`), optional Reverb (`--profile broadcasting`), and Google Cloud Run dynamic `$PORT` / `OCTANE_WORKERS`.
+
+### Fixed (v3.8.0)
+- Sanitized dotted topic segments to underscore (`crud.product` ➔ `usim.topics.crud_product`) in `UsimTopicChanged::channelNameFor()` and `ui-renderer.js` so Laravel's `Broadcaster` `{topic}` wildcard (`[^\.]+`) authorizes private topic channels reliably.
+- Preserved existing `ScaffoldHistoryManager` and interactive wizard prompt compatibility alongside the new `--refresh`/`--poll`/`--on-focus`/`--topics` scaffolding flags.
+
 ### Added (v3.6.0)
 - **Environment-Aware Shell Reset Button Configuration (`config/usim.php`, `UsimConfig`, `ConfigReader`, `StatusBar`, `Menu`, `MenuStub.php.stub`, `StatusBar.php.stub`)**:
   - Added the `reset_button` configuration block to `config/usim.php` (`enabled` master toggle + `environments` allowlist defaulting to `['local', 'development', 'staging', 'testing']`, configurable via `USIM_RESET_BUTTON_ENABLED` and `USIM_RESET_BUTTON_ENVIRONMENTS`).

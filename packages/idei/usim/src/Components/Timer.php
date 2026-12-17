@@ -24,6 +24,9 @@ class Timer extends UIComponent
             'repeat' => false,
             'enabled' => true,
             'immediate' => false,
+            'pause_when_hidden' => true,
+            'on_focus' => false,
+            'topics' => [],
             'parameters' => [],
         ];
     }
@@ -37,11 +40,11 @@ class Timer extends UIComponent
     }
 
     /**
-     * Set the timer interval in milliseconds
+     * Set the timer interval in milliseconds (0 or null disables scheduled ticks for event-only timers)
      */
-    public function interval(int $milliseconds): static
+    public function interval(?int $milliseconds): static
     {
-        return $this->setConfig('interval', max(1, $milliseconds));
+        return $this->setConfig('interval', max(0, $milliseconds ?? 0));
     }
 
     /**
@@ -49,7 +52,7 @@ class Timer extends UIComponent
      */
     public function every(int $milliseconds): static
     {
-        $this->interval($milliseconds);
+        $this->interval(max(1, $milliseconds));
 
         return $this->repeat(true);
     }
@@ -59,7 +62,7 @@ class Timer extends UIComponent
      */
     public function after(int $milliseconds): static
     {
-        $this->interval($milliseconds);
+        $this->interval(max(1, $milliseconds));
 
         return $this->repeat(false);
     }
@@ -110,6 +113,47 @@ class Timer extends UIComponent
     public function immediate(bool $immediate = true): static
     {
         return $this->setConfig('immediate', $immediate);
+    }
+
+    /**
+     * Pause periodic polling when the browser tab is hidden and revalidate on focus.
+     */
+    public function pauseWhenHidden(bool $pause = true): static
+    {
+        return $this->setConfig('pause_when_hidden', $pause);
+    }
+
+    /**
+     * Trigger revalidation when the browser window/tab regains focus (boolean or cooldown in ms).
+     */
+    public function onFocus(bool|int $cooldownMs = true): static
+    {
+        $value = is_int($cooldownMs) ? max(100, $cooldownMs) : $cooldownMs;
+
+        return $this->setConfig('on_focus', $value);
+    }
+
+    /**
+     * Subscribe this timer to domain push topics (`window.USIM_PUSH` / `UsimEvent('topic_changed')`).
+     *
+     * @param  list<string>|string  $topics
+     */
+    public function topics(array|string $topics): static
+    {
+        $rawList = is_string($topics) ? explode(',', $topics) : $topics;
+        $normalized = [];
+
+        foreach ($rawList as $topic) {
+            if (! is_string($topic)) {
+                continue;
+            }
+            $trimmed = trim($topic);
+            if ($trimmed !== '' && ! in_array($trimmed, $normalized, true)) {
+                $normalized[] = $trimmed;
+            }
+        }
+
+        return $this->setConfig('topics', $normalized);
     }
 
     /**

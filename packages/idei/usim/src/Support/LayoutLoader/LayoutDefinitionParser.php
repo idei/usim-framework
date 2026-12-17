@@ -208,6 +208,95 @@ final class LayoutDefinitionParser
     }
 
     /**
+     * Extract and normalize a declarative root `refresh:` block.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array{
+     *     name: string,
+     *     action: string,
+     *     interval: int,
+     *     repeat: bool,
+     *     pause_when_hidden: bool,
+     *     on_focus: bool|int,
+     *     topics: list<string>,
+     *     enabled: bool,
+     *     immediate: bool,
+     *     parameters: array<string, mixed>
+     * }|null
+     */
+    public function extractRefreshConfig(array $definition): ?array
+    {
+        $refresh = $definition['refresh'] ?? null;
+        if (! is_array($refresh)) {
+            return null;
+        }
+
+        $name = isset($refresh['name']) && is_string($refresh['name']) && trim($refresh['name']) !== ''
+            ? trim($refresh['name'])
+            : 'tmr_auto_refresh';
+
+        $action = isset($refresh['action']) && is_string($refresh['action']) && trim($refresh['action']) !== ''
+            ? trim($refresh['action'])
+            : 'refresh';
+
+        $rawInterval = $refresh['interval'] ?? 0;
+        $interval = is_numeric($rawInterval) ? max(0, (int) $rawInterval) : 0;
+
+        $repeat = array_key_exists('repeat', $refresh)
+            ? (bool) $refresh['repeat']
+            : ($interval > 0);
+
+        $pauseWhenHidden = array_key_exists('pause_when_hidden', $refresh)
+            ? (bool) $refresh['pause_when_hidden']
+            : true;
+
+        $rawOnFocus = $refresh['on_focus'] ?? false;
+        if (is_int($rawOnFocus) || (is_string($rawOnFocus) && ctype_digit(trim($rawOnFocus)))) {
+            $onFocus = max(100, (int) $rawOnFocus);
+        } else {
+            $onFocus = (bool) $rawOnFocus;
+        }
+
+        $topics = [];
+        $rawTopics = $refresh['topics'] ?? [];
+        $topicCandidates = is_string($rawTopics) ? explode(',', $rawTopics) : (is_array($rawTopics) ? $rawTopics : []);
+        foreach ($topicCandidates as $candidate) {
+            if (! is_string($candidate)) {
+                continue;
+            }
+            $trimmed = trim($candidate);
+            if ($trimmed !== '' && ! in_array($trimmed, $topics, true)) {
+                $topics[] = $trimmed;
+            }
+        }
+
+        $enabled = array_key_exists('enabled', $refresh) ? (bool) $refresh['enabled'] : true;
+        $immediate = array_key_exists('immediate', $refresh) ? (bool) $refresh['immediate'] : false;
+
+        $parameters = [];
+        if (isset($refresh['parameters']) && is_array($refresh['parameters'])) {
+            foreach ($refresh['parameters'] as $k => $v) {
+                if (is_string($k) && $k !== '') {
+                    $parameters[$k] = $v;
+                }
+            }
+        }
+
+        return [
+            'name' => $name,
+            'action' => $action,
+            'interval' => $interval,
+            'repeat' => $repeat,
+            'pause_when_hidden' => $pauseWhenHidden,
+            'on_focus' => $onFocus,
+            'topics' => $topics,
+            'enabled' => $enabled,
+            'immediate' => $immediate,
+            'parameters' => $parameters,
+        ];
+    }
+
+    /**
      * @return array{slot: string|int, rule: array<string, mixed>}
      */
     public function normalizeChildEntry(mixed $key, mixed $entry, int $position): array

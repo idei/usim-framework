@@ -38,7 +38,9 @@ docs/
 
 ### 🚀 Para Empezar (Tutoriales)
 
-| **[packages/idei/usim/docs/MASTER_DETAIL_CRUD_GUIDE.md](../packages/idei/usim/docs/MASTER_DETAIL_CRUD_GUIDE.md)** 🗂️ | **Getting Started Master-Detail (`usim:crud` & `usim:dto` — v2.24.0–v2.30.0)**: Crea pantallas Master-Detail en 2 minutos con `Screen ➔ Service ➔ Repository` + `DTOs`, `Uploader` único con aspecto libre o `{x}:{y}` (`image`, `image_1_1`, `image_16_9`) y modo compacto `minimized: true` con overlay JS, relaciones `1:N` y `M:N`, `--model=` Eloquent, mocks en JSON/Sesión/Memoria y stubs personalizables (`--tag=usim-crud-stubs`) | 16K |
+| **[packages/idei/usim/docs/GETTING_STARTED.md](../packages/idei/usim/docs/GETTING_STARTED.md)** 🚀 | **Getting Started con USIM (`v3.8.0+`)**: Instalación en 3 pasos (`usim:install`), suite admin Vendor-First, drivers `eloquent`/`file`/`memory`, scaffolding con refresco automático y broadcasting opcional | — |
+| **[packages/idei/usim/docs/LIVE_REFRESH_AND_REALTIME_GUIDE.md](../packages/idei/usim/docs/LIVE_REFRESH_AND_REALTIME_GUIDE.md)** 🔄 | **Live Refresh & Real-Time (`v3.8.0+`)**: Actualización progresiva en 5 niveles (`hasDataChanged()`, `refresh:` YAML, `on_focus`, `Timer` con backoff, `BroadcastChannel`, y Laravel Reverb + Echo vendor-first) | — |
+| **[packages/idei/usim/docs/MASTER_DETAIL_CRUD_GUIDE.md](../packages/idei/usim/docs/MASTER_DETAIL_CRUD_GUIDE.md)** 🗂️ | **Getting Started Master-Detail (`usim:crud` & `usim:dto`)**: Crea pantallas Master-Detail en 2 minutos con `Screen ➔ Service ➔ Repository` + `DTOs`, refresco en vivo por defecto, protección de formularios en edición, relaciones `1:N` y `M:N`, `--model=` Eloquent y stubs personalizables (`--tag=usim-crud-stubs`) | 16K |
 | **[packages/idei/usim/docs/guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](../packages/idei/usim/docs/guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** 🧭 | **Autodescubrimiento de Menús por Carpeta y Permisos (v2.26.0)**: Grupos dropdown / `left_panel` automáticos por carpeta (`Catalog`, `Admin`, `Demo`), configuración declarativa en `config/usim.php['navigation']`, i18n, íconos SVG/emoji, orden puntual por screen y `MenuBuilder::extendGroup()` | 8K |
 | **[TUTORIAL_CREAR_APP_CON_USIM.md](TUTORIAL_CREAR_APP_CON_USIM.md)** 🚀 | **Guía paso a paso para desarrolladores**: Instalación con `composer require idei/usim`, `usim:install`, scaffolding con `usim:screen` y `usim:request`, construcción de Screens declarativas, eventos reactivos (`onAction`), navegación y testing headless con Pest en < 10ms | 10K |
 
@@ -81,6 +83,7 @@ Notas de versión funcional recientes:
 
 | Documento | Descripción | Tamaño |
 |-----------|-------------|--------|
+| **[DOCKER_PRODUCTION_DEPLOY.md](deployment/DOCKER_PRODUCTION_DEPLOY.md)** | Despliegue en VPS con Docker + MariaDB + Redis + Nginx, Reverb opcional (`/app/`) y Google Cloud Run | — |
 | **[PRODUCTION_UPLOAD_FIX.md](deployment/PRODUCTION_UPLOAD_FIX.md)** | Solución error 413 en uploads. Configuración PHP-FPM y Nginx para producción | 6.2K |
 
 **Total Deployment:** 1 documento, ~6K

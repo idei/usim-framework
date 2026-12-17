@@ -42,6 +42,10 @@ class ScreenInteractiveWizard
             withTest: $withTest,
             runDiscover: $runDiscover,
             packageStubs: $options->packageStubs,
+            refresh: $options->refresh,
+            pollOption: $options->pollOption,
+            onFocus: $options->onFocus,
+            topicsOption: $options->topicsOption,
         );
     }
 

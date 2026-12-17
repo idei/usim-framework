@@ -14,6 +14,7 @@
         "idei/usim": "@dev",
         "laravel/framework": "^13.0",
         "laravel/octane": "^2.19",
+        "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.1",
         "laravel/tinker": "^3.0",
         "roadrunner/cli": "^3.1",

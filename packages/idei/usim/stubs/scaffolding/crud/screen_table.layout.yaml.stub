@@ -69,3 +69,4 @@ slots:
                 - btn_back: { icon: chevron-left, style: secondary, size: small, action: back_to_list, visible: false }
                 - lbl_detail_heading: { font_weight: bold, size: large }
         {{ top_bar_actions_yaml }}
+{{ timers_block }}

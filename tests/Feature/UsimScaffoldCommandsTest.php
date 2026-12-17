@@ -1,12 +1,19 @@
 <?php
 
+use Idei\Usim\Components\Container;
+use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Components\Timer;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
 use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenHistoryManager;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenLayoutResolver;
+use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Layout\WorkbenchLayout;
+use Idei\Usim\Screen;
 use Idei\Usim\Support\ContainerLayoutLoader;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Testing\ScreenTestHarness;
+use Idei\Usim\UI;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\PendingCommand;
@@ -888,4 +895,208 @@ it('supports --dry-run preview for usim:screen with --request and --i18n without
 
     expect(File::exists(app_path('UI/Screens/Testing/ScaffoldTemp/DryRunFull.php')))->toBeFalse();
     expect(File::exists(app_path('UI/Requests/Testing/ScaffoldTemp/DryRunFullRequest.php')))->toBeFalse();
+});
+
+it('scaffolds usim:screen with --refresh and --i18n and updates rendered labels via onRefresh()', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/RefreshableSummary',
+        '--refresh' => true,
+        '--i18n' => true,
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/ScaffoldTemp/RefreshableSummary.php');
+    $yamlPath = app_path('UI/Screens/Testing/ScaffoldTemp/refreshable-summary.layout.yaml');
+    $langEnPath = lang_path('en/screens/testing/scaffold_temp/refreshable_summary.php');
+    $langEsPath = lang_path('es/screens/testing/scaffold_temp/refreshable_summary.php');
+
+    expect(File::get($screenPath))
+        ->toContain('protected Button $btn_refresh;')
+        ->toContain('protected function updateUI(): void')
+        ->toContain('public function onRefresh(): void')
+        ->toContain('protected function syncViewData(): void');
+
+    $parsedYaml = Yaml::parseFile($yamlPath);
+    expect($parsedYaml['grid']['children'] ?? [])->not->toBeEmpty();
+    expect(File::get($yamlPath))->toContain('btn_refresh:')->toContain('action: refresh');
+
+    $enLang = require $langEnPath;
+    $esLang = require $langEsPath;
+    expect($enLang['actions']['refresh'] ?? null)->toBe('Refresh');
+    expect($enLang['messages']['refreshed'] ?? null)->toBe('Data refreshed.');
+    expect($esLang['actions']['refresh'] ?? null)->toBe('Actualizar');
+    expect($esLang['messages']['refreshed'] ?? null)->toBe('Información actualizada.');
+
+    require_once $screenPath;
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\ScaffoldTemp\\RefreshableSummary';
+
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $summary = $harness->getComponent('lbl_summary');
+    assert($summary instanceof NewLabel);
+    expect($summary->get('text'))->toBe('Data refreshed.');
+
+    // Mutate summary manually and verify clicking btn_refresh re-runs syncViewData()
+    $summary->text('Stale');
+    $harness->click('btn_refresh');
+    $refreshed = $harness->getComponent('lbl_summary');
+    assert($refreshed instanceof NewLabel);
+    expect($refreshed->get('text'))->toBe('Data refreshed.');
+});
+
+it('scaffolds usim:screen with --poll=10 and defaults --type=kiosk to auto-refresh timer', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/PolledMetrics',
+        '--poll' => '10',
+    ])->assertSuccessful();
+
+    $polledScreen = File::get(app_path('UI/Screens/Testing/ScaffoldTemp/PolledMetrics.php'));
+    $polledYaml = Yaml::parseFile(app_path('UI/Screens/Testing/ScaffoldTemp/polled-metrics.layout.yaml'));
+
+    expect($polledScreen)
+        ->toContain('protected Timer $tmr_auto_refresh;')
+        ->toContain('public function onRefresh(): void');
+    expect($polledYaml['refresh'] ?? null)->toBe([
+        'action' => 'refresh',
+        'interval' => 10000,
+        'pause_when_hidden' => true,
+    ]);
+
+    // Kiosk preset gets 15s polling and onRefresh() by default
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/AutoKiosk',
+        '--type' => 'kiosk',
+    ])->assertSuccessful();
+
+    $kioskScreenPath = app_path('UI/Screens/Testing/ScaffoldTemp/AutoKiosk.php');
+    $kioskYamlPath = app_path('UI/Screens/Testing/ScaffoldTemp/auto-kiosk.layout.yaml');
+    expect(File::get($kioskScreenPath))
+        ->toContain('protected Timer $tmr_auto_refresh;')
+        ->toContain('public function onRefresh(): void');
+
+    $kioskYaml = Yaml::parseFile($kioskYamlPath);
+    expect($kioskYaml['refresh'] ?? null)->toBe([
+        'action' => 'refresh',
+        'interval' => 15000,
+        'pause_when_hidden' => true,
+    ]);
+
+    require_once $kioskScreenPath;
+    /** @var class-string<Screen> $kioskFqcn */
+    $kioskFqcn = 'App\\UI\\Screens\\Testing\\ScaffoldTemp\\AutoKiosk';
+    $harness = ScreenTestHarness::for($kioskFqcn)->render();
+    $timer = $harness->getComponent('tmr_auto_refresh');
+    expect($timer)->toBeInstanceOf(Timer::class);
+    expect($timer?->get('interval'))->toBe(15000);
+});
+
+it('rejects invalid --poll intervals on usim:screen', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/BadPollZero',
+        '--poll' => '0',
+    ])
+        ->expectsOutputToContain("Invalid --poll interval '0'")
+        ->assertFailed();
+
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/BadPollAlpha',
+        '--poll' => 'abc',
+    ])
+        ->expectsOutputToContain("Invalid --poll interval 'abc'")
+        ->assertFailed();
+});
+
+it('supports Screen::hasDataChanged() version gating with persisted state_data_fingerprint', function () {
+    $screenClass = new class extends Screen
+    {
+        public static ?string $layout = null;
+
+        public static string $externalVersion = 'v1';
+
+        public static int $renderCount = 0;
+
+        protected NewLabel $lbl_counter;
+
+        protected function buildBaseUI(Container $container, mixed ...$params): void
+        {
+            $container->add(UI::newLabel('lbl_counter')->name('lbl_counter')->text('init'));
+        }
+
+        public function onRefresh(): void
+        {
+            if (! $this->hasDataChanged(self::$externalVersion)) {
+                return;
+            }
+
+            self::$renderCount++;
+            $this->lbl_counter->text('Version '.self::$externalVersion.' (#'.self::$renderCount.')');
+        }
+    };
+
+    $fqcn = $screenClass::class;
+    $harness = ScreenTestHarness::for($fqcn)->render();
+
+    // First refresh with v1 -> updates UI
+    $harness->call('refresh');
+    expect($screenClass::$renderCount)->toBe(1);
+    expect($harness->getComponent('lbl_counter')?->get('text'))->toBe('Version v1 (#1)');
+
+    // Second refresh with same v1 -> skipped via persisted $state_data_fingerprint
+    $harness->call('refresh');
+    expect($screenClass::$renderCount)->toBe(1);
+    expect($harness->getComponent('lbl_counter')?->get('text'))->toBe('Version v1 (#1)');
+
+    // Third refresh after version changes to v2 -> updates UI
+    $screenClass::$externalVersion = 'v2';
+    $harness->call('refresh');
+    expect($screenClass::$renderCount)->toBe(2);
+    expect($harness->getComponent('lbl_counter')?->get('text'))->toBe('Version v2 (#2)');
+});
+
+it('scaffolds usim:screen with --on-focus and --topics and reacts automatically to UsimEvent topic_changed', function () {
+    /** @var TestCase $this */
+    artisanCommand($this, 'usim:screen', [
+        'name' => 'Testing/ScaffoldTemp/TopicSubscribedView',
+        '--on-focus' => true,
+        '--topics' => 'catalog.product,orders',
+        '--i18n' => true,
+    ])->assertSuccessful();
+
+    $screenPath = app_path('UI/Screens/Testing/ScaffoldTemp/TopicSubscribedView.php');
+    $yamlPath = app_path('UI/Screens/Testing/ScaffoldTemp/topic-subscribed-view.layout.yaml');
+
+    expect(File::get($screenPath))
+        ->toContain('protected Timer $tmr_auto_refresh;')
+        ->toContain('public function onRefresh(): void');
+
+    $parsedYaml = Yaml::parseFile($yamlPath);
+    expect($parsedYaml['refresh'] ?? null)->toBe([
+        'action' => 'refresh',
+        'on_focus' => true,
+        'topics' => ['catalog.product', 'orders'],
+    ]);
+
+    require_once $screenPath;
+    /** @var class-string<Screen> $screenFqcn */
+    $screenFqcn = 'App\\UI\\Screens\\Testing\\ScaffoldTemp\\TopicSubscribedView';
+
+    $harness = ScreenTestHarness::for($screenFqcn)->render();
+    $timer = $harness->getComponent('tmr_auto_refresh');
+    expect($timer)->toBeInstanceOf(Timer::class);
+    expect($timer?->get('interval'))->toBe(0);
+    expect($timer?->get('on_focus'))->toBeTrue();
+    expect($timer?->get('topics'))->toBe(['catalog.product', 'orders']);
+
+    // Mutate label manually, then emit topic_changed for 'catalog.product'
+    $summary = $harness->getComponent('lbl_summary');
+    assert($summary instanceof NewLabel);
+    $summary->text('Outdated summary');
+
+    event(new UsimEvent('topic_changed', ['topic' => 'catalog.product']));
+
+    // Re-read cached screen without reset -> onRefresh() already updated the cached snapshot
+    $rehydrated = ScreenTestHarness::for($screenFqcn)->render();
+    expect($rehydrated->getComponent('lbl_summary')?->get('text'))->toBe('Data refreshed.');
 });

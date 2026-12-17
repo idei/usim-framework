@@ -453,6 +453,19 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 
 ---
 
+## 🔄 Refresco Automático, Sincronización entre Pantallas y Protección de Edición (`v3.8.0+`)
+
+Todo CRUD generado con `usim:crud` incorpora por defecto:
+
+- **Botón `btn_refresh` + refresco por ciclo de vida:** refresca la colección maestra al restaurar caché (`postLoadUI`), al volver a la lista (`onBackToList`) y al cambiar de unidad operativa (`onUnitChanged`), salvo que pases `--no-refresh-button`.
+- **Bloque declarativo `refresh:` + `protected Timer $tmr_auto_refresh;`:** en el `.layout.yaml` generado incluye `on_focus: true`, `interval: 0` (modo pasivo sin polling HTTP), el tópico de la entidad (`crud.<entidad>`) y los tópicos de sus relaciones `#[BelongsTo]` (`relatedCrudTopics()`).
+- **Sincronización automática entre pantallas y pestañas:** al crear/actualizar/borrar (`persistDetailDto` / `onConfirmDelete`), `notifyCrudMutation()` actualiza cualquier otra pantalla CRUD suscrita en la misma pestaña (`UsimEvent('topic_changed')`), en pestañas hermanas (`BroadcastChannel('usim:topics')`) y en otros usuarios si está activo Laravel Reverb (`USIM_BROADCASTING_ENABLED=true`).
+- **Protección de formularios sucios:** si llega un refresco automático mientras `$state_detail_mode === 'editing'`, USIM conserva los cambios sin guardar y muestra un toast de advertencia (`warning`). Puedes enganchar lógica adicional con `afterDetailCreated()`, `afterDetailUpdated()` y `afterDetailDeleted()`.
+
+Ver guía completa en [LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md).
+
+---
+
 ## 🎨 Personalización de Stubs (`vendor:publish`)
 
 Si tu equipo desea personalizar la estructura o estética de los archivos generados por `usim:crud` y `usim:dto`:
@@ -493,6 +506,9 @@ php artisan usim:crud [name]
   --visibility=       # Visibilidad de acceso (authenticated, public, guest)
   --no-i18n           # Omitir generación de traducciones en lang/
   --no-test           # Omitir generación del test funcional en Pest
+  --poll=             # Intervalo de auto-refresco en segundos (Timer declarativo -> action: refresh)
+  --topics=           # Tópicos adicionales separados por coma para sincronización en vivo
+  --no-refresh-button # Omitir el botón manual de Refresh en la cabecera
   --package-stubs     # Ignorar overrides en stubs/usim/ y usar los stubs internos del paquete
   --discover          # Ejecutar php artisan usim:discover al finalizar
   --dry-run           # Previsualizar capacidades detectadas y rutas sin escribir archivos

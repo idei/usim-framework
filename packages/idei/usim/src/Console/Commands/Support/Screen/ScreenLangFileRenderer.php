@@ -33,7 +33,7 @@ class ScreenLangFileRenderer
     /**
      * @param  list<string>  $slotNames
      */
-    public function render(string $locale, string $humanName, string $type, array $slotNames): string
+    public function render(string $locale, string $humanName, string $type, array $slotNames, bool $refresh = false): string
     {
         $isEs = str_starts_with(strtolower($locale), 'es');
         $preset = $this->presets->get($type);
@@ -51,10 +51,17 @@ class ScreenLangFileRenderer
             $extraSections = [...$extraSections, ...($entries['sections'] ?? [])];
         }
 
-        $extraSections['messages'] = [
+        $messages = [
             'action_done' => $isEs ? 'Acción ejecutada correctamente.' : 'Action executed successfully.',
             'saved' => $isEs ? 'Cambios guardados correctamente.' : 'Changes saved successfully.',
         ];
+
+        if ($refresh) {
+            $actions['refresh'] = $isEs ? 'Actualizar' : 'Refresh';
+            $messages['refreshed'] = $isEs ? 'Información actualizada.' : 'Data refreshed.';
+        }
+
+        $extraSections['messages'] = $messages;
 
         $payload = $this->assemblePayload($humanName, $preset->icon(), $labels, $actions, $extraSections);
 

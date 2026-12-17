@@ -24,6 +24,15 @@ class UIChangesCollector
      */
     public function add(array $change = []): void
     {
+        if (array_key_exists('broadcast_topics', $change) && is_array($change['broadcast_topics'])) {
+            foreach ($change['broadcast_topics'] as $topic) {
+                if (is_string($topic)) {
+                    $this->addBroadcastTopic($topic);
+                }
+            }
+            unset($change['broadcast_topics']);
+        }
+
         if (array_key_exists('clear_container', $change)) {
             $incomingClear = $change['clear_container'];
             $existingClear = $this->changes['clear_container'] ?? null;
@@ -151,6 +160,49 @@ class UIChangesCollector
     public function get(int|string $key, mixed $default = null): mixed
     {
         return $this->changes[$key] ?? $default;
+    }
+
+    /**
+     * Register a domain topic to broadcast to sibling browser tabs via BroadcastChannel.
+     */
+    public function addBroadcastTopic(string $topic): void
+    {
+        $normalized = trim($topic);
+        if ($normalized === '') {
+            return;
+        }
+
+        $existing = isset($this->changes['broadcast_topics']) && is_array($this->changes['broadcast_topics'])
+            ? $this->changes['broadcast_topics']
+            : [];
+
+        if (! in_array($normalized, $existing, true)) {
+            $existing[] = $normalized;
+        }
+
+        $this->changes['broadcast_topics'] = array_values($existing);
+    }
+
+    /**
+     * Return all domain topics queued for sibling-tab broadcast in the current response.
+     *
+     * @return list<string>
+     */
+    public function getBroadcastTopics(): array
+    {
+        $raw = $this->changes['broadcast_topics'] ?? null;
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $topics = [];
+        foreach ($raw as $topic) {
+            if (is_string($topic) && trim($topic) !== '') {
+                $topics[] = trim($topic);
+            }
+        }
+
+        return $topics;
     }
 
     /**

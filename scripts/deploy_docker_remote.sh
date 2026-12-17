@@ -116,6 +116,9 @@ ENV_APP_KEY="$(get_env APP_KEY)"
 ENV_DB_CONN="$(get_env DB_CONNECTION)"
 ENV_APP_PORT="$(get_env APP_PORT)"
 ENV_APP_PORT="${ENV_APP_PORT:-8000}"
+ENV_USIM_BROADCASTING="$(printf '%s' "$(get_env USIM_BROADCASTING_ENABLED)" | tr '[:upper:]' '[:lower:]')"
+ENV_REVERB_HOST_PORT="$(get_env REVERB_HOST_PORT)"
+ENV_REVERB_HOST_PORT="${ENV_REVERB_HOST_PORT:-8080}"
 
 if [[ "$ENV_APP_ENV" != "production" ]]; then
     warn "APP_ENV is '${ENV_APP_ENV:-unset}' (expected 'production')."
@@ -193,8 +196,14 @@ if [[ "$RUN_SEEDERS" == true ]]; then
     run_artisan db:seed --class="$SEEDER_CLASS" --force --no-interaction
 fi
 
-info "Starting updated app, worker, and scheduler containers..."
-docker compose -f "$COMPOSE_FILE" up -d --remove-orphans --force-recreate app worker scheduler
+if [[ "$ENV_USIM_BROADCASTING" == "true" || "$ENV_USIM_BROADCASTING" == "1" ]]; then
+    info "Starting updated app, worker, scheduler, and reverb containers..."
+    docker compose -f "$COMPOSE_FILE" --profile broadcasting up -d --remove-orphans --force-recreate app worker scheduler reverb
+    info "Reverb WebSockets listening on 127.0.0.1:${ENV_REVERB_HOST_PORT} (proxy via Host Nginx location /app)."
+else
+    info "Starting updated app, worker, and scheduler containers..."
+    docker compose -f "$COMPOSE_FILE" up -d --remove-orphans --force-recreate app worker scheduler
+fi
 
 info "Waiting for application healthcheck on http://127.0.0.1:${ENV_APP_PORT}/up ..."
 HEALTHY=false

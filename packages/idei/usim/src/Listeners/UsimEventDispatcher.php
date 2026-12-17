@@ -211,6 +211,16 @@ class UsimEventDispatcher
                 continue;
             }
 
+            if ($event->eventName === 'topic_changed') {
+                if (($event->params['source_screen'] ?? null) === $screen->getContextIdentifier()) {
+                    continue;
+                }
+
+                if (! $this->screenSubscribesToTopic($screen, $event->params['topic'] ?? null)) {
+                    continue;
+                }
+            }
+
             $queryParams = Screen::getCurrentQueryParams();
             if (empty($queryParams)) {
                 $queryParams = request()->query();
@@ -223,5 +233,41 @@ class UsimEventDispatcher
                 queryParams: $queryParams,
             );
         }
+    }
+
+    private function screenSubscribesToTopic(Screen $screen, mixed $rawTopic): bool
+    {
+        $topic = \is_string($rawTopic) ? trim($rawTopic) : '';
+        if ($topic === '') {
+            return false;
+        }
+
+        if (in_array($topic, $screen->getDeclaredTopics(), true)) {
+            return true;
+        }
+
+        $cachedUi = UIStateManager::get($screen->getContextIdentifier());
+        if (! \is_array($cachedUi)) {
+            return false;
+        }
+
+        foreach ($cachedUi as $node) {
+            if (! \is_array($node) || ($node['type'] ?? null) !== 'timer') {
+                continue;
+            }
+
+            $nodeTopics = $node['topics'] ?? null;
+            if (! \is_array($nodeTopics)) {
+                continue;
+            }
+
+            foreach ($nodeTopics as $candidate) {
+                if (\is_string($candidate) && trim($candidate) === $topic) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

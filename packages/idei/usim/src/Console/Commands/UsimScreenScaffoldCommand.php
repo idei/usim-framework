@@ -51,6 +51,10 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         {--request : Also scaffold a matching UIRequest}
         {--i18n : Generate corresponding language files in lang/ compatible with t() / i18n: auto}
         {--test : Generate a sibling Pest feature test in tests/Feature/}
+        {--refresh : Include a Refresh action button, updateUI(), onRefresh(), and syncViewData() scaffold}
+        {--poll= : Auto-refresh interval in seconds (adds a declarative refresh Timer in .layout.yaml calling action: refresh; implies --refresh)}
+        {--on-focus : Revalidate screen data automatically when the browser tab regains focus (implies --refresh)}
+        {--topics= : Comma-separated domain topics to subscribe to for live refresh (implies --refresh)}
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview planned files (or undo actions with --undo) without modifying disk}
@@ -201,6 +205,10 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             withTest: (bool) $this->option('test'),
             runDiscover: (bool) $this->option('discover'),
             packageStubs: (bool) $this->option('package-stubs'),
+            refresh: (bool) $this->option('refresh'),
+            pollOption: $this->trimmedStringOption($this->option('poll')),
+            onFocus: (bool) $this->option('on-focus'),
+            topicsOption: $this->trimmedStringOption($this->option('topics')),
         );
     }
 
@@ -380,7 +388,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             }
 
             $snapshot = $recorder->snapshot($filePath);
-            $content = $this->langRenderer->render($locale, $spec->humanName, $spec->type, $spec->slots);
+            $content = $this->langRenderer->render($locale, $spec->humanName, $spec->type, $spec->slots, $spec->refresh);
             $this->writeTargetFile($filePath, $content);
             $recorder->recordWritten("Translations ({$locale})", $filePath, $snapshot);
             $created[] = $filePath;

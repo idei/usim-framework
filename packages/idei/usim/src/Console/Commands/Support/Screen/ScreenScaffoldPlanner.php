@@ -44,10 +44,24 @@ class ScreenScaffoldPlanner
     public function plan(ScreenScaffoldOptions $options, array $target, array $langTarget): ScreenScaffoldSpec
     {
         $visibilityEnum = $this->validateVisibility($options->visibility);
+        $pollSeconds = $this->parsePollSeconds($options->pollOption);
+        $topics = $this->parseTopics($options->topicsOption);
         $layout = $this->layoutResolver->resolve($options->layoutOption, $options->type);
         $slots = $options->isDeclarative()
             ? $this->resolveDeclarativeSlots($options, $layout)
             : [];
+
+        $refresh = false;
+        $onFocus = false;
+        $effectiveTopics = [];
+        if ($options->isDeclarative()) {
+            if ($options->type === 'kiosk' && $pollSeconds === null) {
+                $pollSeconds = 15;
+            }
+            $onFocus = $options->onFocus;
+            $effectiveTopics = $topics;
+            $refresh = $options->refresh || $pollSeconds !== null || $onFocus || $effectiveTopics !== [];
+        }
 
         $yamlPath = dirname($target['filePath']).'/'.Str::kebab($target['className']).'.layout.yaml';
 
@@ -70,6 +84,10 @@ class ScreenScaffoldPlanner
             withTest: $options->withTest,
             withRequest: $options->withRequest,
             runDiscover: $options->runDiscover,
+            refresh: $refresh,
+            pollSeconds: $pollSeconds,
+            onFocus: $onFocus,
+            topics: $effectiveTopics,
         );
     }
 
@@ -83,6 +101,46 @@ class ScreenScaffoldPlanner
         }
 
         return $enum;
+    }
+
+    private function parsePollSeconds(?string $rawPoll): ?int
+    {
+        if ($rawPoll === null) {
+            return null;
+        }
+
+        $trimmed = trim($rawPoll);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (! ctype_digit($trimmed) || (int) $trimmed < 1) {
+            throw new InvalidArgumentException(
+                "Invalid --poll interval '{$trimmed}'. Must be a positive integer (seconds)."
+            );
+        }
+
+        return (int) $trimmed;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseTopics(?string $rawTopics): array
+    {
+        if ($rawTopics === null || trim($rawTopics) === '') {
+            return [];
+        }
+
+        $topics = [];
+        foreach (explode(',', $rawTopics) as $segment) {
+            $trimmed = trim($segment);
+            if ($trimmed !== '' && ! in_array($trimmed, $topics, true)) {
+                $topics[] = $trimmed;
+            }
+        }
+
+        return $topics;
     }
 
     /**

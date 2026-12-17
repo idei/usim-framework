@@ -75,6 +75,7 @@ X-UI-Client-Id: <tab-client-id>
 - `update_modal`
 - `clear_uploaders`
 - `set_uploader_existing_file`
+- `broadcast_topics`
 - `agent_context`
 
 Interpretacion minima:
@@ -87,6 +88,7 @@ Interpretacion minima:
 - `change_theme`: cambio de tema visual (`dark`, `light`).
 - `change_language`: cambio de idioma activo (`es`, `en`).
 - `modal` y `update_modal`: estado y actualización de modales.
+- `broadcast_topics`: tópicos de dominio mutados para sincronizar otras pestañas (`BroadcastChannel`) o vistas suscritas.
 - `agent_context`: metadata semántica del Screen para clientes IA y headless.
 
 ## 4. Reglas de estado local

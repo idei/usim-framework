@@ -22,6 +22,7 @@ final class LayoutOrchestrator implements ContainerLayoutApplicator
         private readonly SlotsConfigApplier $slotsApplier,
         private readonly TimersConfigApplier $timersApplier,
         private readonly TranslationAutoHydrator $translationHydrator,
+        private readonly ?RefreshConfigApplier $refreshApplier = null,
     ) {}
 
     public static function createDefault(): self
@@ -57,6 +58,7 @@ final class LayoutOrchestrator implements ContainerLayoutApplicator
             slotsApplier: new SlotsConfigApplier($definitionParser, $nestedLayoutApplier),
             timersApplier: new TimersConfigApplier($definitionParser, $propertyApplier),
             translationHydrator: $translationHydrator,
+            refreshApplier: new RefreshConfigApplier($definitionParser),
         );
     }
 
@@ -158,6 +160,10 @@ final class LayoutOrchestrator implements ContainerLayoutApplicator
 
         if (isset($definition['timers']) && is_array($definition['timers'])) {
             $this->timersApplier->apply($container, $definition, $context->callingContext);
+        }
+
+        if (isset($definition['refresh']) && is_array($definition['refresh'])) {
+            ($this->refreshApplier ?? new RefreshConfigApplier($this->definitionParser))->apply($container, $definition);
         }
     }
 }

@@ -10,6 +10,8 @@ use Idei\Usim\Concerns\HandlesNavigation;
 use Idei\Usim\Concerns\HandlesScreenProperties;
 use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
 use Idei\Usim\Contracts\UIElement;
+use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Layout\AbstractLayout;
 use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
@@ -148,6 +150,11 @@ abstract class Screen
      * Stack / layer index when screen is displayed as a stacked modal.
      */
     public int $modalLayerIndex = 0;
+
+    /**
+     * Server-side fingerprint used by `hasDataChanged()` for version-gated refreshes.
+     */
+    protected ?string $state_data_fingerprint = null;
 
     /**
      * Get unique context identifier for this screen instance.
@@ -1477,6 +1484,206 @@ abstract class Screen
         $timer->stop();
 
         return true;
+    }
+
+    /**
+     * Determine whether rendered data has changed relative to the cached screen fingerprint.
+     *
+     * Updates the cached fingerprint and returns true when the value differs, or returns
+     * false so handlers can exit early with zero UI diff.
+     */
+    protected function hasDataChanged(string $fingerprint): bool
+    {
+        if ($this->state_data_fingerprint === $fingerprint) {
+            return false;
+        }
+
+        $this->state_data_fingerprint = $fingerprint;
+
+        return true;
+    }
+
+    /**
+     * Reset the cached data fingerprint so the next refresh treats data as changed.
+     */
+    protected function resetDataFingerprint(): void
+    {
+        $this->state_data_fingerprint = null;
+    }
+
+    /**
+     * Derive a canonical dot-separated domain topic from a Service class name.
+     *
+     * Examples:
+     * - `App\Services\Catalog\ProductService` -> `catalog.product`
+     * - `Idei\Usim\Services\Admin\UserMasterDetailService` -> `admin.user_master_detail`
+     */
+    public static function resolveServiceTopic(string $serviceFqcn): string
+    {
+        $normalized = ltrim(trim($serviceFqcn), '\\');
+
+        foreach (['App\\Services\\', 'Idei\\Usim\\Services\\'] as $prefix) {
+            if (str_starts_with($normalized, $prefix)) {
+                $normalized = substr($normalized, strlen($prefix));
+                break;
+            }
+        }
+
+        if (str_ends_with($normalized, 'Service') && strlen($normalized) > strlen('Service')) {
+            $normalized = substr($normalized, 0, -strlen('Service'));
+        }
+
+        $segments = array_values(array_filter(explode('\\', $normalized), static fn (string $s): bool => trim($s) !== ''));
+        $snakeSegments = array_values(array_filter(
+            array_map(static fn (string $seg): string => Str::snake(trim($seg)), $segments),
+            static fn (string $s): bool => $s !== '',
+        ));
+
+        return $snakeSegments !== [] ? implode('.', $snakeSegments) : 'default';
+    }
+
+    /**
+     * Domain topics this screen subscribes to programmatically (in addition to `refresh.topics` in YAML).
+     *
+     * @return list<string>
+     */
+    protected function subscribedTopics(): array
+    {
+        return [];
+    }
+
+    /**
+     * Collect all unique domain topics declared via `subscribedTopics()` and mounted `Timer` components.
+     *
+     * @return list<string>
+     */
+    public function getDeclaredTopics(): array
+    {
+        $candidates = $this->subscribedTopics();
+        $container = $this->getContainer();
+
+        if ($container !== null) {
+            foreach ($this->collectTimersRecursive($container) as $timer) {
+                $timerTopics = $timer->get('topics', []);
+                if (is_array($timerTopics)) {
+                    foreach ($timerTopics as $topic) {
+                        $candidates[] = $topic;
+                    }
+                }
+            }
+        }
+
+        $topics = [];
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate)) {
+                $trimmed = trim($candidate);
+                if ($trimmed !== '' && ! in_array($trimmed, $topics, true)) {
+                    $topics[] = $trimmed;
+                }
+            }
+        }
+
+        return $topics;
+    }
+
+    /**
+     * Notify same-tab screens, sibling browser tabs, and (when enabled) remote broadcast listeners
+     * that a domain topic has changed.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    protected function notifyTopicChanged(string $topic, array $payload = []): void
+    {
+        $normalized = trim($topic);
+        if ($normalized === '') {
+            return;
+        }
+
+        event(new UsimEvent('topic_changed', array_merge($payload, [
+            'topic' => $normalized,
+            'source_screen' => $this->getContextIdentifier(),
+        ])));
+
+        $this->uiChanges()->addBroadcastTopic($normalized);
+
+        if ((bool) config('usim.broadcasting.enabled', false)) {
+            $rawVersion = $payload['version'] ?? null;
+            $version = is_scalar($rawVersion) ? (string) $rawVersion : null;
+            event(new UsimTopicChanged($normalized, $version));
+        }
+    }
+
+    /**
+     * React to an intra-client `topic_changed` UsimEvent if this screen subscribes to the topic.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onTopicChanged(array $params = []): void
+    {
+        if (($params['source_screen'] ?? null) === $this->getContextIdentifier()) {
+            return;
+        }
+
+        $rawTopic = $params['topic'] ?? null;
+        $topic = is_string($rawTopic) ? trim($rawTopic) : '';
+        if ($topic === '' || ! in_array($topic, $this->getDeclaredTopics(), true)) {
+            return;
+        }
+
+        $targetAction = $this->resolveTopicTargetAction($topic);
+
+        try {
+            $method = $this->resolveActionMethod($targetAction);
+        } catch (\BadMethodCallException) {
+            return;
+        }
+
+        $effectiveParams = array_merge($params, ['source' => 'event']);
+        $reflectionMethod = new \ReflectionMethod($this, $method);
+        if ($reflectionMethod->getNumberOfParameters() === 0) {
+            $reflectionMethod->invoke($this);
+
+            return;
+        }
+
+        /** @var MethodParameterResolver $resolver */
+        $resolver = app(MethodParameterResolver::class);
+        $arguments = $resolver->resolve(
+            reflectionMethod: $reflectionMethod,
+            screen: $this,
+            parameters: $effectiveParams,
+            queryParams: static::getCurrentQueryParams(),
+            incomingStorage: static::getCurrentIncomingStorage(),
+        );
+
+        $reflectionMethod->invokeArgs($this, $arguments);
+    }
+
+    private function resolveTopicTargetAction(string $topic): string
+    {
+        $container = $this->getContainer();
+        if ($container !== null) {
+            foreach ($this->collectTimersRecursive($container) as $timer) {
+                $timerTopics = $timer->get('topics', []);
+                if (! is_array($timerTopics)) {
+                    continue;
+                }
+
+                $normalizedTimerTopics = array_values(array_filter(
+                    array_map(static fn (mixed $t): string => is_string($t) ? trim($t) : '', $timerTopics),
+                    static fn (string $t): bool => $t !== '',
+                ));
+
+                if (in_array($topic, $normalizedTimerTopics, true)) {
+                    $action = $timer->get('action');
+                    if (is_string($action) && trim($action) !== '') {
+                        return trim($action);
+                    }
+                }
+            }
+        }
+
+        return 'refresh';
     }
 
     private function findElementByNameRecursive(Container $container, string $name): ?UIElement

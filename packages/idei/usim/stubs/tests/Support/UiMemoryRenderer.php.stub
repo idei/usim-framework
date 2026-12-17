@@ -15,6 +15,7 @@ final class UiMemoryRenderer
         'clear_uploaders',
         'set_uploader_existing_file',
         'navigate',
+        'broadcast_topics',
     ];
 
     /** @var array<string, array<string, mixed>> */
@@ -37,6 +38,7 @@ final class UiMemoryRenderer
         'clear_uploaders' => [],
         'set_uploader_existing_file' => null,
         'navigate' => null,
+        'broadcast_topics' => [],
     ];
 
     private ?string $rawUsim = null;
@@ -222,6 +224,10 @@ final class UiMemoryRenderer
 
         if (array_key_exists('navigate', $payload)) {
             $this->meta['navigate'] = $payload['navigate'];
+        }
+
+        if (isset($payload['broadcast_topics']) && is_array($payload['broadcast_topics'])) {
+            $this->meta['broadcast_topics'] = $payload['broadcast_topics'];
         }
     }
 

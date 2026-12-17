@@ -72,6 +72,7 @@
 
         // Combinar con params manuales si existen (para compatibilidad)
         $allParams = array_merge($prefixedRouteParams, $params ?? []);
+        $usimBroadcastConfig = \Idei\Usim\Support\UsimBroadcastClientConfig::resolve();
     @endphp
 
     <script>
@@ -82,7 +83,19 @@
         window.QUERY_PARAMS = new URLSearchParams(window.location.search);
         window.USIM_ICONS = @json(app(\Idei\Usim\Support\UsimIconRegistry::class)->getManifest());
         window.USIM_ASSET_BASE = @json(rtrim(asset('vendor/idei/usim'), '/'));
+        window.USIM_BROADCAST_CONFIG = @json($usimBroadcastConfig);
     </script>
+    @if ($usimBroadcastConfig['enabled'] === true)
+        <script
+            src="{{ asset('vendor/idei/usim/js/vendor/pusher.min.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/vendor/pusher.min.js') }}">
+        </script>
+        <script
+            src="{{ asset('vendor/idei/usim/js/vendor/echo.iife.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/vendor/echo.iife.js') }}">
+        </script>
+        <script
+            src="{{ asset('vendor/idei/usim/js/usim-echo.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/usim-echo.js') }}">
+        </script>
+    @endif
     <script
         src="{{ asset('vendor/idei/usim/js/component-registry.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/component-registry.js') }}">
     </script>

@@ -85,3 +85,4 @@ slots:
             max_height: 560
             scrollbar: auto
             on_select: item_selected
+{{ timers_block }}

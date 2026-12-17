@@ -13,6 +13,7 @@ readonly class ScreenScaffoldSpec
 {
     /**
      * @param  list<string>  $slots
+     * @param  list<string>  $topics
      */
     public function __construct(
         public string $namespace,
@@ -33,6 +34,10 @@ readonly class ScreenScaffoldSpec
         public bool $withTest,
         public bool $withRequest,
         public bool $runDiscover,
+        public bool $refresh = false,
+        public ?int $pollSeconds = null,
+        public bool $onFocus = false,
+        public array $topics = [],
     ) {}
 
     public function fqcn(): string

@@ -29,6 +29,12 @@ php artisan usim:screen Sales/SalesWorkspace --type=workspace --i18n
 php artisan usim:screen Orders/EditOrderDialog --type=modal --i18n
 php artisan usim:screen Displays/LobbyKiosk --type=kiosk
 
+# Refresco en vivo composable en usim:screen y usim:crud (v3.8.0+)
+php artisan usim:screen Sales/Dashboard --refresh --i18n
+php artisan usim:screen Sales/LiveBoard --poll=10 --on-focus --topics=crud.order --i18n
+php artisan usim:crud --model=Product --poll=15 --topics=inventory,pricing --discover
+php artisan usim:crud --model=Product --no-refresh-button
+
 # Opt-out explícito a startingUI() imperativo en PHP
 php artisan usim:screen Legacy/CustomWidget --imperative --layout=main
 ```

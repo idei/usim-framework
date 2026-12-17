@@ -41,6 +41,174 @@ function getUsimClientId() {
 }
 window.getUsimClientId = getUsimClientId;
 
+(function initUsimPushBus() {
+    if (typeof window === 'undefined' || window.USIM_PUSH) {
+        return;
+    }
+
+    const subscribers = new Map();
+    const echoChannels = new Map();
+    let broadcastChannel = null;
+
+    function normalizeTopic(topic) {
+        return typeof topic === 'string' ? topic.trim() : '';
+    }
+
+    function sanitizeChannelTopic(topic) {
+        return normalizeTopic(topic)
+            .replace(/[^A-Za-z0-9_-]+/g, '_')
+            .replace(/_+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'default';
+    }
+
+    function resolveBroadcastChannelName(topic) {
+        const cfg = (window.USIM_BROADCAST_CONFIG && typeof window.USIM_BROADCAST_CONFIG === 'object')
+            ? window.USIM_BROADCAST_CONFIG
+            : {};
+        const rawPrefix = typeof cfg.channel_prefix === 'string' && cfg.channel_prefix.trim()
+            ? cfg.channel_prefix.trim().replace(/^\.+|\.+$/g, '')
+            : 'usim.topics';
+        return `${rawPrefix}.${sanitizeChannelTopic(topic)}`;
+    }
+
+    function resolveBroadcastChannelType() {
+        const cfg = (window.USIM_BROADCAST_CONFIG && typeof window.USIM_BROADCAST_CONFIG === 'object')
+            ? window.USIM_BROADCAST_CONFIG
+            : {};
+        const type = typeof cfg.channel_type === 'string' ? cfg.channel_type.trim().toLowerCase() : 'private';
+        return type === 'public' ? 'public' : 'private';
+    }
+
+    function emit(topic, payload = {}) {
+        const key = normalizeTopic(topic);
+        if (!key) {
+            return;
+        }
+        const listeners = subscribers.get(key);
+        if (!listeners || listeners.size === 0) {
+            return;
+        }
+        for (const cb of Array.from(listeners)) {
+            try {
+                cb(payload);
+            } catch (err) {
+                console.warn('USIM_PUSH listener error:', err);
+            }
+        }
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+        try {
+            broadcastChannel = new BroadcastChannel('usim:topics');
+            broadcastChannel.addEventListener('message', (event) => {
+                const data = event?.data;
+                if (!data || typeof data !== 'object') {
+                    return;
+                }
+                const topic = normalizeTopic(data.topic);
+                if (!topic) {
+                    return;
+                }
+                const payload = (data.payload && typeof data.payload === 'object') ? data.payload : {};
+                emit(topic, { ...payload, source: 'push', remote: false });
+            });
+        } catch (_err) {
+            broadcastChannel = null;
+        }
+    }
+
+    function attachEchoChannel(topic) {
+        const key = normalizeTopic(topic);
+        if (!key || echoChannels.has(key) || !window.Echo) {
+            return;
+        }
+
+        const channelName = resolveBroadcastChannelName(key);
+        const channelType = resolveBroadcastChannelType();
+
+        try {
+            const channel = channelType === 'public' && typeof window.Echo.channel === 'function'
+                ? window.Echo.channel(channelName)
+                : (typeof window.Echo.private === 'function' ? window.Echo.private(channelName) : null);
+
+            if (channel && typeof channel.listen === 'function') {
+                channel.listen('.usim.topic.changed', (event) => {
+                    const eventPayload = (event && typeof event === 'object') ? event : {};
+                    emit(key, { ...eventPayload, source: 'push', remote: true });
+                });
+                echoChannels.set(key, channelName);
+            }
+        } catch (_err) {
+            // Ignore Echo attachment errors when broadcasting is unconfigured
+        }
+    }
+
+    function detachEchoChannelIfUnused(topic) {
+        const key = normalizeTopic(topic);
+        const listeners = subscribers.get(key);
+        if (listeners && listeners.size > 0) {
+            return;
+        }
+        const channelName = echoChannels.get(key);
+        if (channelName && window.Echo && typeof window.Echo.leave === 'function') {
+            try {
+                window.Echo.leave(channelName);
+            } catch (_err) {
+                // Ignore leave errors
+            }
+        }
+        echoChannels.delete(key);
+    }
+
+    window.USIM_PUSH = {
+        subscribe(topic, callback) {
+            const key = normalizeTopic(topic);
+            if (!key || typeof callback !== 'function') {
+                return () => {};
+            }
+
+            let listeners = subscribers.get(key);
+            if (!listeners) {
+                listeners = new Set();
+                subscribers.set(key, listeners);
+            }
+            listeners.add(callback);
+            attachEchoChannel(key);
+
+            return () => {
+                const current = subscribers.get(key);
+                if (current) {
+                    current.delete(callback);
+                    if (current.size === 0) {
+                        subscribers.delete(key);
+                    }
+                }
+                detachEchoChannelIfUnused(key);
+            };
+        },
+
+        publishLocal(topic, payload = {}) {
+            const key = normalizeTopic(topic);
+            if (!key || !broadcastChannel) {
+                return;
+            }
+            try {
+                broadcastChannel.postMessage({ topic: key, payload });
+            } catch (_err) {
+                // Ignore BroadcastChannel postMessage failures
+            }
+        },
+
+        syncEchoChannels() {
+            for (const key of subscribers.keys()) {
+                attachEchoChannel(key);
+            }
+        },
+
+        emit,
+    };
+})();
+
 function detectUsimStorageKeyFromSessionStorage() {
     try {
         const keys = Object.keys(sessionStorage);
@@ -1202,7 +1370,8 @@ const SPECIAL_UI_KEYS = new Set([
     'set_uploader_existing_file',
     'change_theme',
     'change_language',
-    'navigate'
+    'navigate',
+    'broadcast_topics'
 ]);
 
 function buildModalSubtreePayload(uiUpdate) {
@@ -2095,6 +2264,15 @@ class UIRenderer {
         // Handle clear uploaders if present
         if (uiUpdate.clear_uploaders) {
             this.clearUploaders(uiUpdate.clear_uploaders);
+        }
+
+        // Notify sibling browser tabs of mutated domain topics
+        if (Array.isArray(uiUpdate.broadcast_topics) && window.USIM_PUSH) {
+            for (const topic of uiUpdate.broadcast_topics) {
+                if (typeof topic === 'string' && topic.trim() !== '') {
+                    window.USIM_PUSH.publishLocal(topic.trim(), { source: 'tab_broadcast' });
+                }
+            }
         }
 
         // Handle multiple clear_containers if present

@@ -23,10 +23,11 @@ final class ScaffoldHelpBuilder
       --visibility=authenticated \
       --i18n --test --discover
 
-  <info>Built-in declarative presets (workspace, modal, kiosk):</info>
+  <info>Built-in declarative presets (workspace, modal, kiosk) & live refresh:</info>
     php artisan usim:screen Sales/SalesWorkspace --type=workspace --i18n
     php artisan usim:screen Orders/EditOrderDialog --type=modal --i18n
     php artisan usim:screen Displays/LobbyKiosk --type=kiosk
+    php artisan usim:screen Metrics/LiveOverview --refresh --on-focus --topics=catalog.product --poll=15 --i18n
 
   <info>Custom page layout FQCN & matching UIRequest:</info>
     php artisan usim:screen Billing/InvoiceEditor --layout="App\UI\Layouts\BillingLayout" --request --i18n
@@ -68,9 +69,9 @@ HELP;
       --fields="cover:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService)" \
       --discover
 
-  <info>Master list presentation modes (panel, grid, table) & column scoping:</info>
+  <info>Master list presentation modes (panel, grid, table), column scoping & polling:</info>
     php artisan usim:crud Catalog/ProductManager --model=Product --list=grid --list-fields="cover,name,price"
-    php artisan usim:crud Catalog/ProductManager --model=Product --list=table --list-fields="sku,name,price,active"
+    php artisan usim:crud Catalog/ProductManager --model=Product --list=table --list-fields="sku,name,price,active" --poll=30 --topics=catalog.category
 
   <info>Interactive wizard (with equivalent non-interactive command output):</info>
     php artisan usim:crud --show-command

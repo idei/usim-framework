@@ -194,6 +194,7 @@ Keys reservadas observadas:
 - `update_modal`
 - `clear_uploaders`
 - `set_uploader_existing_file`
+- `broadcast_topics`
 - `agent_context` (optional, headless mode)
 
 Importante:
@@ -258,6 +259,10 @@ Importante:
 `set_uploader_existing_file`
 
 - Instruccion para setear archivo existente en uploader.
+
+`broadcast_topics`
+
+- Lista de tópicos de dominio (`string[]`) emitidos por `Screen::notifyTopicChanged()` / CRUDs. El cliente web los propaga a otras pestañas del navegador vía `BroadcastChannel('usim:topics')` (y clientes nativos pueden usarlos para revalidar vistas suscritas).
 
 Nota: la forma exacta interna de `modal`, `update_modal`, `clear_uploaders` y `set_uploader_existing_file` depende del backend concreto, pero su presencia es parte del contrato.
 

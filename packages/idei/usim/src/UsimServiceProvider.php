@@ -49,6 +49,7 @@ use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Contracts\UnitsServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
 use Idei\Usim\Listeners\UsimEventDispatcher;
 use Idei\Usim\Models\UsimDevice;
@@ -104,7 +105,11 @@ use Idei\Usim\Sync\Handlers\UnitSyncHandler;
 use Idei\Usim\Sync\Handlers\UserSyncHandler;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Routing\Route;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Octane\Events\RequestReceived;
 
@@ -435,6 +440,35 @@ class UsimServiceProvider extends ServiceProvider
 
         // Inyectamos dinámicamente los Guards y Providers para los actores de USIM
         $this->injectUsimAuthGuards();
+
+        $this->app->booted(function (): void {
+            $this->registerUsimBroadcasting();
+        });
+    }
+
+    protected function registerUsimBroadcasting(): void
+    {
+        if ((bool) config('usim.broadcasting.register_routes', true)
+            && ! ($this->app instanceof CachesRoutes && $this->app->routesAreCached())
+        ) {
+            /** @var Router $router */
+            $router = $this->app->make(Router::class);
+            $hasAuthRoute = false;
+
+            /** @var Route $route */
+            foreach ($router->getRoutes()->getRoutes() as $route) {
+                if (trim($route->uri(), '/') === 'broadcasting/auth') {
+                    $hasAuthRoute = true;
+                    break;
+                }
+            }
+
+            if (! $hasAuthRoute) {
+                Broadcast::routes();
+            }
+        }
+
+        UsimTopicChanged::registerDefaultChannel();
     }
 
     private function registerScreenScaffoldingServices(): void

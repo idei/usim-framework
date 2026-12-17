@@ -540,6 +540,7 @@ Ejemplo de respuesta:
 | `change_language`| `string` | Modifica el locale activo en el cliente (ej. `'es'`, `'en'`). |
 | `clear_uploaders`| `array` | Lista de IDs de componentes `Uploader` cuyos archivos seleccionados deben limpiarse tras el submit. |
 | `set_uploader_existing_file` | `object` | Establece un archivo existente en un componente `Uploader`. |
+| `broadcast_topics` | `array<string>` | Lista de tópicos de dominio mutados en la petición; el renderer web los publica a pestañas hermanas vía `BroadcastChannel('usim:topics')`. |
 | `agent_context` | `object` | Metadatos semánticos para clientes IA/Headless (propósito, inputs esperados, restricciones). |
 
 ### 4.5 Protocolo de Deltas (`UIDiffer`)

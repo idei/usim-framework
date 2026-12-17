@@ -18,6 +18,7 @@ return [
 
     'actions' => [
         'new' => '+ Nuevo',
+        'refresh' => 'Actualizar',
         'back' => 'Volver',
         'empty_create' => 'Crear nuevo registro',
         'save' => 'Guardar cambios',
@@ -68,5 +69,7 @@ return [
         'deleted' => 'Registro eliminado.',
         'changes_discarded' => 'Se restablecieron los valores originales.',
         'not_found' => 'El registro solicitado ya no existe.',
+        'refreshed' => 'Datos actualizados.',
+        'external_update' => 'Este registro fue modificado externamente. Pulsa Actualizar para cargar la última versión.',
     ],
 ];

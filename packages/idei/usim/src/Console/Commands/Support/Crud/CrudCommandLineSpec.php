@@ -25,5 +25,8 @@ readonly class CrudCommandLineSpec
         public bool $packageStubs = false,
         public bool $runDiscover = false,
         public bool $force = false,
+        public ?int $pollSeconds = null,
+        public bool $withRefreshButton = true,
+        public ?string $topicsOption = null,
     ) {}
 }

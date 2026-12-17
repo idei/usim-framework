@@ -136,21 +136,25 @@ En `config/usim.php`, reemplaza el string `'eloquent'` por el `::class` de tu ad
 Una vez instalado USIM, puedes generar pantallas declarativas o módulos CRUD Master-Detail completos en segundos:
 
 ```bash
-# A) Pantalla declarativa con WorkbenchLayout, slots, i18n y test Pest
+# A) Pantalla declarativa con WorkbenchLayout, slots, refresco al foco, i18n y test Pest
 php artisan usim:screen Dashboard/MetricsOverview \
   --layout=workbench \
   --slots=top_bar,right_panel \
   --visibility=authenticated \
+  --on-focus --topics=crud.product \
   --i18n --test --discover
 
-# B) Módulo Master-Detail CRUD completo sin base de datos (prototipado JSON)
+# A2) Pantalla tipo tablero/kiosk con polling automático (--poll en segundos)
+php artisan usim:screen Sales/LiveBoard --poll=10 --i18n --discover
+
+# B) Módulo Master-Detail CRUD completo sin base de datos (prototipado JSON; ya incluye refresco y sync por tópicos)
 php artisan usim:crud Catalog/ProductManager \
   --with-stack=json \
   --fields="image:image_1_1?,sku:string,name:string,price:float,active:bool" \
   --discover
 
-# C) Módulo Master-Detail CRUD conectado a un modelo Eloquent existente
-php artisan usim:crud --model=Product --discover
+# C) Módulo Master-Detail CRUD conectado a un modelo Eloquent existente (con polling opcional cada 15s)
+php artisan usim:crud --model=Product --poll=15 --discover
 
 # D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
 php artisan usim:screen --help
@@ -168,11 +172,17 @@ php artisan usim:discover
 php artisan usim:sync
 ```
 
+### Actualización automática y Tiempo Real (*Vendor-First*)
+
+- **Sin infraestructura extra:** Los CRUDs generados con `usim:crud` sincronizan automáticamente otras pantallas abiertas en la misma pestaña (`UsimEvent('topic_changed')`) y en pestañas hermanas del navegador (`BroadcastChannel('usim:topics')`), revalidan al recuperar foco (`on_focus: true`) y protegen formularios en edición (`editing`) frente a refrescos automáticos.
+- **Tiempo real multiusuario opcional (Laravel Reverb):** Si deseas push instantáneo entre usuarios distintos, instala `laravel/reverb` (si no viene ya en tu plantilla `usim-project`) y activa `USIM_BROADCASTING_ENABLED=true` + `BROADCAST_CONNECTION=reverb` en `.env`. `UsimServiceProvider` registra automáticamente `/broadcasting/auth` y autoriza `usim.topics.{topic}` sin requerir archivos extra en `routes/` ni `config/`. Consulta [LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md).
+
 ---
 
 ## 6. Próximos pasos recomendados
 
 - **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).
+- **[LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md)** — Actualización en vivo de pantallas (`--refresh`, `--poll`, `--on-focus`, `--topics`), `hasDataChanged()`, `BroadcastChannel` y tiempo real multiusuario con Reverb/Echo.
 - **[SCREEN_SCAFFOLDING_GUIDELINES.md](guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md)** — Guía práctica de `usim:screen` y `usim:crud`: layout-first por defecto, `--help`, `--show-command`, `--dry-run`, `--undo` y stubs vendor-first.
 - **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** — Sintaxis `.layout.yaml`, CSS Grid, proyección de `slots:` e internacionalización en dos niveles.
 - **[NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** — Cómo organizar carpetas, íconos y permisos en el menú lateral y superior.

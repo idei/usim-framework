@@ -582,6 +582,15 @@ Cuando el usuario diga "publica el paquete" o una frase equivalente, sigue estos
 ## Reglas de copilot
 - Ten en cuenta las reglas que están en ./github/copilot-instructions.md
 
+## Refresco en vivo y Broadcasting Vendor-First (v3.8.0+)
+
+- Usa `packages/idei/usim/docs/LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md` como referencia tecnica de contratos.
+- Guardrails clave:
+  - En `.layout.yaml`, `refresh.interval` siempre va en **milisegundos** (`0` = modo pasivo `on_focus`/`topics`), mientras que `--poll=<segundos>` en CLI acepta segundos.
+  - En CRUDs (`InteractsWithMasterDetail`), nunca pises formularios en modo `editing` ante refrescos automaticos; preserva el aviso toast de conflicto.
+  - Usa siempre el patron **Signal-then-Sync** (`UsimTopicChanged` solo con `{topic, version}`, nunca secretos ni trees UI) y respeta el registro automatico vendor-first de `/broadcasting/auth` + canales en `UsimServiceProvider` (no generes `routes/channels.php` salvo que la app necesite autorizacion custom).
+  - Si modificas JS en `packages/idei/usim/resources/assets/js/`, publica los assets (`php artisan vendor:publish --tag=usim-assets --force`).
+
 ## General
 
 Al final de cada respuesta dime "Ready!" para que sepa que terminaste de responder.

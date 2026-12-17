@@ -8,9 +8,10 @@ Guía para desplegar **USIM Framework** en `https://usim.idei.unsj.edu.ar/` usan
   - **Nginx + Certbot (HTTPS)** escuchando en puertos `80`/`443` y haciendo reverse proxy hacia `http://127.0.0.1:8000`.
   - **Docker Engine + Docker Compose plugin**.
 - **Stack Docker (`compose.prod.yaml`):**
-  - `app`: PHP 8.5 + OPcache (CLI + JIT) + Laravel Octane (RoadRunner) expuesto solo en `127.0.0.1:8000`.
+  - `app`: PHP 8.5 + OPcache (CLI + JIT) + Laravel Octane (RoadRunner) expuesto solo en `127.0.0.1:${APP_PORT:-8000}` (compatible con `$PORT` dinámico en Cloud Run).
   - `worker`: Cola de trabajos (`php artisan queue:work`).
   - `scheduler`: Tareas programadas (`php artisan schedule:work`, incluye limpieza horaria `CleanTemporaryUploadsJob`).
+  - `reverb` *(opcional, perfil `broadcasting`)*: Servidor WebSocket de Laravel Reverb expuesto en `127.0.0.1:${REVERB_HOST_PORT:-8080}` cuando `USIM_BROADCASTING_ENABLED=true`.
   - `mariadb`: MariaDB `11.8` (`utf8mb4_unicode_ci`) con volumen persistente `mariadb_data`.
   - `redis`: Redis `7-alpine` para caché de estado USIM, sesiones y colas.
 
@@ -59,10 +60,12 @@ nano .env
 ```
 
 Completa en `.env`:
+- `COMPOSE_PROJECT_NAME`, `USIM_IMAGE`, `APP_PORT` y `REVERB_HOST_PORT` (únicos si conviven varias apps USIM en el mismo VPS)
 - `APP_KEY` (puedes generarlo tras el primer build o con `echo "base64:$(openssl rand -base64 32)"`)
 - `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`
 - `ROOT_EMAIL`, `ROOT_PASSWORD`, `FRONT_STORE_KEY`
 - Configuración SMTP (`MAIL_*`)
+- Opcional para tiempo real multiusuario: `USIM_BROADCASTING_ENABLED=true`, `BROADCAST_CONNECTION=reverb`, `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` (`scripts/deploy_docker_remote.sh` levantará el contenedor `reverb` automáticamente, y el bloque `location /app/` del Nginx ya viene listo).
 
 ### 1.3 Configurar Nginx del VPS como reverse proxy
 
@@ -144,3 +147,11 @@ gunzip -c backup-usim-YYYY-MM-DD-HHMM.sql.gz | \
   docker compose -f compose.prod.yaml exec -T mariadb \
   sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
 ```
+
+---
+
+## 5. Compatibilidad con Google Cloud Run
+
+El mismo `Dockerfile` funciona sin cambios en Google Cloud Run:
+- `docker/production/entrypoint.sh` expande `PORT` (Cloud Run inyecta `PORT=8080`), `OCTANE_WORKERS` y `OCTANE_MAX_REQUESTS`.
+- Para usar Reverb en Cloud Run, despliega la **misma imagen** como segundo servicio con `--args=reverb --min-instances=1` (más Redis para `REVERB_SCALING_ENABLED=true` si escala) y configura `USIM_BROADCASTING_CLIENT_HOST`, `USIM_BROADCASTING_CLIENT_PORT=443` y `USIM_BROADCASTING_CLIENT_SCHEME=https` en el servicio web.

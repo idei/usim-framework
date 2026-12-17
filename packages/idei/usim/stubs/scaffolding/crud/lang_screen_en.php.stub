@@ -18,6 +18,7 @@ return [
 
     'actions' => [
         'new' => '+ New',
+        'refresh' => 'Refresh',
         'back' => 'Back',
         'empty_create' => 'Create new record',
         'save' => 'Save changes',
@@ -68,5 +69,7 @@ return [
         'deleted' => 'Record deleted.',
         'changes_discarded' => 'Original values restored.',
         'not_found' => 'The requested record no longer exists.',
+        'refreshed' => 'Data refreshed.',
+        'external_update' => 'This record was updated elsewhere. Click Refresh to load the latest version.',
     ],
 ];

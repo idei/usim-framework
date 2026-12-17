@@ -61,6 +61,12 @@ trait InteractsWithMasterDetail
     protected array $state_cleared_media = [];
 
     /**
+     * SHA-256 fingerprint of the currently hydrated detail DTO to detect external updates
+     * without overwriting unsaved edits during automatic refreshes.
+     */
+    protected ?string $state_detail_fingerprint = null;
+
+    /**
      * Return the domain service backing this Master-Detail screen.
      *
      * @return Detailable<object>
@@ -97,14 +103,40 @@ trait InteractsWithMasterDetail
     }
 
     /**
-     * Synchronize relation options and panel visibility on initial load or full reload.
+     * Optional hook invoked after a new detail record is persisted.
+     */
+    protected function afterDetailCreated(object $dto): void
+    {
+        // Overridden by screens that want to emit domain events or side effects after create.
+    }
+
+    /**
+     * Optional hook invoked after an existing detail record is updated.
+     */
+    protected function afterDetailUpdated(object $dto): void
+    {
+        // Overridden by screens that want to emit domain events or side effects after update.
+    }
+
+    /**
+     * Optional hook invoked after a detail record is deleted.
+     */
+    protected function afterDetailDeleted(int|string $id): void
+    {
+        // Overridden by screens that want to emit domain events or side effects after delete.
+    }
+
+    /**
+     * Synchronize relation options, master collection, and panel visibility on initial load or full reload.
      */
     protected function postLoadUI(): void
     {
         $this->initializeDetailRelations();
+        $this->refreshMasterCollection();
 
         if ($this->state_detail_mode === 'creating' && $this->supportsCreateDetail()) {
             $this->selectMasterItem(null);
+            $this->state_detail_fingerprint = null;
             $this->syncMasterDetailVisibility();
 
             return;
@@ -116,6 +148,7 @@ trait InteractsWithMasterDetail
                 $this->selectMasterItem($this->state_selected_id);
                 $this->hydrateDetailFields($dto);
                 $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
+                $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
                 $this->syncMasterDetailVisibility($dto);
 
                 return;
@@ -153,6 +186,7 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = $selectedId;
         $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
         $this->state_cleared_media = [];
+        $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
         $this->selectMasterItem($selectedId);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
@@ -165,7 +199,64 @@ trait InteractsWithMasterDetail
      */
     public function onBackToList(): void
     {
+        $this->refreshMasterCollection();
         $this->enterEmptyDetailState();
+    }
+
+    /**
+     * Canonical domain topic emitted and observed for this Master-Detail entity.
+     */
+    protected function crudMutationTopic(): string
+    {
+        return Screen::resolveServiceTopic($this->detailService()::class);
+    }
+
+    /**
+     * Additional related entity topics (e.g., BelongsTo lookup services) that trigger refreshes.
+     *
+     * @return list<string>
+     */
+    protected function relatedCrudTopics(): array
+    {
+        return [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function subscribedTopics(): array
+    {
+        return array_values(array_unique([
+            $this->crudMutationTopic(),
+            ...$this->relatedCrudTopics(),
+        ]));
+    }
+
+    /**
+     * Refresh master collection, relational options, and active detail (protecting unsaved edits
+     * on automatic timer/push/cross-screen refreshes).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onRefresh(array $params = []): void
+    {
+        $isAutomatic = isset($params['timer_name'])
+            || in_array($params['source'] ?? null, ['timer', 'push', 'event'], true);
+
+        $this->refreshView(
+            forceHydrateDetail: ! $isAutomatic,
+            notifyOnManual: ! $isAutomatic,
+        );
+    }
+
+    /**
+     * React to organizational unit switches emitted by shell screens (`unit_changed`).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onUnitChanged(array $params = []): void
+    {
+        $this->refreshView(forceHydrateDetail: true, notifyOnManual: false);
     }
 
     /**
@@ -232,6 +323,7 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = null;
         $this->state_detail_mode = 'creating';
         $this->state_cleared_media = [];
+        $this->state_detail_fingerprint = null;
         $this->selectMasterItem(null);
         $this->clearDetailValidationErrors();
         $this->initializeDetailRelations();
@@ -260,6 +352,7 @@ trait InteractsWithMasterDetail
             return;
         }
 
+        $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
         $this->hydrateDetailFields($dto);
         $this->syncMasterDetailVisibility($dto);
         $this->toast($this->t('.messages.changes_discarded'), 'info');
@@ -286,6 +379,7 @@ trait InteractsWithMasterDetail
             if ($createdId !== null) {
                 $this->state_selected_id = $createdId;
                 $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
+                $this->state_detail_fingerprint = $this->computeDetailFingerprint($created);
                 $this->selectMasterItem($createdId);
                 $this->hydrateDetailFields($created);
                 $this->syncMasterDetailVisibility($created);
@@ -293,6 +387,8 @@ trait InteractsWithMasterDetail
                 $this->enterEmptyDetailState();
             }
 
+            $this->afterDetailCreated($created);
+            $this->notifyCrudMutation('created', $createdId, $created);
             $this->toast($this->t('.messages.created'), 'success');
 
             return;
@@ -313,12 +409,15 @@ trait InteractsWithMasterDetail
 
         $updatedId = $this->extractEntityId($updated) ?? $this->state_selected_id;
         $this->state_selected_id = $updatedId;
+        $this->state_detail_fingerprint = $this->computeDetailFingerprint($updated);
         $this->refreshMasterCollection();
         $this->selectMasterItem($updatedId);
         $this->clearDetailValidationErrors();
         $this->hydrateDetailFields($updated);
         $this->syncMasterDetailVisibility($updated);
 
+        $this->afterDetailUpdated($updated);
+        $this->notifyCrudMutation('updated', $updatedId, $updated);
         $this->toast($this->t('.messages.updated'), 'success');
     }
 
@@ -365,8 +464,24 @@ trait InteractsWithMasterDetail
             return;
         }
 
+        $this->afterDetailDeleted($targetId);
+        $this->notifyCrudMutation('deleted', $targetId, null);
         $this->enterEmptyDetailState();
         $this->toast($this->t('.messages.deleted'), 'success');
+    }
+
+    protected function notifyCrudMutation(string $operation, int|string|null $id, ?object $dto = null): void
+    {
+        $version = $dto !== null
+            ? $this->computeDetailFingerprint($dto)
+            : (string) microtime(true);
+
+        $this->notifyTopicChanged($this->crudMutationTopic(), [
+            'operation' => $operation,
+            'id' => $id,
+            'service' => $this->detailService()::class,
+            'version' => $version,
+        ]);
     }
 
     /**
@@ -493,6 +608,7 @@ trait InteractsWithMasterDetail
         $this->state_selected_id = null;
         $this->state_detail_mode = 'empty';
         $this->state_cleared_media = [];
+        $this->state_detail_fingerprint = null;
         $this->selectMasterItem(null);
         $this->clearDetailValidationErrors();
         $this->syncMasterDetailVisibility();
@@ -578,21 +694,21 @@ trait InteractsWithMasterDetail
         return false;
     }
 
-    private function resolveMasterList(): ?ItemList
+    protected function resolveMasterList(): ?ItemList
     {
         $value = $this->resolveInitializedProperty('lst_items');
 
         return $value instanceof ItemList ? $value : null;
     }
 
-    private function resolveMasterGrid(): ?CardGrid
+    protected function resolveMasterGrid(): ?CardGrid
     {
         $value = $this->resolveInitializedProperty('grd_items');
 
         return $value instanceof CardGrid ? $value : null;
     }
 
-    private function resolveMasterTable(): ?Table
+    protected function resolveMasterTable(): ?Table
     {
         $value = $this->resolveInitializedProperty('tbl_items');
 
@@ -613,11 +729,91 @@ trait InteractsWithMasterDetail
         return $value instanceof Container ? $value : null;
     }
 
-    private function refreshMasterCollection(): void
+    protected function refreshView(bool $forceHydrateDetail = false, bool $notifyOnManual = false): void
+    {
+        $this->initializeDetailRelations();
+        $this->refreshMasterCollection();
+        $this->refreshActiveDetail($forceHydrateDetail, $notifyOnManual);
+    }
+
+    protected function refreshMasterCollection(): void
     {
         $this->resolveMasterList()?->refreshFromService();
         $this->resolveMasterGrid()?->reload();
         $this->resolveMasterTable()?->refresh();
+    }
+
+    protected function refreshActiveDetail(bool $forceHydrateDetail = false, bool $notifyOnManual = false): void
+    {
+        if ($this->state_detail_mode === 'creating' || $this->state_selected_id === null) {
+            if ($notifyOnManual) {
+                $this->toast($this->translateMasterDetailMessage('.messages.refreshed', 'Data refreshed.'), 'info');
+            }
+
+            return;
+        }
+
+        $dto = $this->detailService()->findDetail($this->state_selected_id);
+        if ($dto === null) {
+            if ($forceHydrateDetail || $this->state_detail_mode === 'viewing') {
+                $this->enterEmptyDetailState();
+            }
+
+            $this->toast(
+                $this->translateMasterDetailMessage('.messages.not_found', 'The requested record no longer exists.'),
+                'warning'
+            );
+
+            return;
+        }
+
+        $newFingerprint = $this->computeDetailFingerprint($dto);
+
+        if ($forceHydrateDetail || $this->state_detail_mode === 'viewing') {
+            $this->selectMasterItem($this->state_selected_id);
+            $this->clearDetailValidationErrors();
+            $this->hydrateDetailFields($dto);
+            $this->state_detail_fingerprint = $newFingerprint;
+            $this->syncMasterDetailVisibility($dto);
+
+            if ($notifyOnManual) {
+                $this->toast($this->translateMasterDetailMessage('.messages.refreshed', 'Data refreshed.'), 'info');
+            }
+
+            return;
+        }
+
+        if ($this->state_detail_fingerprint !== null && $newFingerprint !== $this->state_detail_fingerprint) {
+            $this->state_detail_fingerprint = $newFingerprint;
+            $this->toast(
+                $this->translateMasterDetailMessage(
+                    '.messages.external_update',
+                    'This record was updated elsewhere. Click Refresh to load the latest version.'
+                ),
+                'warning'
+            );
+        }
+    }
+
+    protected function computeDetailFingerprint(object $dto): string
+    {
+        $payload = method_exists($dto, 'toArray')
+            ? $dto->toArray()
+            : get_object_vars($dto);
+
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return hash('sha256', is_string($encoded) ? $encoded : serialize($payload));
+    }
+
+    private function translateMasterDetailMessage(string $relativeKey, string $fallback): string
+    {
+        $translated = $this->t($relativeKey);
+        if ($translated === '' || $translated === $relativeKey || str_ends_with($translated, $relativeKey)) {
+            return $fallback;
+        }
+
+        return $translated;
     }
 
     private function selectMasterItem(int|string|null $id): void

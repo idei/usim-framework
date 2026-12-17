@@ -1,6 +1,6 @@
 # Master-Detail CRUD & DTO Scaffolding (`usim:crud` & `usim:dto`) — AI Technical Reference & Guardrails
 
-Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v2.24.0–v2.30.0+).
+Technical specification and strict architectural boundaries for LLMs/AI agents generating or modifying Master-Detail screens, DTOs, and custom CRUD widgets in USIM (v3.8.0+).
 
 ---
 
@@ -88,6 +88,10 @@ Any screen using `Idei\Usim\Concerns\InteractsWithMasterDetail` (or extending `I
   - `btn_cancel` (`action: cancel_detail`)
   - `btn_delete` (`action: request_delete`, `visible: false` initially; triggers `ConfirmDialog` -> `confirm_delete` / `cancel_delete`)
   - `upl_<snake>` (`remove_action: clear_media`, handled by `onClearMedia(string $component = '')` recording deferred removal in `$state_cleared_media` until `onSaveDetail`)
+- Live refresh & cross-screen sync (`v3.8.0+`, enabled by default unless `--no-refresh-button`):
+  - `btn_refresh` (`action: refresh`, icon `'refresh'`) + `protected Timer $tmr_auto_refresh;` wired from root `refresh:` YAML (`on_focus: true`, `interval: 0` ms unless `--poll=<sec>`, `topics` = `crud.<entity>` + `BelongsTo` topics).
+  - `onRefresh()`, `onUnitChanged()`, `crudMutationTopic()`, `relatedCrudTopics()`, `notifyCrudMutation()`, and hooks `afterDetailCreated()`, `afterDetailUpdated()`, `afterDetailDeleted()`.
+  - **Dirty-form protection:** automatic refreshes (`source !== 'manual'`) when `$state_detail_mode === 'editing'` MUST NOT overwrite form inputs (they emit a `warning` toast instead).
 
 ---
 
@@ -180,4 +184,8 @@ php artisan usim:crud Editorial/ArticleManager \
 
 # 4. Publish customizable CRUD/DTO stubs to stubs/usim/crud/ (file-by-file cascade):
 php artisan vendor:publish --tag=usim-crud-stubs
+
+# 8. Enable periodic polling (15s), extra domain topics, or omit manual refresh button:
+php artisan usim:crud --model=Product --poll=15 --topics=inventory,pricing --discover --no-interaction
+php artisan usim:crud --model=Product --no-refresh-button --no-interaction
 ```

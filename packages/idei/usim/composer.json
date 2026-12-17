@@ -36,7 +36,8 @@
         "illuminate/contracts": "^10.0|^11.0|^12.0|^13.0"
     },
     "suggest": {
-        "laravel/octane": "Required to handle state reset in long-running processes."
+        "laravel/octane": "Required to handle state reset in long-running processes.",
+        "laravel/reverb": "Required for optional real-time WebSocket broadcasting (Signal-then-Sync)."
     },
     "autoload": {
         "files": [

@@ -23,6 +23,10 @@ readonly class ScreenScaffoldOptions
         public bool $withTest = false,
         public bool $runDiscover = false,
         public bool $packageStubs = false,
+        public bool $refresh = false,
+        public ?string $pollOption = null,
+        public bool $onFocus = false,
+        public ?string $topicsOption = null,
     ) {}
 
     /**

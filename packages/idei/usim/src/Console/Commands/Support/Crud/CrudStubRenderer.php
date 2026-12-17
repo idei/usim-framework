@@ -9,8 +9,10 @@ use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
 use Idei\Usim\Components\Table;
+use Idei\Usim\Components\Timer;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
+use Idei\Usim\Screen;
 use Illuminate\Support\Str;
 
 /**
@@ -42,6 +44,8 @@ final class CrudStubRenderer
         CrudServiceMetadata $meta,
         ?string $requestFqcn,
         string $listMode = 'panel',
+        bool $withRefreshButton = true,
+        ?int $pollSeconds = null,
     ): array {
         $serviceShort = class_basename($meta->serviceFqcn);
         $dtoShort = class_basename($meta->dtoFqcn);
@@ -74,9 +78,10 @@ final class CrudStubRenderer
             $imports[] = ItemList::class;
         }
 
-        if ($listMode !== 'panel' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
+        if ($withRefreshButton || $listMode !== 'panel' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
             $imports[] = Button::class;
         }
+        $imports[] = Timer::class;
 
         foreach ($meta->fields as $field) {
             if ($field->isImage() && $meta->isMutable() && ! $field->readonly) {
@@ -96,7 +101,7 @@ final class CrudStubRenderer
         sort($imports);
         $importsBlock = implode("\n", array_map(static fn (string $fqcn): string => "use {$fqcn};", $imports));
 
-        $properties = $this->buildScreenProperties($meta, $listMode);
+        $properties = $this->buildScreenProperties($meta, $listMode, $withRefreshButton, $pollSeconds);
         [$constructorLines, $relationLines] = $this->buildConstructorAndRelations($meta, $serviceShort);
 
         $hydrateLines = [];
@@ -126,6 +131,23 @@ protected function initializeDetailRelations(): void
 PHP;
         }
 
+        $relatedTopics = $this->collectRelatedBelongsToTopics($meta);
+        if ($relatedTopics !== []) {
+            $topicExports = implode(', ', array_map(static fn (string $topic): string => var_export($topic, true), $relatedTopics));
+            $relatedTopicsMethod = <<<PHP
+/**
+ * @return list<string>
+ */
+protected function relatedCrudTopics(): array
+{
+    return [{$topicExports}];
+}
+PHP;
+            $relationsMethod = $relationsMethod !== ''
+                ? $relationsMethod."\n\n".$relatedTopicsMethod
+                : $relatedTopicsMethod;
+        }
+
         $saveMethod = $this->buildSaveMethod($meta, $requestShort);
 
         return [
@@ -150,12 +172,16 @@ PHP;
     /**
      * Build placeholder replacements for `screen.layout.yaml.stub` or `screen_grid.layout.yaml.stub`.
      *
+     * @param  list<string>  $extraTopics
      * @return array<string, string>
      */
     public function buildLayoutYamlReplacements(
         string $className,
         CrudServiceMetadata $meta,
         string $listMode = 'panel',
+        bool $withRefreshButton = true,
+        ?int $pollSeconds = null,
+        array $extraTopics = [],
     ): array {
         $wrapperName = Str::snake($className).'_wrapper';
 
@@ -185,7 +211,7 @@ YAML;
 
         if ($listMode === 'grid' || $listMode === 'table') {
             $topBarCols = '[1fr, auto]';
-            $topBarActions = $this->buildDrillDownTopBarActions($meta);
+            $topBarActions = $this->buildDrillDownTopBarActions($meta, $withRefreshButton);
             $gridImageAspectYaml = $listMode === 'grid' ? $this->resolveGridImageAspectYaml($meta) : '';
         } else {
             $topBarCols = $meta->isDeletable ? '[1fr, auto]' : '[1fr]';
@@ -195,10 +221,20 @@ YAML;
             $gridImageAspectYaml = '';
         }
 
-        $masterHeaderCols = $meta->isCreatable ? '[1fr, auto]' : '[1fr]';
-        $masterHeaderActions = $meta->isCreatable
-            ? '- btn_new: { style: primary, size: xs, action: start_create }'
-            : '';
+        $masterHeaderActionLines = [];
+        if ($withRefreshButton) {
+            $masterHeaderActionLines[] = '- btn_refresh: { icon: refresh, style: secondary, size: xs, action: refresh }';
+        }
+        if ($meta->isCreatable) {
+            $masterHeaderActionLines[] = '- btn_new: { style: primary, size: xs, action: start_create }';
+        }
+        $masterHeaderColCount = count($masterHeaderActionLines);
+        $masterHeaderCols = $masterHeaderColCount > 0
+            ? '[1fr, '.implode(', ', array_fill(0, $masterHeaderColCount, 'auto')).']'
+            : '[1fr]';
+        $masterHeaderActions = implode("\n", $masterHeaderActionLines);
+
+        $topics = $this->collectAllCrudTopics($meta, $extraTopics);
 
         return [
             'wrapper_name' => $wrapperName,
@@ -211,6 +247,7 @@ YAML;
             'master_header_cols' => $masterHeaderCols,
             'master_header_actions_yaml' => $masterHeaderActions,
             'grid_image_aspect_yaml' => $gridImageAspectYaml,
+            'timers_block' => $this->buildRefreshYamlBlock($pollSeconds, $topics),
         ];
     }
 
@@ -728,8 +765,12 @@ PHP;
     /**
      * @return list<string>
      */
-    private function buildScreenProperties(CrudServiceMetadata $meta, string $listMode = 'panel'): array
-    {
+    private function buildScreenProperties(
+        CrudServiceMetadata $meta,
+        string $listMode = 'panel',
+        bool $withRefreshButton = true,
+        ?int $pollSeconds = null,
+    ): array {
         $properties = match ($listMode) {
             'grid' => [
                 'protected CardGrid $grd_items;',
@@ -749,6 +790,13 @@ PHP;
                 'protected Container $cnt_empty_state;',
             ],
         };
+
+        if ($withRefreshButton) {
+            $properties[] = '';
+            $properties[] = 'protected Button $btn_refresh;';
+        }
+        $properties[] = '';
+        $properties[] = 'protected Timer $tmr_auto_refresh;';
 
         if ($meta->isCreatable) {
             $properties[] = '';
@@ -1039,9 +1087,12 @@ PHP;
             : "{$prop}: isset(\$data['{$prop}']) && is_scalar(\$data['{$prop}']) ? (string) \$data['{$prop}'] : '',";
     }
 
-    private function buildDrillDownTopBarActions(CrudServiceMetadata $meta): string
+    private function buildDrillDownTopBarActions(CrudServiceMetadata $meta, bool $withRefreshButton = true): string
     {
         $lines = [];
+        if ($withRefreshButton) {
+            $lines[] = '- btn_refresh: { icon: refresh, style: secondary, size: small, action: refresh }';
+        }
         if ($meta->isCreatable) {
             $lines[] = '- btn_new: { style: primary, size: small, action: start_create }';
         }
@@ -1068,6 +1119,77 @@ PHP;
       children:
         {$indentedActions}
 YAML;
+    }
+
+    /**
+     * @param  list<string>  $topics
+     */
+    private function buildRefreshYamlBlock(?int $pollSeconds, array $topics): string
+    {
+        $lines = [
+            '',
+            'refresh:',
+            '  action: refresh',
+            '  on_focus: true',
+        ];
+
+        if ($pollSeconds !== null) {
+            $intervalMs = $pollSeconds * 1000;
+            $lines[] = "  interval: {$intervalMs}";
+            $lines[] = '  pause_when_hidden: true';
+        }
+
+        if ($topics !== []) {
+            $lines[] = '  topics:';
+            foreach ($topics as $topic) {
+                $lines[] = '    - '.$topic;
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectRelatedBelongsToTopics(CrudServiceMetadata $meta): array
+    {
+        $topics = [];
+        foreach ($meta->belongsToFields() as $relField) {
+            if ($relField->relatedServiceFqcn === null) {
+                continue;
+            }
+
+            $topic = Screen::resolveServiceTopic($relField->relatedServiceFqcn);
+            if ($topic !== '' && ! in_array($topic, $topics, true)) {
+                $topics[] = $topic;
+            }
+        }
+
+        return $topics;
+    }
+
+    /**
+     * @param  list<string>  $extraTopics
+     * @return list<string>
+     */
+    private function collectAllCrudTopics(CrudServiceMetadata $meta, array $extraTopics = []): array
+    {
+        $candidates = [
+            Screen::resolveServiceTopic($meta->serviceFqcn),
+            ...$this->collectRelatedBelongsToTopics($meta),
+            ...$extraTopics,
+        ];
+
+        $topics = [];
+        foreach ($candidates as $candidate) {
+            $trimmed = trim($candidate);
+            if ($trimmed !== '' && ! in_array($trimmed, $topics, true)) {
+                $topics[] = $trimmed;
+            }
+        }
+
+        return $topics;
     }
 
     private function resolveGridImageAspectYaml(CrudServiceMetadata $meta): string

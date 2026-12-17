@@ -31,4 +31,29 @@ if [ "${SKIP_OPTIMIZE_ON_BOOT:-false}" != "true" ]; then
     fi
 fi
 
-exec "$@"
+cmd="${1:-octane}"
+
+case "$cmd" in
+    octane)
+        if [ "$#" -gt 0 ]; then
+            shift
+        fi
+        exec php artisan octane:start \
+            --server="${OCTANE_SERVER:-roadrunner}" \
+            --host=0.0.0.0 \
+            --port="${PORT:-8000}" \
+            --workers="${OCTANE_WORKERS:-auto}" \
+            --max-requests="${OCTANE_MAX_REQUESTS:-500}" \
+            "$@"
+        ;;
+    reverb)
+        shift
+        exec php artisan reverb:start \
+            --host=0.0.0.0 \
+            --port="${PORT:-8080}" \
+            "$@"
+        ;;
+    *)
+        exec "$@"
+        ;;
+esac

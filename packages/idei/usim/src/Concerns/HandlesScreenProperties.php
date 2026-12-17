@@ -193,18 +193,21 @@ trait HandlesScreenProperties
         $properties = $reflection->getProperties(ReflectionProperty::IS_PROTECTED | ReflectionProperty::IS_PUBLIC);
 
         foreach ($properties as $property) {
-            // Skip properties declared in Screen base class
-            if ($property->getDeclaringClass()->getName() === Screen::class) {
+            $propertyName = $property->getName();
+            if (! str_starts_with($propertyName, 'state_')) {
                 continue;
             }
 
-            $propertyName = $property->getName();
-            if (str_starts_with($propertyName, 'state_')) {
-                if (! $property->isInitialized($this)) {
-                    continue;
-                }
-                $state[$propertyName] = $property->getValue($this);
+            if (! $property->isInitialized($this)) {
+                continue;
             }
+
+            $value = $property->getValue($this);
+            if ($property->getDeclaringClass()->getName() === Screen::class && $value === null) {
+                continue;
+            }
+
+            $state[$propertyName] = $value;
         }
 
         return $state;
@@ -224,10 +227,6 @@ trait HandlesScreenProperties
         $reflection = new ReflectionClass($this);
 
         foreach ($reflection->getProperties(ReflectionProperty::IS_PROTECTED | ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->getDeclaringClass()->getName() === Screen::class) {
-                continue;
-            }
-
             $propertyName = $property->getName();
             if (! str_starts_with($propertyName, 'state_')) {
                 continue;

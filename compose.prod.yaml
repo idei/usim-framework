@@ -1,4 +1,4 @@
-name: usim-production
+name: ${COMPOSE_PROJECT_NAME:-usim-production}
 
 x-app-common: &app-common
   image: ${USIM_IMAGE:-usim-app:latest}
@@ -44,6 +44,17 @@ services:
   scheduler:
     <<: *app-common
     command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+
+  reverb:
+    <<: *app-common
+    profiles: ["broadcasting"]
+    command: ["reverb"]
+    environment:
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:${REVERB_HOST_PORT:-8080}:8080"
     healthcheck:
       disable: true
 

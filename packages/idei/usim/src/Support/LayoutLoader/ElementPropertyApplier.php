@@ -99,6 +99,7 @@ final class ElementPropertyApplier
         'slots', 'children', 'open', 'fallback', 'params',
         'portal_slot', 'portal_open', 'portal_size', 'portal_fallback',
         'portal_persist_on_navigate', 'portal_target_id', 'portal_unmounted',
+        'refresh', 'timers',
     ];
 
     /** @var list<string> */

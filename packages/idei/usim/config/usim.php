@@ -538,6 +538,30 @@ return [
 
     /*
      |--------------------------------------------------------------------------
+     | Broadcasting (Signal-then-Sync Real-Time Refresh)
+     |--------------------------------------------------------------------------
+     | Enables optional real-time topic notifications across users/sessions via
+     | Laravel Broadcasting (e.g., Laravel Reverb or Pusher) without pushing
+     | full UI payloads over WebSockets.
+     */
+    'broadcasting' => [
+        'enabled' => (bool) env('USIM_BROADCASTING_ENABLED', false),
+        'register_routes' => (bool) env('USIM_BROADCASTING_REGISTER_ROUTES', true),
+        'channel_prefix' => (string) env('USIM_BROADCASTING_CHANNEL_PREFIX', 'usim.topics'),
+        'channel_type' => (string) env('USIM_BROADCASTING_CHANNEL_TYPE', 'private'),
+        'client' => [
+            'broadcaster' => env('USIM_BROADCASTING_BROADCASTER', env('BROADCAST_CONNECTION', 'reverb')),
+            'key' => env('USIM_BROADCASTING_KEY', env('REVERB_APP_KEY', env('PUSHER_APP_KEY', ''))),
+            'host' => env('USIM_BROADCASTING_CLIENT_HOST', env('VITE_REVERB_HOST')),
+            'port' => env('USIM_BROADCASTING_CLIENT_PORT', env('VITE_REVERB_PORT')),
+            'scheme' => env('USIM_BROADCASTING_CLIENT_SCHEME', env('VITE_REVERB_SCHEME')),
+            'cluster' => env('USIM_BROADCASTING_CLUSTER', env('PUSHER_APP_CLUSTER', 'mt1')),
+            'auth_endpoint' => env('USIM_BROADCASTING_AUTH_ENDPOINT', '/broadcasting/auth'),
+        ],
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
      | Headless Mode
      |--------------------------------------------------------------------------
      | Cuando está activado (true), USIM no sirve vistas HTML desde el catch-all

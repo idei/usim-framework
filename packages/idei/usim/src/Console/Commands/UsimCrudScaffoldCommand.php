@@ -50,6 +50,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--visibility=authenticated : Screen visibility (public, authenticated, guest)}
         {--no-i18n : Skip generating translation files in lang/}
         {--no-test : Skip generating a sibling Pest feature test}
+        {--poll= : Auto-refresh interval in seconds (adds a declarative Timer in .layout.yaml calling action: refresh)}
+        {--topics= : Additional comma-separated domain topics to subscribe to for live refresh}
+        {--no-refresh-button : Omit the manual Refresh button from the generated layout}
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview detected capabilities and planned files without writing to disk}
@@ -122,6 +125,21 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $visibility = strtolower(trim((string) $this->option('visibility')));
         $i18n = ! (bool) $this->option('no-i18n');
         $withTest = ! (bool) $this->option('no-test');
+        $withRefreshButton = ! (bool) $this->option('no-refresh-button');
+        $rawPoll = $this->option('poll');
+        $pollTrimmed = is_string($rawPoll) ? trim($rawPoll) : '';
+        $pollSeconds = null;
+        if ($pollTrimmed !== '') {
+            if (! ctype_digit($pollTrimmed) || (int) $pollTrimmed < 1) {
+                $this->error("Invalid --poll interval '{$pollTrimmed}'. Must be a positive integer (seconds).");
+
+                return self::FAILURE;
+            }
+            $pollSeconds = (int) $pollTrimmed;
+        }
+        $rawTopics = $this->option('topics');
+        $topicsOption = is_string($rawTopics) && trim($rawTopics) !== '' ? trim($rawTopics) : null;
+        $extraTopics = $this->parseListFieldsOption($topicsOption) ?? [];
         $runDiscover = (bool) $this->option('discover');
         $dryRun = (bool) $this->option('dry-run');
         $force = (bool) $this->option('force');
@@ -156,6 +174,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                     packageStubs: $this->usePackageStubsOnly,
                     runDiscover: $runDiscover,
                     force: $force,
+                    pollSeconds: $pollSeconds,
+                    withRefreshButton: $withRefreshButton,
+                    topicsOption: $topicsOption,
                 )));
             }
         }
@@ -252,6 +273,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             listMode: $listMode,
             i18n: $i18n,
             withTest: $withTest,
+            withRefreshButton: $withRefreshButton,
+            pollSeconds: $pollSeconds,
+            extraTopics: $extraTopics,
         );
         $plannedFiles = array_merge($plannedFiles, $uiFiles);
 
@@ -586,6 +610,13 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
      * @param  array{declaration: ?string, import: ?string, normalized: string}  $layoutInfo
      * @return list<array{label: string, path: string, content: string}>
      */
+    /**
+     * @param  array{className: string, fullNamespace: string, subPath: string, filePath: string}  $screenTarget
+     * @param  array{langKey: string, relativePath: string, humanName: string}  $screenLangTarget
+     * @param  array{declaration: ?string, import: ?string, normalized: string}  $layoutInfo
+     * @param  list<string>  $extraTopics
+     * @return list<array{label: string, path: string, content: string}>
+     */
     protected function planUiScaffolding(
         string $rawScreenName,
         array $screenTarget,
@@ -596,6 +627,9 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         string $listMode,
         bool $i18n,
         bool $withTest,
+        bool $withRefreshButton = true,
+        ?int $pollSeconds = null,
+        array $extraTopics = [],
     ): array {
         $files = [];
         $requestFqcn = null;
@@ -628,6 +662,8 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 meta: $meta,
                 requestFqcn: $requestFqcn,
                 listMode: $listMode,
+                withRefreshButton: $withRefreshButton,
+                pollSeconds: $pollSeconds,
             )
         );
         $files[] = ['label' => 'Screen', 'path' => $screenTarget['filePath'], 'content' => $screenPhp];
@@ -640,7 +676,14 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         };
         $yamlContent = $this->renderStubFile(
             $yamlStub,
-            $this->renderer->buildLayoutYamlReplacements($screenTarget['className'], $meta, $listMode)
+            $this->renderer->buildLayoutYamlReplacements(
+                className: $screenTarget['className'],
+                meta: $meta,
+                listMode: $listMode,
+                withRefreshButton: $withRefreshButton,
+                pollSeconds: $pollSeconds,
+                extraTopics: $extraTopics,
+            )
         );
         $files[] = ['label' => 'Layout YAML', 'path' => $yamlPath, 'content' => $yamlContent];
 

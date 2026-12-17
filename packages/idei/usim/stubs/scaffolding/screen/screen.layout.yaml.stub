@@ -4,3 +4,4 @@ name: {{ wrapper_name }}
 grid:
   {{ grid_body }}
 {{ slots_block }}
+{{ timers_block }}

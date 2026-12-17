@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support\Screen;
 
+use Idei\Usim\Components\Button;
+use Idei\Usim\Components\Timer;
 use Illuminate\Support\Str;
 
 /**
@@ -41,10 +43,12 @@ class ScreenStubRenderer
     {
         $slotDefs = $this->slots->resolveDefinitions($spec->slots);
         $preset = $this->presets->get($spec->type);
+        $hasRefreshButton = $spec->refresh && ! in_array($spec->type, ['kiosk', 'modal'], true);
+        $hasTimer = $spec->pollSeconds !== null || $spec->onFocus || $spec->topics !== [];
 
-        $imports = $this->collectPhpImports($spec->layout->import, $slotDefs);
-        $properties = $this->collectPhpProperties($spec->visibilityEnum, $spec->layout->declaration, $slotDefs);
-        $methods = $this->collectPhpHandlerMethods($preset, $slotDefs, $spec->slots, $spec->i18n);
+        $imports = $this->collectPhpImports($spec->layout->import, $slotDefs, $hasRefreshButton, $hasTimer);
+        $properties = $this->collectPhpProperties($spec->visibilityEnum, $spec->layout->declaration, $slotDefs, $hasRefreshButton, $hasTimer);
+        $methods = $this->collectPhpHandlerMethods($preset, $slotDefs, $spec->slots, $spec->i18n, $spec->refresh);
 
         $propertiesBlock = implode("\n\n", $properties);
         $body = $methods !== []
@@ -78,12 +82,21 @@ class ScreenStubRenderer
 
         $toggleButtons = $this->collectToggleButtons($slotDefs, $spec->i18n);
         $gridLines = $preset->gridBodyLines($spec->humanName, $toggleButtons, $spec->i18n);
+        if ($spec->refresh && ! in_array($spec->type, ['kiosk', 'modal'], true)) {
+            $gridLines[] = YamlLineHelper::child(
+                'btn_refresh',
+                ['icon: refresh', 'style: secondary', 'action: refresh'],
+                $spec->i18n ? null : 'Refresh',
+                'label',
+            );
+        }
 
         return [
             'wrapper_name' => Str::snake($spec->className).'_main',
             'container_attributes' => implode("\n", $attributes),
             'grid_body' => implode("\n", $gridLines),
             'slots_block' => $this->buildSlotsYamlBlock($slotDefs, $spec->humanName, $spec->i18n),
+            'timers_block' => $this->buildRefreshYamlBlock($spec),
         ];
     }
 
@@ -121,13 +134,25 @@ class ScreenStubRenderer
      * @param  list<SlotDefinitionInterface>  $slotDefs
      * @return list<string>
      */
-    private function collectPhpImports(?string $layoutImport, array $slotDefs): array
-    {
+    private function collectPhpImports(
+        ?string $layoutImport,
+        array $slotDefs,
+        bool $hasRefreshButton = false,
+        bool $hasTimer = false,
+    ): array {
         $imports = [
             'Idei\\Usim\\Components\\NewLabel',
             'Idei\\Usim\\Enums\\Visibility',
             'Idei\\Usim\\Screen',
         ];
+
+        if ($hasRefreshButton) {
+            $imports[] = Button::class;
+        }
+
+        if ($hasTimer) {
+            $imports[] = Timer::class;
+        }
 
         if ($layoutImport !== null) {
             $imports[] = $layoutImport;
@@ -146,8 +171,13 @@ class ScreenStubRenderer
      * @param  list<SlotDefinitionInterface>  $slotDefs
      * @return list<string>
      */
-    private function collectPhpProperties(string $visibilityEnum, ?string $layoutDeclaration, array $slotDefs): array
-    {
+    private function collectPhpProperties(
+        string $visibilityEnum,
+        ?string $layoutDeclaration,
+        array $slotDefs,
+        bool $hasRefreshButton = false,
+        bool $hasTimer = false,
+    ): array {
         $properties = [
             "public static Visibility \$visibility = Visibility::{$visibilityEnum};",
         ];
@@ -158,6 +188,14 @@ class ScreenStubRenderer
 
         $properties[] = 'protected NewLabel $lbl_title;';
         $properties[] = 'protected NewLabel $lbl_summary;';
+
+        if ($hasRefreshButton) {
+            $properties[] = 'protected Button $btn_refresh;';
+        }
+
+        if ($hasTimer) {
+            $properties[] = 'protected Timer $tmr_auto_refresh;';
+        }
 
         foreach ($slotDefs as $slot) {
             foreach ($slot->phpProperties() as $property) {
@@ -178,18 +216,42 @@ class ScreenStubRenderer
         array $slotDefs,
         array $slotNames,
         bool $i18n,
+        bool $refresh = false,
     ): array {
         $hasToggleable = $this->slots->hasToggleableSlots($slotNames);
         $methods = $preset->phpHandlerMethods($hasToggleable, $i18n);
 
-        if ($preset->name() === 'modal' || $preset->name() === 'kiosk') {
-            return $methods;
+        if ($preset->name() !== 'modal' && $preset->name() !== 'kiosk') {
+            foreach ($slotDefs as $slot) {
+                foreach ($slot->phpHandlerMethods($i18n) as $method) {
+                    $methods[] = $method;
+                }
+            }
         }
 
-        foreach ($slotDefs as $slot) {
-            foreach ($slot->phpHandlerMethods($i18n) as $method) {
-                $methods[] = $method;
-            }
+        if ($refresh) {
+            $refreshedExpr = $i18n
+                ? "\$this->t('.messages.refreshed')"
+                : "sprintf('Last updated at %s.', now()->format('H:i:s'))";
+
+            $methods[] = <<<'PHP'
+protected function updateUI(): void
+{
+    $this->syncViewData();
+}
+PHP;
+            $methods[] = <<<'PHP'
+public function onRefresh(): void
+{
+    $this->syncViewData();
+}
+PHP;
+            $methods[] = <<<PHP
+protected function syncViewData(): void
+{
+    \$this->lbl_summary->text({$refreshedExpr});
+}
+PHP;
         }
 
         return $methods;
@@ -231,6 +293,38 @@ class ScreenStubRenderer
         }
 
         return rtrim(implode("\n", $lines));
+    }
+
+    private function buildRefreshYamlBlock(ScreenScaffoldSpec $spec): string
+    {
+        if ($spec->pollSeconds === null && ! $spec->onFocus && $spec->topics === []) {
+            return '';
+        }
+
+        $lines = [
+            '',
+            'refresh:',
+            '  action: refresh',
+        ];
+
+        if ($spec->onFocus) {
+            $lines[] = '  on_focus: true';
+        }
+
+        if ($spec->pollSeconds !== null) {
+            $intervalMs = $spec->pollSeconds * 1000;
+            $lines[] = "  interval: {$intervalMs}";
+            $lines[] = '  pause_when_hidden: true';
+        }
+
+        if ($spec->topics !== []) {
+            $lines[] = '  topics:';
+            foreach ($spec->topics as $topic) {
+                $lines[] = '    - '.$topic;
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     private function resolveLayoutAssertion(string $className, string $normalizedLayout): string
