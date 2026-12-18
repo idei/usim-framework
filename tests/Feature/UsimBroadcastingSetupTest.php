@@ -3,9 +3,14 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\UI\Screens\Demo\ChatDemo;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Support\UsimBroadcastClientConfig;
+use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 it('sanitizes dotted topic names into broadcaster-compatible channel segments', function (): void {
@@ -166,4 +171,66 @@ it('conditionally renders Echo vendor scripts in usim::app view based on broadca
     $enabledResponse->assertSee('js/vendor/pusher.min.js', false);
     $enabledResponse->assertSee('js/vendor/echo.iife.js', false);
     $enabledResponse->assertSee('js/usim-echo.js', false);
+});
+
+it('captures X-Socket-ID via toOthers() when Screen::notifyTopicChanged() broadcasts UsimTopicChanged', function (): void {
+    /** @var TestCase $this */
+    Cache::forget(ChatDemo::CACHE_KEY);
+    Event::fake([UsimTopicChanged::class]);
+
+    config([
+        'usim.broadcasting.enabled' => true,
+        'usim.broadcasting.client.key' => 'reverb-demo-key',
+    ]);
+
+    $user = User::factory()->create(['name' => 'Socket Sender']);
+    $this->actingAs($user);
+
+    $ui = uiScenario($this, ChatDemo::class, ['reset' => true]);
+
+    $this->withHeaders([
+        'X-Socket-ID' => '9876.5432',
+    ]);
+
+    $response = $ui->click('btn_send', [
+        'input_sender' => 'Socket Sender',
+        'input_message' => 'Testing toOthers socket exclusion',
+    ]);
+
+    $response->assertOk();
+
+    Event::assertDispatched(UsimTopicChanged::class, static function (UsimTopicChanged $event): bool {
+        return $event->topic === ChatDemo::TOPIC && $event->socket === '9876.5432';
+    });
+});
+
+it('degrades gracefully and logs a warning when UsimTopicChanged broadcasting throws an exception', function (): void {
+    /** @var TestCase $this */
+    Cache::forget(ChatDemo::CACHE_KEY);
+    Log::spy();
+
+    config([
+        'usim.broadcasting.enabled' => true,
+        'usim.broadcasting.client.key' => 'reverb-demo-key',
+    ]);
+
+    Event::listen(UsimTopicChanged::class, static function (): void {
+        throw new BroadcastException('Simulated Reverb connection refused');
+    });
+
+    $user = User::factory()->create(['name' => 'Resilient Sender']);
+    $this->actingAs($user);
+
+    $ui = uiScenario($this, ChatDemo::class, ['reset' => true]);
+
+    $ui->click('btn_send', [
+        'input_sender' => 'Resilient Sender',
+        'input_message' => 'Still saved even if Reverb is down',
+    ]);
+
+    expect((string) ($ui->component('lbl_chat_feed')->data()['html'] ?? ''))
+        ->toContain('Still saved even if Reverb is down');
+
+    Log::shouldHaveReceived('warning')->once();
+    $ui->assertNoIssues();
 });

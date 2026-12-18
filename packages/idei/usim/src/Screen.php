@@ -26,9 +26,11 @@ use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use RuntimeException;
+use Throwable;
 
 /**
  * Abstract user Interface Service
@@ -1609,7 +1611,16 @@ abstract class Screen
         if ((bool) config('usim.broadcasting.enabled', false)) {
             $rawVersion = $payload['version'] ?? null;
             $version = is_scalar($rawVersion) ? (string) $rawVersion : null;
-            event(new UsimTopicChanged($normalized, $version));
+
+            try {
+                broadcast(new UsimTopicChanged($normalized, $version))->toOthers();
+            } catch (Throwable $exception) {
+                Log::warning('USIM topic broadcast failed; degrading gracefully to local/focus/polling refresh.', [
+                    'topic' => $normalized,
+                    'screen' => static::class,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
         }
     }
 

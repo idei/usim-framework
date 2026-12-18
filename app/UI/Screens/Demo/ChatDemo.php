@@ -203,7 +203,8 @@ class ChatDemo extends Screen
             'auth' => $isAuthenticated,
         ]) ?: '');
 
-        if (! $force && ! $this->hasDataChanged($fingerprint)) {
+        $changed = $this->hasDataChanged($fingerprint);
+        if (! $force && ! $changed) {
             return;
         }
 

@@ -155,3 +155,28 @@ it('renders received messages on the left with avatar, escapes HTML, and clears 
 
     $ui->assertNoIssues();
 });
+
+it('records data fingerprint during forced renders so unchanged push refreshes emit zero chat feed diff', function (): void {
+    /** @var \Tests\TestCase $this */
+    Event::fake([UsimTopicChanged::class]);
+
+    $user = User::factory()->create(['name' => 'Fingerprint Tester']);
+    $this->actingAs($user);
+
+    $ui = uiScenario($this, ChatDemo::class, ['reset' => true]);
+
+    $ui->click('btn_send', [
+        'input_sender' => 'Fingerprint Tester',
+        'input_message' => 'Single render message',
+    ]);
+
+    $feedId = (string) $ui->component('lbl_chat_feed')->id();
+
+    $response = $ui->action('tmr_auto_refresh', 'refresh', [
+        'source' => 'push',
+        'topic' => ChatDemo::TOPIC,
+    ]);
+
+    $response->assertOk();
+    expect($response->json($feedId))->toBeNull();
+});

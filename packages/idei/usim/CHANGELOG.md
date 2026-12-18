@@ -6,6 +6,21 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Changed (v3.8.1)
+- **Pluggable Remote Push Transport (`ui-renderer.js`, `usim-echo.js`, `shared/ui-event.js`)**:
+  - Decoupled `window.USIM_PUSH` from direct `window.Echo` coupling by introducing `setRemoteTransport()`, `clearRemoteTransport()`, and `getSocketId()` (retaining `syncEchoChannels()` and automatic Echo fallback for backwards compatibility), with `usim-echo.js` registering the default Echo transport regardless of script load order.
+  - Exposed `window.getUsimSocketHeaders()` and attached `X-Socket-ID` to `/api/ui-event` requests in `ui-renderer.js` and `components/shared/ui-event.js` so Laravel's `toOthers()` broadcasting excludes the originating tab.
+
+### Fixed (v3.8.1)
+- **Graceful Broadcast Degradation & Self-Echo Prevention (`Screen`, `ui-renderer.js`)**:
+  - Updated `Screen::notifyTopicChanged()` to use `broadcast(new UsimTopicChanged(...))->toOthers()` wrapped in `try/catch` with `Log::warning()`, preventing Reverb/broadcaster outages from aborting HTTP mutations while eliminating redundant self-echo refreshes on the originating tab.
+  - Added cross-transport deduplication in `window.USIM_PUSH` (suppressing duplicate remote Echo deliveries immediately after a sibling-tab `BroadcastChannel` message or repeated `(topic, version)` signals).
+- **Passive Timer Push Coalescing (`components/timer/index.js`)**:
+  - Queued and coalesced `push`/`focus` triggers arriving while `TimerComponent` is `inFlight`, executing one trailing refresh in `finally` instead of dropping concurrent updates in passive (`interval: 0`) mode.
+- **Focus Protection & Forced-Render Fingerprinting (`InteractsWithMasterDetail`, `ChatDemo`)**:
+  - Included `'focus'` in `InteractsWithMasterDetail::onRefresh()` automatic refresh sources so unnamed `on_focus` timers preserve dirty-form protection in `editing` mode.
+  - Updated `ChatDemo::syncViewData()` to evaluate `hasDataChanged($fingerprint)` before the `$force` check so forced renders persist the latest fingerprint and subsequent unchanged push refreshes emit zero diff.
+
 ### Added (v3.8.0)
 - **Progressive Live Refresh & Version Gating (`Screen`, `HandlesScreenProperties`, `Timer`, `RefreshConfigApplier`, `LayoutDefinitionParser`)**:
   - Added `$state_data_fingerprint`, `Screen::hasDataChanged(string $fingerprint): bool`, and `Screen::resetDataFingerprint(): void`, backed by `HandlesScreenProperties` persisting `state_*` properties declared on base `Screen::class` while skipping `null` base defaults so empty snapshots stay `[]`.

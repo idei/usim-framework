@@ -90,8 +90,9 @@ Para evitar reconstruir componentes o enviar deltas repetidos durante polling fr
 protected function syncViewData(bool $force = false): void
 {
     $fingerprint = md5((string) Order::max('updated_at') . ':' . Order::count());
+    $changed = $this->hasDataChanged($fingerprint);
 
-    if (! $force && ! $this->hasDataChanged($fingerprint)) {
+    if (! $force && ! $changed) {
         return; // Sin cambios reales: respuesta mínima (0 deltas)
     }
 
@@ -99,6 +100,7 @@ protected function syncViewData(bool $force = false): void
 }
 ```
 
+- Evalúa siempre `$this->hasDataChanged($fingerprint)` **antes** de comprobar `! $force` para que los renders forzados (`init`, `manual`, post-mutación) también guarden el último fingerprint y eviten un re-render redundante en el siguiente refresco automático.
 - `$state_data_fingerprint` se persiste automáticamente en la sesión de la Screen aunque esté declarado en la clase base `Screen`.
 - Usa `$this->resetDataFingerprint()` si deseas forzar una rehidratación completa en el próximo ciclo.
 
@@ -129,7 +131,7 @@ refresh:
 
 ### Comportamiento blindado de `Timer` (PHP + JS)
 
-- **Sin solapamiento:** el runtime JS (`components/timer/index.js`) usa `setTimeout` encadenado con lock `inFlight`, evitando peticiones apiladas si el servidor tarda.
+- **Sin solapamiento ni pérdida de ráfagas:** el runtime JS (`components/timer/index.js`) usa `setTimeout` encadenado con lock `inFlight`; si llegan señales `push` o `focus` mientras hay una petición en curso, se consolidan (*coalescing*) y se dispara un único refresco final al completarse la petición.
 - **Pausa inteligente:** con `pause_when_hidden: true` (default) detiene el polling al ocultar la pestaña y revalida con un jitter breve al volver a estar visible.
 - **Resiliencia ante red caída:** aplica backoff exponencial ante errores consecutivos (hasta 60s) y se recupera automáticamente al evento `window.online`.
 - **Modo pasivo (`interval: 0` o `null`):** no programa ticks periódicos; actúa exclusivamente ante `on_focus` o mensajes push de `topics`.
@@ -147,7 +149,7 @@ Desde cualquier subclase de `Screen`:
   Esto ejecuta en el mismo paso:
   1. Un `UsimEvent('topic_changed')` filtrado en backend para actualizar otras pantallas abiertas en la **misma pestaña** (saltándose la pantalla emisora).
   2. El agregado del tópico en `broadcast_topics` para notificar a **pestañas hermanas** vía `BroadcastChannel('usim:topics')`.
-  3. El disparo de `Idei\Usim\Events\UsimTopicChanged` si `config('usim.broadcasting.enabled') === true`.
+  3. El disparo de `broadcast(new UsimTopicChanged(...))->toOthers()` si `config('usim.broadcasting.enabled') === true` (envuelto en `try/catch` con `Log::warning()` para degradar suavemente a foco/polling si Reverb no está disponible, sin fallar la mutación HTTP).
 
 - **Suscribirse desde PHP** (alternativa o complemento al YAML `refresh.topics`):
   ```php
@@ -170,7 +172,7 @@ Desde cualquier subclase de `Screen`:
 Para propagar actualizaciones instantáneas entre **usuarios y navegadores distintos** usando el patrón **Signal-then-Sync**:
 
 1. **¿Cómo funciona Signal-then-Sync?**
-   El evento WebSocket `UsimTopicChanged` (`ShouldBroadcastNow`) viaja por canal privado (`usim.topics.{topic}`, evento `.usim.topic.changed`) enviando **únicamente** `{ topic, version }` (sin payloads sensibles ni árboles UI). Al recibir la señal, `window.Echo` la entrega a `window.USIM_PUSH`, y cada pantalla suscrita solicita su propio refresco autenticado al backend vía `POST /api/ui-event`.
+   El evento WebSocket `UsimTopicChanged` (`ShouldBroadcastNow`) viaja por canal privado (`usim.topics.{topic}`, evento `.usim.topic.changed`) enviando **únicamente** `{ topic, version }` (sin payloads sensibles ni árboles UI). El cliente envía el header `X-Socket-ID` en cada `POST /api/ui-event` para que `toOthers()` excluya a la pestaña emisora, y `window.USIM_PUSH` deduplica señales repetidas entre `BroadcastChannel` y el transporte remoto. Al recibir la señal, el transporte remoto (`usim-echo.js` por defecto, o un transporte personalizado registrado con `window.USIM_PUSH.setRemoteTransport()`) la entrega a `window.USIM_PUSH`, y cada pantalla suscrita solicita su propio refresco autenticado al backend vía `POST /api/ui-event`.
 2. **Arquitectura 100% Vendor-First:**
    - `UsimServiceProvider` registra automáticamente `/broadcasting/auth` (si tu app no lo definió aún y `usim.broadcasting.register_routes` es `true`) y autoriza el canal por defecto para los guards `web` y `device` vía `UsimTopicChanged::registerDefaultChannel()`.
    - **No necesitas crear** `routes/channels.php`, `config/broadcasting.php` ni `config/reverb.php` salvo que desees reglas de autorización personalizadas (si defines el canal en `routes/channels.php`, tu definición tiene prioridad automática).
@@ -194,7 +196,7 @@ Para propagar actualizaciones instantáneas entre **usuarios y navegadores disti
    REVERB_SCHEME=http
    ```
 3. Inicia Reverb junto a tu aplicación:
-   - **Desarrollo local:** `php artisan reverb:start`
+   - **Desarrollo local:** `./usim.sh` (Linux/macOS/WSL) o `.\usim.ps1` (Windows) inician y detienen `php artisan reverb:start` automáticamente cuando `USIM_BROADCASTING_ENABLED=true` y `BROADCAST_CONNECTION=reverb`; también puedes ejecutarlo manualmente con `php artisan reverb:start`.
    - **VPS Docker (`compose.prod.yaml`):** con `USIM_BROADCASTING_ENABLED=true`, el script de deploy levanta automáticamente el perfil `broadcasting` (`reverb` en `127.0.0.1:${REVERB_HOST_PORT:-8080}`) y Nginx reenvía `location /app/` por WebSocket.
    - **Google Cloud Run:** despliega la misma imagen en un segundo servicio con `--args=reverb --min-instances=1` y apunta `USIM_BROADCASTING_CLIENT_HOST`, `USIM_BROADCASTING_CLIENT_PORT=443` y `USIM_BROADCASTING_CLIENT_SCHEME=https` en el servicio web.
 

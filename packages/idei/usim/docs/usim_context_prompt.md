@@ -103,10 +103,10 @@ Created with fluent builders, for example:
   5. return diff JSON + meta contracts
 
 ### Live Refresh, Cross-Screen Sync & Vendor-First Broadcasting (`v3.8.0+`)
-- **Version Gating:** Use `Screen::hasDataChanged(string $fingerprint)` / `resetDataFingerprint()` inside `syncViewData()` so unchanged polls return empty diffs.
-- **Declarative `refresh:` YAML:** Configures `tmr_auto_refresh` (`action`, `interval` in **ms**, `pause_when_hidden`, `on_focus`, `topics`). `interval: 0` configures passive event/focus-only timers.
-- **Domain Topics & Cross-Tab Sync:** `$this->notifyTopicChanged('domain.topic')` dispatches intra-tab `UsimEvent('topic_changed')`, appends `broadcast_topics` for sibling tabs (`window.USIM_PUSH` / `BroadcastChannel('usim:topics')`), and (when `usim.broadcasting.enabled` is `true`) dispatches `UsimTopicChanged` (`ShouldBroadcastNow`, carrying only `{topic, version}` — Signal-then-Sync).
-- **Vendor-First Broadcasting:** `UsimServiceProvider` automatically registers `/broadcasting/auth` and authorizes `usim.topics.{topic}` for `web` and `device` guards (overridable in `routes/channels.php`), while `app.blade.php` conditionally loads Echo scripts (`usim-echo.js`). Do not scaffold `routes/channels.php` or published Reverb configs unless custom logic is needed. Full reference: `LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md`.
+- **Version Gating:** Use `Screen::hasDataChanged(string $fingerprint)` / `resetDataFingerprint()` inside `syncViewData()` (always calling `hasDataChanged()` before checking `! $force`) so unchanged polls return empty diffs.
+- **Declarative `refresh:` YAML:** Configures `tmr_auto_refresh` (`action`, `interval` in **ms**, `pause_when_hidden`, `on_focus`, `topics`). `interval: 0` configures passive event/focus-only timers (with `inFlight` push coalescing).
+- **Domain Topics & Cross-Tab Sync:** `$this->notifyTopicChanged('domain.topic')` dispatches intra-tab `UsimEvent('topic_changed')`, appends `broadcast_topics` for sibling tabs (`window.USIM_PUSH` / `BroadcastChannel('usim:topics')`), and (when `usim.broadcasting.enabled` is `true`) dispatches `broadcast(new UsimTopicChanged(...))->toOthers()` with graceful `try/catch` warning fallback (`ShouldBroadcastNow`, carrying only `{topic, version}` — Signal-then-Sync).
+- **Vendor-First Broadcasting:** `UsimServiceProvider` automatically registers `/broadcasting/auth` and authorizes `usim.topics.{topic}` for `web` and `device` guards (overridable in `routes/channels.php`), `ui-renderer.js` sends `X-Socket-ID` and supports pluggable transports via `window.USIM_PUSH.setRemoteTransport()`, and `app.blade.php` conditionally loads Echo scripts (`usim-echo.js`). Do not scaffold `routes/channels.php` or published Reverb configs unless custom logic is needed. Full reference: `LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md`.
 
 ## 3) Main Contracts Returned to Client
 

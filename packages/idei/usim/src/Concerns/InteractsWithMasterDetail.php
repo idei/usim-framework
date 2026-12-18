@@ -241,7 +241,7 @@ trait InteractsWithMasterDetail
     public function onRefresh(array $params = []): void
     {
         $isAutomatic = isset($params['timer_name'])
-            || in_array($params['source'] ?? null, ['timer', 'push', 'event'], true);
+            || in_array($params['source'] ?? null, ['timer', 'push', 'event', 'focus'], true);
 
         $this->refreshView(
             forceHydrateDetail: ! $isAutomatic,

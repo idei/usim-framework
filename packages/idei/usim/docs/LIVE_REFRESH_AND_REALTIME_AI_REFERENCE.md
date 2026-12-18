@@ -16,8 +16,8 @@ USIM separates refresh triggers from UI rendering across 5 backwards-compatible 
    - `ui-renderer.js` calls `window.USIM_PUSH.publishLocal(topic, { source: 'tab_broadcast' })` over `BroadcastChannel('usim:topics')`.
    - `Timer` (`components/timer/index.js`) supports `pause_when_hidden`, `on_focus`, `topics`, and passive event-only mode (`interval: 0` or `null`).
 5. **Multi-User Real-Time Push (*Signal-then-Sync*):**
-   - When `config('usim.broadcasting.enabled')` is `true`, `notifyTopicChanged()` dispatches `Idei\Usim\Events\UsimTopicChanged` (`ShouldBroadcastNow`) carrying **only** `['topic' => string, 'version' => ?string]` (zero sensitive UI payloads over WebSockets).
-   - Remote clients receive `.usim.topic.changed` via `window.Echo` -> `window.USIM_PUSH` -> `Timer` jittered trigger -> authenticated `POST /api/ui-event`.
+   - When `config('usim.broadcasting.enabled')` is `true`, `notifyTopicChanged()` executes `broadcast(new UsimTopicChanged($topic, $version))->toOthers()` inside a `try/catch (Throwable)` with `Log::warning()`, carrying **only** `['topic' => string, 'version' => ?string]` (zero sensitive UI payloads over WebSockets) and degrading gracefully if Reverb is unreachable.
+   - Event requests (`POST /api/ui-event`) include `X-Socket-ID` (`window.getUsimSocketHeaders()`) so the originating tab is excluded from its own broadcast; remote clients receive `.usim.topic.changed` via the pluggable remote transport (`usim-echo.js`) -> `window.USIM_PUSH` (with sibling-tab/version deduplication) -> `Timer` jittered trigger -> authenticated `POST /api/ui-event`.
 
 ---
 
@@ -47,7 +47,7 @@ USIM separates refresh triggers from UI rendering across 5 backwards-compatible 
   - `protected function relatedCrudTopics(): array` — returns related `crud.*` / service topics (auto-populated for `#[BelongsTo]` by `CrudStubRenderer`).
   - `protected function subscribedTopics(): array` — combines `[$this->crudMutationTopic(), ...$this->relatedCrudTopics()]`.
   - `protected function notifyCrudMutation(string $operation, int|string|null $id, ?object $dto = null): void` — called automatically in `persistDetailDto()` and `onConfirmDelete()`.
-  - `public function onRefresh(array $params = []): void` & `public function onUnitChanged(array $params = []): void` — calls `refreshView(manual: ($params['source'] ?? null) === 'manual')`.
+  - `public function onRefresh(array $params = []): void` & `public function onUnitChanged(array $params = []): void` — treats `isset($params['timer_name'])` or `$params['source'] ∈ ['timer', 'push', 'event', 'focus']` as automatic refreshes, delegating to `refreshView(forceHydrateDetail: ! $isAutomatic, notifyOnManual: ! $isAutomatic)`.
 - **Dirty-form protection rule:** During non-manual (`! $manual`) refreshes when `$this->state_detail_mode === 'editing'`, `refreshActiveDetail()` **MUST NOT** overwrite form inputs; it emits a `warning` toast notifying the user of external changes instead.
 
 ### `Idei\Usim\Components\Timer` & Declarative `refresh:` YAML
@@ -79,15 +79,17 @@ USIM separates refresh triggers from UI rendering across 5 backwards-compatible 
 
 - **Reserved Meta-Key `broadcast_topics`:**
   - Included in `SPECIAL_UI_KEYS` in `packages/idei/usim/resources/assets/js/ui-renderer.js` and `RESERVED_KEYS` in `tests/Support/UiMemoryRenderer.php` (+ `.stub`). Never treat `broadcast_topics` as a component delta.
-- **`window.USIM_PUSH`:**
-  - `subscribe(topic, callback): () => void` — attaches Echo channel if `window.Echo` exists; cleans up via `Echo.leave()` when the last listener unsubscribes.
-  - `publishLocal(topic, payload)` — broadcasts to sibling tabs via `BroadcastChannel('usim:topics')`.
-  - `syncEchoChannels()` — attaches Echo channels for already-subscribed listeners (called automatically after `usim-echo.js` instantiates `window.Echo`).
+- **`window.USIM_PUSH` & `window.getUsimSocketHeaders()`:**
+  - `subscribe(topic, callback): () => void` — attaches the topic on the active remote transport (defaulting to the Echo transport registered by `usim-echo.js`, or an automatic `window.Echo` fallback) and detaches it when the last listener unsubscribes.
+  - `publishLocal(topic, payload)` — broadcasts to sibling tabs via `BroadcastChannel('usim:topics')`; `USIM_PUSH` deduplicates immediate remote pushes following a local `BroadcastChannel` delivery (350ms window) and repeated remote `(topic, version)` pairs (2000ms window).
+  - `setRemoteTransport({ subscribe, unsubscribe, getSocketId? })` / `clearRemoteTransport()` — decouples `ui-renderer.js` from Echo so alternative push transports (e.g., Mercure/SSE, Centrifugo) can be plugged in without touching screens or YAML.
+  - `getSocketId()` / `window.getUsimSocketHeaders()` — returns `{ 'X-Socket-ID': socketId }` attached to `POST /api/ui-event` requests in `ui-renderer.js` and `components/shared/ui-event.js`.
+  - `syncEchoChannels()` — backwards-compatible helper that re-attaches subscribed topics to the active remote transport.
 - **Conditional Echo Assets in `packages/idei/usim/resources/views/app.blade.php`:**
   - Always injects `window.USIM_BROADCAST_CONFIG = @json(\Idei\Usim\Support\UsimBroadcastClientConfig::resolve());`.
   - Loads `vendor/idei/usim/js/vendor/pusher.min.js`, `vendor/idei/usim/js/vendor/echo.iife.js`, and `vendor/idei/usim/js/usim-echo.js` **only** when `$usimBroadcastConfig['enabled'] === true`.
 - **`Timer` JS runtime (`components/timer/index.js`):**
-  - Uses non-overlapping chained `setTimeout`, `inFlight` guard, `document.hidden` pause, exponential backoff capped at `60000`ms, `window.online` recovery, `window.focus` cooldown (`on_focus`), `window.USIM_PUSH.subscribe()` with jitter on remote pushes, and full listener teardown in `destroy()`.
+  - Uses non-overlapping chained `setTimeout`, `inFlight` guard with `pendingTriggerParams` coalescing (so concurrent `push`/`focus` signals during an in-flight request run one trailing refresh instead of being dropped), `document.hidden` pause, exponential backoff capped at `60000`ms, `window.online` recovery, `window.focus` cooldown (`on_focus`), `window.USIM_PUSH.subscribe()` with jitter on remote pushes, and full listener teardown in `destroy()`.
 
 ---
 
@@ -115,3 +117,4 @@ USIM separates refresh triggers from UI rendering across 5 backwards-compatible 
 4. **Keep `refresh.interval` in milliseconds** in `.layout.yaml`, and `--poll=` in **seconds** on CLI.
 5. **Preserve published assets:** after editing anything in `packages/idei/usim/resources/assets/`, always sync `public/vendor/idei/usim/` (`php artisan vendor:publish --tag=usim-assets --force`).
 6. **Use icon `'refresh'`** (not `'refresh-cw'`) for manual refresh buttons.
+7. **Always evaluate `hasDataChanged($fingerprint)` before `! $force`:** write `$changed = $this->hasDataChanged($fingerprint); if (! $force && ! $changed) { return; }` so forced renders also persist the fingerprint.

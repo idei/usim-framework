@@ -42,6 +42,9 @@
         const usimClientId = typeof global.getUsimClientId === 'function'
             ? global.getUsimClientId()
             : (typeof getUsimClientId === 'function' ? getUsimClientId() : '');
+        const socketHeaders = typeof global.getUsimSocketHeaders === 'function'
+            ? global.getUsimSocketHeaders()
+            : {};
 
         const response = await fetch(buildUiEventUrl(), {
             method: 'POST',
@@ -51,6 +54,7 @@
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-USIM-Storage': usimStorage,
                 ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                ...socketHeaders,
                 ...csrfHeaders,
             },
             credentials,

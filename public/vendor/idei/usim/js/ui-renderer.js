@@ -46,8 +46,14 @@ window.getUsimClientId = getUsimClientId;
         return;
     }
 
+    const LOCAL_REMOTE_DEDUP_MS = 350;
+    const REMOTE_VERSION_DEDUP_MS = 2000;
+
     const subscribers = new Map();
-    const echoChannels = new Map();
+    const attachedRemoteTopics = new Set();
+    const recentLocalBroadcasts = new Map();
+    const recentRemoteVersions = new Map();
+    let remoteTransport = null;
     let broadcastChannel = null;
 
     function normalizeTopic(topic) {
@@ -61,22 +67,76 @@ window.getUsimClientId = getUsimClientId;
             .replace(/^_+|_+$/g, '') || 'default';
     }
 
-    function resolveBroadcastChannelName(topic) {
-        const cfg = (window.USIM_BROADCAST_CONFIG && typeof window.USIM_BROADCAST_CONFIG === 'object')
-            ? window.USIM_BROADCAST_CONFIG
-            : {};
-        const rawPrefix = typeof cfg.channel_prefix === 'string' && cfg.channel_prefix.trim()
-            ? cfg.channel_prefix.trim().replace(/^\.+|\.+$/g, '')
-            : 'usim.topics';
-        return `${rawPrefix}.${sanitizeChannelTopic(topic)}`;
-    }
+    function resolveFallbackEchoTransport() {
+        if (!window.Echo || (typeof window.Echo.private !== 'function' && typeof window.Echo.channel !== 'function')) {
+            return null;
+        }
 
-    function resolveBroadcastChannelType() {
-        const cfg = (window.USIM_BROADCAST_CONFIG && typeof window.USIM_BROADCAST_CONFIG === 'object')
-            ? window.USIM_BROADCAST_CONFIG
-            : {};
-        const type = typeof cfg.channel_type === 'string' ? cfg.channel_type.trim().toLowerCase() : 'private';
-        return type === 'public' ? 'public' : 'private';
+        const channels = new Map();
+
+        return {
+            name: 'echo-fallback',
+
+            getSocketId() {
+                try {
+                    if (window.Echo && typeof window.Echo.socketId === 'function') {
+                        const id = window.Echo.socketId();
+                        return typeof id === 'string' && id.trim() !== '' ? id.trim() : null;
+                    }
+                } catch (_err) {
+                    // Ignore socketId errors
+                }
+                return null;
+            },
+
+            subscribe(topic, onRemoteEvent) {
+                const key = normalizeTopic(topic);
+                if (!key || channels.has(key) || !window.Echo) {
+                    return false;
+                }
+
+                const cfg = (window.USIM_BROADCAST_CONFIG && typeof window.USIM_BROADCAST_CONFIG === 'object')
+                    ? window.USIM_BROADCAST_CONFIG
+                    : {};
+                const rawPrefix = typeof cfg.channel_prefix === 'string' && cfg.channel_prefix.trim()
+                    ? cfg.channel_prefix.trim().replace(/^\.+|\.+$/g, '')
+                    : 'usim.topics';
+                const channelName = `${rawPrefix}.${sanitizeChannelTopic(key)}`;
+                const type = typeof cfg.channel_type === 'string' ? cfg.channel_type.trim().toLowerCase() : 'private';
+
+                try {
+                    const channel = type === 'public' && typeof window.Echo.channel === 'function'
+                        ? window.Echo.channel(channelName)
+                        : (typeof window.Echo.private === 'function' ? window.Echo.private(channelName) : null);
+
+                    if (channel && typeof channel.listen === 'function') {
+                        channel.listen('.usim.topic.changed', (event) => {
+                            const eventPayload = (event && typeof event === 'object') ? event : {};
+                            onRemoteEvent(eventPayload);
+                        });
+                        channels.set(key, channelName);
+                        return true;
+                    }
+                } catch (_err) {
+                    // Ignore Echo attachment errors when broadcasting is unconfigured
+                }
+
+                return false;
+            },
+
+            unsubscribe(topic) {
+                const key = normalizeTopic(topic);
+                const channelName = channels.get(key);
+                if (channelName && window.Echo && typeof window.Echo.leave === 'function') {
+                    try {
+                        window.Echo.leave(channelName);
+                    } catch (_err) {
+                        // Ignore leave errors
+                    }
+                }
+                channels.delete(key);
+            },
+        };
     }
 
     function emit(topic, payload = {}) {
@@ -97,6 +157,34 @@ window.getUsimClientId = getUsimClientId;
         }
     }
 
+    function shouldSuppressRemoteDuplicate(topic, eventPayload) {
+        const now = Date.now();
+
+        const lastLocal = recentLocalBroadcasts.get(topic);
+        if (typeof lastLocal === 'number' && (now - lastLocal) <= LOCAL_REMOTE_DEDUP_MS) {
+            return true;
+        }
+
+        const rawVersion = eventPayload && typeof eventPayload === 'object' ? eventPayload.version : null;
+        if (typeof rawVersion === 'string' && rawVersion.trim() !== '') {
+            const versionKey = `${topic}::${rawVersion.trim()}`;
+            const seenAt = recentRemoteVersions.get(versionKey);
+            if (typeof seenAt === 'number' && (now - seenAt) <= REMOTE_VERSION_DEDUP_MS) {
+                return true;
+            }
+            recentRemoteVersions.set(versionKey, now);
+            if (recentRemoteVersions.size > 100) {
+                for (const [k, ts] of recentRemoteVersions.entries()) {
+                    if ((now - ts) > REMOTE_VERSION_DEDUP_MS) {
+                        recentRemoteVersions.delete(k);
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     if (typeof BroadcastChannel !== 'undefined') {
         try {
             broadcastChannel = new BroadcastChannel('usim:topics');
@@ -109,6 +197,7 @@ window.getUsimClientId = getUsimClientId;
                 if (!topic) {
                     return;
                 }
+                recentLocalBroadcasts.set(topic, Date.now());
                 const payload = (data.payload && typeof data.payload === 'object') ? data.payload : {};
                 emit(topic, { ...payload, source: 'push', remote: false });
             });
@@ -117,47 +206,67 @@ window.getUsimClientId = getUsimClientId;
         }
     }
 
-    function attachEchoChannel(topic) {
+    function attachRemoteTopic(topic) {
         const key = normalizeTopic(topic);
-        if (!key || echoChannels.has(key) || !window.Echo) {
+        if (!key || attachedRemoteTopics.has(key)) {
             return;
         }
 
-        const channelName = resolveBroadcastChannelName(key);
-        const channelType = resolveBroadcastChannelType();
+        if (!remoteTransport) {
+            const fallback = resolveFallbackEchoTransport();
+            if (fallback) {
+                remoteTransport = fallback;
+            }
+        }
+
+        if (!remoteTransport || typeof remoteTransport.subscribe !== 'function') {
+            return;
+        }
 
         try {
-            const channel = channelType === 'public' && typeof window.Echo.channel === 'function'
-                ? window.Echo.channel(channelName)
-                : (typeof window.Echo.private === 'function' ? window.Echo.private(channelName) : null);
+            const attached = remoteTransport.subscribe(key, (eventPayload = {}) => {
+                if (shouldSuppressRemoteDuplicate(key, eventPayload)) {
+                    return;
+                }
+                emit(key, { ...eventPayload, source: 'push', remote: true });
+            });
 
-            if (channel && typeof channel.listen === 'function') {
-                channel.listen('.usim.topic.changed', (event) => {
-                    const eventPayload = (event && typeof event === 'object') ? event : {};
-                    emit(key, { ...eventPayload, source: 'push', remote: true });
-                });
-                echoChannels.set(key, channelName);
+            if (attached !== false) {
+                attachedRemoteTopics.add(key);
             }
         } catch (_err) {
-            // Ignore Echo attachment errors when broadcasting is unconfigured
+            // Ignore remote transport attachment errors
         }
     }
 
-    function detachEchoChannelIfUnused(topic) {
+    function detachRemoteTopicIfUnused(topic) {
         const key = normalizeTopic(topic);
         const listeners = subscribers.get(key);
         if (listeners && listeners.size > 0) {
             return;
         }
-        const channelName = echoChannels.get(key);
-        if (channelName && window.Echo && typeof window.Echo.leave === 'function') {
+
+        if (attachedRemoteTopics.has(key) && remoteTransport && typeof remoteTransport.unsubscribe === 'function') {
             try {
-                window.Echo.leave(channelName);
+                remoteTransport.unsubscribe(key);
             } catch (_err) {
-                // Ignore leave errors
+                // Ignore transport unsubscribe errors
             }
         }
-        echoChannels.delete(key);
+        attachedRemoteTopics.delete(key);
+    }
+
+    function detachAllRemoteTopics() {
+        if (remoteTransport && typeof remoteTransport.unsubscribe === 'function') {
+            for (const key of Array.from(attachedRemoteTopics)) {
+                try {
+                    remoteTransport.unsubscribe(key);
+                } catch (_err) {
+                    // Ignore transport unsubscribe errors
+                }
+            }
+        }
+        attachedRemoteTopics.clear();
     }
 
     window.USIM_PUSH = {
@@ -173,7 +282,7 @@ window.getUsimClientId = getUsimClientId;
                 subscribers.set(key, listeners);
             }
             listeners.add(callback);
-            attachEchoChannel(key);
+            attachRemoteTopic(key);
 
             return () => {
                 const current = subscribers.get(key);
@@ -183,7 +292,7 @@ window.getUsimClientId = getUsimClientId;
                         subscribers.delete(key);
                     }
                 }
-                detachEchoChannelIfUnused(key);
+                detachRemoteTopicIfUnused(key);
             };
         },
 
@@ -199,15 +308,79 @@ window.getUsimClientId = getUsimClientId;
             }
         },
 
+        setRemoteTransport(transport) {
+            detachAllRemoteTopics();
+            remoteTransport = (transport && typeof transport === 'object' && typeof transport.subscribe === 'function')
+                ? transport
+                : null;
+
+            if (remoteTransport) {
+                for (const key of subscribers.keys()) {
+                    attachRemoteTopic(key);
+                }
+            }
+        },
+
+        clearRemoteTransport() {
+            detachAllRemoteTopics();
+            remoteTransport = null;
+        },
+
+        getSocketId() {
+            if (remoteTransport && typeof remoteTransport.getSocketId === 'function') {
+                try {
+                    const id = remoteTransport.getSocketId();
+                    if (typeof id === 'string' && id.trim() !== '') {
+                        return id.trim();
+                    }
+                } catch (_err) {
+                    // Ignore transport socketId errors
+                }
+            }
+
+            if (window.Echo && typeof window.Echo.socketId === 'function') {
+                try {
+                    const id = window.Echo.socketId();
+                    if (typeof id === 'string' && id.trim() !== '') {
+                        return id.trim();
+                    }
+                } catch (_err) {
+                    // Ignore Echo socketId errors
+                }
+            }
+
+            return null;
+        },
+
         syncEchoChannels() {
             for (const key of subscribers.keys()) {
-                attachEchoChannel(key);
+                attachRemoteTopic(key);
             }
         },
 
         emit,
     };
+
+    if (window.__USIM_PENDING_PUSH_TRANSPORT) {
+        window.USIM_PUSH.setRemoteTransport(window.__USIM_PENDING_PUSH_TRANSPORT);
+        delete window.__USIM_PENDING_PUSH_TRANSPORT;
+    }
 })();
+
+function getUsimSocketHeaders() {
+    if (typeof window === 'undefined') {
+        return {};
+    }
+
+    const socketId = (window.USIM_PUSH && typeof window.USIM_PUSH.getSocketId === 'function')
+        ? window.USIM_PUSH.getSocketId()
+        : ((window.Echo && typeof window.Echo.socketId === 'function') ? window.Echo.socketId() : null);
+
+    return (typeof socketId === 'string' && socketId.trim() !== '')
+        ? { 'X-Socket-ID': socketId.trim() }
+        : {};
+}
+window.getUsimSocketHeaders = getUsimSocketHeaders;
 
 function detectUsimStorageKeyFromSessionStorage() {
     try {
@@ -1030,6 +1203,7 @@ class UIComponent {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-USIM-Storage': usimStorage,
                     ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                    ...getUsimSocketHeaders(),
                     ...csrfHeaders,
                 },
                 credentials: 'same-origin',
@@ -2572,6 +2746,7 @@ class UIRenderer {
                                     'X-Requested-With': 'XMLHttpRequest',
                                     'X-USIM-Storage': usimStorage,
                                     ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                                    ...getUsimSocketHeaders(),
                                     ...csrfHeaders,
                                 },
                                 credentials: 'same-origin',
@@ -3995,6 +4170,7 @@ async function executeTimeoutAction(action, callerServiceId) {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-USIM-Storage': usimStorage,
                     ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                    ...getUsimSocketHeaders(),
                     ...csrfHeaders,
                 },
                 credentials: 'same-origin',

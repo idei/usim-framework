@@ -12,6 +12,7 @@ class TimerComponent extends UIComponent {
         this.inFlight = false;
         this.destroyed = false;
         this.lastTriggeredAt = 0;
+        this.pendingTriggerParams = null;
         this._onVisibilityChange = null;
         this._onWindowFocus = null;
         this._onOnline = null;
@@ -231,6 +232,7 @@ class TimerComponent extends UIComponent {
     startTimer() {
         this.clearTimer();
         this.unregisterLifecycleListeners();
+        this.pendingTriggerParams = null;
 
         if (this.destroyed || !this.isEnabled()) {
             return;
@@ -263,7 +265,14 @@ class TimerComponent extends UIComponent {
     }
 
     async triggerAction(extraParams = {}) {
-        if (this.destroyed || this.inFlight || !this.isEnabled()) {
+        if (this.destroyed || !this.isEnabled()) {
+            return;
+        }
+
+        if (this.inFlight) {
+            if (extraParams && typeof extraParams === 'object' && (extraParams.source === 'push' || extraParams.source === 'focus')) {
+                this.pendingTriggerParams = { ...extraParams };
+            }
             return;
         }
 
@@ -296,6 +305,15 @@ class TimerComponent extends UIComponent {
         } finally {
             this.inFlight = false;
 
+            if (!this.destroyed && this.isEnabled() && this.pendingTriggerParams !== null) {
+                const queuedParams = this.pendingTriggerParams;
+                this.pendingTriggerParams = null;
+                if (queuedParams.source === 'push' || !(this.isTabHidden() && this.shouldPauseWhenHidden())) {
+                    this.triggerAction(queuedParams);
+                    return;
+                }
+            }
+
             if (!this.destroyed && this.hasSchedule() && this.config.repeat && this.isEnabled()) {
                 if (!(this.isTabHidden() && this.shouldPauseWhenHidden())) {
                     const baseInterval = this.getInterval();
@@ -310,6 +328,7 @@ class TimerComponent extends UIComponent {
 
     destroy() {
         this.destroyed = true;
+        this.pendingTriggerParams = null;
         this.clearTimer();
         this.unregisterLifecycleListeners();
     }
