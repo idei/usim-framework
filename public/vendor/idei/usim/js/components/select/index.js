@@ -67,15 +67,16 @@ class UsimSelectComponent extends UIComponent {
             this._applyErrorState(initialError);
         }
 
-        if (this.config.on_change) {
-            select.addEventListener('change', () => {
-                let value = select.value;
-                if (select.multiple) {
-                    value = Array.from(select.selectedOptions).map(opt => opt.value);
-                }
+        select.addEventListener('change', () => {
+            const value = select.multiple
+                ? Array.from(select.selectedOptions).map(opt => opt.value)
+                : select.value;
+            this.config.value = value;
+
+            if (this.config.on_change) {
                 this.handleChange(this.config.on_change, value);
-            });
-        }
+            }
+        });
 
         this.applyCommonAttributes(group);
 
@@ -183,7 +184,18 @@ class UsimSelectComponent extends UIComponent {
     update(changes) {
         if (!changes || typeof changes !== 'object') return;
 
+        const currentDomValue = this.selectElement
+            ? (this.selectElement.multiple
+                ? Array.from(this.selectElement.selectedOptions).map(opt => opt.value)
+                : this.selectElement.value)
+            : undefined;
+
         Object.assign(this.config, changes);
+
+        // Preserve current DOM selection when options refresh without an explicit value diff
+        if (changes.options !== undefined && changes.value === undefined && currentDomValue !== undefined) {
+            this.config.value = currentDomValue;
+        }
 
         if (changes.label !== undefined && this.groupElement) {
             let label = this.groupElement.querySelector('label');
@@ -204,6 +216,32 @@ class UsimSelectComponent extends UIComponent {
 
         if (changes.multiple !== undefined && this.selectElement) {
             this.selectElement.multiple = Boolean(changes.multiple);
+            if (this.config.multiple && changes.options === undefined) {
+                const placeholderEl = this.selectElement.querySelector('option[disabled][value=""]');
+                if (placeholderEl) {
+                    placeholderEl.remove();
+                }
+            }
+        }
+
+        if (changes.placeholder !== undefined && changes.options === undefined && this.selectElement && !this.config.multiple) {
+            const placeholderEl = this.selectElement.querySelector('option[disabled][value=""]');
+            if (changes.placeholder) {
+                if (placeholderEl) {
+                    placeholderEl.textContent = String(changes.placeholder);
+                } else {
+                    const newPlaceholder = document.createElement('option');
+                    newPlaceholder.value = '';
+                    newPlaceholder.textContent = String(changes.placeholder);
+                    newPlaceholder.disabled = true;
+                    if (!this.selectElement.value) {
+                        newPlaceholder.selected = true;
+                    }
+                    this.selectElement.insertBefore(newPlaceholder, this.selectElement.firstChild);
+                }
+            } else if (placeholderEl) {
+                placeholderEl.remove();
+            }
         }
 
         if (changes.options !== undefined) {
@@ -211,12 +249,23 @@ class UsimSelectComponent extends UIComponent {
         }
 
         if (changes.value !== undefined && this.selectElement) {
-            if (this.config.multiple && Array.isArray(changes.value)) {
+            if (this.config.multiple) {
+                const selectedValues = Array.isArray(changes.value)
+                    ? changes.value.map(v => String(v))
+                    : (changes.value !== null && changes.value !== undefined && changes.value !== '' ? [String(changes.value)] : []);
                 Array.from(this.selectElement.options).forEach(opt => {
-                    opt.selected = changes.value.some(v => String(v) === String(opt.value));
+                    opt.selected = selectedValues.includes(String(opt.value));
                 });
             } else {
-                this.selectElement.value = changes.value ?? '';
+                const nextValue = changes.value ?? '';
+                const normalizedValue = String(nextValue);
+                this.selectElement.value = normalizedValue;
+                if (normalizedValue === '') {
+                    const placeholderEl = this.selectElement.querySelector('option[disabled][value=""]');
+                    if (placeholderEl && this.selectElement.value !== '') {
+                        placeholderEl.selected = true;
+                    }
+                }
             }
         }
 

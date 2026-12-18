@@ -113,6 +113,10 @@ class Select extends UIComponent
      */
     public function options(array $options): self
     {
+        if (($this->config['options'] ?? null) === $options) {
+            return $this;
+        }
+
         return $this->setConfig('options', $options);
     }
 

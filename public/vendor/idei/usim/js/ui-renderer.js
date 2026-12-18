@@ -3156,10 +3156,14 @@ class UIRenderer {
                 }
             }
 
-            // Options (selects)
-            if (changes.options !== undefined) {
+            // Options (selects fallback when component does not define update())
+            if (changes.options !== undefined && !handledByComponentUpdate) {
                 const select = element.querySelector('select') || (element.tagName === 'SELECT' ? element : null);
                 if (select) {
+                    const previousValue = select.multiple
+                        ? Array.from(select.selectedOptions).map(opt => opt.value)
+                        : select.value;
+
                     // Clear existing options (except placeholder if exists)
                     const placeholder = select.querySelector('option[disabled][value=""]');
                     select.innerHTML = '';
@@ -3174,37 +3178,69 @@ class UIRenderer {
                         // Array format: [{value, label}]
                         changes.options.forEach(opt => {
                             const option = document.createElement('option');
-                            option.value = opt.value;
-                            option.textContent = opt.label;
+                            if (typeof opt === 'object' && opt !== null) {
+                                option.value = opt.value !== undefined ? String(opt.value) : '';
+                                option.textContent = opt.label !== undefined
+                                    ? String(opt.label)
+                                    : (opt.name !== undefined ? String(opt.name) : option.value);
+                                if (opt.disabled) option.disabled = true;
+                            } else {
+                                option.value = String(opt);
+                                option.textContent = String(opt);
+                            }
                             select.appendChild(option);
                         });
-                    } else {
+                    } else if (changes.options && typeof changes.options === 'object') {
                         // Object format: {value: label}
                         for (const [value, label] of Object.entries(changes.options)) {
                             const option = document.createElement('option');
                             option.value = value;
-                            option.textContent = label;
+                            option.textContent = String(label);
                             select.appendChild(option);
                         }
+                    }
+
+                    const targetValue = changes.value !== undefined ? changes.value : previousValue;
+                    if (select.multiple) {
+                        const selectedValues = Array.isArray(targetValue)
+                            ? targetValue.map(v => String(v))
+                            : (targetValue !== undefined && targetValue !== null && targetValue !== '' ? [String(targetValue)] : []);
+                        Array.from(select.options).forEach(opt => {
+                            opt.selected = selectedValues.includes(String(opt.value));
+                        });
+                    } else if (targetValue !== undefined && targetValue !== null) {
+                        const normalizedTarget = String(targetValue);
+                        select.value = normalizedTarget;
+                        if (normalizedTarget === '' && placeholder && select.value !== '') {
+                            placeholder.selected = true;
+                        }
+                    } else if (placeholder) {
+                        placeholder.selected = true;
                     }
                 }
             }
 
-            // Placeholder (selects)
-            if (changes.placeholder !== undefined) {
+            // Placeholder (selects fallback when component does not define update())
+            if (changes.placeholder !== undefined && !handledByComponentUpdate) {
                 const select = element.querySelector('select') || (element.tagName === 'SELECT' ? element : null);
                 if (select) {
                     let placeholder = select.querySelector('option[disabled][value=""]');
-                    if (placeholder) {
-                        placeholder.textContent = changes.placeholder;
-                    } else {
-                        // Create placeholder if it doesn't exist
-                        placeholder = document.createElement('option');
-                        placeholder.value = '';
-                        placeholder.textContent = changes.placeholder;
-                        placeholder.disabled = true;
-                        placeholder.selected = true;
-                        select.insertBefore(placeholder, select.firstChild);
+                    if (changes.placeholder) {
+                        if (placeholder) {
+                            placeholder.textContent = String(changes.placeholder);
+                        } else {
+                            // Create placeholder if it doesn't exist
+                            placeholder = document.createElement('option');
+                            placeholder.value = '';
+                            placeholder.textContent = String(changes.placeholder);
+                            placeholder.disabled = true;
+                            if (!select.value) {
+                                placeholder.selected = true;
+                            }
+                            select.insertBefore(placeholder, select.firstChild);
+                        }
+                    } else if (placeholder) {
+                        placeholder.remove();
                     }
                 }
             }

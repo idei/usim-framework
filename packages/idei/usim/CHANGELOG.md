@@ -6,6 +6,12 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v3.8.2)
+- **Select Value Reset on Incremental `options` Diffs (`ui-renderer.js`, `components/select/index.js`, `Select`)**:
+  - Guarded the legacy `changes.options` and `changes.placeholder` fallback blocks in `UIRenderer.updateComponent()` with `!handledByComponentUpdate` so they no longer overwrite `UsimSelectComponent.update()`, and preserved `changes.value` / current DOM selection in the legacy fallback when no modular `update()` handler is registered.
+  - Updated `UsimSelectComponent` to keep `this.config.value` synchronized with DOM `change` events, preserve the current DOM selection when `options` refresh without an explicit `value` diff (e.g., `on_focus` refresh), sync `placeholder` updates without requiring an `options` payload, and cleanly reset/select placeholders or multiple selections.
+  - Made `Select::options()` idempotent when the new options array is strictly identical to `$this->config['options']`, avoiding redundant `options` diffs on `item_selected` and `on_focus` refreshes in Master-Detail screens.
+
 ### Changed (v3.8.1)
 - **Pluggable Remote Push Transport (`ui-renderer.js`, `usim-echo.js`, `shared/ui-event.js`)**:
   - Decoupled `window.USIM_PUSH` from direct `window.Echo` coupling by introducing `setRemoteTransport()`, `clearRemoteTransport()`, and `getSocketId()` (retaining `syncEchoChannels()` and automatic Echo fallback for backwards compatibility), with `usim-echo.js` registering the default Echo transport regardless of script load order.
