@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Persistence\Support;
 
 use Idei\Usim\Persistence\Eloquent\EloquentDeviceRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentJobRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
@@ -33,6 +34,7 @@ final class PackageMigrationPathResolver
         $rolesEloquent = self::isEloquent($repositoriesConfig['roles'] ?? 'eloquent', EloquentRoleRepository::class);
         $usersEloquent = self::isEloquent($repositoriesConfig['users'] ?? 'eloquent', EloquentUserRepository::class);
         $devicesEloquent = self::isEloquent($repositoriesConfig['devices'] ?? 'eloquent', EloquentDeviceRepository::class);
+        $jobsEloquent = self::isEloquent(self::resolveJobsDriver($repositoriesConfig), EloquentJobRepository::class);
 
         $anyDomainEloquent = $languagesEloquent
             || $translationsEloquent
@@ -40,7 +42,8 @@ final class PackageMigrationPathResolver
             || $permissionsEloquent
             || $rolesEloquent
             || $usersEloquent
-            || $devicesEloquent;
+            || $devicesEloquent
+            || $jobsEloquent;
 
         if ($includeCore && $anyDomainEloquent) {
             $paths[] = $root.'/core';
@@ -70,7 +73,61 @@ final class PackageMigrationPathResolver
             $paths[] = $root.'/devices';
         }
 
+        if ($jobsEloquent) {
+            $paths[] = $root.'/jobs';
+        }
+
         return array_values(array_filter($paths, 'is_dir'));
+    }
+
+    /**
+     * Resolve the effective `jobs` repository driver while staying backwards-compatible
+     * with partial 7-key repository arrays that omit `'jobs'`.
+     *
+     * @param  array<string, mixed>  $repositoriesConfig
+     */
+    public static function resolveJobsDriver(array $repositoriesConfig): mixed
+    {
+        if (array_key_exists('jobs', $repositoriesConfig)) {
+            return $repositoriesConfig['jobs'];
+        }
+
+        if ($repositoriesConfig === []) {
+            return 'eloquent';
+        }
+
+        $knownKeys = ['languages', 'translations', 'units', 'permissions', 'roles', 'users', 'devices'];
+        $provided = [];
+        foreach ($knownKeys as $key) {
+            if (array_key_exists($key, $repositoriesConfig)) {
+                $provided[] = $repositoriesConfig[$key];
+            }
+        }
+
+        if ($provided === []) {
+            return 'eloquent';
+        }
+
+        $allEloquent = true;
+        $allFile = true;
+        foreach ($provided as $driver) {
+            if (! self::isEloquentDriver($driver)) {
+                $allEloquent = false;
+            }
+            if (! is_string($driver) || ! in_array($driver, ['file', 'php'], true)) {
+                $allFile = false;
+            }
+        }
+
+        if ($allEloquent) {
+            return 'eloquent';
+        }
+
+        if ($allFile) {
+            return 'file';
+        }
+
+        return 'memory';
     }
 
     /**
@@ -101,6 +158,7 @@ final class PackageMigrationPathResolver
             EloquentRoleRepository::class,
             EloquentUserRepository::class,
             EloquentDeviceRepository::class,
+            EloquentJobRepository::class,
         ], true);
     }
 

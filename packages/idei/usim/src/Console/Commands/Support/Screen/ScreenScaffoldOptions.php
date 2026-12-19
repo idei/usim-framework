@@ -27,6 +27,7 @@ readonly class ScreenScaffoldOptions
         public ?string $pollOption = null,
         public bool $onFocus = false,
         public ?string $topicsOption = null,
+        public bool $jobs = false,
     ) {}
 
     /**

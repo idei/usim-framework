@@ -29,6 +29,7 @@ final class ScaffoldCommandLineBuilder
                 'imperative' => $options->imperative,
                 'refresh' => $options->refresh && $options->pollOption === null && ! $options->onFocus && ($options->topicsOption === null || trim($options->topicsOption) === ''),
                 'on-focus' => $options->onFocus,
+                'jobs' => $options->jobs,
                 'request' => $options->withRequest,
                 'i18n' => $options->i18n,
                 'test' => $options->withTest,
@@ -62,9 +63,40 @@ final class ScaffoldCommandLineBuilder
                 'no-i18n' => ! $spec->i18n,
                 'no-test' => ! $spec->withTest,
                 'no-refresh-button' => ! $spec->withRefreshButton,
+                'jobs' => $spec->withJobs,
                 'package-stubs' => $spec->packageStubs,
                 'discover' => $spec->runDiscover,
                 'force' => $spec->force,
+                'no-interaction' => true,
+            ],
+        );
+    }
+
+    public function forJobs(
+        ?string $screen = null,
+        ?string $job = null,
+        ?string $subject = null,
+        bool $ai = false,
+        ?string $poll = null,
+        bool $withTest = false,
+        bool $packageStubs = false,
+        bool $runDiscover = false,
+        bool $force = false,
+    ): string {
+        return $this->build(
+            commandName: 'usim:jobs',
+            argument: $screen,
+            options: [
+                'job' => $job,
+                'subject' => $subject,
+                'poll' => $poll,
+            ],
+            flags: [
+                'ai' => $ai,
+                'test' => $withTest,
+                'package-stubs' => $packageStubs,
+                'discover' => $runDiscover,
+                'force' => $force,
                 'no-interaction' => true,
             ],
         );

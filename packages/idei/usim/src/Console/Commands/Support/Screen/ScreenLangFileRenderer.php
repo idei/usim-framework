@@ -33,7 +33,7 @@ class ScreenLangFileRenderer
     /**
      * @param  list<string>  $slotNames
      */
-    public function render(string $locale, string $humanName, string $type, array $slotNames, bool $refresh = false): string
+    public function render(string $locale, string $humanName, string $type, array $slotNames, bool $refresh = false, bool $jobs = false): string
     {
         $isEs = str_starts_with(strtolower($locale), 'es');
         $preset = $this->presets->get($type);
@@ -59,6 +59,16 @@ class ScreenLangFileRenderer
         if ($refresh) {
             $actions['refresh'] = $isEs ? 'Actualizar' : 'Refresh';
             $messages['refreshed'] = $isEs ? 'Información actualizada.' : 'Data refreshed.';
+        }
+
+        if ($jobs) {
+            $labels['job_status'] = $isEs ? 'Sin tareas activas' : 'Idle';
+            $actions['run_job'] = $isEs ? 'Ejecutar tarea asíncrona' : 'Run async task';
+            $extraSections['checkboxes'] = [
+                ...($extraSections['checkboxes'] ?? []),
+                'notify_job_email' => $isEs ? 'Notificarme por email al finalizar' : 'Notify me by email when finished',
+            ];
+            $messages['job_dispatched'] = $isEs ? 'Tarea en segundo plano encolada.' : 'Background task queued.';
         }
 
         $extraSections['messages'] = $messages;

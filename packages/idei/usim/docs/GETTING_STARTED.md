@@ -75,7 +75,7 @@ Todas las pantallas administrativas del framework se sirven **nativamente desde 
 
 ## 4. Arquitectura Hexagonal: Drivers `eloquent`, `file`, `memory` o Propios
 
-USIM desacopla sus 7 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
+USIM desacopla sus 8 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
 
 | Dominio | Puerto (`Idei\Usim\Contracts\Repositories\*`) | Variable `.env` | Drivers incluidos |
 |---|---|---|---|
@@ -86,6 +86,7 @@ USIM desacopla sus 7 agregados internos detrás de contratos puros en `Idei\Usim
 | Roles | `RoleRepositoryInterface` | `USIM_ROLES_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Usuarios | `UserRepositoryInterface` | `USIM_USERS_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Dispositivos | `DeviceRepositoryInterface` | `USIM_DEVICES_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Jobs asíncronos | `JobRepositoryInterface` | `USIM_JOBS_REPOSITORY` | `eloquent`, `file`, `memory` |
 
 ### Instalar o ejecutar USIM sin base de datos SQL (o en modo híbrido)
 
@@ -100,6 +101,7 @@ USIM_PERMISSIONS_REPOSITORY=file
 USIM_ROLES_REPOSITORY=file
 USIM_USERS_REPOSITORY=file
 USIM_DEVICES_REPOSITORY=file
+USIM_JOBS_REPOSITORY=file
 ```
 
 O bien un **modo híbrido** muy habitual (usuarios y roles en SQL, traducciones e idiomas versionados en Git como archivos PHP/JSON):
@@ -156,6 +158,12 @@ php artisan usim:crud Catalog/ProductManager \
 # C) Módulo Master-Detail CRUD conectado a un modelo Eloquent existente (con polling opcional cada 15s)
 php artisan usim:crud --model=Product --poll=15 --discover
 
+# C2) Jobs asíncronos con estado inline (CRUD, Chatbot IA, tareas Laravel 13 AI) y email opt-in
+php artisan usim:crud Editorial/BlogManager --model=Blog --list=table --jobs --discover
+php artisan usim:screen Support/AiChat --jobs --i18n --test --discover
+php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test
+php artisan usim:jobs --undo
+
 # D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
 php artisan usim:screen --help
 php artisan usim:screen --show-command --dry-run
@@ -183,6 +191,7 @@ php artisan usim:sync
 
 - **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).
 - **[LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md)** — Actualización en vivo de pantallas (`--refresh`, `--poll`, `--on-focus`, `--topics`), `hasDataChanged()`, `BroadcastChannel` y tiempo real multiusuario con Reverb/Echo.
+- **[ASYNC_JOBS_MONITORING_GUIDE.md](ASYNC_JOBS_MONITORING_GUIDE.md)** — Monitoreo inline de jobs asíncronos (`usim:jobs`, `--jobs`, `usim_jobs`, Laravel 13 AI, Chatbots no bloqueantes y notificaciones por email opt-in).
 - **[SCREEN_SCAFFOLDING_GUIDELINES.md](guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md)** — Guía práctica de `usim:screen` y `usim:crud`: layout-first por defecto, `--help`, `--show-command`, `--dry-run`, `--undo` y stubs vendor-first.
 - **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** — Sintaxis `.layout.yaml`, CSS Grid, proyección de `slots:` e internacionalización en dos niveles.
 - **[NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** — Cómo organizar carpetas, íconos y permisos en el menú lateral y superior.

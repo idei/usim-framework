@@ -24,6 +24,7 @@ return [
         'save' => 'Save changes',
         'cancel' => 'Reset',
         'delete' => 'Delete',
+        {{ jobs_actions_lang_en }}
     ],
 
     'detail' => [
@@ -71,5 +72,6 @@ return [
         'not_found' => 'The requested record no longer exists.',
         'refreshed' => 'Data refreshed.',
         'external_update' => 'This record was updated elsewhere. Click Refresh to load the latest version.',
+        {{ jobs_messages_lang_en }}
     ],
 ];

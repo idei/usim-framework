@@ -17,6 +17,7 @@ grid:
   children:
     - grd_items:
         service: {{ service_fqcn }}
+        {{ master_job_subject_yaml }}
         searchable: true
         debounce: 250
         pagination_mode: load_more
@@ -37,6 +38,7 @@ grid:
           default_span: 2
           children:
             {{ detail_fields_yaml }}
+            {{ job_controls_yaml }}
             {{ detail_actions_yaml }}
 
 slots:

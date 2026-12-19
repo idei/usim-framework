@@ -23,6 +23,7 @@ parameters:
         - packages/idei/usim/database/migrations/access
         - packages/idei/usim/database/migrations/users
         - packages/idei/usim/database/migrations/devices
+        - packages/idei/usim/database/migrations/jobs
 
     ignoreErrors:
         -
@@ -31,4 +32,10 @@ parameters:
         -
             message: '#Method .*::buildBaseUI\(\) has parameter \$params with no type specified\.#'
             identifier: missingType.parameter
+        -
+            identifier: trait.unused
+            path: packages/idei/usim/src/Concerns/InteractsWithTrackedJobs.php
+        -
+            identifier: trait.unused
+            path: packages/idei/usim/src/Jobs/Concerns/TracksUsimJob.php
 

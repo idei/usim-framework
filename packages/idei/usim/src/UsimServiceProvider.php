@@ -11,6 +11,8 @@ use Idei\Usim\Console\Commands\Support\Crud\Eloquent\EloquentRepositoryRenderer;
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
+use Idei\Usim\Console\Commands\Support\Jobs\JobsHistoryManager;
+use Idei\Usim\Console\Commands\Support\Jobs\ScreenJobsPatcher;
 use Idei\Usim\Console\Commands\Support\ScaffoldCommandLineBuilder;
 use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
 use Idei\Usim\Console\Commands\Support\Screen\ImperativeScreenPatcher;
@@ -24,6 +26,7 @@ use Idei\Usim\Console\Commands\Support\Screen\ScreenSlotRegistry;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenStubRenderer;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimJobsScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimRequestScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimScreenScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimSyncCommand;
@@ -34,6 +37,7 @@ use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\JobRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
@@ -57,6 +61,7 @@ use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Navigation\Discovery\ManifestScreenCandidateSource;
 use Idei\Usim\Navigation\Discovery\ScreenCandidateSourceInterface;
 use Idei\Usim\Persistence\Eloquent\EloquentDeviceRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentJobRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
@@ -64,6 +69,7 @@ use Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUnitRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
 use Idei\Usim\Persistence\File\PhpFileDeviceRepository;
+use Idei\Usim\Persistence\File\PhpFileJobRepository;
 use Idei\Usim\Persistence\File\PhpFileLanguageRepository;
 use Idei\Usim\Persistence\File\PhpFilePermissionRepository;
 use Idei\Usim\Persistence\File\PhpFileRoleRepository;
@@ -71,6 +77,7 @@ use Idei\Usim\Persistence\File\PhpFileTranslationRepository;
 use Idei\Usim\Persistence\File\PhpFileUnitRepository;
 use Idei\Usim\Persistence\File\PhpFileUserRepository;
 use Idei\Usim\Persistence\Memory\InMemoryDeviceRepository;
+use Idei\Usim\Persistence\Memory\InMemoryJobRepository;
 use Idei\Usim\Persistence\Memory\InMemoryLanguageRepository;
 use Idei\Usim\Persistence\Memory\InMemoryPermissionRepository;
 use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
@@ -80,6 +87,7 @@ use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
 use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Idei\Usim\Services\Auth\RepositoryRegisterAction;
 use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
+use Idei\Usim\Services\Jobs\UsimJobTracker;
 use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
 use Idei\Usim\Services\Units\UnitsSyncService;
 use Idei\Usim\Support\ComponentDiffer;
@@ -247,6 +255,28 @@ class UsimServiceProvider extends ServiceProvider
             };
         });
 
+        $this->app->scoped(JobRepositoryInterface::class, function ($app): JobRepositoryInterface {
+            $rawRepos = $app['config']->get('usim.repositories', []);
+            $repos = is_array($rawRepos) ? $rawRepos : [];
+            $driver = PackageMigrationPathResolver::resolveJobsDriver($repos);
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentJobRepository::class),
+                'file', 'php' => $app->make(PhpFileJobRepository::class),
+                'memory' => new InMemoryJobRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentJobRepository::class),
+            };
+        });
+
+        $this->app->scoped(UsimJobTracker::class, static function ($app): UsimJobTracker {
+            return new UsimJobTracker(
+                jobs: $app->make(JobRepositoryInterface::class),
+                users: $app->make(UserRepositoryInterface::class),
+            );
+        });
+
         $this->app->scoped(TranslationService::class, function ($app) {
             return new TranslationService(
                 $app->make(TranslationKeyManager::class),
@@ -375,6 +405,7 @@ class UsimServiceProvider extends ServiceProvider
             UsimRequestScaffoldCommand::class,
             UsimDtoScaffoldCommand::class,
             UsimCrudScaffoldCommand::class,
+            UsimJobsScaffoldCommand::class,
         ]);
     }
 
@@ -412,6 +443,10 @@ class UsimServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../stubs/scaffolding/screen' => base_path('stubs/usim/screen'),
             ], 'usim-screen-stubs');
+
+            $this->publishes([
+                __DIR__.'/../stubs/scaffolding/jobs' => base_path('stubs/usim/jobs'),
+            ], 'usim-jobs-stubs');
         }
 
         // Programar limpieza de archivos temporales (Self-healing maintenance)
@@ -483,6 +518,10 @@ class UsimServiceProvider extends ServiceProvider
         $this->app->singleton(ScreenHistoryManager::class, static function ($app): ScreenHistoryManager {
             return new ScreenHistoryManager($app->make(Filesystem::class));
         });
+        $this->app->singleton(JobsHistoryManager::class, static function ($app): JobsHistoryManager {
+            return new JobsHistoryManager($app->make(Filesystem::class));
+        });
+        $this->app->singleton(ScreenJobsPatcher::class, static fn (): ScreenJobsPatcher => new ScreenJobsPatcher);
 
         $this->app->singleton(ScreenStubRenderer::class, static function ($app): ScreenStubRenderer {
             return new ScreenStubRenderer(

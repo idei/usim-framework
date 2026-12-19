@@ -53,6 +53,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         {--poll= : Auto-refresh interval in seconds (adds a declarative Timer in .layout.yaml calling action: refresh)}
         {--topics= : Additional comma-separated domain topics to subscribe to for live refresh}
         {--no-refresh-button : Omit the manual Refresh button from the generated layout}
+        {--jobs : Enable vendor-first inline async job status per row/card/item, detail trigger, email opt-in, and live job topic}
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview detected capabilities and planned files without writing to disk}
@@ -126,6 +127,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         $i18n = ! (bool) $this->option('no-i18n');
         $withTest = ! (bool) $this->option('no-test');
         $withRefreshButton = ! (bool) $this->option('no-refresh-button');
+        $withJobs = (bool) $this->option('jobs');
         $rawPoll = $this->option('poll');
         $pollTrimmed = is_string($rawPoll) ? trim($rawPoll) : '';
         $pollSeconds = null;
@@ -177,6 +179,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                     pollSeconds: $pollSeconds,
                     withRefreshButton: $withRefreshButton,
                     topicsOption: $topicsOption,
+                    withJobs: $withJobs,
                 )));
             }
         }
@@ -276,6 +279,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
             withRefreshButton: $withRefreshButton,
             pollSeconds: $pollSeconds,
             extraTopics: $extraTopics,
+            withJobs: $withJobs,
         );
         $plannedFiles = array_merge($plannedFiles, $uiFiles);
 
@@ -630,6 +634,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         bool $withRefreshButton = true,
         ?int $pollSeconds = null,
         array $extraTopics = [],
+        bool $withJobs = false,
     ): array {
         $files = [];
         $requestFqcn = null;
@@ -664,6 +669,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 listMode: $listMode,
                 withRefreshButton: $withRefreshButton,
                 pollSeconds: $pollSeconds,
+                withJobs: $withJobs,
             )
         );
         $files[] = ['label' => 'Screen', 'path' => $screenTarget['filePath'], 'content' => $screenPhp];
@@ -683,6 +689,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
                 withRefreshButton: $withRefreshButton,
                 pollSeconds: $pollSeconds,
                 extraTopics: $extraTopics,
+                withJobs: $withJobs,
             )
         );
         $files[] = ['label' => 'Layout YAML', 'path' => $yamlPath, 'content' => $yamlContent];
@@ -701,7 +708,7 @@ class UsimCrudScaffoldCommand extends BaseScaffoldCommand
         }
 
         if ($i18n) {
-            $langReplacements = $this->renderer->buildLangReplacements($screenLangTarget['humanName'], $meta);
+            $langReplacements = $this->renderer->buildLangReplacements($screenLangTarget['humanName'], $meta, $withJobs);
             $baseLangPath = function_exists('lang_path') ? lang_path() : base_path('lang');
 
             foreach ($this->resolveActiveLocales() as $locale) {

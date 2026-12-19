@@ -38,6 +38,7 @@ readonly class ScreenScaffoldSpec
         public ?int $pollSeconds = null,
         public bool $onFocus = false,
         public array $topics = [],
+        public bool $jobs = false,
     ) {}
 
     public function fqcn(): string

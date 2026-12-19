@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use Idei\Usim\Jobs\Concerns\TracksUsimJob;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+
+/**
+ * Tracked asynchronous job scaffolded by `php artisan usim:jobs`.
+ */
+class {{ class }} implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
+    use TracksUsimJob;
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public function __construct(
+        public readonly int|string|null $subjectId = null,
+        public readonly array $context = [],
+    ) {}
+
+    public function handle(): void
+    {
+        $this->startTrackedJob('Starting task...', 10);
+
+        if ($this->isTrackedJobCancelled()) {
+            return;
+        }
+
+        $this->reportProgress(50, 'Processing...', [
+            'subject_id' => $this->subjectId,
+        ]);
+
+        // Perform your heavy work here (video rendering, exports, intensive computation, etc.).
+
+        if ($this->isTrackedJobCancelled()) {
+            return;
+        }
+
+        $this->completeTrackedJob([
+            'subject_id' => $this->subjectId,
+            'completed' => true,
+        ], 'Completed');
+    }
+}

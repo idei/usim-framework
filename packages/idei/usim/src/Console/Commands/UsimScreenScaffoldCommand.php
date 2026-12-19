@@ -55,6 +55,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
         {--poll= : Auto-refresh interval in seconds (adds a declarative refresh Timer in .layout.yaml calling action: refresh; implies --refresh)}
         {--on-focus : Revalidate screen data automatically when the browser tab regains focus (implies --refresh)}
         {--topics= : Comma-separated domain topics to subscribe to for live refresh (implies --refresh)}
+        {--jobs : Enable vendor-first inline async job monitoring, email opt-in switch, and live job topic}
         {--package-stubs : Ignore published overrides in stubs/usim/ and use built-in package stubs}
         {--discover : Run php artisan usim:discover immediately after scaffolding}
         {--dry-run : Preview planned files (or undo actions with --undo) without modifying disk}
@@ -209,6 +210,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             pollOption: $this->trimmedStringOption($this->option('poll')),
             onFocus: (bool) $this->option('on-focus'),
             topicsOption: $this->trimmedStringOption($this->option('topics')),
+            jobs: (bool) $this->option('jobs'),
         );
     }
 
@@ -388,7 +390,7 @@ class UsimScreenScaffoldCommand extends BaseScaffoldCommand
             }
 
             $snapshot = $recorder->snapshot($filePath);
-            $content = $this->langRenderer->render($locale, $spec->humanName, $spec->type, $spec->slots, $spec->refresh);
+            $content = $this->langRenderer->render($locale, $spec->humanName, $spec->type, $spec->slots, $spec->refresh, $spec->jobs);
             $this->writeTargetFile($filePath, $content);
             $recorder->recordWritten("Translations ({$locale})", $filePath, $snapshot);
             $created[] = $filePath;

@@ -103,7 +103,7 @@ final class ElementPropertyApplier
     ];
 
     /** @var list<string> */
-    private const PRIORITY_CUSTOM_KEYS = ['service', 'creatable', 'editable', 'deletable'];
+    private const PRIORITY_CUSTOM_KEYS = ['job_subject', 'service', 'creatable', 'editable', 'deletable'];
 
     public function __construct(
         private readonly LayoutDefinitionParser $definitionParser,

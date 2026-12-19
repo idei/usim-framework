@@ -6,13 +6,17 @@ namespace Idei\Usim\Console\Commands\Support\Crud;
 
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\CardGrid;
+use Idei\Usim\Components\Checkbox;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemList;
+use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Table;
 use Idei\Usim\Components\Timer;
 use Idei\Usim\Components\Uploader;
+use Idei\Usim\Concerns\InteractsWithTrackedJobs;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Jobs\UsimJobTracker;
 use Illuminate\Support\Str;
 
 /**
@@ -46,6 +50,7 @@ final class CrudStubRenderer
         string $listMode = 'panel',
         bool $withRefreshButton = true,
         ?int $pollSeconds = null,
+        bool $withJobs = false,
     ): array {
         $serviceShort = class_basename($meta->serviceFqcn);
         $dtoShort = class_basename($meta->dtoFqcn);
@@ -78,8 +83,13 @@ final class CrudStubRenderer
             $imports[] = ItemList::class;
         }
 
-        if ($withRefreshButton || $listMode !== 'panel' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
+        if ($withRefreshButton || $withJobs || $listMode !== 'panel' || $meta->isCreatable || $meta->isDeletable || $meta->isMutable()) {
             $imports[] = Button::class;
+        }
+        if ($withJobs) {
+            $imports[] = Checkbox::class;
+            $imports[] = NewLabel::class;
+            $imports[] = InteractsWithTrackedJobs::class;
         }
         $imports[] = Timer::class;
 
@@ -101,7 +111,7 @@ final class CrudStubRenderer
         sort($imports);
         $importsBlock = implode("\n", array_map(static fn (string $fqcn): string => "use {$fqcn};", $imports));
 
-        $properties = $this->buildScreenProperties($meta, $listMode, $withRefreshButton, $pollSeconds);
+        $properties = $this->buildScreenProperties($meta, $listMode, $withRefreshButton, $pollSeconds, $withJobs);
         [$constructorLines, $relationLines] = $this->buildConstructorAndRelations($meta, $serviceShort);
 
         $hydrateLines = [];
@@ -149,10 +159,29 @@ PHP;
         }
 
         $saveMethod = $this->buildSaveMethod($meta, $requestShort);
+        if ($withJobs) {
+            $runJobMethod = <<<'PHP'
+/**
+ * @param  array<string, mixed>  $params
+ */
+public function onRunTrackedJob(array $params = []): void
+{
+    $subjectId = $this->resolveActiveTrackedSubjectId();
+    if ($subjectId === null) {
+        return;
+    }
+
+    // Replace with $this->dispatchTrackedJob(new YourTrackedJob(subjectId: $subjectId));
+    $this->toast($this->t('.messages.job_dispatched'), 'info');
+}
+PHP;
+            $saveMethod = $saveMethod !== '' ? $saveMethod."\n\n".$runJobMethod : $runJobMethod;
+        }
 
         return [
             'namespace' => $namespace,
             'class' => $className,
+            'extra_traits' => $withJobs ? 'use InteractsWithTrackedJobs;' : '',
             'visibility_enum' => $visibilityEnum,
             'layout_declaration' => $layoutInfo['declaration'] ?? "public static ?string \$layout = 'workbench';",
             'imports' => $importsBlock,
@@ -182,6 +211,7 @@ PHP;
         bool $withRefreshButton = true,
         ?int $pollSeconds = null,
         array $extraTopics = [],
+        bool $withJobs = false,
     ): array {
         $wrapperName = Str::snake($className).'_wrapper';
 
@@ -234,13 +264,40 @@ YAML;
             : '[1fr]';
         $masterHeaderActions = implode("\n", $masterHeaderActionLines);
 
+        $entityTopic = Screen::resolveServiceTopic($meta->serviceFqcn);
         $topics = $this->collectAllCrudTopics($meta, $extraTopics);
+        if ($withJobs) {
+            $jobTopic = UsimJobTracker::topicForSubject($entityTopic);
+            if (! in_array($jobTopic, $topics, true)) {
+                $topics[] = $jobTopic;
+            }
+        }
+
+        $jobControlsYaml = '';
+        if ($withJobs) {
+            $jobControlsYaml = <<<'YAML'
+- cnt_job_controls:
+    span: 2
+    appearance: subtle
+    padding: s
+    grid:
+      cols: [1fr, auto, auto]
+      gap: s
+      align: center
+      children:
+        - lbl_job_status:       { style: secondary, size: small }
+        - chk_notify_job_email: { variant: switch, on_change: toggle_job_email_opt_in }
+        - btn_run_job:          { style: info, size: small, action: run_tracked_job }
+YAML;
+        }
 
         return [
             'wrapper_name' => $wrapperName,
             'service_fqcn' => ltrim($meta->serviceFqcn, '\\'),
+            'master_job_subject_yaml' => $withJobs ? "job_subject: {$entityTopic}" : '',
             'empty_state_actions_yaml' => $emptyActions,
             'detail_fields_yaml' => implode("\n", $fieldYamlLines),
+            'job_controls_yaml' => $jobControlsYaml,
             'detail_actions_yaml' => $detailActions,
             'top_bar_cols' => $topBarCols,
             'top_bar_actions_yaml' => $topBarActions,
@@ -354,7 +411,7 @@ PHP;
      *
      * @return array<string, string>
      */
-    public function buildLangReplacements(string $humanName, CrudServiceMetadata $meta): array
+    public function buildLangReplacements(string $humanName, CrudServiceMetadata $meta, bool $withJobs = false): array
     {
         $fieldsEs = [];
         $fieldsEn = [];
@@ -385,6 +442,13 @@ PHP;
             }
         }
 
+        if ($withJobs) {
+            $labelsEs[] = "'job_status' => 'Sin tareas activas',";
+            $labelsEn[] = "'job_status' => 'Idle',";
+            $fieldsEs[] = "'notify_job_email' => ['label' => 'Notificarme por email al finalizar'],";
+            $fieldsEn[] = "'notify_job_email' => ['label' => 'Notify me by email when finished'],";
+        }
+
         return [
             'human_name' => $humanName,
             'fields_lang_es' => implode("\n", $fieldsEs),
@@ -393,6 +457,10 @@ PHP;
             'lists_lang_en' => implode("\n", $listsEn),
             'labels_lang_es' => implode("\n", $labelsEs),
             'labels_lang_en' => implode("\n", $labelsEn),
+            'jobs_actions_lang_es' => $withJobs ? "'run_job' => 'Ejecutar tarea asíncrona'," : '',
+            'jobs_actions_lang_en' => $withJobs ? "'run_job' => 'Run async task'," : '',
+            'jobs_messages_lang_es' => $withJobs ? "'job_dispatched' => 'Tarea en segundo plano encolada.'," : '',
+            'jobs_messages_lang_en' => $withJobs ? "'job_dispatched' => 'Background task queued.'," : '',
             'request_attributes_es' => implode("\n", $reqAttrsEs),
             'request_attributes_en' => implode("\n", $reqAttrsEn),
         ];
@@ -770,6 +838,7 @@ PHP;
         string $listMode = 'panel',
         bool $withRefreshButton = true,
         ?int $pollSeconds = null,
+        bool $withJobs = false,
     ): array {
         $properties = match ($listMode) {
             'grid' => [
@@ -797,6 +866,15 @@ PHP;
         }
         $properties[] = '';
         $properties[] = 'protected Timer $tmr_auto_refresh;';
+
+        if ($withJobs) {
+            $properties[] = '';
+            $properties[] = 'protected NewLabel $lbl_job_status;';
+            $properties[] = '';
+            $properties[] = 'protected Checkbox $chk_notify_job_email;';
+            $properties[] = '';
+            $properties[] = 'protected Button $btn_run_job;';
+        }
 
         if ($meta->isCreatable) {
             $properties[] = '';

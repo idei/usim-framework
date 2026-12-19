@@ -188,4 +188,10 @@ php artisan vendor:publish --tag=usim-crud-stubs
 # 8. Enable periodic polling (15s), extra domain topics, or omit manual refresh button:
 php artisan usim:crud --model=Product --poll=15 --topics=inventory,pricing --discover --no-interaction
 php artisan usim:crud --model=Product --no-refresh-button --no-interaction
+
+# 9. Enable vendor-first inline async job monitoring (v3.9.0+, mode B) or instrument an existing CRUD:
+php artisan usim:crud Editorial/BlogManager --model=Blog --list=table --jobs --discover --no-interaction
+php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test --no-interaction
+php artisan vendor:publish --tag=usim-jobs-stubs
+php artisan usim:jobs --undo --no-interaction
 ```

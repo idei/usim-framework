@@ -13,6 +13,7 @@ namespace {{ namespace }};
 class {{ class }} extends Screen
 {
     use InteractsWithMasterDetail;
+    {{ extra_traits }}
 
     public static Visibility $visibility = Visibility::{{ visibility_enum }};
 

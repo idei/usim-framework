@@ -85,4 +85,25 @@ HELP;
     php artisan usim:crud --undo --force
 HELP;
     }
+
+    public static function forJobs(): string
+    {
+        return <<<'HELP'
+<comment>Examples:</comment>
+  <info>Instrument an existing Screen (Master-Detail CRUD or AI Chatbot) with inline job monitoring:</info>
+    php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --no-interaction
+    php artisan usim:jobs Support/AiChat --job=GenerateChatReplyJob --ai --test --no-interaction
+
+  <info>Scaffold a standalone tracked Job class:</info>
+    php artisan usim:jobs --job=RenderVideoJob --no-interaction
+    php artisan usim:jobs --job=GenerateCoverJob --ai --no-interaction
+
+  <info>Preview, custom subject slug, vendor-first stub customization & safe LIFO undo:</info>
+    php artisan usim:jobs Editorial/BlogManager --subject=blog --dry-run
+    php artisan vendor:publish --tag=usim-jobs-stubs
+    php artisan usim:jobs --undo --dry-run
+    php artisan usim:jobs --undo
+    php artisan usim:jobs --undo --force
+HELP;
+    }
 }

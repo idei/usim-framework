@@ -11,6 +11,7 @@ use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\Enums\SelectionMode;
 use Idei\Usim\Enums\Style;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Jobs\UsimJobTracker;
 use Idei\Usim\Support\MethodParameterResolver;
 use Idei\Usim\ValueObjects\Size;
 use Illuminate\Contracts\Support\Arrayable;
@@ -649,6 +650,25 @@ class ItemList extends UIComponent
         return $this->setConfig('loading', $loading);
     }
 
+    public function jobSubject(?string $subjectType): static
+    {
+        $normalized = $subjectType !== null && trim($subjectType) !== '' ? trim($subjectType) : null;
+        if ($normalized === null) {
+            unset($this->config['job_subject']);
+        } else {
+            $this->setConfig('job_subject', $normalized);
+        }
+
+        return $this;
+    }
+
+    public function getJobSubject(): ?string
+    {
+        $raw = $this->config['job_subject'] ?? null;
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+    }
+
     /**
      * Bind a capability-based service (Listable, Creatable, Updatable, Deletable, BulkDeletable)
      * and auto-wire matching UI capabilities and default endpoints.
@@ -678,7 +698,7 @@ class ItemList extends UIComponent
 
             if ($this->isConfigDefault('items')) {
                 $search = (string) ($this->getSearchTerm() ?? '');
-                $this->items($instance->list($search, $this->getServiceContext()));
+                $this->items($this->enrichItemsWithJobStatuses($instance->list($search, $this->getServiceContext())));
             }
         }
 
@@ -892,7 +912,7 @@ class ItemList extends UIComponent
 
         $context = array_merge($this->getServiceContext(), $parameters);
 
-        return self::normalizeItems($service->list($search, $context));
+        return $this->enrichItemsWithJobStatuses(self::normalizeItems($service->list($search, $context)));
     }
 
     /**
@@ -906,11 +926,51 @@ class ItemList extends UIComponent
         if ($service instanceof Listable) {
             $search = (string) ($this->getSearchTerm() ?? '');
             $mergedContext = array_merge($this->getServiceContext(), $context);
-            $this->items($service->list($search, $mergedContext));
+            $this->items($this->enrichItemsWithJobStatuses($service->list($search, $mergedContext)));
             $this->reload();
         }
 
         return $this;
+    }
+
+    /**
+     * @param  Collection<covariant int|string, covariant mixed>|array<int|string, mixed>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function enrichItemsWithJobStatuses(Collection|array $items): array
+    {
+        $normalized = self::normalizeItems($items);
+        $subject = $this->getJobSubject();
+        if ($subject === null || $normalized === []) {
+            return $normalized;
+        }
+
+        $ids = [];
+        foreach ($normalized as $entry) {
+            $rawId = $entry['id'] ?? null;
+            if (is_int($rawId) || (is_string($rawId) && trim($rawId) !== '')) {
+                $ids[] = $rawId;
+            }
+        }
+
+        $latestJobs = $ids !== [] ? app(UsimJobTracker::class)->latestBySubjects($subject, $ids) : [];
+        if ($latestJobs === []) {
+            return $normalized;
+        }
+
+        return array_map(static function (array $entry) use ($latestJobs): array {
+            $rawId = $entry['id'] ?? null;
+            $key = (is_int($rawId) || is_string($rawId)) ? (string) $rawId : '';
+            $job = $key !== '' ? ($latestJobs[$key] ?? null) : null;
+            if ($job === null) {
+                return $entry;
+            }
+
+            $entry['badge'] = $job->inlineBadgeText();
+            $entry['badge_style'] = $job->status->style()->value;
+
+            return $entry;
+        }, $normalized);
     }
 
     /**

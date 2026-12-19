@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use Idei\Usim\Jobs\Concerns\TracksUsimJob;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+
+/**
+ * Laravel 13 AI-ready tracked asynchronous job scaffolded by `php artisan usim:jobs --ai`.
+ *
+ * Uses `config('ai.default')` (Laravel 13 AI configuration) without blocking Octane HTTP workers.
+ */
+class {{ class }} implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
+    use TracksUsimJob;
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public function __construct(
+        public readonly int|string|null $subjectId = null,
+        public readonly string $prompt = '',
+        public readonly array $context = [],
+    ) {}
+
+    public function handle(): void
+    {
+        $this->startTrackedJob('Preparing prompt...', 10);
+
+        if ($this->isTrackedJobCancelled()) {
+            return;
+        }
+
+        $rawProvider = config('ai.default');
+        $provider = is_string($rawProvider) && trim($rawProvider) !== '' ? trim($rawProvider) : 'default';
+
+        $this->reportProgress(50, 'Invoking AI model...');
+
+        $output = $this->executeAiTask($provider);
+
+        if ($this->isTrackedJobCancelled()) {
+            return;
+        }
+
+        $this->reportProgress(85, 'Persisting output...');
+
+        $this->completeTrackedJob([
+            'subject_id' => $this->subjectId,
+            'provider' => $provider,
+            'output' => $output,
+        ], 'Ready');
+    }
+
+    /**
+     * Replace this hook with your Laravel 13 AI SDK / Image / Agent invocation.
+     *
+     * @return array<string, mixed>
+     */
+    protected function executeAiTask(string $provider): array
+    {
+        return [
+            'provider' => $provider,
+            'prompt' => $this->prompt,
+            'context' => $this->context,
+            'status' => 'generated',
+        ];
+    }
+}

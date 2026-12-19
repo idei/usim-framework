@@ -1474,6 +1474,30 @@ class Table extends UIComponent
         return $this->attachModel($model);
     }
 
+    public function jobSubject(?string $subjectType): self
+    {
+        $normalized = $subjectType !== null && trim($subjectType) !== '' ? trim($subjectType) : null;
+        if ($normalized === null) {
+            unset($this->config['job_subject']);
+        } else {
+            $this->setConfig('job_subject', $normalized);
+        }
+
+        if ($this->model instanceof ServiceTableModel) {
+            $this->model->invalidateCache();
+            $this->attachModel($this->model);
+        }
+
+        return $this;
+    }
+
+    public function getJobSubject(): ?string
+    {
+        $raw = $this->config['job_subject'] ?? null;
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+    }
+
     /**
      * Bind a `TableListable` (or `Listable`) domain service directly to this Table
      * using the vendor-first `ServiceTableModel` adapter.

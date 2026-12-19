@@ -1,0 +1,14 @@
+<?php
+
+{{ imports }}
+
+it('monitors tracked async jobs and opt-in email notifications on {{ human_name }}', function () {
+    /** @var \Tests\TestCase $this */
+    {{ auth_setup }}
+    $ui = uiScenario($this, {{ class }}::class, ['reset' => true]);
+    $ui->assertOk();
+
+    expect(method_exists({{ class }}::class, 'onToggleJobEmailOptIn'))->toBeTrue()
+        ->and(method_exists({{ class }}::class, 'onCancelTrackedJob'))->toBeTrue()
+        ->and(method_exists({{ class }}::class, 'onRetryTrackedJob'))->toBeTrue();
+});

@@ -106,6 +106,9 @@ USIM separates refresh triggers from UI rendering across 5 backwards-compatible 
   - `--poll=<seconds>` (sets `refresh.interval = seconds * 1000`)
   - `--topics=<t1,t2>` (appends extra topics)
   - `--no-refresh-button` (omits `btn_refresh` from layout & PHP properties)
+  - `--jobs` (`v3.9.0+`, enables inline `job_subject` status enrichment, `InteractsWithTrackedJobs`, opt-in email switch, and `jobs.<topic>` subscription — see `ASYNC_JOBS_MONITORING_AI_REFERENCE.md`)
+- **`php artisan usim:jobs` (`v3.9.0+`):**
+  - Instruments existing Screens and/or generates tracked `ShouldQueue` jobs (`--ai` for Laravel 13 AI config, `--test`, `--dry-run`, `--undo`). See `ASYNC_JOBS_MONITORING_AI_REFERENCE.md`.
 
 ---
 

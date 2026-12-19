@@ -6,6 +6,24 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v3.9.0)
+- **Vendor-First Tracked Async Jobs Port & `usim_jobs` Persistence (`JobStatus`, `JobRecord`, `JobRepositoryInterface`, `UsimJob`, `EloquentJobRepository`, `PhpFileJobRepository`, `InMemoryJobRepository`, `JobCollectionEvaluator`, `PackageMigrationPathResolver`)**:
+  - Added the 8th hexagonal repository port `jobs` (`config('usim.repositories.jobs')` / `USIM_JOBS_REPOSITORY`), supporting `'eloquent'` (default, `usim_jobs` table loaded directly from `packages/idei/usim/database/migrations/jobs/0002_01_07_000001_create_usim_jobs_table.php`), `'file'` (`storage/app/usim/usim_jobs.json`), `'memory'`, or any custom `class-string` implementation.
+  - Added `JobStatus` (`queued`, `running`, `completed`, `failed`, `cancelled`) and immutable `JobRecord` (`inlineBadgeText()`, `with()`, `toArray()`, `fromArray()`), plus batch resolution queries `latestBySubjects()` (zero N+1 for tables/grids/lists) and `latestByCorrelations()` (AI Chatbot turns), `hasActiveJobs()`, and `pruneTerminalOlderThan()`.
+  - Added `PackageMigrationPathResolver::resolveJobsDriver()` so legacy 7-key repository configurations omitting `'jobs'` retain exact migration path counts.
+- **Lifecycle Coordinator, Job Trait & Opt-In Email Notifications (`UsimJobTracker`, `TracksUsimJob`, `TrackedJobFinishedNotification`, `lang/{en,es}/jobs.php`)**:
+  - Added scoped `UsimJobTracker` persisting `QUEUED` state before calling `Bus::dispatch()` (safe under `QUEUE_CONNECTION=sync`), supporting progressive stage updates, cooperative cancellation, Reflection-based `retry()` reconstruction, Signal-then-Sync `UsimTopicChanged` broadcasts (`['topic', 'version']` only with graceful `try/catch` fallback), and idempotent (`notified_at`) opt-in email notifications for both Eloquent `Notifiable` users and non-Eloquent on-demand mail routes.
+  - Added `TracksUsimJob` (intentionally omitting `use Queueable;` to avoid trait collisions) and non-queued `TrackedJobFinishedNotification` (dispatched directly from background queue workers without stalling on non-default queues).
+  - Shipped vendor-first EN/ES translations under `packages/idei/usim/lang/{en,es}/jobs.php`.
+- **Mode B Inline Collection & Conversational Screen Monitoring (`InteractsWithTrackedJobs`, `Table`/`ServiceTableModel`, `CardGrid`, `ItemList`, `ElementPropertyApplier`, `Screen`, `ScreenLifecycleOrchestrator`)**:
+  - Added `job_subject` / `jobSubject()` enrichment across `Table` + `ServiceTableModel` (`job_status` column), `CardGrid`, and `ItemList` (omitted from `getDefaultConfig()` so unused JSON snapshots remain identical), placing `'job_subject'` before `'service'` in `ElementPropertyApplier::PRIORITY_CUSTOM_KEYS`.
+  - Added Octane-safe `InteractsWithTrackedJobs` (zero trait collisions with `InteractsWithMasterDetail`), hooked via `Screen::getDeclaredTopics()` (`trackedJobTopics()`) and `ScreenLifecycleOrchestrator::finalizeEventContext()` (`synchronizeTrackedJobsLifecycle()`), managing `lbl_job_status`, `chk_notify_job_email` (opt-in switch), `btn_run_job` (`Button::enabled()`), and adaptive `tmr_auto_refresh` polling (`2000ms` while active, `0` when idle).
+- **`php artisan usim:jobs` Command, `--jobs` Flags & Documentation (`UsimJobsScaffoldCommand`, `ScreenJobsPatcher`, `JobsHistoryManager`, `stubs/scaffolding/jobs/*`)**:
+  - Added `php artisan usim:jobs` to idempotently instrument existing Screens (AST inspection + line-preserving PHP/YAML patching with automatic `Screen::resolveServiceTopic()` detection for Master-Detail layouts) and/or scaffold tracked Jobs (`--ai` for Laravel 13 AI configuration, `--test`, `--dry-run`, `--interactive`, `--show-command`, and repeatable LIFO `--undo` via `.usim-jobs-history.json`).
+  - Added publishable vendor-first stubs (`php artisan vendor:publish --tag=usim-jobs-stubs`: `job.php.stub`, `job_ai.php.stub`, `test.pest.php.stub`).
+  - Added `--jobs` flag to both `php artisan usim:screen` and `php artisan usim:crud` (across `table`, `grid`, and `panel` list modes).
+  - Added [ASYNC_JOBS_MONITORING_GUIDE.md](docs/ASYNC_JOBS_MONITORING_GUIDE.md) (human Getting Started) and [ASYNC_JOBS_MONITORING_AI_REFERENCE.md](docs/ASYNC_JOBS_MONITORING_AI_REFERENCE.md) (AI technical contract).
+
 ### Fixed (v3.8.2)
 - **Select Value Reset on Incremental `options` Diffs (`ui-renderer.js`, `components/select/index.js`, `Select`)**:
   - Guarded the legacy `changes.options` and `changes.placeholder` fallback blocks in `UIRenderer.updateComponent()` with `!handledByComponentUpdate` so they no longer overwrite `UsimSelectComponent.update()`, and preserved `changes.value` / current DOM selection in the legacy fallback when no modular `update()` handler is registered.

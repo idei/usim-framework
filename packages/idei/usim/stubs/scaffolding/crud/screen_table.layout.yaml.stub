@@ -29,6 +29,7 @@ grid:
 
     - tbl_items:
         service: {{ service_fqcn }}
+        {{ master_job_subject_yaml }}
         pagination: 10
         on_row_click: item_selected
 
@@ -44,6 +45,7 @@ grid:
           default_span: 2
           children:
             {{ detail_fields_yaml }}
+            {{ job_controls_yaml }}
             {{ detail_actions_yaml }}
 
 slots:

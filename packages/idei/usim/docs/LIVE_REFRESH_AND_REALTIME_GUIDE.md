@@ -229,3 +229,11 @@ final class RoomChat extends Screen
     }
 }
 ```
+
+---
+
+## 6. Monitoreo de Jobs Asíncronos (`v3.9.0+`)
+
+Cuando además de refrescar vistas necesites **despachar y monitorear trabajos en segundo plano** (`ShouldQueue`, tareas de IA de Laravel 13, renderizado de video o cálculos intensivos) con progreso inline por fila/tarjeta/turno (`job_subject`, `InteractsWithTrackedJobs`), polling adaptativo (`2000ms` activo / `0` en reposo) y notificación por email opt-in, usa `php artisan usim:jobs` o la flag `--jobs`.
+
+Consulta la guía completa en **[ASYNC_JOBS_MONITORING_GUIDE.md](ASYNC_JOBS_MONITORING_GUIDE.md)** y la referencia para IA en **[ASYNC_JOBS_MONITORING_AI_REFERENCE.md](ASYNC_JOBS_MONITORING_AI_REFERENCE.md)**.

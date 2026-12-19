@@ -13,6 +13,7 @@ use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\Enums\AspectRatio;
 use Idei\Usim\Enums\Style;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Jobs\UsimJobTracker;
 use Idei\Usim\Support\ImageSourceResolver;
 use Idei\Usim\ValueObjects\Size;
 use Illuminate\Contracts\Support\Arrayable;
@@ -959,6 +960,25 @@ class CardGrid extends UIComponent
         return $this->setConfig('loading', $loading);
     }
 
+    public function jobSubject(?string $subjectType): static
+    {
+        $normalized = $subjectType !== null && trim($subjectType) !== '' ? trim($subjectType) : null;
+        if ($normalized === null) {
+            unset($this->config['job_subject']);
+        } else {
+            $this->setConfig('job_subject', $normalized);
+        }
+
+        return $this;
+    }
+
+    public function getJobSubject(): ?string
+    {
+        $raw = $this->config['job_subject'] ?? null;
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+    }
+
     /**
      * Bind a CardListable (or Listable) service and auto-wire the server-side query event.
      *
@@ -1434,6 +1454,7 @@ class CardGrid extends UIComponent
     private function syncCardsFromPageResult(CardPageResult $result, bool $append = false): void
     {
         $this->serviceDataStale = false;
+        $result = $this->enrichPageResultWithJobStatuses($result);
 
         if ($append) {
             $nextCards = $this->cards;
@@ -1478,6 +1499,41 @@ class CardGrid extends UIComponent
         $payload = $result->toArray();
         $pagination = array_merge($this->getPagination(), $payload['pagination']);
         $this->setConfig('pagination', $pagination);
+    }
+
+    private function enrichPageResultWithJobStatuses(CardPageResult $result): CardPageResult
+    {
+        $subject = $this->getJobSubject();
+        if ($subject === null || $result->items === []) {
+            return $result;
+        }
+
+        $ids = array_map(static fn (CardItemDTO $dto): int|string => $dto->id, $result->items);
+        $latestJobs = app(UsimJobTracker::class)->latestBySubjects($subject, $ids);
+        if ($latestJobs === []) {
+            return $result;
+        }
+
+        $items = array_map(static function (CardItemDTO $dto) use ($latestJobs): CardItemDTO {
+            $job = $latestJobs[(string) $dto->id] ?? null;
+            if ($job === null) {
+                return $dto;
+            }
+
+            $data = $dto->toArray();
+            $data['badge'] = $job->inlineBadgeText();
+            $data['badge_style'] = $job->status->style()->value;
+
+            return CardItemDTO::fromArray($data, $dto->id);
+        }, $result->items);
+
+        return new CardPageResult(
+            items: $items,
+            total: $result->total,
+            page: $result->page,
+            perPage: $result->perPage,
+            hasMore: $result->hasMore,
+        );
     }
 
     private function instantiateChildCard(string $itemKey): ItemCard

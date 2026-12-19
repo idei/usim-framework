@@ -10,6 +10,7 @@ use Idei\Usim\Contracts\Table\TableListable;
 use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\DTOs\TablePageResult;
 use Idei\Usim\DTOs\TableQuery;
+use Idei\Usim\Services\Jobs\UsimJobTracker;
 use InvalidArgumentException;
 
 /**
@@ -50,15 +51,23 @@ final class ServiceTableModel extends AbstractTableModel
      */
     public function getColumns(): array
     {
-        if ($this->service instanceof TableListable) {
-            return $this->service->tableColumns();
+        $columns = $this->service instanceof TableListable
+            ? $this->service->tableColumns()
+            : [
+                'label' => ['label' => 'Item', 'sort_by' => 'label'],
+                'subtitle' => ['label' => 'Details', 'sort_by' => 'subtitle'],
+                'badge' => ['label' => 'Status', 'sort_by' => 'badge', 'width' => 140],
+            ];
+
+        if ($this->tableBuilder->getJobSubject() !== null && ! array_key_exists('job_status', $columns)) {
+            $label = __('usim::jobs.columns.status');
+            $columns['job_status'] = [
+                'label' => is_string($label) && $label !== 'usim::jobs.columns.status' ? $label : 'Job Status',
+                'width' => 180,
+            ];
         }
 
-        return [
-            'label' => ['label' => 'Item', 'sort_by' => 'label'],
-            'subtitle' => ['label' => 'Details', 'sort_by' => 'subtitle'],
-            'badge' => ['label' => 'Status', 'sort_by' => 'badge', 'width' => 140],
-        ];
+        return $columns;
     }
 
     /**
@@ -124,7 +133,7 @@ final class ServiceTableModel extends AbstractTableModel
     private function executeQuery(TableQuery $query): TablePageResult
     {
         if ($this->service instanceof TableListable) {
-            return $this->service->queryTable($query);
+            return $this->enrichRowsWithJobStatus($this->service->queryTable($query));
         }
 
         /** @var Listable $listable */
@@ -141,12 +150,46 @@ final class ServiceTableModel extends AbstractTableModel
             }
         }
 
-        return TablePageResult::fromRows($rows, new TableQuery(
+        return $this->enrichRowsWithJobStatus(TablePageResult::fromRows($rows, new TableQuery(
             page: $query->page,
             perPage: $query->perPage,
             search: null,
             sortBy: $query->sortBy,
             sortDirection: $query->sortDirection,
-        ));
+        )));
+    }
+
+    private function enrichRowsWithJobStatus(TablePageResult $result): TablePageResult
+    {
+        $subject = $this->tableBuilder->getJobSubject();
+        if ($subject === null || $result->rows === []) {
+            return $result;
+        }
+
+        $ids = [];
+        foreach ($result->rows as $row) {
+            $rawId = $row['_model_id'] ?? $row['id'] ?? null;
+            if (is_int($rawId) || (is_string($rawId) && trim($rawId) !== '')) {
+                $ids[] = $rawId;
+            }
+        }
+
+        $latestJobs = $ids !== [] ? app(UsimJobTracker::class)->latestBySubjects($subject, $ids) : [];
+        $enriched = [];
+
+        foreach ($result->rows as $row) {
+            $rawId = $row['_model_id'] ?? $row['id'] ?? null;
+            $key = (is_int($rawId) || is_string($rawId)) ? (string) $rawId : '';
+            $job = $key !== '' ? ($latestJobs[$key] ?? null) : null;
+            $row['job_status'] = $job !== null ? $job->inlineBadgeText() : '—';
+            $enriched[] = $row;
+        }
+
+        return new TablePageResult(
+            rows: $enriched,
+            total: $result->total,
+            page: $result->page,
+            perPage: $result->perPage,
+        );
     }
 }

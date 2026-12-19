@@ -35,6 +35,11 @@ php artisan usim:screen Sales/LiveBoard --poll=10 --on-focus --topics=crud.order
 php artisan usim:crud --model=Product --poll=15 --topics=inventory,pricing --discover
 php artisan usim:crud --model=Product --no-refresh-button
 
+# Monitoreo inline de jobs asíncronos (v3.9.0+: usim:jobs y flag --jobs)
+php artisan usim:screen Support/AiChat --jobs --i18n --test --no-interaction
+php artisan usim:crud Editorial/BlogManager --model=Blog --list=table --jobs --discover --no-interaction
+php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test --no-interaction
+
 # Opt-out explícito a startingUI() imperativo en PHP
 php artisan usim:screen Legacy/CustomWidget --imperative --layout=main
 ```
@@ -65,20 +70,23 @@ php artisan usim:crud --show-command --dry-run
 
 ## 3. Reversión segura con pila LIFO (`--undo`)
 
-Ambos comandos mantienen pilas de historial independientes en `storage/framework/cache/` (`.usim-screen-history.json` y `.usim-crud-history.json`, git-ignored) con las últimas 10 generaciones:
+Ambos comandos mantienen pilas de historial independientes en `storage/framework/cache/` (`.usim-screen-history.json` y `.usim-crud-history.json`, git-ignored) con las últimas 10 generaciones — y `usim:jobs` usa `.usim-jobs-history.json`:
 
 ```bash
 # Previsualizar qué archivos se eliminarían o restaurarían sin tocar disco
 php artisan usim:screen --undo --dry-run
 php artisan usim:crud --undo --dry-run
+php artisan usim:jobs --undo --dry-run
 
 # Revertir la última generación (incluye .layout.yaml, i18n, test, --request y limpia directorios vacíos)
 php artisan usim:screen --undo
 php artisan usim:crud --undo
+php artisan usim:jobs --undo
 
 # Descartar ediciones manuales detectadas por SHA-256 si realmente querés revertir
 php artisan usim:screen --undo --force
 php artisan usim:crud --undo --force
+php artisan usim:jobs --undo --force
 ```
 
 **Garantías de seguridad integradas (`ScaffoldHistoryManager`):**
@@ -95,6 +103,7 @@ php artisan usim:crud --undo --force
   ```bash
   php artisan vendor:publish --tag=usim-screen-stubs   # publica en stubs/usim/screen/
   php artisan vendor:publish --tag=usim-crud-stubs     # publica en stubs/usim/crud/
+  php artisan vendor:publish --tag=usim-jobs-stubs     # publica en stubs/usim/jobs/
   php artisan vendor:publish --tag=usim-stubs          # publica todos los stubs
   ```
   Los archivos publicados en `stubs/usim/` tienen prioridad automática; pasa `--package-stubs` para ignorarlos temporalmente y usar los del paquete.

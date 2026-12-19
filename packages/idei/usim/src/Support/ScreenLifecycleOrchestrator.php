@@ -328,6 +328,10 @@ class ScreenLifecycleOrchestrator implements ScreenLifecycleOrchestratorInterfac
             $screen->callPostLoadUI($params);
         }
 
+        if (method_exists($screen, 'synchronizeTrackedJobsLifecycle')) {
+            $screen->synchronizeTrackedJobsLifecycle($reload);
+        }
+
         $container = $screen->getContainer();
         if ($container === null) {
             return;

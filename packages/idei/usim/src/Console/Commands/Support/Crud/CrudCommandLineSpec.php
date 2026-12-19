@@ -28,5 +28,6 @@ readonly class CrudCommandLineSpec
         public ?int $pollSeconds = null,
         public bool $withRefreshButton = true,
         public ?string $topicsOption = null,
+        public bool $withJobs = false,
     ) {}
 }

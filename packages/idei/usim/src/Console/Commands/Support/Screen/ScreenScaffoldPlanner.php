@@ -54,13 +54,20 @@ class ScreenScaffoldPlanner
         $refresh = false;
         $onFocus = false;
         $effectiveTopics = [];
+        $jobs = $options->isDeclarative() && $options->jobs;
         if ($options->isDeclarative()) {
             if ($options->type === 'kiosk' && $pollSeconds === null) {
                 $pollSeconds = 15;
             }
-            $onFocus = $options->onFocus;
+            $onFocus = $options->onFocus || $jobs;
             $effectiveTopics = $topics;
-            $refresh = $options->refresh || $pollSeconds !== null || $onFocus || $effectiveTopics !== [];
+            if ($jobs) {
+                $jobTopic = 'jobs.'.Str::snake($target['className']);
+                if (! in_array($jobTopic, $effectiveTopics, true)) {
+                    $effectiveTopics[] = $jobTopic;
+                }
+            }
+            $refresh = $options->refresh || $pollSeconds !== null || $onFocus || $effectiveTopics !== [] || $jobs;
         }
 
         $yamlPath = dirname($target['filePath']).'/'.Str::kebab($target['className']).'.layout.yaml';
@@ -88,6 +95,7 @@ class ScreenScaffoldPlanner
             pollSeconds: $pollSeconds,
             onFocus: $onFocus,
             topics: $effectiveTopics,
+            jobs: $jobs,
         );
     }
 

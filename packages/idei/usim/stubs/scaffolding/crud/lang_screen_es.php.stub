@@ -24,6 +24,7 @@ return [
         'save' => 'Guardar cambios',
         'cancel' => 'Restablecer',
         'delete' => 'Eliminar',
+        {{ jobs_actions_lang_es }}
     ],
 
     'detail' => [
@@ -71,5 +72,6 @@ return [
         'not_found' => 'El registro solicitado ya no existe.',
         'refreshed' => 'Datos actualizados.',
         'external_update' => 'Este registro fue modificado externamente. Pulsa Actualizar para cargar la última versión.',
+        {{ jobs_messages_lang_es }}
     ],
 ];

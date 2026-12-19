@@ -1562,6 +1562,14 @@ abstract class Screen
     public function getDeclaredTopics(): array
     {
         $candidates = $this->subscribedTopics();
+        if (method_exists($this, 'trackedJobTopics')) {
+            $jobTopics = $this->trackedJobTopics();
+            if (is_array($jobTopics)) {
+                foreach ($jobTopics as $topic) {
+                    $candidates[] = $topic;
+                }
+            }
+        }
         $container = $this->getContainer();
 
         if ($container !== null) {

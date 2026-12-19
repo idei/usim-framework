@@ -380,6 +380,7 @@ return [
         'roles' => env('USIM_ROLES_REPOSITORY', 'eloquent'),
         'users' => env('USIM_USERS_REPOSITORY', 'eloquent'),
         'devices' => env('USIM_DEVICES_REPOSITORY', 'eloquent'),
+        'jobs' => env('USIM_JOBS_REPOSITORY', 'eloquent'),
         'options' => [
             'lang_path' => null,
             'storage_path' => null,

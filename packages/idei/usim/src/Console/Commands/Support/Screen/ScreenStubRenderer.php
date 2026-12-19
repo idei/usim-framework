@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Idei\Usim\Console\Commands\Support\Screen;
 
 use Idei\Usim\Components\Button;
+use Idei\Usim\Components\Checkbox;
 use Idei\Usim\Components\Timer;
+use Idei\Usim\Concerns\InteractsWithTrackedJobs;
 use Illuminate\Support\Str;
 
 /**
@@ -46,11 +48,12 @@ class ScreenStubRenderer
         $hasRefreshButton = $spec->refresh && ! in_array($spec->type, ['kiosk', 'modal'], true);
         $hasTimer = $spec->pollSeconds !== null || $spec->onFocus || $spec->topics !== [];
 
-        $imports = $this->collectPhpImports($spec->layout->import, $slotDefs, $hasRefreshButton, $hasTimer);
-        $properties = $this->collectPhpProperties($spec->visibilityEnum, $spec->layout->declaration, $slotDefs, $hasRefreshButton, $hasTimer);
-        $methods = $this->collectPhpHandlerMethods($preset, $slotDefs, $spec->slots, $spec->i18n, $spec->refresh);
+        $imports = $this->collectPhpImports($spec->layout->import, $slotDefs, $hasRefreshButton, $hasTimer, $spec->jobs);
+        $properties = $this->collectPhpProperties($spec->visibilityEnum, $spec->layout->declaration, $slotDefs, $hasRefreshButton, $hasTimer, $spec->jobs);
+        $methods = $this->collectPhpHandlerMethods($preset, $slotDefs, $spec->slots, $spec->i18n, $spec->refresh, $spec->jobs);
 
-        $propertiesBlock = implode("\n\n", $properties);
+        $traitPrefix = $spec->jobs ? "use InteractsWithTrackedJobs;\n\n" : '';
+        $propertiesBlock = $traitPrefix.implode("\n\n", $properties);
         $body = $methods !== []
             ? $propertiesBlock."\n\n".implode("\n\n", $methods)
             : $propertiesBlock;
@@ -89,6 +92,19 @@ class ScreenStubRenderer
                 $spec->i18n ? null : 'Refresh',
                 'label',
             );
+        }
+        if ($spec->jobs) {
+            $gridLines[] = '  - cnt_job_controls:';
+            $gridLines[] = '      appearance: subtle';
+            $gridLines[] = '      padding: s';
+            $gridLines[] = '      grid:';
+            $gridLines[] = '        cols: [1fr, auto, auto]';
+            $gridLines[] = '        gap: s';
+            $gridLines[] = '        align: center';
+            $gridLines[] = '        children:';
+            $gridLines[] = '          - lbl_job_status:       { style: secondary, size: small }';
+            $gridLines[] = '          - chk_notify_job_email: { variant: switch, on_change: toggle_job_email_opt_in }';
+            $gridLines[] = '          - btn_run_job:          { style: info, size: small, action: run_tracked_job }';
         }
 
         return [
@@ -139,6 +155,7 @@ class ScreenStubRenderer
         array $slotDefs,
         bool $hasRefreshButton = false,
         bool $hasTimer = false,
+        bool $hasJobs = false,
     ): array {
         $imports = [
             'Idei\\Usim\\Components\\NewLabel',
@@ -146,8 +163,13 @@ class ScreenStubRenderer
             'Idei\\Usim\\Screen',
         ];
 
-        if ($hasRefreshButton) {
+        if ($hasRefreshButton || $hasJobs) {
             $imports[] = Button::class;
+        }
+
+        if ($hasJobs) {
+            $imports[] = Checkbox::class;
+            $imports[] = InteractsWithTrackedJobs::class;
         }
 
         if ($hasTimer) {
@@ -177,6 +199,7 @@ class ScreenStubRenderer
         array $slotDefs,
         bool $hasRefreshButton = false,
         bool $hasTimer = false,
+        bool $hasJobs = false,
     ): array {
         $properties = [
             "public static Visibility \$visibility = Visibility::{$visibilityEnum};",
@@ -191,6 +214,12 @@ class ScreenStubRenderer
 
         if ($hasRefreshButton) {
             $properties[] = 'protected Button $btn_refresh;';
+        }
+
+        if ($hasJobs) {
+            $properties[] = 'protected NewLabel $lbl_job_status;';
+            $properties[] = 'protected Checkbox $chk_notify_job_email;';
+            $properties[] = 'protected Button $btn_run_job;';
         }
 
         if ($hasTimer) {
@@ -217,6 +246,7 @@ class ScreenStubRenderer
         array $slotNames,
         bool $i18n,
         bool $refresh = false,
+        bool $jobs = false,
     ): array {
         $hasToggleable = $this->slots->hasToggleableSlots($slotNames);
         $methods = $preset->phpHandlerMethods($hasToggleable, $i18n);
@@ -250,6 +280,23 @@ PHP;
 protected function syncViewData(): void
 {
     \$this->lbl_summary->text({$refreshedExpr});
+}
+PHP;
+        }
+
+        if ($jobs) {
+            $dispatchedExpr = $i18n
+                ? "\$this->t('.messages.job_dispatched')"
+                : "(string) __('usim::jobs.messages.dispatched')";
+
+            $methods[] = <<<PHP
+/**
+ * @param  array<string, mixed>  \$params
+ */
+public function onRunTrackedJob(array \$params = []): void
+{
+    // Replace with \$this->dispatchTrackedJob(new YourTrackedJob(...));
+    \$this->toast({$dispatchedExpr}, 'info');
 }
 PHP;
         }
