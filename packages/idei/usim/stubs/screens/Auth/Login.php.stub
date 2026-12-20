@@ -1,125 +1,68 @@
 <?php
 
+declare(strict_types=1);
+
 // @usim: feature="admin", type="screen"
 
 namespace {{ namespace }};
 
 use App\Http\Requests\Auth\LoginRequest;
-use {{ userModel }};
+use {{ screensNamespace }}\Home;
+use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
+use Idei\Usim\Components\Input;
 use Idei\Usim\Components\Label;
+use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\DTOs\LoginCredentials;
-use Idei\Usim\Enums\AlignItems;
-use Idei\Usim\Enums\JustifyContent;
-use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
-use Idei\Usim\UI;
-use Idei\Usim\ValueObjects\Size;
-use Idei\Usim\ValueObjects\Spacing;
 use Illuminate\Validation\ValidationException;
 
 class Login extends Screen
 {
-    public function __construct(
-        protected LoginActionInterface $loginAction
-    ) {}
-
     public static Visibility $visibility = Visibility::GUEST;
+
+    protected NewLabel $lbl_title;
+
+    protected Input $login_email;
+
+    protected Input $login_password;
+
+    protected Label $lbl_login_result;
+
+    protected Button $btn_cancel_login;
+
+    protected Button $btn_submit_login;
+
+    protected Button $btn_forgot_password;
 
     protected string $state_email = '';
 
     protected string $store_token = '';
 
-    protected Label $lbl_login_result;
+    public function __construct(
+        protected LoginActionInterface $loginAction
+    ) {
+        parent::__construct();
+    }
 
-    protected function buildBaseUI(Container $container, ...$params): void
+    protected function startingUI(): Container
     {
-        $email = '';
-        $password = '';
-
         if (config('app.env') === 'local') {
-            // Pre-fill credentials in local environment for easier testing
-            $email = empty($this->state_email)
-                ? config('usim.users.root.email')
-                : $this->state_email;
-            $password = config('usim.users.root.password');
+            $rawDefaultEmail = config('usim.users.root.email', '');
+            $defaultEmail = is_string($rawDefaultEmail) ? $rawDefaultEmail : '';
+            $rawDefaultPassword = config('usim.users.root.password', '');
+            $password = is_string($rawDefaultPassword) ? $rawDefaultPassword : '';
+
+            $email = $this->state_email !== '' ? $this->state_email : $defaultEmail;
+
+            $this->login_email->value($email);
+            $this->login_password->value($password);
         }
 
-        $wrapper = UI::container('login_wrapper')
-            ->card()
-            ->width(Size::full())
-            ->minWidth(Size::px(350))
-            ->maxWidth(Size::px(350))
-            ->layout(LayoutType::VERTICAL)
-            ->justifyContent(JustifyContent::CENTER)
-            ->alignItems(AlignItems::CENTER)
-            ->padding(Spacing::px(8));
-
-        $card = UI::container('login_card')
-            ->plain()
-            ->width(Size::full());
-
-        $card->add(
-            UI::input('login_email')
-                ->label(t('screens.auth.login.email.label'))
-                ->placeholder(t('screens.auth.login.email.placeholder'))
-                ->value($email)
-                ->type('email')
-                ->required(true)
-                ->width(Size::full())
-        );
-
-        $card->add(
-            UI::input('login_password')
-                ->label(t('screens.auth.login.password.label'))
-                ->type('password')
-                ->placeholder(t('screens.auth.login.password.placeholder'))
-                ->value($password)
-                ->required(true)
-                ->width(Size::full())
-        );
-
-        $card->add(
-            $this->lbl_login_result = UI::label('lbl_login_result')->text('')
-        );
-
-        $buttonsContainer = UI::container('login_buttons')
-            ->layout(LayoutType::HORIZONTAL)
-            ->justifyContent(JustifyContent::SPACE_BETWEEN)
-            ->plain()
-            ->gap(Spacing::px(10))
-            ->padding(Spacing::each(Spacing::px(20)));
-
-        $buttonsContainer->add(
-            UI::button('btn_cancel_login')
-                ->label(t('screens.auth.login.actions.cancel'))
-                ->style('secondary')
-                ->action('close_login_dialog')
-        );
-
-        $buttonsContainer->add(
-            UI::button('btn_submit_login')
-                ->label(t('screens.auth.login.actions.submit'))
-                ->style('primary')
-                ->action('submit_login')
-        );
-
-        $card->add($buttonsContainer);
-
-        // Forgot Password Link left-aligned below the buttons and filled with the full width of the container
-        $card->add(
-            UI::button('btn_forgot_password')
-                ->label(t('screens.auth.login.actions.forgot_password'))
-                ->style('link')
-                ->action('navigate_forgot_password')
-                ->width(Size::full())
-        );
-
-        $wrapper->add($card);
-        $container->add($wrapper);
+        return $this->layoutContainer();
     }
 
     protected function postLoadUI(): void
@@ -130,8 +73,14 @@ class Login extends Screen
     }
 
     /** @param array<string, mixed> $params */
-    public function onNavigateForgotPassword(array $params): void
+    public function onNavigateForgotPassword(array $params = []): void
     {
+        if ($this->isOpenedAsModal()) {
+            $this->closeModalAndNavigate(ForgotPassword::class);
+
+            return;
+        }
+
         $this->redirect('/auth/forgot-password');
     }
 
@@ -206,7 +155,7 @@ class Login extends Screen
             $rawRedirect = session()->pull('url.intended');
         }
 
-        if (is_string($rawRedirect) && $rawRedirect !== '' && ! str_contains($rawRedirect, '/auth/login')) {
+        if (is_string($rawRedirect) && $rawRedirect !== '' && ! static::isNonIntendedAuthRoute($rawRedirect)) {
             if (str_starts_with($rawRedirect, '/') && ! str_starts_with($rawRedirect, '//')) {
                 $this->redirect($rawRedirect);
 
@@ -248,6 +197,6 @@ class Login extends Screen
             return;
         }
 
-        $this->showInto(\App\UI\Screens\Home::class, force: true, updateBrowserUrl: true);
+        $this->showInto(Home::class, force: true, updateBrowserUrl: true);
     }
 }

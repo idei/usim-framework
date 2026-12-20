@@ -8,7 +8,6 @@ use Idei\Usim\Models\Concerns\InteractsWithUsim;
 use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Idei\Usim\Support\CodeModifier\ClassModifier;
 use Illuminate\Contracts\Auth\CanResetPassword;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -59,12 +58,16 @@ class InstallAppScaffoldingManager
         $newLine();
         $info('Installing Auth screens...');
         $this->installScreen('Auth/Login.php.stub', 'Login.php', 'Auth', $context, $publishStub, $line);
+        $this->installScreen('Auth/login.layout.yaml.stub', 'login.layout.yaml', 'Auth', $context, $publishStub, $line);
         $this->installScreen('Auth/Register.php.stub', 'Register.php', 'Auth', $context, $publishStub, $line);
+        $this->installScreen('Auth/register.layout.yaml.stub', 'register.layout.yaml', 'Auth', $context, $publishStub, $line);
         $this->installScreen('Auth/LegalTerms.php.stub', 'LegalTerms.php', 'Auth', $context, $publishStub, $line);
         $this->installScreen('Auth/ForgotPassword.php.stub', 'ForgotPassword.php', 'Auth', $context, $publishStub, $line);
+        $this->installScreen('Auth/forgot-password.layout.yaml.stub', 'forgot-password.layout.yaml', 'Auth', $context, $publishStub, $line);
         $this->installScreen('Auth/ResetPassword.php.stub', 'ResetPassword.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/EmailVerified.php.stub', 'EmailVerified.php', 'Auth', $context, $publishStub, $line);
+        $this->installScreen('Auth/reset-password.layout.yaml.stub', 'reset-password.layout.yaml', 'Auth', $context, $publishStub, $line);
         $this->installScreen('Auth/Profile.php.stub', 'Profile.php', 'Auth', $context, $publishStub, $line);
+        $this->installScreen('Auth/profile.layout.yaml.stub', 'profile.layout.yaml', 'Auth', $context, $publishStub, $line);
 
         $newLine();
         $info('Installing Form Requests...');
@@ -437,7 +440,6 @@ class InstallAppScaffoldingManager
         ClassModifier::addTraitToClass($userModelPath, $userModelClass, InteractsWithUsim::class);
         ClassModifier::addInterface($userModelPath, $userModelClass, AuthorizableActorInterface::class);
         ClassModifier::addInterface($userModelPath, $userModelClass, UsimUserInterface::class);
-        ClassModifier::addInterface($userModelPath, $userModelClass, MustVerifyEmail::class);
         ClassModifier::addInterface($userModelPath, $userModelClass, CanResetPassword::class);
 
         $line('  <fg=green>✓</> User model configured with InteractsWithUsim');

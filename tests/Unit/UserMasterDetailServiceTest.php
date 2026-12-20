@@ -102,7 +102,7 @@ it('lists sorted and searched users with expected badge styles across modes', fu
         ->and($items[1]?->badge)->toBe(t('role.none'))
         ->and($items[1]?->badgeStyle)->toBe(Style::SECONDARY)
         ->and($items[2]?->label)->toBe('Unverified Member')
-        ->and($items[2]?->badgeStyle)->toBe(Style::SECONDARY)
+        ->and($items[2]?->badgeStyle)->toBe(Style::INFO)
         ->and($items[3]?->label)->toBe('Verified Admin')
         ->and($items[3]?->badge)->toContain('(+1)')
         ->and($items[3]?->badgeStyle)->toBe(Style::INFO);

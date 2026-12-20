@@ -9,14 +9,17 @@ return [
     'labels' => [
         'master_title' => 'Usuarios',
         'empty_title' => 'Ningún usuario seleccionado',
-        'empty_description' => 'Selecciona un usuario en el panel izquierdo para ver o editar su perfil, o crea uno nuevo.',
+        'empty_description' => 'Selecciona un usuario en el panel izquierdo para ver o editar su perfil, o genera una invitación para un nuevo usuario.',
         'lobby_banner' => '⚠️ Aprobación pendiente: este usuario se encuentra en Espera (Lobby) aguardando asignación a una unidad.',
     ],
 
     'actions' => [
-        'new' => 'Nuevo',
-        'empty_create' => 'Crear nuevo usuario',
-        'create' => 'Crear usuario',
+        'new' => 'Invitar',
+        'refresh' => 'Actualizar',
+        'empty_create' => 'Invitar nuevo usuario',
+        'create' => 'Generar código de invitación',
+        'generate_invitation' => 'Generar código de invitación',
+        'revoke_invitation' => 'Revocar código',
         'save' => 'Guardar cambios',
         'cancel' => 'Restablecer',
         'delete' => 'Eliminar',
@@ -26,7 +29,7 @@ return [
 
     'detail' => [
         'empty_heading' => 'Gestión de Usuarios',
-        'creating_heading' => 'Nuevo usuario',
+        'creating_heading' => 'Invitar nuevo usuario',
         'editing_heading' => 'Editando: :item',
         'viewing_heading' => 'Usuario: :item',
     ],
@@ -44,6 +47,17 @@ return [
             'label' => 'Otras membresías',
             'placeholder' => 'Sin otras membresías',
         ],
+        'pending_invitations' => [
+            'label' => 'Invitaciones pendientes activas',
+            'placeholder' => 'No hay invitaciones pendientes en esta unidad',
+        ],
+        'invitation_label' => [
+            'label' => 'Referencia de invitación (opcional)',
+            'placeholder' => 'Ej: Para Juan Pérez - Área Sistemas',
+        ],
+        'invitation_code' => [
+            'label' => 'Código de invitación generado (comparte este código con el usuario)',
+        ],
         'profile_image' => [
             'label' => 'Imagen de perfil',
         ],
@@ -55,14 +69,6 @@ return [
             'label' => 'Correo electrónico',
             'placeholder' => 'Ej: maria@ejemplo.com',
         ],
-        'password' => [
-            'label' => 'Contraseña',
-            'placeholder' => 'Mínimo 8 caracteres',
-        ],
-        'password_confirmation' => [
-            'label' => 'Confirmar contraseña',
-            'placeholder' => 'Repite la contraseña',
-        ],
         'roles' => [
             'label' => 'Roles asignados',
             'label_in_unit' => 'Roles en :unit',
@@ -70,17 +76,16 @@ return [
         'send_reset_email' => [
             'label' => 'Enviar correo de restablecimiento de contraseña',
         ],
-        'send_verification_email' => [
-            'label' => 'Enviar correo de verificación',
-        ],
+    ],
+
+    'invitation' => [
+        'hint' => 'Roles: :roles · Unidad: :unit · Vence: :expires. El usuario deberá ingresarlo en Registrarse y verificar su propio correo.',
     ],
 
     'status' => [
-        'ready' => 'Selecciona un usuario para editar o haz clic en Nuevo',
-        'creating' => 'Creando nuevo usuario',
-        'selected' => ':name · :status',
-        'verified' => 'Correo verificado',
-        'unverified' => 'Correo sin verificar',
+        'ready' => 'Selecciona un usuario para editar o haz clic en Invitar',
+        'creating' => 'Generando invitación de usuario',
+        'selected' => ':name · :email',
         'unit' => 'Unidad: :unit',
     ],
 
@@ -93,6 +98,11 @@ return [
         'created' => 'Usuario creado exitosamente.',
         'updated' => 'Usuario actualizado exitosamente.',
         'deleted' => 'Usuario eliminado exitosamente.',
+        'invitation_created' => 'Código de invitación generado: :code',
+        'invitation_revoked' => 'Invitación revocada correctamente.',
+        'invitation_not_found' => 'La invitación ya no existe o ya fue utilizada.',
+        'refreshed' => 'Lista de usuarios actualizada.',
+        'external_update' => 'Este usuario fue modificado externamente. Haz clic en Actualizar para cargar la última versión.',
         'changes_discarded' => 'Se restablecieron los valores originales.',
         'not_found' => 'El usuario solicitado ya no existe.',
         'validation_error' => 'Revisa los campos marcados antes de continuar.',
@@ -105,6 +115,5 @@ return [
         'units' => 'Unidades',
         'permission' => 'Permisos',
         'updated' => 'Actualizado',
-        'email_verified' => 'Verificado',
     ],
 ];

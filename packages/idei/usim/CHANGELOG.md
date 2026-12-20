@@ -6,6 +6,43 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.0.0)
+- **Inline Event-Driven OTP Email Verification (`Input::verify()`, `Button::requiresVerification()`, `HandlesEmailVerification`, `EmailVerificationCodeServiceInterface`, `EmailVerificationCodeService`, `UsimMailable`, `EmailVerificationCodeMail`, `EmailChangedNoticeMail`)**:
+  - Added `Input::verify(bool $verify = true)` (and declarative YAML `verify: true`) plus `Button::requiresVerification(bool $requires = true)` (`requires_verification: true` in YAML) so any email input in any Screen can require inline numeric OTP verification before form submission.
+  - Added `HandlesEmailVerification` trait included in `Idei\Usim\Screen`, handling `email_verification_requested`, `email_verification_submitted`, and `email_verification_reset` natively over `POST /api/ui-event` (zero extra REST endpoints, works across Web, native clients, and `UiScenario` tests), with optional subclass hooks (`beforeEmailVerificationRequest()`, `onEmailVerified()`, `onEmailVerificationResetHook()`) and server-side proof consumption (`isEmailInputVerified()`, `consumeVerifiedEmail()`).
+  - Added Cache-backed `EmailVerificationCodeService` (bound via `EmailVerificationCodeServiceInterface` with `bindIf`) enforcing hashed codes, configurable length, expiration in minutes, resend cooldown, max failed attempts, and verified proof TTL under `config('usim.email_verification')`.
+  - Updated modular frontend `components/input/index.js`, `components/button/index.js`, and `ui-components.css` with Verify/Resend live countdown button, collapsible numeric OTP input (`inputmode="numeric"`, `autocomplete="one-time-code"`), verified badge + Change reset link, and automatic submit gating for sibling `requires_verification` buttons.
+  - Added vendor-first `UsimMailable` base class (`UsimMailable::resolveEmailView()`) serving `usim::emails.verify-email-code`, `usim::emails.email-changed-notice`, and `usim::emails.reset-password` directly from `packages/idei/usim/resources/views/emails/` with zero-copy app overrides under `resources/views/emails/`.
+- **ORM-Agnostic User Invitation Onboarding (`usim_user_invitations`, `UsimUserInvitation`, `UserInvitationRecord`, `UserInvitationRepositoryInterface`, `EloquentUserInvitationRepository`, `PhpFileUserInvitationRepository`, `InMemoryUserInvitationRepository`, `UserInvitationServiceInterface`, `UserInvitationService`)**:
+  - Added single-use invitation codes (`INV-XXXX-XXXX`, configurable expiration in `config('usim.invitations.expires_hours')`) backed by a hexagonal repository port supporting `'eloquent'`, `'file'` (`usim_user_invitations.json`), and `'memory'` drivers, plus package migration `packages/idei/usim/database/migrations/users/0002_01_05_000002_create_usim_user_invitations_table.php`.
+  - Updated `UsersManager` (`UsersManager.php` + `users-manager.layout.yaml`) so inviting a new user generates and revokes role/unit-scoped invitation codes instead of admins entering user emails/passwords; `Register` accepts invitation codes (inline toggle or `?invitation=` query parameter) and applies pre-assigned roles and unit upon verified registration.
+- **Declarative `.layout.yaml` Auth Screens & Profile Inline Security Flows (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`)**:
+  - Migrated all Auth entry screens and their installer stubs (`login.layout.yaml`, `register.layout.yaml`, `profile.layout.yaml`, `forgot-password.layout.yaml`, `reset-password.layout.yaml`) to USIM's declarative layout system with stable responsive widths (`min(..., 92vw)`), `declare(strict_types=1);`, and `UserRepositoryInterface` DIP.
+  - Added optional minimized profile image uploader (`uploader_profile`, `minimized: true`) alongside `name` in both `Profile` and `Register`.
+  - Replaced `Profile` email/password link flows with inline collapsible panels: **Change Email** (current password + OTP verification on new email + security alert `EmailChangedNoticeMail` sent to old address) and **Change Password** (current password + new password + repeat password).
+- **5-Level Live Refresh & Real-Time Topic Sync in `UsersManager` (`admin.users`)**:
+  - Added `UserMasterDetailService::TOPIC` (`'admin.users'`), declarative `refresh:` block (`tmr_auto_refresh`, `interval: 0`, `on_focus: true`, `topics: [admin.users]`), manual `btn_refresh` (`icon: refresh`), `onUpdatedProfile()` cross-screen handler, and `notifyTopicChanged()` emissions from `UsersManager`, `Profile`, and `Register` (enabling same-tab, cross-tab `BroadcastChannel`, and multi-user Reverb/Echo Signal-then-Sync with dirty-form protection).
+
+### Changed (v4.0.0)
+- **BREAKING — Registration & User DTO Contracts (`RegisterData`, `RegisterService`, `RepositoryRegisterAction`, `UserDetailDTO`, `UserMasterDetailService`)**:
+  - Replaced `RegisterData::$sendVerificationEmail` with `RegisterData::$emailVerified` (default `true`, since emails are verified via OTP before account creation) and merged `'email_verified_at'` into `InteractsWithUsim` `$fillable`.
+  - Removed `UserDetailDTO::$sendVerificationEmail`, `UserDetailDTO::$emailVerified`, and the verified/unverified email status/badge split in `UsersManager` (status summary now shows `:name · :email` and `input_email` is read-only when editing users).
+- **Vendor-First Email Views & `UsersManager` Translations**:
+  - Updated `ResetPasswordNotification` to resolve `usim::emails.reset-password` via `UsimMailable::resolveEmailView()` and stopped copying email Blade templates into consuming apps during `usim:install`.
+  - Removed shadowed app-level legacy `lang/{es,en}/screens/admin/users_manager.php` files so `UsersManager` resolves translations exclusively from `packages/idei/usim/lang/`.
+
+### Fixed (v4.0.0)
+- **Modular Component `.update()` Delegation Inside Modals (`ui-renderer.js`, `components/input/index.js`)**:
+  - Persisted `layer.renderer = modalRenderer` in `openModal()`, added `UIRenderer::findComponentInstance()` across primary and active `modalOverlayStack` renderers, and ensured `releaseModalLayer()` invokes `.destroy()` on modal components (cleaning up countdown timers and listeners cleanly).
+- **Modal Login → `ForgotPassword` & `ResetPassword` Access / `url.intended` Loop (`Login`, `ForgotPassword`, `ResetPassword`, `HandlesAuthorization`)**:
+  - Updated `Login::onNavigateForgotPassword()` to call `closeModalAndNavigate(ForgotPassword::class)` when opened as a modal, preventing stale modal stacks from re-opening `Login` over `ForgotPassword`.
+  - Changed `ForgotPassword` and `ResetPassword` to `Visibility::PUBLIC` (`$showInMenu = false`), added `ResetPassword::postLoadUI()` to hydrate fresh query tokens on cached renders, and logged out any active session upon successful password reset.
+  - Added `HandlesAuthorization::isNonIntendedAuthRoute()` so `/auth/login`, `/auth/register`, `/auth/forgot-password`, and `/auth/reset-password` are never stored or followed as `url.intended` post-login destinations.
+
+### Removed (v4.0.0)
+- **BREAKING — Legacy Link-Based Email Verification (`MustVerifyEmail`)**:
+  - Removed `CustomVerifyEmailNotification`, `EmailVerificationService`, `EmailVerified` screen/stub/translations, `resources/views/emails/verify-email.blade.php`, `InteractsWithUsim::sendEmailVerificationNotification()`, `MustVerifyEmail` interface from `UsimUser` / scaffolded `User`, and REST endpoints `GET /api/email/verify/{id}/{hash}` and `POST /api/email/resend` from `AuthController` / `routes/api.php`.
+
 ### Added (v3.9.0)
 - **Vendor-First Tracked Async Jobs Port & `usim_jobs` Persistence (`JobStatus`, `JobRecord`, `JobRepositoryInterface`, `UsimJob`, `EloquentJobRepository`, `PhpFileJobRepository`, `InMemoryJobRepository`, `JobCollectionEvaluator`, `PackageMigrationPathResolver`)**:
   - Added the 8th hexagonal repository port `jobs` (`config('usim.repositories.jobs')` / `USIM_JOBS_REPOSITORY`), supporting `'eloquent'` (default, `usim_jobs` table loaded directly from `packages/idei/usim/database/migrations/jobs/0002_01_07_000001_create_usim_jobs_table.php`), `'file'` (`storage/app/usim/usim_jobs.json`), `'memory'`, or any custom `class-string` implementation.

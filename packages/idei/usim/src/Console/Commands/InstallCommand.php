@@ -505,8 +505,6 @@ class InstallCommand extends Command
             'app/Services/Auth',
             'app/Http/Controllers/Api/AuthController.php',
             'app/Providers/EventServiceProvider.php',
-            'resources/views/emails/verify-email.blade.php',
-            'resources/views/emails/reset-password.blade.php',
             'resources/views/terms.blade.php',
             'resources/views/landing.blade.php',
             'tests/Pest.php',

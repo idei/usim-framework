@@ -38,8 +38,8 @@ class RegisterService implements RegisterActionInterface
         string $passwordConfirmation,
         array $roles = ['user'],
         ?string $unit = null,
-        bool $sendVerificationEmail = true,
         ?string $profileImage = null,
+        bool $emailVerified = true,
     ): array {
         $validator = Validator::make([
             'name' => $name,
@@ -65,12 +65,13 @@ class RegisterService implements RegisterActionInterface
             : null;
 
         // Operación atómica de base de datos
-        $user = DB::transaction(function () use ($name, $email, $password, $roles, $unit, $normalizedProfileImage) {
+        $user = DB::transaction(function () use ($name, $email, $password, $roles, $unit, $normalizedProfileImage, $emailVerified) {
             $attributes = [
                 'name' => $name,
                 'email' => $email,
                 'password' => Hash::make($password),
                 'terms_accepted_at' => now(),
+                'email_verified_at' => $emailVerified ? now() : null,
             ];
 
             if ($normalizedProfileImage !== null) {
@@ -99,9 +100,7 @@ class RegisterService implements RegisterActionInterface
             return $user;
         });
 
-        if ($sendVerificationEmail) {
-            event(new Registered($user));
-        }
+        event(new Registered($user));
 
         $token = $this->authSessionService->issueToken($user);
 
@@ -131,8 +130,8 @@ class RegisterService implements RegisterActionInterface
             passwordConfirmation: $data->passwordConfirmation,
             roles: $data->roles,
             unit: $data->unit,
-            sendVerificationEmail: $data->sendVerificationEmail,
             profileImage: $data->profileImage,
+            emailVerified: $data->emailVerified,
         );
 
         if ($response['status'] !== 'success') {

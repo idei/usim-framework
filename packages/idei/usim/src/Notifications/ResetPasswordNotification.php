@@ -2,6 +2,7 @@
 
 namespace Idei\Usim\Notifications;
 
+use Idei\Usim\Mail\UsimMailable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -61,7 +62,7 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject('🔐 Restablecer Contraseña - '.$appName)
-            ->view('emails.reset-password', [
+            ->view(UsimMailable::resolveEmailView('reset-password', 'usim::emails.reset-password'), [
                 'user' => $notifiable,
                 'resetUrl' => $resetUrl,
                 'token' => $this->token,

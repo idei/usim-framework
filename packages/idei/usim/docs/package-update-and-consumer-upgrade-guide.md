@@ -265,3 +265,25 @@ En `v3.0.0`, todas las pantallas administrativas (`UsersManager`, `DevicesManage
      php artisan optimize:clear
      php artisan usim:discover
      ```
+
+## 8. Guia de migracion de `v3.9.x` a `v4.0.0` (Verificacion OTP Inline, Invitaciones y Auth Declarativo)
+
+`v4.0.0` reemplaza la verificacion de email por enlace (`MustVerifyEmail`) por verificacion inline con codigos OTP sobre eventos USIM, incorpora altas administrativas mediante codigos de invitacion de un solo uso y migra las pantallas `Auth/*` a layouts declarativos (`.layout.yaml`).
+
+1. **Actualizar paquete, assets y migraciones**:
+   ```bash
+   composer require idei/usim:^4.0
+   php artisan vendor:publish --tag=usim-assets --force
+   php artisan migrate
+   php artisan usim:discover
+   ```
+   *(La nueva migracion `usim_user_invitations` se carga automaticamente desde `vendor/idei/usim/database/migrations/users/` cuando el driver de usuarios es `eloquent`; en drivers `file`/`memory` no requiere SQL.)*
+2. **Limpiar referencias al flujo legacy por enlace (`MustVerifyEmail`)**:
+   - Quita `implements MustVerifyEmail` de `app/Models/User.php` si no lo usas para logica propia.
+   - Elimina `app/UI/Screens/Auth/EmailVerified.php`, las rutas `GET /api/email/verify/{id}/{hash}` y `POST /api/email/resend` de `routes/api.php`, y los metodos `verifyEmail()` / `resendVerificationEmail()` de `app/Http/Controllers/Api/AuthController.php`.
+   - Reemplaza el parametro `sendVerificationEmail` por `emailVerified` en llamadas personalizadas a `RegisterData` / `RegisterService`.
+   - Si tu app tenia copias sin modificar de `resources/views/emails/{verify-email,reset-password}.blade.php` o `lang/{es,en}/screens/admin/users_manager.php`, puedes eliminarlas: USIM sirve ahora las vistas `usim::emails.*` y traducciones de `UsersManager` directamente en modo **Vendor-First**.
+3. **Configuracion opcional en `config/usim.php`**:
+   - Agrega los bloques `email_verification` (`code_length`, `expires_minutes`, `resend_cooldown_seconds`, `max_attempts`, `verified_ttl_minutes`) e `invitations` (`expires_hours`) si deseas sobreescribir los valores por defecto del paquete.
+4. **Pantallas Auth personalizadas**:
+   - Si personalizaste `Login`, `Register`, `Profile`, `ForgotPassword` o `ResetPassword`, adopta `->verify(true)` en el `Input` de email, `->requiresVerification(true)` en el boton de envio y `$this->consumeVerifiedEmail($input, $email)` en el handler de backend (ver `packages/idei/usim/stubs/screens/Auth/`).

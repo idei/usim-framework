@@ -563,6 +563,31 @@ return [
 
     /*
      |--------------------------------------------------------------------------
+     | Email Verification (OTP Code)
+     |--------------------------------------------------------------------------
+     | Configures inline email verification codes for Input components with
+     | `verify(true)` (and YAML `verify: true`).
+     */
+    'email_verification' => [
+        'code_length' => (int) env('USIM_EMAIL_VERIFICATION_CODE_LENGTH', 6),
+        'expires_minutes' => (int) env('USIM_EMAIL_VERIFICATION_EXPIRES_MINUTES', 10),
+        'resend_cooldown_seconds' => (int) env('USIM_EMAIL_VERIFICATION_RESEND_COOLDOWN', 60),
+        'max_attempts' => (int) env('USIM_EMAIL_VERIFICATION_MAX_ATTEMPTS', 5),
+        'verified_ttl_minutes' => (int) env('USIM_EMAIL_VERIFICATION_VERIFIED_TTL_MINUTES', 30),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
+     | User Invitations
+     |--------------------------------------------------------------------------
+     | Controls expiration of single-use invitation codes generated from UsersManager.
+     */
+    'invitations' => [
+        'expires_hours' => (int) env('USIM_INVITATION_EXPIRES_HOURS', 48),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
      | Headless Mode
      |--------------------------------------------------------------------------
      | Cuando está activado (true), USIM no sirve vistas HTML desde el catch-all

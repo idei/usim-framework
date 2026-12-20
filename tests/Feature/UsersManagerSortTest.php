@@ -1,47 +1,63 @@
 <?php
 
 use App\Models\User;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Models\UsimUserInvitation;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-it('completes Master-Detail create, update, reset, and delete workflow in UsersManager', function () {
+it('completes Master-Detail invitation generation, user update, reset, and delete workflow in UsersManager', function () {
     /** @var TestCase $this */
     $this->loginAs('root');
     Role::findOrCreate('member', 'web');
 
+    $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
+    $targetUser = User::factory()->create([
+        'name' => 'Elena Morales',
+        'email' => 'elena.morales@example.com',
+        'email_verified_at' => now(),
+    ]);
+    $targetUser->usimUnits()->sync([$mainUnit->id]);
+    setPermissionsTeamId($mainUnit->id);
+    $targetUser->assignRole('member');
+
     $ui = uiScenario($this, UsersManager::class, ['reset' => true]);
 
-    // 1. Start create mode
+    // 1. Start invitation mode
     $startRes = $ui->action('btn_new', 'start_create', []);
     $startRes->assertOk();
     expect($ui->component('cnt_detail_form')->data()['visible'] ?? true)->toBeTrue();
-    expect($ui->component('input_password')->data()['visible'] ?? true)->toBeTrue();
+    expect($ui->component('input_invitation_label')->data()['visible'] ?? false)->toBeTrue();
+    expect($ui->component('input_email')->data()['visible'] ?? true)->toBeFalse();
 
-    // 2. Create user
+    // 2. Generate invitation code
     $createRes = $ui->action('btn_save', 'save_detail', [
-        'input_name' => 'Elena Morales',
-        'input_email' => 'elena.morales@example.com',
-        'input_password' => 'secret1234',
-        'input_password_confirmation' => 'secret1234',
+        'input_invitation_label' => 'Para Elena Nueva',
         'chk_roles' => ['member'],
-        'chk_send_verification_email' => false,
     ]);
     $createRes->assertOk();
 
-    $created = User::where('email', 'elena.morales@example.com')->first();
-    expect($created)->not->toBeNull();
-    $ui->component('input_name')->expect('value')->toBe('Elena Morales');
-    $ui->component('input_password')->expect('visible')->toBeFalse();
+    $code = (string) ($ui->component('input_invitation_code')->data()['value'] ?? '');
+    expect($code)->toStartWith('INV-');
+    expect(UsimUserInvitation::where('code', $code)->exists())->toBeTrue();
 
-    // 3. Update user
+    // Revoke invitation
+    $ui->action('btn_revoke_invitation', 'revoke_invitation', ['code' => $code])->assertOk();
+    expect(UsimUserInvitation::where('code', $code)->exists())->toBeFalse();
+
+    // 3. Select existing user & update
+    $ui->action('lst_items', 'item_selected', ['selected' => [$targetUser->id]])->assertOk();
+    $ui->component('input_name')->expect('value')->toBe('Elena Morales');
+    $ui->component('input_email')->expect('readonly')->toBeTrue();
+
     $updateRes = $ui->action('btn_save', 'save_detail', [
         'input_name' => 'Elena M. Actualizada',
         'input_email' => 'elena.morales@example.com',
         'chk_roles' => ['member'],
     ]);
     $updateRes->assertOk();
-    expect($created->fresh()->name)->toBe('Elena M. Actualizada');
+    expect($targetUser->fresh()->name)->toBe('Elena M. Actualizada');
 
     // 4. Reset / cancel reloads persisted values
     $cancelRes = $ui->action('btn_cancel', 'cancel_detail', []);
@@ -49,13 +65,10 @@ it('completes Master-Detail create, update, reset, and delete workflow in UsersM
     $ui->component('input_name')->expect('value')->toBe('Elena M. Actualizada');
 
     // 5. Request delete & confirm
-    $reqDel = $ui->action('btn_delete', 'request_delete', []);
-    $reqDel->assertOk();
+    $ui->action('btn_delete', 'request_delete', [])->assertOk();
+    $ui->action('btn_confirm', 'confirm_delete', [])->assertOk();
 
-    $confirmDel = $ui->action('btn_confirm', 'confirm_delete', []);
-    $confirmDel->assertOk();
-
-    expect(User::find($created->id))->toBeNull();
+    expect(User::find($targetUser->id))->toBeNull();
     expect($ui->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
     $ui->assertNoIssues();
 });

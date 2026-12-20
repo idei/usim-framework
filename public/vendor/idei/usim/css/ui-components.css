@@ -709,6 +709,109 @@ body {
     gap: 6px;
 }
 
+/* Inline Email Verification (Input ->verify(true)) */
+.ui-input-verify-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.ui-input-verify-row > .ui-input-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ui-input-verify-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.ui-input-verify-btn,
+.ui-input-verify-confirm-btn {
+    white-space: nowrap;
+}
+
+.ui-input-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--usim-color-success, #15803d);
+    background: color-mix(in srgb, var(--usim-color-success, #16a34a) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--usim-color-success, #16a34a) 35%, transparent);
+    white-space: nowrap;
+}
+
+.ui-input-verify-change-btn {
+    background: transparent;
+    border: none;
+    padding: 4px 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ui-text-muted, #64748b);
+    text-decoration: underline;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ui-input-verify-change-btn:hover {
+    color: var(--ui-text-strong, #0f172a);
+}
+
+.ui-input-verified .ui-input {
+    background: var(--ui-surface-muted, #f8fafc);
+    border-color: color-mix(in srgb, var(--usim-color-success, #16a34a) 45%, var(--ui-border, #cbd5e1));
+}
+
+.ui-input-verify-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ui-input-verify-code-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ui-input-verify-code {
+    flex: 1 1 160px;
+    max-width: 220px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    letter-spacing: 0.18em;
+    font-weight: 600;
+    text-align: center;
+}
+
+.ui-input-verify-hint {
+    font-size: 12px;
+    color: var(--ui-text-muted, #64748b);
+}
+
+.ui-input-verify-error {
+    font-size: 12px;
+    color: var(--usim-color-danger, #dc2626);
+    font-weight: 500;
+}
+
+@media (max-width: 480px) {
+    .ui-input-verify-row {
+        flex-wrap: wrap;
+    }
+
+    .ui-input-verify-controls {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
 .ui-input-label-row {
     display: inline-flex;
     align-items: center;

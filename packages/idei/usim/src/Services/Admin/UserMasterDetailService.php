@@ -27,7 +27,6 @@ use Idei\Usim\Services\Auth\RepositoryRegisterAction;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password as PasswordBroker;
@@ -41,6 +40,8 @@ use Illuminate\Support\Facades\Password as PasswordBroker;
  */
 class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detailable, Listable, UpdatableDetail
 {
+    public const TOPIC = 'admin.users';
+
     private const DEFAULT_FALLBACK_REGISTERING_ROLE = 'registered';
 
     private const EXCLUDED_MEMBERSHIP_SLUGS = ['lobby', 'main'];
@@ -127,7 +128,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             passwordConfirmation: $dto->passwordConfirmation,
             roles: $roles,
             unit: $unitSlug,
-            sendVerificationEmail: $dto->sendVerificationEmail,
+            emailVerified: true,
             profileImage: $this->normalizeOptionalString($dto->profileImage),
         ));
 
@@ -178,7 +179,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
         $nextUnitRoles = $this->computeNextUnitRoles($existing, $dto->roles, $targetUnitSlug);
         $nextGlobalRoles = $this->computeNextGlobalRoles($nextUnitRoles, $dto->roles);
-        $verifiedAt = $dto->sendVerificationEmail ? null : $existing->emailVerifiedAt;
+        $verifiedAt = $existing->emailVerifiedAt;
 
         $saved = $this->users->upsert(new UserRecord(
             name: trim($dto->name),
@@ -340,9 +341,8 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             $firstRole = t("role.{$roleNames[0]}.name");
             $extra = count($roleNames) - 1;
             $badge = $extra > 0 ? "{$firstRole} (+{$extra})" : $firstRole;
-            $style = $user->isEmailVerified() ? Style::INFO : Style::SECONDARY;
 
-            return [$badge, $style];
+            return [$badge, Style::INFO];
         }
 
         if (! $hasOperationalUnits) {
@@ -371,7 +371,6 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
                 isInLobby: $isInLobby,
                 hasOperationalUnits: $hasOperationalUnits,
             ),
-            emailVerified: $user->isEmailVerified(),
             isInLobby: $isInLobby,
             hasOperationalUnits: $hasOperationalUnits,
             activeUnitId: $detailUnit?->id,
@@ -587,10 +586,6 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         if ($dto->sendResetEmail && $actor instanceof CanResetPassword) {
             $token = PasswordBroker::createToken($actor);
             $actor->sendPasswordResetNotification($token);
-        }
-
-        if ($dto->sendVerificationEmail && $actor instanceof MustVerifyEmail) {
-            $actor->sendEmailVerificationNotification();
         }
 
         if ($this->isAuthenticatedUser($saved) && $actor !== null) {

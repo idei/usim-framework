@@ -1,32 +1,89 @@
 <?php
+
+declare(strict_types=1);
+
 // @usim: feature="admin", type="screen"
+
 namespace {{ namespace }};
 
+use {{ userModel }};
+use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Input;
+use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Uploader;
-use Idei\Usim\Enums\AspectRatio;
+use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Mail\EmailChangedNoticeMail;
 use Idei\Usim\Screen;
-use Idei\Usim\UI;
+use Idei\Usim\Services\Admin\UserMasterDetailService;
 use Idei\Usim\Upload\UploadService;
-use Idei\Usim\ValueObjects\Size;
-use Idei\Usim\ValueObjects\Spacing;
-use Idei\Usim\Enums\AlignItems;
-use Idei\Usim\Enums\JustifyContent;
-use Idei\Usim\Enums\LayoutType;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class Profile extends Screen
 {
-    protected ?Input $input_email = null;
-    protected ?Input $input_name = null;
-    protected ?Uploader $uploader_profile = null;
+    protected NewLabel $lbl_title;
+
+    protected Button $btn_close_modal;
+
+    protected NewLabel $lbl_unauthenticated;
+
+    protected Container $cnt_profile_form;
+
+    protected Input $input_email;
+
+    protected Button $btn_toggle_change_email;
+
+    protected Container $cnt_change_email;
+
+    protected NewLabel $lbl_change_email_title;
+
+    protected Input $input_current_password;
+
+    protected Input $input_new_email;
+
+    protected Button $btn_cancel_email_change;
+
+    protected Button $btn_confirm_email_change;
+
+    protected Input $input_name;
+
+    protected Uploader $uploader_profile;
+
+    protected Button $btn_save_profile;
+
+    protected Button $btn_change_password;
+
+    protected Container $cnt_change_password;
+
+    protected NewLabel $lbl_change_password_title;
+
+    protected Input $input_pwd_current;
+
+    protected Input $input_pwd_new;
+
+    protected Input $input_pwd_confirmation;
+
+    protected Button $btn_cancel_password_change;
+
+    protected Button $btn_confirm_password_change;
+
+    protected bool $state_change_email_open = false;
+
+    protected bool $state_change_password_open = false;
+
+    public function __construct(
+        protected UserRepositoryInterface $userRepository,
+    ) {
+        parent::__construct();
+    }
 
     public static function authorize(): bool
     {
-        // This screen should only be accessible to authenticated users
         return self::requireAuth();
     }
 
@@ -40,286 +97,363 @@ class Profile extends Screen
         return '👤';
     }
 
-    protected function buildBaseUI(Container $container, ...$params): void
+    protected function startingUI(): Container
     {
-        $user = Auth::user();
+        $this->btn_close_modal->visible($this->isOpenedAsModal());
+        $this->hydrateFromAuthenticatedUser();
 
-        if (!$user instanceof \App\Models\User) {
-            $wrapper = UI::container('profile_wrapper')
-                ->maxWidth(Size::px(600))
-                ->centerHorizontal()
-                ->plain()
-                ->padding(Spacing::each(
-                    Spacing::px(5),
-                    Spacing::px(20),
-                    Spacing::px(20),
-                    Spacing::px(20)
-                ));
-
-            if ($this->isOpenedAsModal()) {
-                $header = UI::container('profile_modal_header')
-                    ->layout(LayoutType::HORIZONTAL)
-                    ->justifyContent(JustifyContent::SPACE_BETWEEN)
-                    ->alignItems(AlignItems::CENTER)
-                    ->plain()
-                    ->shadow(false)
-                    ->padding(Spacing::zero())
-                    ->margin(Spacing::px(5));
-
-                $header->add(
-                    UI::label('lbl_title')
-                        ->text("👤 Configuración de Perfil")
-                        ->style('h3')
-                );
-
-                $header->add(
-                    UI::button('btn_close_modal')
-                        ->label('✕')
-                        ->action('close_modal')
-                        ->style('secondary')
-                        ->variant('ghost')
-                        ->plain()
-                );
-
-                $wrapper->add($header);
-            }
-
-            $wrapper->add(
-                UI::label('lbl_unauthenticated')
-                    ->text(t('screens.auth.profile.unauthenticated'))
-                    ->style('error')
-            );
-
-            $container->add($wrapper);
-            return;
-        }
-
-        $wrapper = UI::container('profile_wrapper')
-            ->maxWidth(Size::px(600))
-            ->centerHorizontal()
-            ->plain()
-            ->padding(Spacing::each(
-                Spacing::px(5),
-                Spacing::px(20),
-                Spacing::px(20),
-                Spacing::px(20)
-            ));
-
-        // Encabezado
-        if ($this->isOpenedAsModal()) {
-            $header = UI::container('profile_modal_header')
-                ->layout(LayoutType::HORIZONTAL)
-                ->justifyContent(JustifyContent::SPACE_BETWEEN)
-                ->alignItems(AlignItems::CENTER)
-                ->plain()
-                ->shadow(false)
-                ->padding(Spacing::zero())
-                ->margin(Spacing::px(5));
-
-            $header->add(
-                UI::label('lbl_title')
-                    ->text("👤 Configuración de Perfil")
-                    ->style('h3')
-            );
-
-            $header->add(
-                UI::button('btn_close_modal')
-                    ->label('✕')
-                    ->action('close_modal')
-                    ->style('secondary')
-                    ->variant('ghost')
-                    ->plain()
-            );
-
-            $wrapper->add($header);
-        } else {
-            // Título estándar
-            $wrapper->add(
-                UI::label('lbl_title')
-                    ->text("👤 Configuración de Perfil")
-                    ->style('primary')
-                    ->fontSize('20px')
-                    ->fontWeight('bold')
-            );
-        }
-
-        // Email (readonly)
-        $this->input_email = UI::input('input_email')
-            ->label(t('screens.auth.profile.email.label'))
-            ->type('email')
-            ->value((string) $user->email)
-            ->disabled(true)
-            ->width(Size::full());
-
-        $wrapper->add($this->input_email);
-
-        // Nombre
-        $this->input_name = UI::input('input_name')
-            ->label(t('screens.auth.profile.name.label'))
-            ->type('text')
-            ->placeholder(t('screens.auth.profile.name.placeholder'))
-            ->value($user->name ?? '')
-            ->required(true)
-            ->width(Size::full());
-
-        $wrapper->add($this->input_name);
-
-        // Foto de perfil
-        $this->uploader_profile = UI::uploader('uploader_profile')
-            ->allowedTypes(['image/*'])
-            ->label(t('screens.auth.profile.photo.label'))
-            ->maxFiles(1)
-            ->maxSize(2)
-            ->aspect(AspectRatio::_1_1)
-            ->size(1);
-
-        $wrapper->add($this->uploader_profile);
-
-        // Botones de acción
-        $wrapper->add(
-            UI::button('btn_save_profile')
-                ->label(t('screens.auth.profile.actions.save'))
-                ->action('save_profile')
-                ->style('primary')
-                ->width(Size::full())
-        );
-
-        $wrapper->add(
-            UI::button('btn_change_password')
-                ->label(t('screens.auth.profile.actions.change_password'))
-                ->action('change_password')
-                ->style('secondary')
-                ->width(Size::full())
-        );
-
-        $container->add($wrapper);
+        return $this->layoutContainer();
     }
 
     protected function postLoadUI(): void
     {
-        $user = Auth::user();
+        $this->btn_close_modal->visible($this->isOpenedAsModal());
+        $this->hydrateFromAuthenticatedUser();
+    }
 
-        if (!$user instanceof \App\Models\User || $this->input_email === null || $this->input_name === null || $this->uploader_profile === null) {
+    protected function beforeEmailVerificationRequest(string $email, Input $input): ?string
+    {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return t('screens.auth.profile.toast.unauthenticated');
+        }
+
+        return $this->validateCandidateNewEmail($user, $email);
+    }
+
+    public function onToggleChangeEmail(): void
+    {
+        $this->state_change_email_open = ! $this->state_change_email_open;
+        $this->cnt_change_email->visible($this->state_change_email_open);
+
+        if ($this->state_change_email_open) {
+            $this->closePasswordChangeSection();
+        } else {
+            $this->resetChangeEmailFields();
+        }
+    }
+
+    public function onCancelEmailChange(): void
+    {
+        $this->closeEmailChangeSection();
+    }
+
+    public function onToggleChangePassword(): void
+    {
+        $this->state_change_password_open = ! $this->state_change_password_open;
+        $this->cnt_change_password->visible($this->state_change_password_open);
+
+        if ($this->state_change_password_open) {
+            $this->closeEmailChangeSection();
+        } else {
+            $this->resetChangePasswordFields();
+        }
+    }
+
+    public function onCancelPasswordChange(): void
+    {
+        $this->closePasswordChangeSection();
+    }
+
+    /**
+     * Confirm changing the authenticated user's email after verifying:
+     * 1. Current password
+     * 2. OTP verification on the new email address
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onConfirmEmailChange(array $params): void
+    {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            $this->toast(t('screens.auth.profile.toast.unauthenticated'), 'error');
+
             return;
         }
 
-        $profileImage = $user->profile_image;
+        $this->input_current_password->error(null);
+        $this->input_new_email->error(null);
 
-        // Actualizar inputs con datos actuales del usuario
-        $this->input_email->value((string) $user->email);
-        $this->input_name->value($user->name ?? '');
+        $currentPassword = is_string($params['input_current_password'] ?? null)
+            ? $params['input_current_password']
+            : '';
+        $newEmail = is_string($params['input_new_email'] ?? null)
+            ? mb_strtolower(trim($params['input_new_email']))
+            : '';
 
-        if (!$user->email_verified_at) {
-            $this->input_email->error(t('screens.auth.profile.email.not_verified'));
-        } else {
-            $this->input_email->error(null);
+        if ($currentPassword === '' || ! Hash::check($currentPassword, (string) $user->password)) {
+            $message = t('screens.auth.profile.change_email.errors.invalid_password');
+            $this->input_current_password->error($message);
+            $this->toast($message, 'error');
+
+            return;
         }
 
-        $imageUrl = null;
+        $emailError = $this->validateCandidateNewEmail($user, $newEmail);
+        if ($emailError !== null) {
+            $this->input_new_email->error($emailError);
+            $this->toast($emailError, 'error');
 
-        // Actualizar uploader con imagen actual (si existe)
-        if (\is_string($profileImage) && $profileImage !== '') {
-            $imageUrl = UploadService::fileUrl("uploads/images/{$profileImage}") . '?t=' . time();
+            return;
+        }
+
+        if (! $this->consumeVerifiedEmail($this->input_new_email, $newEmail)) {
+            $message = t('usim.component.input.verification.errors.not_verified');
+            $this->input_new_email->error($message)->verificationError($message);
+            $this->toast($message, 'error');
+
+            return;
+        }
+
+        $oldEmail = (string) $user->email;
+        $user->email = $newEmail;
+        $user->email_verified_at = now();
+        $user->save();
+
+        $this->sendEmailChangedSecurityNotice($oldEmail, (string) $user->name, $newEmail);
+
+        $this->input_email->value($newEmail)->error(null);
+        $this->closeEmailChangeSection();
+
+        event(new UsimEvent('updated_profile', [
+            'user' => $user,
+        ]));
+
+        $this->notifyTopicChanged(UserMasterDetailService::TOPIC, [
+            'operation' => 'email_updated',
+            'id' => $user->id,
+            'version' => (string) microtime(true),
+        ]);
+
+        $this->toast(t('screens.auth.profile.change_email.success'), 'success');
+    }
+
+    /**
+     * Confirm changing the authenticated user's password via:
+     * current_password + new_password + repeat_password.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onConfirmPasswordChange(array $params): void
+    {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            $this->toast(t('screens.auth.profile.toast.unauthenticated'), 'error');
+
+            return;
+        }
+
+        $this->clearPasswordChangeErrors();
+
+        $currentPassword = is_string($params['input_pwd_current'] ?? null)
+            ? $params['input_pwd_current']
+            : '';
+        $newPassword = is_string($params['input_pwd_new'] ?? null)
+            ? $params['input_pwd_new']
+            : '';
+        $confirmation = is_string($params['input_pwd_confirmation'] ?? null)
+            ? $params['input_pwd_confirmation']
+            : '';
+
+        if (! $this->validatePasswordChangeInputs($user, $currentPassword, $newPassword, $confirmation)) {
+            return;
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($newPassword),
+        ])->setRememberToken(Str::random(60));
+        $user->save();
+
+        $this->closePasswordChangeSection();
+        $this->toast(t('screens.auth.profile.change_password.success'), 'success');
+    }
+
+    /**
+     * Save profile changes (name and profile image).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onSaveProfile(array $params): void
+    {
+        try {
+            $user = Auth::user();
+
+            if (! $user instanceof User) {
+                $this->toast(t('screens.auth.profile.toast.unauthenticated'), 'error');
+
+                return;
+            }
+
+            $rawName = $params['input_name'] ?? '';
+            $name = is_string($rawName) ? trim($rawName) : '';
+
+            if ($name === '') {
+                $this->input_name->error(t('screens.auth.profile.validation.name_required'));
+
+                return;
+            }
+
+            $user->name = $name;
+
+            $confirmedFile = $this->uploader_profile->confirm($params, 'images', $user->profile_image);
+            if (is_string($confirmedFile) && $confirmedFile !== '') {
+                $user->profile_image = $confirmedFile;
+            } elseif (is_array($confirmedFile) && isset($confirmedFile[0]) && is_string($confirmedFile[0]) && $confirmedFile[0] !== '') {
+                $user->profile_image = $confirmedFile[0];
+            }
+
+            $user->save();
+            $this->input_name->error(null);
+
+            event(new UsimEvent('updated_profile', [
+                'user' => $user,
+            ]));
+
+            $this->notifyTopicChanged(UserMasterDetailService::TOPIC, [
+                'operation' => 'profile_updated',
+                'id' => $user->id,
+                'version' => (string) microtime(true),
+            ]);
+
+            if ($this->isOpenedAsModal()) {
+                $this->closeModal();
+            }
+
+            $this->toast(t('screens.auth.profile.toast.updated'), 'success');
+        } catch (\Throwable $e) {
+            Log::error('Error saving profile: '.$e->getMessage()."\n".$e->getTraceAsString());
+            $this->toast(t('screens.auth.profile.toast.save_error', ['message' => $e->getMessage()]), 'error');
+        }
+    }
+
+    private function validateCandidateNewEmail(User $user, string $email): ?string
+    {
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return t('usim.component.input.verification.errors.invalid_email');
+        }
+
+        if (mb_strtolower(trim((string) $user->email)) === $email) {
+            return t('screens.auth.profile.change_email.errors.same_email');
+        }
+
+        if ($this->userRepository->emailExists($email, ignoreId: $user->id)) {
+            return t('screens.auth.profile.change_email.errors.email_taken');
+        }
+
+        return null;
+    }
+
+    private function validatePasswordChangeInputs(
+        User $user,
+        string $currentPassword,
+        string $newPassword,
+        string $confirmation,
+    ): bool {
+        if ($currentPassword === '' || ! Hash::check($currentPassword, (string) $user->password)) {
+            $message = t('screens.auth.profile.change_password.errors.invalid_current');
+            $this->input_pwd_current->error($message);
+            $this->toast($message, 'error');
+
+            return false;
+        }
+
+        if (strlen($newPassword) < 8) {
+            $message = t('screens.auth.profile.change_password.errors.min_length');
+            $this->input_pwd_new->error($message);
+            $this->toast($message, 'error');
+
+            return false;
+        }
+
+        if ($newPassword === $currentPassword) {
+            $message = t('screens.auth.profile.change_password.errors.same_password');
+            $this->input_pwd_new->error($message);
+            $this->toast($message, 'error');
+
+            return false;
+        }
+
+        if ($newPassword !== $confirmation) {
+            $message = t('screens.auth.profile.change_password.errors.mismatch');
+            $this->input_pwd_confirmation->error($message);
+            $this->toast($message, 'error');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function sendEmailChangedSecurityNotice(string $oldEmail, string $userName, string $newEmail): void
+    {
+        try {
+            Mail::to($oldEmail)->send(new EmailChangedNoticeMail($userName, $newEmail));
+        } catch (\Throwable $e) {
+            Log::warning('Failed to send email changed security notice', [
+                'old_email' => $oldEmail,
+                'new_email' => $newEmail,
+                'exception' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function hydrateFromAuthenticatedUser(): void
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            $this->lbl_unauthenticated->visible(true);
+            $this->cnt_profile_form->visible(false);
+
+            return;
+        }
+
+        $this->lbl_unauthenticated->visible(false);
+        $this->cnt_profile_form->visible(true);
+
+        $this->input_email->value((string) $user->email)->error(null);
+        $this->input_name->value($user->name ?? '');
+
+        $profileImage = $user->profile_image;
+        $imageUrl = null;
+        if (is_string($profileImage) && $profileImage !== '') {
+            $imageUrl = UploadService::fileUrl("uploads/images/{$profileImage}").'?t='.time();
         }
 
         $this->uploader_profile->existingFile($imageUrl);
     }
 
-    /**
-     * Guardar cambios del perfil
-     */
-    /** @param array<string, mixed> $params */
-    public function onSaveProfile(array $params): void
+    private function closeEmailChangeSection(): void
     {
-        try {
-            /** @var \App\Models\User|null $user */
-            $user = Auth::user();
-
-            if (!$user instanceof \App\Models\User || $this->input_name === null || $this->uploader_profile === null) {
-                $this->toast(t('screens.auth.profile.toast.unauthenticated'), 'error');
-                return;
-            }
-
-            // Obtener datos del formulario
-            $rawName = $params['input_name'] ?? '';
-            $name = is_string($rawName) ? trim($rawName) : '';
-
-            if (empty($name)) {
-                $this->input_name->error(t('screens.auth.profile.validation.name_required'));
-                return;
-            }
-
-            // Actualizar nombre
-            $user->name = $name;
-
-            // Procesar imagen de perfil si fue subida
-            $confirmedFile = $this->uploader_profile->confirm($params, 'images', $user->profile_image);
-
-            if (is_string($confirmedFile) && $confirmedFile !== '') {
-                $user->profile_image = $confirmedFile;
-            } elseif (is_array($confirmedFile) && isset($confirmedFile[0]) && $confirmedFile[0] !== '') {
-                $user->profile_image = $confirmedFile[0];
-            }
-
-            // Guardar cambios
-            $user->save();
-            $this->input_name->error(null);
-
-            event(new UsimEvent('updated_profile', [
-                'user' => $user
-            ]));
-
-            $this->closeModal(); // Cerrar modal después de guardar
-
-            // Mostrar éxito
-            $this->toast(t('screens.auth.profile.toast.updated'), 'success');
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Error saving profile: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
-            $this->toast(t('screens.auth.profile.toast.save_error', ['message' => $e->getMessage()]), 'error');
-        }
+        $this->state_change_email_open = false;
+        $this->cnt_change_email->visible(false);
+        $this->resetChangeEmailFields();
     }
 
-    /**
-     * Reenviar email de verificación
-     */
-    /** @param array<string, mixed> $params */
-    public function onResendVerification(array $params): void
+    private function closePasswordChangeSection(): void
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user->email_verified_at) {
-            $this->toast(t('screens.auth.profile.toast.already_verified'), 'info');
-            return;
-        }
-
-        // Enviar notificación de verificación
-        $user->sendEmailVerificationNotification();
-
-        $this->toast(t('screens.auth.profile.toast.verification_sent'), 'success');
+        $this->state_change_password_open = false;
+        $this->cnt_change_password->visible(false);
+        $this->resetChangePasswordFields();
     }
 
-    /**
-     * Cambiar contraseña
-     */
-    /** @param array<string, mixed> $params */
-    public function onChangePassword(array $params): void
+    private function resetChangeEmailFields(): void
     {
-        $user = Auth::user();
+        $this->input_current_password->value('')->error(null);
+        $this->input_new_email->value('')->resetVerification();
+    }
 
-        if (!$user instanceof \App\Models\User) {
-            return;
-        }
+    private function resetChangePasswordFields(): void
+    {
+        $this->input_pwd_current->value('')->error(null);
+        $this->input_pwd_new->value('')->error(null);
+        $this->input_pwd_confirmation->value('')->error(null);
+    }
 
-        // Enviar email de reset de contraseña
-        $status = Password::sendResetLink([
-            'email' => (string) $user->email
-        ]);
-
-        if ($status === Password::RESET_LINK_SENT) {
-            $this->toast(t('screens.auth.profile.toast.password_link_sent'), 'success');
-        } else {
-            $this->toast(t('screens.auth.profile.toast.password_link_error'), 'error');
-        }
+    private function clearPasswordChangeErrors(): void
+    {
+        $this->input_pwd_current->error(null);
+        $this->input_pwd_new->error(null);
+        $this->input_pwd_confirmation->error(null);
     }
 }

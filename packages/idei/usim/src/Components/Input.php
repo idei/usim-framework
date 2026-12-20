@@ -42,6 +42,13 @@ class Input extends UIComponent
             'on_change' => null,
             'on_enter' => null,
             'debounce' => null,
+            'verify' => false,
+            'verification_state' => 'idle',
+            'verified_email' => null,
+            'resend_available_at' => null,
+            'verification_error' => null,
+            'verification_code_length' => 6,
+            'verification_labels' => null,
         ];
     }
 
@@ -375,5 +382,114 @@ class Input extends UIComponent
     public function debounce(int $ms): self
     {
         return $this->setConfig('debounce', $ms);
+    }
+
+    /**
+     * Enable or disable inline OTP verification for email inputs.
+     */
+    public function verify(bool $verify = true): self
+    {
+        $this->setConfig('verify', $verify);
+
+        if ($verify) {
+            $rawLength = config('usim.email_verification.code_length', 6);
+            $codeLength = max(4, min(10, is_numeric($rawLength) ? (int) $rawLength : 6));
+            $this->setConfig('verification_code_length', $codeLength);
+            $this->setConfig('verification_labels', [
+                'verify_button' => t('usim.component.input.verification.verify_button'),
+                'resend_button' => t('usim.component.input.verification.resend_button'),
+                'resend_countdown' => t('usim.component.input.verification.resend_countdown'),
+                'sending' => t('usim.component.input.verification.sending'),
+                'confirm_button' => t('usim.component.input.verification.confirm_button'),
+                'confirming' => t('usim.component.input.verification.confirming'),
+                'change_button' => t('usim.component.input.verification.change_button'),
+                'verified_badge' => t('usim.component.input.verification.verified_badge'),
+                'code_placeholder' => t('usim.component.input.verification.code_placeholder', ['length' => $codeLength]),
+                'pending_hint' => t('usim.component.input.verification.pending_hint'),
+            ]);
+        }
+
+        return $this;
+    }
+
+    public function isVerifyEnabled(): bool
+    {
+        return (bool) ($this->config['verify'] ?? false);
+    }
+
+    public function getValue(): mixed
+    {
+        return $this->config['value'] ?? '';
+    }
+
+    public function getVerificationState(): string
+    {
+        $state = $this->config['verification_state'] ?? 'idle';
+
+        return is_string($state) ? $state : 'idle';
+    }
+
+    public function getVerifiedEmail(): ?string
+    {
+        $verified = $this->config['verified_email'] ?? null;
+
+        return is_string($verified) && $verified !== '' ? $verified : null;
+    }
+
+    public function isVerifiedFor(string $email): bool
+    {
+        if (! $this->isVerifyEnabled()) {
+            return true;
+        }
+
+        $verifiedEmail = $this->getVerifiedEmail();
+        if ($verifiedEmail === null || $this->getVerificationState() !== 'verified') {
+            return false;
+        }
+
+        return mb_strtolower(trim($verifiedEmail)) === mb_strtolower(trim($email));
+    }
+
+    public function markVerificationCodeSent(string $email, int $resendAvailableAt): self
+    {
+        $normalized = mb_strtolower(trim($email));
+
+        return $this
+            ->value($normalized)
+            ->error(null)
+            ->setConfig('verification_state', 'code_sent')
+            ->setConfig('verified_email', null)
+            ->setConfig('resend_available_at', $resendAvailableAt)
+            ->setConfig('verification_error', null);
+    }
+
+    public function markEmailVerified(string $email): self
+    {
+        $normalized = mb_strtolower(trim($email));
+
+        return $this
+            ->value($normalized)
+            ->readonly(true)
+            ->error(null)
+            ->setConfig('verification_state', 'verified')
+            ->setConfig('verified_email', $normalized)
+            ->setConfig('resend_available_at', null)
+            ->setConfig('verification_error', null);
+    }
+
+    public function resetVerification(): self
+    {
+        return $this
+            ->readonly(false)
+            ->error(null)
+            ->setConfig('verification_state', 'idle')
+            ->setConfig('verified_email', null)
+            ->setConfig('resend_available_at', null)
+            ->setConfig('verification_error', null);
+    }
+
+    public function verificationError(?string $error): self
+    {
+        return $this->setConfig('verification_error', $error);
     }
 }

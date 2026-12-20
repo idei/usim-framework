@@ -85,28 +85,14 @@ it('allows UsersManager to delete a user in memory via InMemoryUserRepository', 
     expect($users->find($saved->identifier()))->toBeNull();
 });
 
-it('allows UsersManager to create a user in memory using RegisterActionInterface', function () {
-    $mockRegisterAction = Mockery::mock(RegisterActionInterface::class);
-    $mockRegisterAction->shouldReceive('execute')
-        ->once()
-        ->withArgs(function (RegisterData $data) {
-            return $data->name === 'New User'
-                && $data->email === 'newuser@example.com';
-        })
-        ->andReturn(RegistrationResult::success('Usuario registrado exitosamente'));
-
-    app()->instance(RegisterActionInterface::class, $mockRegisterAction);
-
+it('allows UsersManager to generate an invitation code in memory', function () {
     /** @var UsersManager $screen */
     $screen = Screen::make(UsersManager::class);
     $screen->render();
 
     $screen->onStartCreate();
     $screen->onSaveDetail([
-        'input_name' => 'New User',
-        'input_email' => 'newuser@example.com',
-        'input_password' => 'secret123',
-        'input_password_confirmation' => 'secret123',
+        'input_invitation_label' => 'New Invited Member',
         'chk_roles' => ['member'],
     ]);
 

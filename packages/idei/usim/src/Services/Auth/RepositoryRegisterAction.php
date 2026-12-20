@@ -14,7 +14,6 @@ use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -56,16 +55,13 @@ class RepositoryRegisterAction implements RegisterActionInterface
             email: trim($data->email),
             passwordHash: Hash::make($data->password),
             profileImage: $data->profileImage !== null && trim($data->profileImage) !== '' ? trim($data->profileImage) : null,
-            emailVerifiedAt: $data->sendVerificationEmail ? null : now()->toAtomString(),
+            emailVerifiedAt: $data->emailVerified ? now()->toAtomString() : null,
             termsAcceptedAt: $data->acceptTerms ? now()->toAtomString() : null,
             unitRoles: [$unitSlug => $roles],
             globalRoles: $roles,
         ));
 
         $authenticatable = $this->users->findAuthenticatable($saved->identifier());
-        if ($data->sendVerificationEmail && $authenticatable instanceof MustVerifyEmail) {
-            $authenticatable->sendEmailVerificationNotification();
-        }
 
         return RegistrationResult::success(
             message: t('screens.admin.users_manager.messages.created'),

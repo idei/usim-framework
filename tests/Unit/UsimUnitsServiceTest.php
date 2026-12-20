@@ -2,11 +2,8 @@
 
 use App\Models\User;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
-use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
-use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
-use Idei\Usim\Services\Auth\EmailVerificationService;
 use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
 
 it('returns empty array when user has no units or roles', function () {
@@ -70,27 +67,4 @@ it('resolves available non-system units for root and non-root users', function (
     $regularUnits = array_map(static fn ($u) => $u->slug, $resolver->availableOperationalUnits($regularUser));
 
     expect($regularUnits)->toBe(['hq']);
-});
-
-it('verifies POPO user email addresses via EmailVerificationService and InMemoryUserRepository', function () {
-    $repo = new InMemoryUserRepository;
-    $saved = $repo->upsert(new UserRecord(
-        name: 'Popo Verify',
-        email: 'popo@example.com',
-    ));
-
-    $service = new EmailVerificationService($repo);
-    $userId = $saved->identifier();
-
-    expect($service->verify(999, 'bad')['status'])->toBe('error');
-    expect($service->verify($userId, 'bad-hash')['status'])->toBe('invalid');
-
-    $validHash = sha1('popo@example.com');
-    $verified = $service->verify($userId, $validHash);
-    expect($verified['success'])->toBeTrue()
-        ->and($verified['status'])->toBe('verified')
-        ->and($repo->find($userId)?->isEmailVerified())->toBeTrue();
-
-    $again = $service->verify($userId, $validHash);
-    expect($again['status'])->toBe('already_verified');
 });

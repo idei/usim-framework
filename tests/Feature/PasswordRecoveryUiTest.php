@@ -158,3 +158,88 @@ it('rejects expired reset links in reset-password screen', function () {
 
     app()->setLocale($originalLocale);
 });
+
+it('allows opening reset-password even when another browser session is authenticated and logs out on success', function () {
+    /** @var \Tests\TestCase $this */
+    Notification::fake();
+
+    $user = User::factory()->create([
+        'email' => 'active.session@example.com',
+        'password' => bcrypt('old-password-123'),
+    ]);
+
+    // Simulate an already-authenticated browser session
+    $this->actingAs($user);
+
+    uiScenario($this, ForgotPassword::class, ['reset' => true])
+        ->click('btn_send', ['email' => $user->email])
+        ->assertOk();
+
+    $resetUrl = null;
+    Notification::assertSentTo(
+        $user,
+        ResetPasswordNotification::class,
+        function (ResetPasswordNotification $notification) use ($user, &$resetUrl): bool {
+            $url = $notification->toMail($user)->viewData['resetUrl'] ?? null;
+            if (! is_string($url) || $url === '') {
+                return false;
+            }
+            $resetUrl = $url;
+
+            return true;
+        }
+    );
+
+    $parsedUrl = parse_url((string) $resetUrl);
+    $query = [];
+    parse_str($parsedUrl['query'] ?? '', $query);
+
+    // Must return 200 (not 403) even while authenticated
+    $resetUi = uiScenario($this, ResetPassword::class, array_merge($query, ['reset' => true]));
+    $res = $resetUi->click('btn_reset', array_merge($query, [
+        'reset_token' => (string) ($query['token'] ?? ''),
+        'reset_email' => (string) ($query['email'] ?? ''),
+        'password' => 'brand-new-pass-456',
+        'password_confirmation' => 'brand-new-pass-456',
+    ]));
+
+    $res->assertOk();
+    expect($res->json('toast.type'))->toBe('success')
+        ->and($res->json('redirect'))->toBe('/auth/login')
+        ->and(\Illuminate\Support\Facades\Auth::check())->toBeFalse();
+
+    $user->refresh();
+    expect(Hash::check('brand-new-pass-456', (string) $user->password))->toBeTrue();
+});
+
+it('never redirects back to reset-password after login even if url.intended contains it', function () {
+    /** @var \Tests\TestCase $this */
+    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+
+    $mainUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system']);
+    $roleAdmin = \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+
+    $user = User::factory()->create([
+        'email' => 'intended.guard@example.com',
+        'password' => bcrypt('new-secret-123'),
+    ]);
+    $user->usimUnits()->sync([$mainUnit->id]);
+    setPermissionsTeamId($mainUnit->id);
+    $user->assignRole($roleAdmin);
+    setPermissionsTeamId(null);
+
+    $this->withSession([
+        'url.intended' => '/auth/reset-password?email=intended.guard%40example.com&token=stale-token',
+    ]);
+
+    $ui = uiScenario($this, \App\UI\Screens\Auth\Login::class, ['reset' => true]);
+    $res = $ui->click('btn_submit_login', [
+        'login_email' => 'intended.guard@example.com',
+        'login_password' => 'new-secret-123',
+    ]);
+
+    $res->assertOk();
+    expect($res->json('toast.type'))->toBe('success')
+        ->and($res->json('redirect'))->toBeNull()
+        ->and($res->json('navigate.url'))->toBe(\Idei\Usim\Screens\Admin\UsersManager::getRoutePath());
+});

@@ -24,7 +24,6 @@ final readonly class UserDetailDTO
         public string $password = '',
         public string $passwordConfirmation = '',
         public array $roles = [],
-        public bool $emailVerified = false,
         public bool $isInLobby = false,
         public bool $hasOperationalUnits = false,
         public int|string|null $activeUnitId = null,
@@ -32,6 +31,5 @@ final readonly class UserDetailDTO
         public ?string $activeUnitName = null,
         public array $unitsWithRoles = [],
         public bool $sendResetEmail = false,
-        public bool $sendVerificationEmail = false,
     ) {}
 }

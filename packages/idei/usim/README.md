@@ -655,7 +655,7 @@ Labels can now render raw HTML or an existing Blade view:
 
 ```php
 UI::label('welcome_copy')
-    ->html('emails.verify-email', ['user' => $user]);
+    ->html('usim::emails.verify-email-code', ['code' => '482910', 'expiresMinutes' => 10, 'appName' => config('app.name')]);
 ```
 
 Most components also support anchor-based positioning helpers for floating or pinned UI:
@@ -965,13 +965,12 @@ an action-based image shows its placeholder while the request is in progress.
 
 | Screen | Origin | Path | Description |
 |---|---|---|---|
-| `Login` | `App\UI\Screens\Auth\Login` | `/auth/login` | Email/password login with Sanctum tokens |
-| `Register` | `App\UI\Screens\Auth\Register` | `/auth/register` | User registration & lobby onboarding |
-| `ForgotPassword` | `App\UI\Screens\Auth\ForgotPassword` | `/auth/forgot-password` | Send password reset link via email |
-| `ResetPassword` | `App\UI\Screens\Auth\ResetPassword` | `/auth/reset-password` | Reset password form |
-| `EmailVerified` | `App\UI\Screens\Auth\EmailVerified` | `/auth/email-verified` | Email verification handler |
-| `Profile` | `App\UI\Screens\Auth\Profile` | `/auth/profile` | User profile (name, avatar, password change) |
-| `UsersManager` | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | Master-Detail user & unit-role administration |
+| `Login` | `App\UI\Screens\Auth\Login` | `/auth/login` | Declarative email/password login with Sanctum tokens |
+| `Register` | `App\UI\Screens\Auth\Register` | `/auth/register` | Declarative registration with inline OTP email verification (`verify: true`), optional minimized avatar, and invitation code support |
+| `ForgotPassword` | `App\UI\Screens\Auth\ForgotPassword` | `/auth/forgot-password` | Declarative password reset link request |
+| `ResetPassword` | `App\UI\Screens\Auth\ResetPassword` | `/auth/reset-password` | Declarative password reset form |
+| `Profile` | `App\UI\Screens\Auth\Profile` | `/auth/profile` | Declarative profile with minimized avatar uploader, inline password change, and password + OTP email change |
+| `UsersManager` | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | Master-Detail user administration, invitation code onboarding, and real-time topic sync (`admin.users`) |
 | `DevicesManager` | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | Master-Detail hardware device & PIN pairing administration |
 | `RolesManager` | `Idei\Usim\Screens\Admin\RolesManager` | `/admin/roles-manager` | Master-Detail roles & permissions administration |
 | `UnitsManager` | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | Master-Detail organizational units hierarchy |
@@ -980,7 +979,8 @@ an action-based image shows its placeholder while the request is in progress.
 
 Supporting architecture:
 
-- **`InteractsWithUsim` trait (`Idei\Usim\Models\Concerns\InteractsWithUsim`)** — Attached surgically to `App\Models\User` when `repositories.users === 'eloquent'`; automatically merges `profile_image` and `terms_accepted_at` into `$fillable` and `$casts` via `initializeInteractsWithUsim()` and provides `usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`, and custom notifications without cloning methods into `app/`.
+- **`InteractsWithUsim` trait (`Idei\Usim\Models\Concerns\InteractsWithUsim`)** — Attached surgically to `App\Models\User` when `repositories.users === 'eloquent'`; automatically merges `profile_image`, `terms_accepted_at`, and `email_verified_at` into `$fillable` and `$casts` via `initializeInteractsWithUsim()` and provides `usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`, and vendor-first password reset notifications without cloning methods into `app/`.
+- **Inline Event-Driven OTP Verification & User Invitations (`v4.0.0+`)** — Any `Input` with `type: email` and `verify: true` (`->verify(true)`) handles OTP requests, cooldowns, and confirmation natively over `/api/ui-event` via `HandlesEmailVerification` and `EmailVerificationCodeServiceInterface`, while `Button::requiresVerification(true)` gates submission. Admins onboard users via single-use invitation codes (`UserInvitationServiceInterface` + ORM-agnostic `UserInvitationRepositoryInterface`). All email templates (`usim::emails.*`) are served vendor-first with zero-copy app override support.
 - **`UsimDevice` (`Idei\Usim\Models\UsimDevice`) & POPO Actors (`UsimUserActor`, `UsimDeviceActor`)** — Built-in Eloquent and non-Eloquent actors out of the box.
 - **Driver-Aware Package Migrations** — Loaded directly from `vendor/idei/usim/database/migrations/` only for domains using the `'eloquent'` driver (publishable optionally via `--tag=usim-migrations`).
 - **Override by Convention (`ScreenRootRegistry`)** — Creating a screen in `app/UI/Screens/Admin/<ScreenName>.php` and running `php artisan usim:discover` automatically overrides the built-in package screen.
@@ -1324,7 +1324,7 @@ app/
         ├── Home.php                     # Landing page
         ├── Menu.php                     # Top-bar navigation menu (MainLayout)
         ├── Registered.php               # Lobby waiting screen
-        └── Auth/                        # Login, Register, Profile, Forgot/ResetPassword, EmailVerified, LegalTerms
+        └── Auth/                        # Login, Register, Profile, Forgot/ResetPassword (+ .layout.yaml), LegalTerms
 config/
 └── usim.php                         # USIM configuration (units, roles, permissions, repositories, i18n, navigation)
 database/

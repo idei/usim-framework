@@ -222,20 +222,19 @@ it('allows ResetPassword screen to be tested in memory with mocked PasswordReset
     expect($changes['redirect'])->toBe('/auth/login');
 });
 
-it('renders Register role options via RoleRepositoryInterface excluding system roles', function () {
-    $rolesRepo = new InMemoryRoleRepository;
-    $rolesRepo->upsert(new RoleRecord(name: 'root', guardName: 'web', id: 1));
-    $rolesRepo->upsert(new RoleRecord(name: 'registered', guardName: 'web', id: 2));
-    $rolesRepo->upsert(new RoleRecord(name: 'editor', guardName: 'web', id: 3));
-    app()->instance(RoleRepositoryInterface::class, $rolesRepo);
-
+it('renders Register declaratively with verifiable email input and invitation toggle', function () {
     /** @var Register $screen */
     $screen = Screen::make(Register::class);
-    $screen->render(buildParams: ['fakeData' => true, 'askForRole' => true]);
+    $screen->render();
     $payload = $screen->getUiChanges()->all();
 
-    $rolesCheckbox = findComponentByName($payload, 'roles');
-    expect($rolesCheckbox)->not->toBeNull();
-    $values = array_column($rolesCheckbox['options'] ?? [], 'value');
-    expect($values)->toBe(['editor']);
+    $emailInput = findComponentByName($payload, 'email');
+    $submitButton = findComponentByName($payload, 'btn_submit_register');
+    $invitationToggle = findComponentByName($payload, 'btn_toggle_invitation');
+
+    expect($emailInput)->not->toBeNull()
+        ->and($emailInput['verify'] ?? false)->toBeTrue()
+        ->and($submitButton)->not->toBeNull()
+        ->and($submitButton['requires_verification'] ?? false)->toBeTrue()
+        ->and($invitationToggle)->not->toBeNull();
 });

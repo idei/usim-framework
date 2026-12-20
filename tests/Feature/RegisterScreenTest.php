@@ -2,32 +2,41 @@
 
 use App\Models\User;
 use App\UI\Screens\Auth\Register;
+use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
 });
 
-it('loads register screen with expected base components', function () {
+it('loads register screen with declarative layout and verifiable email input', function () {
     /** @var \Tests\TestCase $this */
     $uiResponse = getScreenJson($this, Register::class);
     $uiResponse->assertOk();
 
     $payload = $uiResponse->json();
 
+    $wrapper = findComponentByName($payload, 'register_wrapper');
     $name = findComponentByName($payload, 'name');
+    $uploader = findComponentByName($payload, 'uploader_profile');
     $email = findComponentByName($payload, 'email');
     $password = findComponentByName($payload, 'password');
     $passwordConfirmation = findComponentByName($payload, 'password_confirmation');
     $acceptTerms = findComponentByName($payload, 'accept_terms');
     $submitBtn = findComponentByName($payload, 'btn_submit_register');
     $cancelBtn = findComponentByName($payload, 'btn_cancel_register');
-    $loginBtn = findComponentByName($payload, 'btn_to_login');
 
-    expect($name)->not->toBeNull()
+    expect($wrapper)->not->toBeNull()
+        ->and($wrapper['width'] ?? null)->toBe('min(500px, 92vw)')
+        ->and($name)->not->toBeNull()
         ->and($name['type'])->toBe('input')
+        ->and($uploader)->not->toBeNull()
+        ->and($uploader['type'])->toBe('uploader')
+        ->and($uploader['minimized'])->toBeTrue()
         ->and($email)->not->toBeNull()
         ->and($email['type'])->toBe('input')
+        ->and($email['verify'])->toBeTrue()
         ->and($password)->not->toBeNull()
         ->and($password['type'])->toBe('input')
         ->and($passwordConfirmation)->not->toBeNull()
@@ -36,6 +45,7 @@ it('loads register screen with expected base components', function () {
         ->and($acceptTerms['type'])->toBe('checkbox')
         ->and($submitBtn)->not->toBeNull()
         ->and($submitBtn['action'])->toBe('submit_register')
+        ->and($submitBtn['requires_verification'])->toBeTrue()
         ->and($cancelBtn)->not->toBeNull()
         ->and($cancelBtn['action'])->toBe('close_register_dialog');
 });
@@ -65,23 +75,47 @@ it('shows error when terms are not accepted', function () {
         ->and($response->json('redirect'))->toBeNull();
 });
 
-it('shows validation error when passwords do not match', function () {
+it('rejects registration when email has not been verified via OTP', function () {
     /** @var \Tests\TestCase $this */
-    $uiResponse = getScreenJson($this, Register::class);
-    $uiResponse->assertOk();
-    $componentId = serviceRootComponentId($uiResponse->json());
+    $ui = uiScenario($this, Register::class, ['reset' => true]);
 
-    $response = $this->postJson('/api/ui-event', [
-        'component_id' => $componentId,
-        'event' => 'click',
-        'action' => 'submit_register',
-        'parameters' => [
-            'name' => 'John Doe',
-            'email' => 'john@example.com',
-            'password' => 'secret1234',
-            'password_confirmation' => 'different_password',
-            'accept_terms' => true,
-        ],
+    $response = $ui->click('btn_submit_register', [
+        'name' => 'Unverified User',
+        'email' => 'unverified_' . uniqid() . '@example.com',
+        'password' => 'secret1234',
+        'password_confirmation' => 'secret1234',
+        'accept_terms' => true,
+    ]);
+
+    $response->assertOk();
+    expect($response->json('toast.type'))->toBe('error')
+        ->and(Auth::check())->toBeFalse();
+});
+
+it('shows validation error when passwords do not match after OTP verification', function () {
+    /** @var \Tests\TestCase $this */
+    Mail::fake();
+    $ui = uiScenario($this, Register::class, ['reset' => true]);
+    $email = 'mismatch_' . uniqid() . '@example.com';
+
+    $capturedCode = null;
+    $ui->action('email', 'email_verification_requested', ['email' => $email])->assertOk();
+    Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
+        $capturedCode = $mail->code;
+        return true;
+    });
+
+    $ui->action('email', 'email_verification_submitted', [
+        'email' => $email,
+        'code' => (string) $capturedCode,
+    ])->assertOk();
+
+    $response = $ui->click('btn_submit_register', [
+        'name' => 'John Doe',
+        'email' => $email,
+        'password' => 'secret1234',
+        'password_confirmation' => 'different_password',
+        'accept_terms' => true,
     ]);
 
     $response->assertOk();
@@ -90,25 +124,30 @@ it('shows validation error when passwords do not match', function () {
         ->and($response->json('redirect'))->toBeNull();
 });
 
-it('registers user successfully, establishes session and redirects', function () {
+it('registers user successfully with verified email, establishes session and redirects', function () {
     /** @var \Tests\TestCase $this */
-    $uiResponse = getScreenJson($this, Register::class);
-    $uiResponse->assertOk();
-    $componentId = serviceRootComponentId($uiResponse->json());
-
+    Mail::fake();
+    $ui = uiScenario($this, Register::class, ['reset' => true]);
     $email = 'newuser_' . uniqid() . '@example.com';
 
-    $response = $this->postJson('/api/ui-event', [
-        'component_id' => $componentId,
-        'event' => 'click',
-        'action' => 'submit_register',
-        'parameters' => [
-            'name' => 'New User',
-            'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'accept_terms' => true,
-        ],
+    $capturedCode = null;
+    $ui->action('email', 'email_verification_requested', ['email' => $email])->assertOk();
+    Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
+        $capturedCode = $mail->code;
+        return true;
+    });
+
+    $ui->action('email', 'email_verification_submitted', [
+        'email' => $email,
+        'code' => (string) $capturedCode,
+    ])->assertOk();
+
+    $response = $ui->click('btn_submit_register', [
+        'name' => 'New User',
+        'email' => $email,
+        'password' => 'password123',
+        'password_confirmation' => 'password123',
+        'accept_terms' => true,
     ]);
 
     $response->assertOk();
@@ -116,11 +155,12 @@ it('registers user successfully, establishes session and redirects', function ()
 
     $user = User::where('email', $email)->first();
     expect($user)->not->toBeNull()
+        ->and($user->email_verified_at)->not->toBeNull()
         ->and(Auth::check())->toBeTrue()
         ->and(Auth::id())->toBe($user->id);
 });
 
-it('handles cancel by redirecting to home when not a modal', function () {
+it('handles cancel by navigating to home when not a modal', function () {
     /** @var \Tests\TestCase $this */
     $uiResponse = getScreenJson($this, Register::class);
     $uiResponse->assertOk();

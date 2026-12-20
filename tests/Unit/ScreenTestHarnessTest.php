@@ -141,27 +141,16 @@ it('handles validation failure on Login submission', function () {
     expect($harness)->toContainToast(type: 'error');
 });
 
-it('tests UsersManager creation in memory using ScreenTestHarness and RegisterActionInterface mock', function () {
-    $registerAction = Mockery::mock(RegisterActionInterface::class);
-    $registerAction->shouldReceive('execute')
-        ->once()
-        ->with(Mockery::type(RegisterData::class))
-        ->andReturn(RegistrationResult::success('User created successfully'));
-
-    app()->instance(RegisterActionInterface::class, $registerAction);
-
+it('tests UsersManager invitation generation in memory using ScreenTestHarness', function () {
     $harness = testScreen(UsersManager::class);
     $harness->call('start_create');
     $harness->call('save_detail', [
-        'input_name' => 'Jane Created',
-        'input_email' => 'jane.created@example.com',
-        'input_password' => 'secret123',
-        'input_password_confirmation' => 'secret123',
+        'input_invitation_label' => 'Jane Invited',
         'chk_roles' => ['member'],
     ]);
 
-    $harness->assertToast('User created successfully', 'success');
-    expect($harness)->toContainToast('User created successfully', 'success');
+    $harness->assertToast(null, 'success');
+    expect($harness)->toContainToast(type: 'success');
 });
 
 it('persists and asserts incoming storage values in harness', function () {

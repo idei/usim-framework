@@ -6,7 +6,6 @@ namespace Idei\Usim\Models\Concerns;
 
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
-use Idei\Usim\Notifications\CustomVerifyEmailNotification;
 use Idei\Usim\Notifications\ResetPasswordNotification;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Carbon;
@@ -35,6 +34,7 @@ trait InteractsWithUsim
         $this->mergeFillable([
             'profile_image',
             'terms_accepted_at',
+            'email_verified_at',
         ]);
 
         $this->mergeCasts([
@@ -67,11 +67,6 @@ trait InteractsWithUsim
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new ResetPasswordNotification((string) $token));
-    }
-
-    public function sendEmailVerificationNotification(): void
-    {
-        $this->notify(new CustomVerifyEmailNotification);
     }
 
     /**

@@ -2680,6 +2680,32 @@ class UIRenderer {
     }
 
     /**
+     * Resolve a rendered component instance from either the primary renderer
+     * or any active modal renderer layer.
+     */
+    findComponentInstance(componentId) {
+        if (!componentId) {
+            return null;
+        }
+
+        const key = String(componentId);
+        if (this.components && this.components.has(key)) {
+            return this.components.get(key);
+        }
+
+        if (typeof modalOverlayStack !== 'undefined' && Array.isArray(modalOverlayStack)) {
+            for (let i = modalOverlayStack.length - 1; i >= 0; i--) {
+                const modalRenderer = modalOverlayStack[i]?.renderer;
+                if (modalRenderer?.components?.has(key)) {
+                    return modalRenderer.components.get(key);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Update existing component in DOM
      *
      * @param {HTMLElement} element - DOM element to update
@@ -2687,14 +2713,12 @@ class UIRenderer {
      */
     updateComponent(element, changes) {
         const componentId = element.getAttribute('data-component-id');
+        const componentInstance = this.findComponentInstance(componentId);
 
         try {
             // Generic component update delegation
-            if (componentId && this.components) {
-                const component = this.components.get(String(componentId));
-                if (component && typeof component.update === 'function') {
-                    component.update(changes);
-                }
+            if (componentInstance && typeof componentInstance.update === 'function') {
+                componentInstance.update(changes);
             }
 
             // Button in table cell - needs special handling to update the button inside the cell
@@ -2774,7 +2798,7 @@ class UIRenderer {
             }
 
             // Text (labels fallback when component does not handle its own update)
-            const handledByComponentUpdate = componentId && this.components && typeof this.components.get(String(componentId))?.update === 'function';
+            const handledByComponentUpdate = Boolean(componentInstance && typeof componentInstance.update === 'function');
             if (changes.text !== undefined && !handledByComponentUpdate) {
                 const text = normalizeTextLineBreaks(changes.text);
                 if (element.getAttribute('data-markdown') === '1') {
@@ -2792,7 +2816,7 @@ class UIRenderer {
 
             // Label / icon (buttons and fallback for labeled form components)
             if (changes.label !== undefined || changes.icon !== undefined || changes.icon_position !== undefined) {
-                const btnComponent = componentId ? this.components?.get(String(componentId)) : null;
+                const btnComponent = componentInstance;
                 if (btnComponent && typeof btnComponent._applyContent === 'function') {
                     if (changes.label !== undefined) btnComponent.config.label = changes.label;
                     if (changes.icon !== undefined) btnComponent.config.icon = changes.icon;
@@ -3958,6 +3982,15 @@ function acquireModalLayer() {
 
 function releaseModalLayer(layer) {
     clearLayerTimer(layer);
+    if (layer.renderer?.components) {
+        layer.renderer.components.forEach((component) => {
+            if (component && typeof component.destroy === 'function') {
+                component.destroy();
+            }
+        });
+        layer.renderer.components.clear();
+    }
+    layer.renderer = null;
     layer.container.removeAttribute('id');
     layer.container.innerHTML = '';
     layer.overlay.classList.add('hidden');
@@ -3997,6 +4030,7 @@ function openModal(uiData) {
 
     const modalRenderer = new UIRenderer(uiData);
     modalRenderer.render();
+    layer.renderer = modalRenderer;
 
     layer.overlay.classList.remove('hidden');
     modalOverlayStack.push(layer);

@@ -14,7 +14,7 @@ final readonly class RegisterData
         public string $passwordConfirmation,
         public array $roles = ['registered'],
         public ?string $unit = null,
-        public bool $sendVerificationEmail = true,
+        public bool $emailVerified = true,
         public bool $acceptTerms = true,
         public ?string $profileImage = null,
     ) {}

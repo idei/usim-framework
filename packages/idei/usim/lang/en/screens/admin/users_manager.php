@@ -9,14 +9,17 @@ return [
     'labels' => [
         'master_title' => 'Users',
         'empty_title' => 'No user selected',
-        'empty_description' => 'Select a user from the left panel to inspect or edit their details, or create a new user.',
+        'empty_description' => 'Select a user from the left panel to inspect or edit their details, or generate an invitation for a new user.',
         'lobby_banner' => '⚠️ Pending approval: this user is currently in the Lobby waiting to be assigned to an operational unit.',
     ],
 
     'actions' => [
-        'new' => 'New',
-        'empty_create' => 'Create new user',
-        'create' => 'Create user',
+        'new' => 'Invite',
+        'refresh' => 'Refresh',
+        'empty_create' => 'Invite new user',
+        'create' => 'Generate invitation code',
+        'generate_invitation' => 'Generate invitation code',
+        'revoke_invitation' => 'Revoke code',
         'save' => 'Save changes',
         'cancel' => 'Reset',
         'delete' => 'Delete',
@@ -26,7 +29,7 @@ return [
 
     'detail' => [
         'empty_heading' => 'User Management',
-        'creating_heading' => 'New user',
+        'creating_heading' => 'Invite new user',
         'editing_heading' => 'Editing: :item',
         'viewing_heading' => 'User: :item',
     ],
@@ -44,6 +47,17 @@ return [
             'label' => 'Other unit memberships',
             'placeholder' => 'No other unit memberships',
         ],
+        'pending_invitations' => [
+            'label' => 'Active pending invitations',
+            'placeholder' => 'No pending invitations in this unit',
+        ],
+        'invitation_label' => [
+            'label' => 'Invitation reference (optional)',
+            'placeholder' => 'e.g. For Jane Doe - Engineering',
+        ],
+        'invitation_code' => [
+            'label' => 'Generated invitation code (share this code with the user)',
+        ],
         'profile_image' => [
             'label' => 'Profile image',
         ],
@@ -55,14 +69,6 @@ return [
             'label' => 'Email address',
             'placeholder' => 'e.g. jane@example.com',
         ],
-        'password' => [
-            'label' => 'Password',
-            'placeholder' => 'Minimum 8 characters',
-        ],
-        'password_confirmation' => [
-            'label' => 'Confirm password',
-            'placeholder' => 'Repeat password',
-        ],
         'roles' => [
             'label' => 'Assigned roles',
             'label_in_unit' => 'Roles in :unit',
@@ -70,17 +76,16 @@ return [
         'send_reset_email' => [
             'label' => 'Send password reset email',
         ],
-        'send_verification_email' => [
-            'label' => 'Send email verification link',
-        ],
+    ],
+
+    'invitation' => [
+        'hint' => 'Roles: :roles · Unit: :unit · Expires: :expires. The user will enter it on Register and verify their own email.',
     ],
 
     'status' => [
-        'ready' => 'Select a user to edit or click New to register one',
-        'creating' => 'Creating new user',
-        'selected' => ':name · :status',
-        'verified' => 'Email verified',
-        'unverified' => 'Email unverified',
+        'ready' => 'Select a user to edit or click Invite to onboard one',
+        'creating' => 'Generating user invitation',
+        'selected' => ':name · :email',
         'unit' => 'Unit: :unit',
     ],
 
@@ -93,6 +98,11 @@ return [
         'created' => 'User created successfully.',
         'updated' => 'User updated successfully.',
         'deleted' => 'User deleted successfully.',
+        'invitation_created' => 'Invitation code generated: :code',
+        'invitation_revoked' => 'Invitation revoked successfully.',
+        'invitation_not_found' => 'The invitation no longer exists or was already used.',
+        'refreshed' => 'Users list refreshed.',
+        'external_update' => 'This user was updated elsewhere. Click Refresh to load the latest version.',
         'changes_discarded' => 'Original user values restored.',
         'not_found' => 'The requested user no longer exists.',
         'validation_error' => 'Please review the highlighted fields.',
@@ -105,6 +115,5 @@ return [
         'units' => 'Units',
         'permission' => 'Permission',
         'updated' => 'Updated',
-        'email_verified' => 'Verified',
     ],
 ];

@@ -8,7 +8,6 @@ use Idei\Usim\Contracts\AuthorizableActorInterface;
 use Idei\Usim\Contracts\UsimUserInterface;
 use Idei\Usim\Models\Concerns\InteractsWithUsim;
 use Illuminate\Contracts\Auth\CanResetPassword;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -21,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $profile_image
  * @property Carbon|null $terms_accepted_at
  */
-class User extends Authenticatable implements AuthorizableActorInterface, CanResetPassword, MustVerifyEmail, UsimUserInterface
+class User extends Authenticatable implements AuthorizableActorInterface, CanResetPassword, UsimUserInterface
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory;

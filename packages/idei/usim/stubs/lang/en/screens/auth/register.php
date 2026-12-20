@@ -11,6 +11,9 @@ return [
         'label' => 'Name',
         'placeholder' => 'Enter your name',
     ],
+    'photo' => [
+        'label' => 'Photo',
+    ],
     'email' => [
         'label' => 'Email',
         'placeholder' => 'Enter your email',
@@ -23,6 +26,14 @@ return [
         'label' => 'Confirm password',
         'placeholder' => 'Confirm your password',
     ],
+    'invitation' => [
+        'toggle' => 'Have an invitation code?',
+        'label' => 'Invitation code',
+        'placeholder' => 'e.g. INV-7K2M-9X4P',
+        'apply' => 'Apply',
+        'applied' => 'Valid invitation · Roles: :roles · Unit: :unit',
+        'invalid' => 'The invitation code is invalid or has expired.',
+    ],
     'accept_terms' => 'I accept the terms and conditions',
     'read_terms' => 'Read terms and conditions',
     'actions' => [
@@ -30,6 +41,7 @@ return [
         'cancel' => 'Cancel',
         'login' => 'Already have an account? Sign in',
     ],
+    'email_already_registered' => 'This email address is already registered.',
     'terms_required' => 'You must accept the terms and conditions to register.',
     'validation_errors' => 'Please correct the errors in the form.',
     'success' => 'User registered successfully.',

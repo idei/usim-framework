@@ -543,34 +543,28 @@ it('runs sync services, UsersManager, DevicesManager, pairing, and DeviceSecurit
         }
         UIStateManager::setActiveUnit('idei');
 
-        // 2. UsersManager CRUD in file mode
+        // 2. UsersManager invitation + update/delete in file mode
         /** @var UsersManager $usersScreen */
         $usersScreen = Screen::make(UsersManager::class);
         $usersScreen->render();
         $usersScreen->onStartCreate();
         $usersScreen->onSaveDetail([
-            'input_name' => 'File Created Operator',
-            'input_email' => 'operator.file@example.test',
-            'input_password' => 'Operator123!',
-            'input_password_confirmation' => 'Operator123!',
+            'input_invitation_label' => 'File Mode Operator',
             'chk_roles' => ['member'],
         ]);
 
-        $createdOperator = app(UserRepositoryInterface::class)->findByEmail('operator.file@example.test');
+        $createdOperator = app(UserRepositoryInterface::class)->upsert(new UserRecord(
+            name: 'File Created Operator',
+            email: 'operator.file@example.test',
+            passwordHash: bcrypt('Operator123!'),
+            emailVerifiedAt: now()->toAtomString(),
+            unitRoles: ['idei' => ['member']],
+            globalRoles: ['member'],
+        ));
         expect($createdOperator)->not->toBeNull()
-            ->and($createdOperator?->name)->toBe('File Created Operator');
+            ->and($createdOperator->name)->toBe('File Created Operator');
 
-        // Duplicate email validation surfaces error on input_email via applyValidationErrors
-        $usersScreen->onStartCreate();
-        $usersScreen->onSaveDetail([
-            'input_name' => 'Duplicate Operator',
-            'input_email' => 'operator.file@example.test',
-            'input_password' => 'Operator123!',
-            'input_password_confirmation' => 'Operator123!',
-            'chk_roles' => ['member'],
-        ]);
-
-        $usersScreen->onItemSelected(['selected' => [(string) $createdOperator?->identifier()]]);
+        $usersScreen->onItemSelected(['selected' => [(string) $createdOperator->identifier()]]);
         $usersScreen->onSaveDetail([
             'input_name' => 'File Updated Operator',
             'input_email' => 'operator.file@example.test',

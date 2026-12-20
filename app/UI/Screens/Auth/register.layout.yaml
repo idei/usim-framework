@@ -1,0 +1,146 @@
+name: register_wrapper
+appearance: card
+width: "min(500px, 92vw)"
+max_width: 500
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - register_modal_header:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          align: center
+          children:
+            - lbl_title:
+                text: .title
+                size: xl
+                font_weight: bold
+            - btn_close_modal:
+                label: "✕"
+                style: secondary
+                variant: ghost
+                action: close_register_dialog
+
+    - btn_toggle_invitation:
+        label: .invitation.toggle
+        style: link
+        action: toggle_invitation
+        justify: start
+
+    - cnt_invitation_box:
+        appearance: subtle
+        padding: m
+        visible: false
+        grid:
+          cols: [1fr, auto]
+          gap: s
+          align: end
+          children:
+            - input_invitation_code:
+                span: 1
+                label: .invitation.label
+                placeholder: .invitation.placeholder
+                autocomplete: off
+                width: full
+            - btn_apply_invitation:
+                span: 1
+                label: .invitation.apply
+                style: secondary
+                size: small
+                action: apply_invitation
+            - lbl_invitation_status:
+                span: 2
+                text: ""
+                size: small
+                style: success
+                visible: false
+
+    - cnt_identity_row:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          gap: m
+          align: end
+          children:
+            - name:
+                span: 1
+                label: .name.label
+                placeholder: .name.placeholder
+                required: true
+                autocomplete: name
+                width: full
+            - uploader_profile:
+                span: 1
+                minimized: true
+                label: .photo.label
+                storage: uploads/images
+                allowed_types: ['image/*']
+                max_files: 1
+                multiple: false
+                max_size: 2
+                aspect: "1:1"
+                size: 1
+
+    - email:
+        label: .email.label
+        placeholder: .email.placeholder
+        type: email
+        verify: true
+        required: true
+        autocomplete: email
+        width: full
+
+    - password:
+        label: .password.label
+        placeholder: .password.placeholder
+        type: password
+        required: true
+        autocomplete: new-password
+        width: full
+
+    - password_confirmation:
+        label: .confirm_password.label
+        placeholder: .confirm_password.placeholder
+        type: password
+        required: true
+        autocomplete: new-password
+        width: full
+
+    - accept_terms:
+        label: .accept_terms
+        required: true
+
+    - btn_terms:
+        label: .read_terms
+        style: link
+        action: open_terms_and_conditions
+        justify: start
+
+    - lbl_register_result:
+        text: ""
+
+    - register_buttons:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          justify: space-between
+          children:
+            - btn_cancel_register:
+                label: .actions.cancel
+                style: secondary
+                action: close_register_dialog
+            - btn_submit_register:
+                label: .actions.submit
+                style: primary
+                requires_verification: true
+                action: submit_register

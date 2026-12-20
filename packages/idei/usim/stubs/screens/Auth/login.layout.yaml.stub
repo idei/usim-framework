@@ -1,0 +1,60 @@
+name: login_wrapper
+appearance: card
+width: "min(400px, 92vw)"
+max_width: 400
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - lbl_title:
+        text: .title
+        size: xl
+        font_weight: bold
+        text_align: center
+
+    - login_email:
+        label: .email.label
+        placeholder: .email.placeholder
+        type: email
+        required: true
+        autocomplete: email
+        width: full
+
+    - login_password:
+        label: .password.label
+        placeholder: .password.placeholder
+        type: password
+        required: true
+        autocomplete: current-password
+        width: full
+
+    - lbl_login_result:
+        text: ""
+
+    - cnt_login_buttons:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          justify: space-between
+          children:
+            - btn_cancel_login:
+                label: .actions.cancel
+                style: secondary
+                action: close_login_dialog
+            - btn_submit_login:
+                label: .actions.submit
+                style: primary
+                action: submit_login
+
+    - btn_forgot_password:
+        label: .actions.forgot_password
+        style: link
+        action: navigate_forgot_password
+        width: full

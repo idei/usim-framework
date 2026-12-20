@@ -6,11 +6,14 @@ namespace Idei\Usim\Screens\Admin;
 
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Checkbox;
+use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Input;
 use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Textarea;
+use Idei\Usim\Components\Timer;
 use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\MasterDetail\Detailable;
+use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\DTOs\Admin\UserDetailDTO;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
@@ -19,7 +22,8 @@ use Idei\Usim\Services\Admin\UserMasterDetailService;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Built-in package Master-Detail Screen for ORM-agnostic user administration.
+ * Built-in package Master-Detail Screen for ORM-agnostic user administration
+ * and invitation-code onboarding.
  */
 class UsersManager extends MasterDetailScreen
 {
@@ -33,23 +37,33 @@ class UsersManager extends MasterDetailScreen
 
     protected Textarea $txt_other_units;
 
+    protected Textarea $txt_pending_invitations;
+
     protected Uploader $upl_profile_image;
 
     protected Input $input_name;
 
     protected Input $input_email;
 
-    protected Input $input_password;
+    protected Input $input_invitation_label;
 
-    protected Input $input_password_confirmation;
+    protected Container $cnt_invitation_result;
+
+    protected Input $input_invitation_code;
+
+    protected Button $btn_revoke_invitation;
+
+    protected NewLabel $lbl_invitation_hint;
 
     protected Checkbox $chk_roles;
 
     protected Checkbox $chk_send_reset_email;
 
-    protected Checkbox $chk_send_verification_email;
-
     protected Button $btn_new;
+
+    protected Button $btn_refresh;
+
+    protected Timer $tmr_auto_refresh;
 
     protected Button $btn_empty_create;
 
@@ -65,11 +79,18 @@ class UsersManager extends MasterDetailScreen
 
     protected bool $state_editing_lobby_user = false;
 
+    protected string $state_last_invitation_code = '';
+
     protected UserMasterDetailService $service;
 
-    public function __construct(?UserMasterDetailService $service = null)
-    {
+    protected UserInvitationServiceInterface $invitationService;
+
+    public function __construct(
+        ?UserMasterDetailService $service = null,
+        ?UserInvitationServiceInterface $invitationService = null,
+    ) {
         $this->service = $service ?? app(UserMasterDetailService::class);
+        $this->invitationService = $invitationService ?? app(UserInvitationServiceInterface::class);
         parent::__construct();
     }
 
@@ -81,6 +102,11 @@ class UsersManager extends MasterDetailScreen
     protected function detailService(): Detailable
     {
         return $this->service;
+    }
+
+    protected function crudMutationTopic(): string
+    {
+        return UserMasterDetailService::TOPIC;
     }
 
     protected function initializeDetailRelations(): void
@@ -96,13 +122,16 @@ class UsersManager extends MasterDetailScreen
 
         $this->state_active_unit_id = $dto->activeUnitId;
         $this->state_editing_lobby_user = $dto->isInLobby;
+        $this->state_last_invitation_code = '';
 
-        $this->upl_profile_image->clear()->existingFile($dto->profileImage);
+        $this->upl_profile_image->visible(true)->clear()->existingFile($dto->profileImage);
 
-        $this->input_name->value($dto->name);
-        $this->input_email->value($dto->email);
-        $this->input_password->value('')->visible(false)->required(false);
-        $this->input_password_confirmation->value('')->visible(false)->required(false);
+        $this->input_name->visible(true)->required(true)->value($dto->name);
+        $this->input_email->visible(true)->readonly(true)->value($dto->email);
+
+        $this->input_invitation_label->visible(false)->value('');
+        $this->cnt_invitation_result->visible(false);
+        $this->txt_pending_invitations->visible(false)->value('');
 
         $rolesUnitName = $dto->hasOperationalUnits ? $dto->activeUnitName : null;
         $this->chk_roles
@@ -112,12 +141,12 @@ class UsersManager extends MasterDetailScreen
         $this->lbl_lobby_banner->visible($dto->isInLobby);
 
         $otherMemberships = $this->service->formatOtherMemberships($dto->unitsWithRoles, $dto->activeUnitSlug);
-        $this->txt_other_units->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
+        $this->txt_other_units->visible(true)->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
 
         $this->chk_send_reset_email->checked(false)->visible(true);
-        $this->chk_send_verification_email->checked(false)->visible(! $dto->emailVerified);
 
         $this->btn_save->label($this->resolveSaveButtonLabel($dto));
+        $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
         $this->updateStatusSummary($dto);
     }
 
@@ -125,13 +154,17 @@ class UsersManager extends MasterDetailScreen
     {
         $this->state_active_unit_id = null;
         $this->state_editing_lobby_user = false;
+        $this->state_last_invitation_code = '';
 
-        $this->upl_profile_image->clear();
+        $this->upl_profile_image->visible(false)->clear();
 
-        $this->input_name->value('');
-        $this->input_email->value('');
-        $this->input_password->value('')->visible(true)->required(true);
-        $this->input_password_confirmation->value('')->visible(true)->required(true);
+        $this->input_name->visible(false)->required(false)->value('');
+        $this->input_email->visible(false)->value('');
+
+        $this->input_invitation_label->visible(true)->value('');
+        $this->cnt_invitation_result->visible(false);
+        $this->input_invitation_code->value('');
+        $this->lbl_invitation_hint->text('');
 
         $this->chk_roles
             ->label($this->resolveRolesLabel($this->service->resolveActiveUnitLabel()))
@@ -139,12 +172,12 @@ class UsersManager extends MasterDetailScreen
             ->selectedValues($this->service->defaultCreateRoles());
 
         $this->lbl_lobby_banner->visible(false);
-        $this->txt_other_units->value('');
-
+        $this->txt_other_units->visible(false)->value('');
         $this->chk_send_reset_email->checked(false)->visible(false);
-        $this->chk_send_verification_email->checked(true)->visible(true);
 
-        $this->btn_save->label($this->t('.actions.create'));
+        $this->refreshPendingInvitationsSummary();
+
+        $this->btn_save->label($this->t('.actions.generate_invitation'));
         $this->updateStatusSummary(null);
     }
 
@@ -152,8 +185,7 @@ class UsersManager extends MasterDetailScreen
     {
         $this->input_name->error(null);
         $this->input_email->error(null);
-        $this->input_password->error(null);
-        $this->input_password_confirmation->error(null);
+        $this->input_invitation_label->error(null);
         $this->chk_roles->errorMessage(null);
     }
 
@@ -180,17 +212,85 @@ class UsersManager extends MasterDetailScreen
     {
         $this->clearDetailValidationErrors();
 
-        $name = trim($this->readStringParam($params, ['input_name', 'name']));
-        $email = trim($this->readStringParam($params, ['input_email', 'email']));
         $roles = $this->normalizeRoles($params['chk_roles'] ?? $params['roles'] ?? []);
 
         if ($this->state_detail_mode === 'creating') {
-            $this->handleCreateSave($params, $name, $email, $roles);
+            $this->handleCreateInvitation($params, $roles);
 
             return;
         }
 
+        $name = trim($this->readStringParam($params, ['input_name', 'name']));
+        $email = trim($this->readStringParam($params, ['input_email', 'email']));
+
         $this->handleUpdateSave($params, $name, $email, $roles);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    public function onRevokeInvitation(array $params = []): void
+    {
+        $code = trim($this->readStringParam($params, ['code', 'input_invitation_code']));
+        if ($code === '') {
+            $code = $this->state_last_invitation_code;
+        }
+
+        if ($code === '') {
+            return;
+        }
+
+        $revoked = $this->invitationService->revokeByCode($code);
+        if (! $revoked) {
+            $this->toast($this->t('.messages.invitation_not_found'), 'error');
+
+            return;
+        }
+
+        if ($this->state_last_invitation_code === $this->invitationService->normalizeCode($code)) {
+            $this->state_last_invitation_code = '';
+            $this->input_invitation_code->value('');
+            $this->lbl_invitation_hint->text('');
+            $this->cnt_invitation_result->visible(false);
+        }
+
+        $this->refreshPendingInvitationsSummary();
+        $this->notifyCrudMutation('invitation_revoked', $code);
+        $this->toast($this->t('.messages.invitation_revoked'), 'success');
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    public function onRefresh(array $params = []): void
+    {
+        parent::onRefresh($params);
+
+        if ($this->state_detail_mode === 'creating') {
+            $this->refreshPendingInvitationsSummary();
+        }
+    }
+
+    /**
+     * Sync list and active detail when a user updates their own profile (e.g. name, photo, or email).
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onUpdatedProfile(array $params = []): void
+    {
+        $updatedUser = $params['user'] ?? null;
+        $updatedId = is_object($updatedUser) && method_exists($updatedUser, 'getAuthIdentifier')
+            ? $updatedUser->getAuthIdentifier()
+            : ($params['id'] ?? null);
+
+        $isSelectedUser = $updatedId !== null
+            && $this->state_selected_id !== null
+            && (string) $this->state_selected_id === (string) $updatedId;
+
+        $this->refreshView(
+            forceHydrateDetail: $isSelectedUser,
+            notifyOnManual: false,
+        );
     }
 
     public function onConfirmDelete(): void
@@ -212,6 +312,7 @@ class UsersManager extends MasterDetailScreen
         }
 
         event(new UsimEvent('user_deleted', ['user_id' => $targetId]));
+        $this->notifyCrudMutation('deleted', $targetId);
         $this->enterEmptyDetailState();
         $this->toast($result->message, 'success');
     }
@@ -235,6 +336,7 @@ class UsersManager extends MasterDetailScreen
             $this->enterEmptyDetailState();
         } elseif ($this->state_detail_mode === 'creating') {
             $this->chk_roles->label($this->resolveRolesLabel($this->service->resolveActiveUnitLabel()));
+            $this->refreshPendingInvitationsSummary();
             $this->updateStatusSummary(null);
         } else {
             $this->updateStatusSummary(null);
@@ -261,49 +363,67 @@ class UsersManager extends MasterDetailScreen
      * @param  array<string, mixed>  $params
      * @param  list<string>  $roles
      */
-    private function handleCreateSave(array $params, string $name, string $email, array $roles): void
+    private function handleCreateInvitation(array $params, array $roles): void
     {
-        $password = $this->readStringParam($params, ['input_password', 'password']);
-        $confirmation = $this->readStringParam($params, ['input_password_confirmation', 'password_confirmation']);
-
-        if (! $this->validateCreateInputs($name, $email, $roles, $password, $confirmation)) {
+        if ($roles === []) {
+            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
             $this->toast($this->t('.messages.validation_error'), 'error');
 
             return;
         }
 
-        $dto = new UserDetailDTO(
-            profileImage: $this->resolveUploadedImage($this->upl_profile_image, $params, null),
-            name: $name,
-            email: $email,
-            password: $password,
-            passwordConfirmation: $confirmation,
+        $label = trim($this->readStringParam($params, ['input_invitation_label', 'label']));
+        $activeUnit = $this->service->resolveActiveUnit();
+        $unitSlug = ($activeUnit !== null && $activeUnit->slug !== 'lobby')
+            ? (string) $activeUnit->slug
+            : 'main';
+
+        $authId = Auth::id();
+        $createdBy = is_numeric($authId) ? (int) $authId : null;
+
+        $invitation = $this->invitationService->create(
             roles: $roles,
-            sendVerificationEmail: $this->readBoolParam($params, ['chk_send_verification_email', 'send_verification_email'], true),
+            unitSlug: $unitSlug,
+            label: $label !== '' ? $label : null,
+            createdBy: $createdBy,
         );
 
-        $result = $this->service->createWithResult($dto);
-        if (! $result->isSuccess() || ! ($result->dto instanceof UserDetailDTO)) {
-            $this->applyValidationErrors($result->errors);
-            $this->toast($result->message, 'error');
+        $this->state_last_invitation_code = $invitation->code;
+        $this->input_invitation_code->value($invitation->code);
+        $this->lbl_invitation_hint->text($this->t('.invitation.hint', [
+            'roles' => implode(', ', $invitation->roles),
+            'unit' => $invitation->unitSlug,
+            'expires' => $invitation->formattedExpiresAt(),
+        ]));
+        $this->cnt_invitation_result->visible(true);
+        $this->input_invitation_label->value('');
 
-            return;
+        $this->refreshPendingInvitationsSummary();
+        $this->notifyCrudMutation('invitation_created', $invitation->code);
+        $this->toast($this->t('.messages.invitation_created', ['code' => $invitation->code]), 'success');
+    }
+
+    private function refreshPendingInvitationsSummary(): void
+    {
+        $activeUnit = $this->service->resolveActiveUnit();
+        $unitSlug = ($activeUnit !== null && $activeUnit->slug !== 'lobby')
+            ? (string) $activeUnit->slug
+            : null;
+
+        $pending = $this->invitationService->listActive($unitSlug);
+        $lines = [];
+
+        foreach ($pending as $invitation) {
+            $roleText = implode(', ', $invitation->roles);
+            $labelPart = $invitation->label !== null && $invitation->label !== ''
+                ? " ({$invitation->label})"
+                : '';
+            $lines[] = "{$invitation->code}{$labelPart} · {$roleText} · {$invitation->formattedExpiresAt()}";
         }
 
-        $created = $result->dto;
-        $this->lst_items->refreshFromService();
-
-        if ($created->id !== null) {
-            $this->state_selected_id = $created->id;
-            $this->state_detail_mode = 'editing';
-            $this->lst_items->select([$created->id]);
-            $this->hydrateDetailFields($created);
-            $this->syncMasterDetailVisibility($created);
-        } else {
-            $this->enterEmptyDetailState();
-        }
-
-        $this->toast($result->message, 'success');
+        $this->txt_pending_invitations
+            ->visible(true)
+            ->value($lines !== [] ? implode("\n", $lines) : '');
     }
 
     /**
@@ -317,11 +437,12 @@ class UsersManager extends MasterDetailScreen
         }
 
         $current = $this->service->findDetail($this->state_selected_id);
+        $effectiveEmail = $current !== null ? $current->email : $email;
         $hasOtherMemberships = $current !== null
             && ! $current->isInLobby
             && $this->service->formatOtherMemberships($current->unitsWithRoles, $current->activeUnitSlug) !== [];
 
-        if (! $this->validateUpdateInputs($name, $email, $roles, $hasOtherMemberships)) {
+        if (! $this->validateUpdateInputs($name, $effectiveEmail, $roles, $hasOtherMemberships)) {
             $this->toast($this->t('.messages.validation_error'), 'error');
 
             return;
@@ -331,11 +452,10 @@ class UsersManager extends MasterDetailScreen
             id: $this->state_selected_id,
             profileImage: $this->resolveUploadedImage($this->upl_profile_image, $params, $current?->profileImage),
             name: $name,
-            email: $email,
+            email: $effectiveEmail,
             roles: $roles,
             activeUnitId: $this->state_active_unit_id,
             sendResetEmail: $this->readBoolParam($params, ['chk_send_reset_email', 'send_reset_email'], false),
-            sendVerificationEmail: $this->readBoolParam($params, ['chk_send_verification_email', 'send_verification_email'], false),
         );
 
         $result = $this->service->updateWithResult($this->state_selected_id, $dto);
@@ -355,6 +475,7 @@ class UsersManager extends MasterDetailScreen
             $this->hydrateDetailFields($updated);
             $this->syncMasterDetailVisibility($updated);
             event(new UsimEvent('user_updated', ['user_id' => $updated->id]));
+            $this->notifyCrudMutation('updated', $updated->id, $updated);
         } else {
             $this->enterEmptyDetailState();
         }
@@ -365,47 +486,7 @@ class UsersManager extends MasterDetailScreen
     /**
      * @param  list<string>  $roles
      */
-    private function validateCreateInputs(
-        string $name,
-        string $email,
-        array $roles,
-        string $password,
-        string $confirmation,
-    ): bool {
-        $valid = $this->validateIdentityInputs($name, $email);
-
-        if ($roles === []) {
-            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
-            $valid = false;
-        }
-        if ($password === '') {
-            $this->input_password->error(t('validation.required', ['attribute' => $this->t('.fields.password.label')]));
-            $valid = false;
-        }
-        if ($confirmation === '') {
-            $this->input_password_confirmation->error(t('validation.required', ['attribute' => $this->t('.fields.password_confirmation.label')]));
-            $valid = false;
-        }
-
-        return $valid;
-    }
-
-    /**
-     * @param  list<string>  $roles
-     */
     private function validateUpdateInputs(string $name, string $email, array $roles, bool $hasOtherMemberships): bool
-    {
-        $valid = $this->validateIdentityInputs($name, $email);
-
-        if ($roles === [] && ! $hasOtherMemberships) {
-            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
-            $valid = false;
-        }
-
-        return $valid;
-    }
-
-    private function validateIdentityInputs(string $name, string $email): bool
     {
         $valid = true;
         if ($name === '') {
@@ -414,6 +495,10 @@ class UsersManager extends MasterDetailScreen
         }
         if ($email === '') {
             $this->input_email->error(t('validation.required', ['attribute' => $this->t('.fields.email.label')]));
+            $valid = false;
+        }
+        if ($roles === [] && ! $hasOtherMemberships) {
+            $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
             $valid = false;
         }
 
@@ -440,12 +525,9 @@ class UsersManager extends MasterDetailScreen
         if ($this->state_detail_mode === 'creating') {
             $text = $this->t('.status.creating');
         } elseif ($dto instanceof UserDetailDTO) {
-            $verifiedLabel = $dto->emailVerified
-                ? $this->t('.status.verified')
-                : $this->t('.status.unverified');
             $text = $this->t('.status.selected', [
                 'name' => $dto->name,
-                'status' => $verifiedLabel,
+                'email' => $dto->email,
             ]);
         } else {
             $text = $this->t('.status.ready');
@@ -468,10 +550,6 @@ class UsersManager extends MasterDetailScreen
             'input_name' => $this->input_name,
             'email' => $this->input_email,
             'input_email' => $this->input_email,
-            'password' => $this->input_password,
-            'input_password' => $this->input_password,
-            'password_confirmation' => $this->input_password_confirmation,
-            'input_password_confirmation' => $this->input_password_confirmation,
         ];
 
         foreach ($errors as $field => $messages) {

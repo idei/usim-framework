@@ -9,7 +9,6 @@ use App\Services\Auth\RegisterService;
 use App\Services\Auth\PasswordService;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -27,7 +26,6 @@ class AuthController extends Controller
             password: $request->string('password')->toString(),
             passwordConfirmation: $request->string('password_confirmation')->toString(),
             roles: $this->normalizeRoles($request->input('roles', ['user'])),
-            sendVerificationEmail: $request->boolean('send_verification_email', true),
         );
 
         $httpStatus = $response['status'] === 'success' ? 201 : 422;
@@ -67,78 +65,6 @@ class AuthController extends Controller
             'data' => null,
             'message' => 'Sesión cerrada exitosamente'
         ]);
-    }
-
-    public function verifyEmail(Request $request): JsonResponse
-    {
-        /** @var int $userId */
-        $userId = (int) $request->route('id');
-        $user = User::query()->find($userId);
-
-        if (!$user) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'User not found',
-                'errors' => null
-            ], 404);
-        }
-
-        // Verificar que el hash coincida con el email del usuario
-        $expectedHash = sha1($user->email);
-        /** @var string $providedHash */
-        $providedHash = (string) $request->route('hash');
-
-        if ($expectedHash !== $providedHash) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Invalid verification link',
-                'errors' => null
-            ], 400);
-        }
-
-        // El middleware 'signed' ya validó la firma y expiración
-        // Si llegamos aquí, la URL es válida
-
-        if ($user->hasVerifiedEmail()) {
-            return response()->json([
-                'status' => 'success',
-                'data' => null,
-                'message' => 'Email already verified'
-            ], 200);
-        }
-
-        if ($user->markEmailAsVerified()) {
-            event(new Verified($user));
-        }
-
-        return response()->json([
-            'status' => 'success',
-            'data' => null,
-            'message' => 'Email verified successfully'
-        ], 200);
-    }
-
-    public function resendVerificationEmail(Request $request): JsonResponse
-    {
-        /** @var User $user */
-        $user = $request->user();
-
-        if ($user->hasVerifiedEmail()) {
-            return response()->json([
-                'status' => 'success',
-                'data' => null,
-                'message' => 'Email already verified'
-            ], 200);
-        }
-
-        $user->sendEmailVerificationNotification();
-
-        return response()->json([
-            'status' => 'success',
-            'data' => null,
-            'message' => 'Verification email sent'
-        ], 200);
-
     }
 
     /**

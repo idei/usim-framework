@@ -32,6 +32,7 @@ use Idei\Usim\Console\Commands\UsimScreenScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimSyncCommand;
 use Idei\Usim\Contracts\ComponentIdGeneratorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
+use Idei\Usim\Contracts\EmailVerificationCodeServiceInterface;
 use Idei\Usim\Contracts\ImagePlaceholderGeneratorInterface;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
@@ -43,6 +44,7 @@ use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UserInvitationRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Contracts\ScreenAuthorizerInterface;
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
@@ -51,6 +53,7 @@ use Idei\Usim\Contracts\UIDifferInterface;
 use Idei\Usim\Contracts\UIStateRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Contracts\UnitsServiceInterface;
+use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Events\UsimTopicChanged;
@@ -67,6 +70,7 @@ use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUnitRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUserInvitationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
 use Idei\Usim\Persistence\File\PhpFileDeviceRepository;
 use Idei\Usim\Persistence\File\PhpFileJobRepository;
@@ -75,6 +79,7 @@ use Idei\Usim\Persistence\File\PhpFilePermissionRepository;
 use Idei\Usim\Persistence\File\PhpFileRoleRepository;
 use Idei\Usim\Persistence\File\PhpFileTranslationRepository;
 use Idei\Usim\Persistence\File\PhpFileUnitRepository;
+use Idei\Usim\Persistence\File\PhpFileUserInvitationRepository;
 use Idei\Usim\Persistence\File\PhpFileUserRepository;
 use Idei\Usim\Persistence\Memory\InMemoryDeviceRepository;
 use Idei\Usim\Persistence\Memory\InMemoryJobRepository;
@@ -83,9 +88,12 @@ use Idei\Usim\Persistence\Memory\InMemoryPermissionRepository;
 use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
 use Idei\Usim\Persistence\Memory\InMemoryTranslationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUnitRepository;
+use Idei\Usim\Persistence\Memory\InMemoryUserInvitationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
 use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
+use Idei\Usim\Services\Auth\EmailVerificationCodeService;
 use Idei\Usim\Services\Auth\RepositoryRegisterAction;
+use Idei\Usim\Services\Auth\UserInvitationService;
 use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
 use Idei\Usim\Services\Jobs\UsimJobTracker;
 use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
@@ -235,6 +243,29 @@ class UsimServiceProvider extends ServiceProvider
                     : $app->make(EloquentUserRepository::class),
             };
         });
+
+        $this->app->scoped(UserInvitationRepositoryInterface::class, function ($app): UserInvitationRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.invitations', $app['config']->get('usim.repositories.users', 'eloquent'));
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentUserInvitationRepository::class),
+                'file', 'php' => $app->make(PhpFileUserInvitationRepository::class),
+                'memory' => new InMemoryUserInvitationRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentUserInvitationRepository::class),
+            };
+        });
+
+        $this->app->bindIf(
+            EmailVerificationCodeServiceInterface::class,
+            EmailVerificationCodeService::class,
+        );
+
+        $this->app->bindIf(
+            UserInvitationServiceInterface::class,
+            UserInvitationService::class,
+        );
 
         $this->app->scoped(DeviceRepositoryInterface::class, function ($app): DeviceRepositoryInterface {
             $driver = $app['config']->get('usim.repositories.devices', 'eloquent');

@@ -1,20 +1,25 @@
 <?php
 
 use App\Models\User;
+use App\UI\Screens\Auth\Profile;
 use App\UI\Screens\Auth\Register;
+use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use App\UI\Screens\Registered;
+use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 beforeEach(function () {
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
 });
 
-it('executes full SPA registration sequence without redirect and returns registered screen components', function () {
+it('executes full SPA registration sequence with OTP verification and opens Profile modal with minimized uploader', function () {
     Auth::logout();
     \Idei\Usim\Support\UIStateManager::clearClientCurrentScreen();
     \Idei\Usim\Support\UIStateManager::clearClientActiveModal();
+    Mail::fake();
 
     // 1. Initial menu load (as in Home landing)
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
@@ -31,8 +36,21 @@ it('executes full SPA registration sequence without redirect and returns registe
     $termsResponse = $ui->click('btn_terms', []);
     $termsResponse->assertOk();
 
-    // 4. Submit registration
+    // 4. Verify email via OTP
     $email = 'spa.register.' . uniqid() . '@example.com';
+    $capturedCode = null;
+    $ui->action('email', 'email_verification_requested', ['email' => $email])->assertOk();
+    Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
+        $capturedCode = $mail->code;
+        return true;
+    });
+
+    $ui->action('email', 'email_verification_submitted', [
+        'email' => $email,
+        'code' => (string) $capturedCode,
+    ])->assertOk();
+
+    // 5. Submit registration
     $submitButton = $ui->component('btn_submit_register')->data();
     $baseParameters = is_array($submitButton['parameters'] ?? null)
         ? $submitButton['parameters']
@@ -86,12 +104,11 @@ it('executes full SPA registration sequence without redirect and returns registe
     }
 
     expect($registeredContainer)->not->toBeNull();
-    // 5 children: registered_icon, registered_title, registered_greeting, registered_card, registered_message
     expect($registeredChildren)->toHaveCount(5);
 
     /** @var TestCase $this */
-    // Verification: User authenticated and user menu updated
     $user = User::where('email', $email)->firstOrFail();
+    expect($user->email_verified_at)->not->toBeNull();
     $this->assertAuthenticatedAs($user);
 
     $userMenuId = \Idei\Usim\Support\UIIdGenerator::generateFromName(Menu::class, 'user_menu');
@@ -99,42 +116,34 @@ it('executes full SPA registration sequence without redirect and returns registe
     expect($userMenu)->not->toBeNull();
     expect($userMenu['trigger']['label'] ?? '')->toContain('Juan Diego Olivares');
 
-    // 5. Open Profile modal from updated user_menu
+    // 6. Open Profile modal from updated user_menu
     $profileResponse = $ui->action('user_menu', 'showScreen', [
-        'screen' => \App\UI\Screens\Auth\Profile::class,
+        'screen' => Profile::class,
         'modal' => true,
     ]);
     $profileResponse->assertOk();
     $profilePayload = $profileResponse->json();
     expect(hasModalComponents($profilePayload))->toBeTrue();
 
-    // Verify input_email and input_name are present and populated with user's info
-    $inputEmail = null;
-    $inputName = null;
-    foreach ($profilePayload as $comp) {
-        if (!is_array($comp) || !isset($comp['name'])) {
-            continue;
-        }
-        if ($comp['name'] === 'input_email') {
-            $inputEmail = $comp;
-        } elseif ($comp['name'] === 'input_name') {
-            $inputName = $comp;
-        }
-    }
+    $inputEmail = findComponentByName($profilePayload, 'input_email');
+    $inputName = findComponentByName($profilePayload, 'input_name');
+    $uploader = findComponentByName($profilePayload, 'uploader_profile');
 
-    expect($inputEmail)->not->toBeNull();
-    expect($inputEmail['value'])->toBe($email);
-    expect($inputName)->not->toBeNull();
-    expect($inputName['value'])->toBe('Juan Diego Olivares');
+    expect($inputEmail)->not->toBeNull()
+        ->and($inputEmail['value'])->toBe($email)
+        ->and($inputName)->not->toBeNull()
+        ->and($inputName['value'])->toBe('Juan Diego Olivares')
+        ->and($uploader)->not->toBeNull()
+        ->and($uploader['minimized'])->toBeTrue();
 
-    // 6. Confirm logout from user_menu via SPA without redirect
+    // 7. Confirm logout from user_menu via SPA without redirect
     $logoutResponse = $ui->action('user_menu', 'confirm_logout', []);
     $logoutResponse->assertOk();
     $logoutPayload = $logoutResponse->json();
     expect($logoutPayload['redirect'] ?? null)->toBeNull();
     expect($logoutPayload['toast']['type'] ?? null)->toBe('success');
     expect($logoutPayload['navigate'] ?? null)->toBeArray();
-    expect($logoutPayload['navigate']['url'])->toBe(\App\UI\Screens\Home::getRoutePath());
+    expect($logoutPayload['navigate']['url'])->toBe(Home::getRoutePath());
     expect(Auth::check())->toBeFalse();
 
     $loggedOutUserMenu = $logoutPayload[$userMenuId] ?? null;

@@ -15,17 +15,9 @@ Route::post('/login', [AuthController::class, 'login'])->name('api.login');
 Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])->name('api.password.forgot');
 Route::post('/password/reset', [AuthController::class, 'resetPassword'])->name('api.password.reset');
 
-// Ruta para verificar email
-Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
-    ->middleware('signed')
-    ->name('verification.verify');
-
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
-
-    // Reenviar email de verificación
-    Route::post('/email/resend', [AuthController::class, 'resendVerificationEmail']);
 
     // Rutas para manejo de archivos
     Route::prefix('files')->group(function () {

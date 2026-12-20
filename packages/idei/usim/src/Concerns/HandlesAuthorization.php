@@ -63,7 +63,7 @@ trait HandlesAuthorization
             } else {
                 $loginUrl = url('/auth/login');
                 $intendedUrl = static::resolveIntendedUrl();
-                if ($intendedUrl !== null && $intendedUrl !== '' && ! str_contains($intendedUrl, '/auth/login')) {
+                if ($intendedUrl !== null && $intendedUrl !== '' && ! static::isNonIntendedAuthRoute($intendedUrl)) {
                     if (session()->isStarted()) {
                         session()->put('url.intended', $intendedUrl);
                     }
@@ -135,6 +135,26 @@ trait HandlesAuthorization
         }
 
         return $uri;
+    }
+
+    /**
+     * Auth entry/recovery routes must never be stored as post-login intended destinations.
+     */
+    protected static function isNonIntendedAuthRoute(string $url): bool
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+        if (! is_string($path) || $path === '') {
+            return false;
+        }
+
+        $normalized = '/'.trim($path, '/');
+
+        return in_array($normalized, [
+            '/auth/login',
+            '/auth/register',
+            '/auth/forgot-password',
+            '/auth/reset-password',
+        ], true);
     }
 
     /**

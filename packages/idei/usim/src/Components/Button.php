@@ -71,6 +71,7 @@ class Button extends UIComponent
             'ripple_effect' => true,
 
             'status' => false, // Custom status for toggle buttons or stateful actions
+            'requires_verification' => false, // Block submit until sibling verify=true inputs are verified
         ];
     }
 
@@ -120,6 +121,15 @@ class Button extends UIComponent
     public function enabled(bool $enabled = true): static
     {
         return $this->setConfig('enabled', $enabled);
+    }
+
+    /**
+     * Require all visible verifiable email inputs in the same container/modal
+     * to be verified before this button can be clicked.
+     */
+    public function requiresVerification(bool $requires = true): static
+    {
+        return $this->setConfig('requires_verification', $requires);
     }
 
     public function status(bool $status): self

@@ -84,14 +84,13 @@ class UserController extends Controller
      */
     public function store(Request $request, RegisterService $registerService): JsonResponse
     {
-        /** @var array{name: string, email: string, password: string, password_confirmation: string, roles?: list<string>, send_verification_email?: bool} $validated */
+        /** @var array{name: string, email: string, password: string, password_confirmation: string, roles?: list<string>} $validated */
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'confirmed', Password::defaults()],
             'roles' => ['sometimes', 'array'],
             'roles.*' => ['exists:roles,name'],
-            'send_verification_email' => ['sometimes', 'boolean'],
         ]);
 
         $response = $registerService->register(
@@ -100,7 +99,6 @@ class UserController extends Controller
             password: $validated['password'],
             passwordConfirmation: $validated['password_confirmation'],
             roles: $validated['roles'] ?? ['user'],
-            sendVerificationEmail: $validated['send_verification_email'] ?? true,
         );
 
         $httpStatus = $response['status'] === 'success' ? 201 : 422;
@@ -140,7 +138,7 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user): JsonResponse
     {
-        /** @var array{name?: string, email?: string, password?: string, password_confirmation?: string, roles?: list<string>, send_reset_email?: bool, send_verification_email?: bool} $validated */
+        /** @var array{name?: string, email?: string, password?: string, password_confirmation?: string, roles?: list<string>, send_reset_email?: bool} $validated */
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
@@ -148,7 +146,6 @@ class UserController extends Controller
             'roles' => ['sometimes', 'array'],
             'roles.*' => ['exists:roles,name'],
             'send_reset_email' => ['sometimes', 'boolean'],
-            'send_verification_email' => ['sometimes', 'boolean'],
         ]);
 
         $current = $this->userMasterDetailService->findDetail($user->id);
@@ -161,7 +158,6 @@ class UserController extends Controller
             passwordConfirmation: $validated['password_confirmation'] ?? '',
             roles: $validated['roles'] ?? ($current->roles ?? []),
             sendResetEmail: (bool) ($validated['send_reset_email'] ?? false),
-            sendVerificationEmail: (bool) ($validated['send_verification_email'] ?? false),
         );
 
         $result = $this->userMasterDetailService->updateWithResult($user->id, $dto);

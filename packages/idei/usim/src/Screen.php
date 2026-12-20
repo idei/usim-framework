@@ -5,6 +5,7 @@ namespace Idei\Usim;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Timer;
 use Idei\Usim\Concerns\HandlesAuthorization;
+use Idei\Usim\Concerns\HandlesEmailVerification;
 use Idei\Usim\Concerns\HandlesModals;
 use Idei\Usim\Concerns\HandlesNavigation;
 use Idei\Usim\Concerns\HandlesScreenProperties;
@@ -59,6 +60,7 @@ use Throwable;
 abstract class Screen
 {
     use HandlesAuthorization;
+    use HandlesEmailVerification;
     use HandlesModals;
     use HandlesNavigation;
     use HandlesScreenProperties;
@@ -1032,6 +1034,23 @@ abstract class Screen
      * @param  int|string|null  $parent  Target parent container
      * @param  int|null  $triggerComponentId  ID of the component that triggered the event
      */
+    private ?int $currentTriggerComponentId = null;
+
+    protected function getCurrentTriggerComponentId(): ?int
+    {
+        return $this->currentTriggerComponentId;
+    }
+
+    /**
+     * Execute an action handler within the managed Screen event lifecycle.
+     *
+     * @param  string  $method  name of the action handler method (e.g., 'onSave', 'onResetScreen')
+     * @param  array<string, mixed>  $parameters  Parameters passed to the action handler
+     * @param  array<string, mixed>  $incomingStorage  Storage data from frontend
+     * @param  array<string, mixed>  $queryParams  Query parameters from frontend
+     * @param  int|string|null  $parent  Target parent container
+     * @param  int|null  $triggerComponentId  ID of the component that triggered the event
+     */
     public function handleAction(
         string $method,
         array $parameters = [],
@@ -1040,15 +1059,22 @@ abstract class Screen
         int|string|null $parent = null,
         ?int $triggerComponentId = null
     ): void {
-        static::getLifecycleOrchestrator()->handleAction(
-            screen: $this,
-            method: $method,
-            parameters: $parameters,
-            incomingStorage: $incomingStorage,
-            queryParams: $queryParams,
-            parent: $parent,
-            triggerComponentId: $triggerComponentId
-        );
+        $previousTriggerId = $this->currentTriggerComponentId;
+        $this->currentTriggerComponentId = $triggerComponentId;
+
+        try {
+            static::getLifecycleOrchestrator()->handleAction(
+                screen: $this,
+                method: $method,
+                parameters: $parameters,
+                incomingStorage: $incomingStorage,
+                queryParams: $queryParams,
+                parent: $parent,
+                triggerComponentId: $triggerComponentId
+            );
+        } finally {
+            $this->currentTriggerComponentId = $previousTriggerId;
+        }
     }
 
     /**
