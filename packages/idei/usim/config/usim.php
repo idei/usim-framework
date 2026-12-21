@@ -175,12 +175,49 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Organizational Units (Units)
+    | User Identity & Username Policy
     |--------------------------------------------------------------------------
     |
-    | Define organizational units (departments, directions, etc.) and their hierarchy.
+    | Orthogonal identity configuration. Enabling `username` allows users to
+    | identify themselves with a unique @username handle (and optionally log in
+    | with either email or username), independent of unit/group management.
+    */
+    'identity' => [
+        'username' => [
+            'enabled' => (bool) env('USIM_USERNAME_ENABLED', false),
+            'required' => (bool) env('USIM_USERNAME_REQUIRED', true),
+            'allow_login' => (bool) env('USIM_USERNAME_ALLOW_LOGIN', true),
+            'min_length' => 3,
+            'max_length' => 30,
+            'pattern' => '/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Organizational Units (Units) & Onboarding Policy
+    |--------------------------------------------------------------------------
+    |
+    | Define organizational units (departments, directions, etc.), onboarding
+    | mode ('lobby' vs 'direct'), and collaborative self-managed unit rules.
     */
     'units' => [
+        'predefined' => (bool) env('USIM_UNITS_PREDEFINED', true),
+        'registration_mode' => env('USIM_REGISTRATION_MODE', 'lobby'),
+        'default_unit' => env('USIM_DEFAULT_UNIT', 'general'),
+        'default_direct_role' => env('USIM_DEFAULT_DIRECT_ROLE', 'member'),
+        'self_managed' => [
+            'enabled' => (bool) env('USIM_SELF_MANAGED_UNITS_ENABLED', false),
+            'min_members' => (int) env('USIM_SELF_MANAGED_UNITS_MIN_MEMBERS', 2),
+            'creator_role' => 'admin',
+            'default_member_role' => 'member',
+            'membership_policy' => env('USIM_UNIT_MEMBERSHIP_POLICY', 'invitation'),
+            'invitation_expires_hours' => (int) env('USIM_UNIT_INVITATION_EXPIRES_HOURS', 168),
+            'allow_admin_delegation' => true,
+            'allow_custom_roles' => true,
+            'default_icon' => 'users',
+            'assignable_permissions' => [],
+        ],
         'structure' => [
             'main' => [
                 'parent' => null,

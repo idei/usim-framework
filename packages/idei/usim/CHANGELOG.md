@@ -6,6 +6,35 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.1.0)
+- **Orthogonal `@username` Identity (`IdentityConfig`, `UsernameConfig`, `UsernameNormalizer`, `UserDirectoryEntry`)**:
+  - Added declarative `config('usim.identity.username')` policy independent of Spatie Teams (`permission.teams`), supporting normalized unique handles (`@handle` -> `handle`), reserved system handle protection (`root`, `admin`, `system`, `main`, `lobby`, etc.), optional email-or-`@username` login (`LoginRequest`, `LoginService`, `Login`), registration & profile editing (`Register`, `Profile`, `UsersManager` + installer stubs), and privacy-safe directory search (`UserRepositoryInterface::searchDirectory()` returning only `id`, `name`, `username` — never exposing emails or `root`) across all 3 persistence drivers (`eloquent`, `file`, `memory`).
+  - Added defensive package migration `packages/idei/usim/database/migrations/users/0002_01_05_000003_add_username_to_users_table.php` and merged `'username'` into `InteractsWithUsim` `$fillable` + `getUsername()`.
+- **Declarative Onboarding & Self-Managed RBAC Units (`UnitsPolicyConfig`, `SelfManagedUnitsConfig`, `RegistrationMode`, `UnitMembershipPolicy`, `RegistrationOnboardingResolver`, `UnitGovernancePolicy`, `UnitWorkspaceService`, `UnitRoleManagementService`, `UnitInvitationService`, `UnitInvitationRepositoryInterface`)**:
+  - Added `config('usim.units.predefined')`, `registration_mode` (`'lobby'` vs `'direct'` into `default_unit` with `default_direct_role`), and `self_managed` governance policies (`min_members`, `'invitation'` vs `'direct'` membership, unit `icon`, custom unit-scoped RBAC roles, deny-by-default `assignable_permissions` allowlist, admin delegation, and automatic earliest-joined admin succession on voluntary exit).
+  - Extended `RoleRepositoryInterface` (`allForUnit()`, `findByNameForUnit()`, `usim_unit_id` scoping, composite key `guard@unit:name`) across `eloquent`, `file`, and `memory` drivers so unit-scoped custom roles isolate cleanly per unit without colliding or leaking into global `RolesManager`.
+  - Added the 10th hexagonal repository port `UnitInvitationRepositoryInterface` (`usim.repositories.unit_invitations`, falling back to `units`) with `EloquentUnitInvitationRepository`, `PhpFileUnitInvitationRepository`, and `InMemoryUnitInvitationRepository`, plus defensive package migrations `0002_01_03_000002_add_metadata_columns_to_usim_units_table.php` and `0002_01_03_000003_create_usim_unit_invitations_table.php`.
+  - Extended `UserRepositoryInterface` with `findByUsername()`, `findByIdentifier()`, `usernameExists()`, `searchDirectory()`, and chronologically ordered `membersOfUnit()` (`UnitMemberRecord`) across all 3 drivers.
+  - Updated `UnitsSyncService` (`getEffectiveStructure()`, `deletePredefinedNotInSlugs()`) to preserve runtime user-created units (`is_predefined = false`, `created_by != null`) while still pruning obsolete predefined units.
+- **Modular Vendor-First `MyUnitsManager` Workspace & Hybrid Unit Switcher (`MyUnitsManager`, `CreateUnitDialog`, `UnitInvitationsDialog`, `UnitMembersPanel`, `UnitRolesPanel`, `UnitSettingsPanel`, `UnitSwitchCoordinator`, `SidebarMenu`, `StatusBar`)**:
+  - Added vendor-first `MyUnitsManager` Master-Detail workspace and modular dialogs/panels with declarative `.layout.yaml` definitions, EN/ES translations (`packages/idei/usim/lang/{en,es}/{auth,units}.php`, `screens/units/my_units_manager.php`), and `Checkbox::getSelectedValues()`.
+  - Added Hybrid Unit Switcher (`sidebar_unit_menu` at the top of `SidebarMenu` + persistent unit icon/roles/invitations indicator in `StatusBar`) with smart context-preserving navigation (`UnitSwitchCoordinator`).
+- **Installer User & Unit Policy Presets & Documentation (`InstallUserPolicyConfigurator`, `InstallCommand`)**:
+  - Added `--user-mode=institutional|collaborative`, `--with-username`, `--without-username`, and `--membership-policy=invitation|direct` options and interactive prompts to `php artisan usim:install`, keeping `--no-interaction` 100% retrocompatible.
+  - Added [IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md](docs/IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md) (human Getting Started) and [IDENTITY_AND_SELF_MANAGED_UNITS_AI_REFERENCE.md](docs/IDENTITY_AND_SELF_MANAGED_UNITS_AI_REFERENCE.md) (AI technical reference & guardrails).
+
+### Changed (v4.1.0)
+- **Production Laboratory Configuration (`config/usim.php`)**:
+  - Migrated the reference lab app to the collaborative production model (`identity.username.enabled = true`, `units.predefined = false`, `registration_mode = 'direct'`, `default_unit = 'general'`, `self_managed.enabled = true`, `min_members = 2`, `membership_policy = 'invitation'`, `assignable_permissions = ['home.access', 'demo.*']`, keeping only `main` + `general` units and `root` user). Package defaults in `packages/idei/usim/config/usim.php` remain retrocompatible.
+
+### Fixed (v4.1.0)
+- **Multi-Unit Cached Relation Isolation (`SpatieScreenAuthorizer`, `UsimTestHelpers`)**:
+  - Updated `SpatieScreenAuthorizer::can()` and `hasRole()` to clear cached Eloquent `roles` and `permissions` relations whenever evaluating across different Spatie team IDs, preventing stale cross-unit permission evaluations on the same actor instance.
+  - Fixed `UsimTestHelpers` (app + stub) to reset `setPermissionsTeamId(null)` after assigning team-scoped roles and before creating global roles.
+- **Unit-Scoped Role Validation & Partial Username Updates (`UserMasterDetailService`, `UsersManager`, `Profile`)**:
+  - Updated `UserMasterDetailService::validateUpdatedRoles()` to resolve unit-scoped roles alongside global roles via `findByNameForUnit(..., fallbackToGlobal: true)`.
+  - Preserved existing `username` on partial `UsersManager` / `Profile` updates when `input_username` is omitted from the event payload.
+
 ### Added (v4.0.0)
 - **Inline Event-Driven OTP Email Verification (`Input::verify()`, `Button::requiresVerification()`, `HandlesEmailVerification`, `EmailVerificationCodeServiceInterface`, `EmailVerificationCodeService`, `UsimMailable`, `EmailVerificationCodeMail`, `EmailChangedNoticeMail`)**:
   - Added `Input::verify(bool $verify = true)` (and declarative YAML `verify: true`) plus `Button::requiresVerification(bool $requires = true)` (`requires_verification: true` in YAML) so any email input in any Screen can require inline numeric OTP verification before form submission.

@@ -24,7 +24,10 @@ use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Idei\Usim\Services\Auth\RegistrationOnboardingResolver;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\FakeDataHelper;
+use Idei\Usim\Support\UsimConfig;
 
 class Register extends Screen
 {
@@ -47,6 +50,8 @@ class Register extends Screen
     protected Input $name;
 
     protected Uploader $uploader_profile;
+
+    protected Input $username;
 
     protected Input $email;
 
@@ -81,11 +86,15 @@ class Register extends Screen
 
     protected function startingUI(): Container
     {
-        $fakeData = config('app.env') === 'local';
+        $this->configureUsernameField();
 
+        $fakeData = config('app.env') === 'local';
         if ($fakeData) {
             $userData = FakeDataHelper::userData(['registered']);
             $this->name->value($userData['name']);
+            if (UsimConfig::identity()->username->enabled) {
+                $this->username->value($userData['username']);
+            }
             $this->email->value($userData['email']);
             $this->password->value($userData['password']);
             $this->password_confirmation->value($userData['password_confirmation']);
@@ -107,6 +116,8 @@ class Register extends Screen
 
     protected function postLoadUI(): void
     {
+        $this->configureUsernameField();
+
         if (isset($this->lbl_register_result)) {
             $this->lbl_register_result->text('')->style('');
         }
@@ -150,10 +161,34 @@ class Register extends Screen
             return;
         }
 
+        $this->username->error(null);
+
         $name = is_string($params['name'] ?? null) ? trim($params['name']) : '';
+        $rawUsername = is_string($params['username'] ?? null) ? trim($params['username']) : null;
         $email = is_string($params['email'] ?? null) ? mb_strtolower(trim($params['email'])) : '';
         $password = is_string($params['password'] ?? null) ? $params['password'] : '';
         $passwordConfirmation = is_string($params['password_confirmation'] ?? null) ? $params['password_confirmation'] : '';
+
+        $usernameConfig = UsimConfig::identity()->username;
+        $normalizedUsername = null;
+        if ($usernameConfig->enabled) {
+            $usernameError = UsernameNormalizer::validate($rawUsername, $usernameConfig);
+            if ($usernameError !== null) {
+                $this->username->error($usernameError);
+                $this->toast($usernameError, type: 'error');
+
+                return;
+            }
+
+            $normalizedUsername = UsernameNormalizer::normalize($rawUsername);
+            if ($normalizedUsername !== null && $this->userRepository->usernameExists($normalizedUsername)) {
+                $takenMessage = $this->translateKeyOrFallback('screens.auth.register.username.taken', 'This username is already taken.');
+                $this->username->error($takenMessage);
+                $this->toast($takenMessage, type: 'error');
+
+                return;
+            }
+        }
 
         if (! $this->isEmailInputVerified($this->email, $email)) {
             $message = t('usim.component.input.verification.errors.not_verified');
@@ -168,11 +203,7 @@ class Register extends Screen
             return;
         }
 
-        /** @var string $defaultRole */
-        $defaultRole = config('usim.default_registering_role', 'registered');
-        $roles = $invitation instanceof UserInvitationRecord ? $invitation->roles : [$defaultRole];
-        $unit = $invitation instanceof UserInvitationRecord ? $invitation->unitSlug : null;
-
+        $onboarding = RegistrationOnboardingResolver::resolveForSelfRegistration($invitation);
         $profileImage = $this->resolveOptionalProfileImage($params);
 
         $result = $this->registerAction->execute(new RegisterData(
@@ -180,13 +211,17 @@ class Register extends Screen
             email: $email,
             password: $password,
             passwordConfirmation: $passwordConfirmation,
-            roles: $roles,
-            unit: $unit,
+            roles: $onboarding['roles'],
+            unit: $onboarding['unit'],
             emailVerified: true,
             profileImage: $profileImage,
+            username: $normalizedUsername,
         ));
 
         if (! $result->isSuccess()) {
+            if (isset($result->errors['username'][0])) {
+                $this->username->error($result->errors['username'][0]);
+            }
             $message = $this->flattenErrorsMessage($result->message, $result->errors);
             $this->toast($message, type: 'error');
             $this->lbl_register_result->text($message)->style('error');
@@ -216,7 +251,11 @@ class Register extends Screen
                 'version' => (string) microtime(true),
             ]);
 
-            $this->authSessionService->establishSession($user, null, $result->token);
+            $activeUnit = is_string($result->data['active_unit'] ?? null)
+                ? $result->data['active_unit']
+                : $onboarding['unit'];
+
+            $this->authSessionService->establishSession($user, $activeUnit, $result->token);
 
             if ($this->isOpenedAsModal()) {
                 $this->closeModal();
@@ -241,6 +280,23 @@ class Register extends Screen
         }
 
         $this->showInto(Home::class, force: true, updateBrowserUrl: true);
+    }
+
+    private function configureUsernameField(): void
+    {
+        $usernameConfig = UsimConfig::identity()->username;
+        $this->username
+            ->visible($usernameConfig->enabled)
+            ->required($usernameConfig->enabled && $usernameConfig->required)
+            ->label($this->translateKeyOrFallback('screens.auth.register.username.label', 'Username'))
+            ->placeholder($this->translateKeyOrFallback('screens.auth.register.username.placeholder', 'e.g. jdoe'));
+    }
+
+    private function translateKeyOrFallback(string $key, string $fallback): string
+    {
+        $translated = t($key);
+
+        return $translated !== '' && $translated !== $key ? $translated : $fallback;
     }
 
     /**

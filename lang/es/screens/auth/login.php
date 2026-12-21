@@ -15,6 +15,10 @@ return [
         'label' => 'Correo',
         'placeholder' => 'Ingresa tu correo',
     ],
+    'identifier' => [
+        'label' => 'Correo o nombre de usuario',
+        'placeholder' => 'correo@ejemplo.com o @usuario',
+    ],
     'email_label' => 'Correo',
     'email_placeholder' => 'Ingresa tu correo',
     'errors' => [

@@ -26,8 +26,11 @@ cd mi-app
 # 2. Instalar USIM (UsimServiceProvider se registra automáticamente)
 composer require idei/usim
 
-# 3. Ejecutar el instalador
+# 3. Ejecutar el instalador (interactivo: permite elegir modo institucional o colaborativo y @username)
 php artisan usim:install
+
+# O directamente con preset colaborativo (unidad general + unidades por invitación + @username)
+php artisan usim:install --user-mode=collaborative --with-username --membership-policy=invitation
 ```
 
 *(Asegúrate antes del paso 3 de que la conexión de base de datos en `.env` sea accesible; en instalaciones nuevas de Laravel con SQLite ya viene lista).*
@@ -37,8 +40,9 @@ php artisan usim:install
 1. **Publica configuración, assets e íconos**: crea `config/usim.php` (con las unidades obligatorias de sistema `main`, `lobby` y una unidad genérica `general`), publica y configura `config/permission.php` con soporte de unidades (`teams => true`, `team_foreign_key => 'usim_unit_id'`), y publica JS/CSS y los **83 íconos SVG estándar** en `public/vendor/idei/usim/icons/` (usa `--skip-icons` si deseás omitir la publicación de íconos).
 2. **Instala únicamente las pantallas de entrada de tu app**: `Home` (una guía interactiva de arranque construida con componentes nativos de USIM), `Registered`, `Auth/*` declarativas (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword` + sus `.layout.yaml`, y `LegalTerms`), `Device/KioskScreen` + `DevicePairingScreen`, y los layouts base (`WorkbenchLayout` y `MainLayout`). Las plantillas de correo (`usim::emails.*`) se sirven directamente en modo **Vendor-First** desde `vendor/idei/usim` con override opcional en `resources/views/emails/`.
 3. **Equipa `app/Models/User.php` de forma quirúrgica (sin clonar métodos)**: añade el trait `Idei\Usim\Models\Concerns\InteractsWithUsim` y las interfaces de actor (`UsimUserInterface`, `AuthorizableActorInterface`, `CanResetPassword`).
-   - Gracias al hook de ciclo de vida `initializeInteractsWithUsim()`, los campos `profile_image`, `terms_accepted_at` y `email_verified_at`, sus `casts`, las notificaciones y las relaciones (`usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`) se inyectan dinámicamente desde el paquete. Tu modelo `User` permanece limpio para que agregues tus propios atributos y relaciones de dominio.
+   - Gracias al hook de ciclo de vida `initializeInteractsWithUsim()`, los campos `username`, `profile_image`, `terms_accepted_at` y `email_verified_at`, sus `casts`, las notificaciones y las relaciones (`usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`) se inyectan dinámicamente desde el paquete. Tu modelo `User` permanece limpio para que agregues tus propios atributos y relaciones de dominio.
    - La verificación de email funciona inline mediante códigos OTP (`Input::verify(true)` + `Button::requiresVerification(true)` sobre eventos `/api/ui-event`) y el alta administrativa desde `UsersManager` utiliza códigos de invitación de un solo uso (`usim_user_invitations`).
+   - En `v4.1.0+`, puedes activar de forma ortogonal `@username` (`identity.username`) —funciona incluso sin unidades— y elegir entre ingreso institucional (`lobby`) o directo a `general` con unidades autogestionadas RBAC (`units.self_managed`). Consulta [IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md](IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md).
 4. **Ejecuta las migraciones modulares directo desde `vendor/`**: no copia decenas de migraciones a `database/migrations/`; ejecuta `php artisan migrate` cargando desde `vendor/idei/usim/database/migrations/` solo los módulos cuyos repositorios usen `eloquent`.
 5. **Configura `root` y sincroniza catálogos iniciales**: solicita (o genera en `--no-interaction`) las credenciales del superusuario `root` en `.env`, sincroniza permisos, roles, unidades e idiomas, y genera el manifiesto de pantallas con `php artisan usim:discover`.
 
@@ -67,6 +71,7 @@ Todas las pantallas administrativas del framework se sirven **nativamente desde 
 | Unidades | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | `admin.units_manager.access` |
 | Idiomas | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | `admin.languages_manager.access` |
 | Traducciones | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | `admin.translate_manager.access` |
+| Mis Unidades (Autogestión) | `Idei\Usim\Screens\Units\MyUnitsManager` | `/units/my-units-manager` | Autenticado + `units.self_managed.enabled` |
 | Vinculación TV/Kiosk | `Idei\Usim\Screens\Device\DevicePairingScreen` | `/device/device-pairing-screen` | Público |
 | Pantalla Kiosk | `Idei\Usim\Screens\Device\KioskScreen` | `/device/kiosk-screen` | `device.kiosk_screen.access` (guard `device`) |
 
@@ -76,16 +81,18 @@ Todas las pantallas administrativas del framework se sirven **nativamente desde 
 
 ## 4. Arquitectura Hexagonal: Drivers `eloquent`, `file`, `memory` o Propios
 
-USIM desacopla sus 8 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
+USIM desacopla sus 10 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
 
 | Dominio | Puerto (`Idei\Usim\Contracts\Repositories\*`) | Variable `.env` | Drivers incluidos |
 |---|---|---|---|
 | Idiomas | `LanguageRepositoryInterface` | `USIM_LANGUAGES_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Traducciones | `TranslationRepositoryInterface` | `USIM_TRANSLATIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Unidades | `UnitRepositoryInterface` | `USIM_UNITS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Invitaciones de Unidad | `UnitInvitationRepositoryInterface` | `USIM_UNIT_INVITATIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Permisos | `PermissionRepositoryInterface` | `USIM_PERMISSIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Roles | `RoleRepositoryInterface` | `USIM_ROLES_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Usuarios | `UserRepositoryInterface` | `USIM_USERS_REPOSITORY` | `eloquent`, `file`, `memory` |
+| Invitaciones de Usuario | `UserInvitationRepositoryInterface` | `USIM_INVITATIONS_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Dispositivos | `DeviceRepositoryInterface` | `USIM_DEVICES_REPOSITORY` | `eloquent`, `file`, `memory` |
 | Jobs asíncronos | `JobRepositoryInterface` | `USIM_JOBS_REPOSITORY` | `eloquent`, `file`, `memory` |
 
@@ -190,6 +197,7 @@ php artisan usim:sync
 
 ## 6. Próximos pasos recomendados
 
+- **[IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md](IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md)** — Identidad `@username` ortogonal, modo colaborativo vs. institucional (`lobby` vs `direct`), unidades autogestionadas RBAC (`MyUnitsManager`), roles por unidad, invitaciones, sucesión automática y selector híbrido.
 - **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).
 - **[LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md)** — Actualización en vivo de pantallas (`--refresh`, `--poll`, `--on-focus`, `--topics`), `hasDataChanged()`, `BroadcastChannel` y tiempo real multiusuario con Reverb/Echo.
 - **[ASYNC_JOBS_MONITORING_GUIDE.md](ASYNC_JOBS_MONITORING_GUIDE.md)** — Monitoreo inline de jobs asíncronos (`usim:jobs`, `--jobs`, `usim_jobs`, Laravel 13 AI, Chatbots no bloqueantes y notificaciones por email opt-in).

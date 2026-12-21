@@ -7,8 +7,11 @@ namespace Idei\Usim\Persistence\Memory;
 use Idei\Usim\Auth\UsimUserActor;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\UnitMemberRecord;
+use Idei\Usim\DTOs\Persistence\UserDirectoryEntry;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Persistence\Support\ActorCollectionEvaluator;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 
@@ -63,6 +66,16 @@ class InMemoryUserRepository implements UserRepositoryInterface
         return null;
     }
 
+    public function findByUsername(string $username): ?UserRecord
+    {
+        return ActorCollectionEvaluator::findByUsername($this->users, $username);
+    }
+
+    public function findByIdentifier(string $identifier): ?UserRecord
+    {
+        return ActorCollectionEvaluator::findByIdentifier($this->users, $identifier);
+    }
+
     public function emailExists(string $email, int|string|null $ignoreId = null): bool
     {
         $found = $this->findByEmail($email);
@@ -75,6 +88,37 @@ class InMemoryUserRepository implements UserRepositoryInterface
         }
 
         return (string) $found->identifier() !== trim((string) $ignoreId);
+    }
+
+    public function usernameExists(string $username, int|string|null $ignoreId = null): bool
+    {
+        $found = $this->findByUsername($username);
+        if ($found === null) {
+            return false;
+        }
+
+        if ($ignoreId === null) {
+            return true;
+        }
+
+        return (string) $found->identifier() !== trim((string) $ignoreId);
+    }
+
+    /**
+     * @param  list<int|string>  $excludeIds
+     * @return list<UserDirectoryEntry>
+     */
+    public function searchDirectory(string $query, int $limit = 10, array $excludeIds = []): array
+    {
+        return ActorCollectionEvaluator::searchDirectory($this->users, $query, $limit, $excludeIds);
+    }
+
+    /**
+     * @return list<UnitMemberRecord>
+     */
+    public function membersOfUnit(string $unitSlug, string $search = ''): array
+    {
+        return ActorCollectionEvaluator::membersOfUnit($this->users, $unitSlug, $search);
     }
 
     public function upsert(UserRecord $user): UserRecord
@@ -91,6 +135,11 @@ class InMemoryUserRepository implements UserRepositoryInterface
                 ? $user->id
                 : (is_string($user->id) && trim($user->id) !== '' ? trim($user->id) : (string) Str::uuid()));
 
+        $normalizedUnitRoles = ActorCollectionEvaluator::normalizeUnitRoles($user->unitRoles);
+        $normalizedUsername = $user->username !== null
+            ? UsernameNormalizer::normalize($user->username)
+            : $existing?->username;
+
         $stored = new UserRecord(
             name: trim($user->name),
             email: $email,
@@ -98,10 +147,16 @@ class InMemoryUserRepository implements UserRepositoryInterface
             profileImage: $user->profileImage !== null && trim($user->profileImage) !== '' ? trim($user->profileImage) : null,
             emailVerifiedAt: $user->emailVerifiedAt,
             termsAcceptedAt: $user->termsAcceptedAt ?? $existing?->termsAcceptedAt,
-            unitRoles: ActorCollectionEvaluator::normalizeUnitRoles($user->unitRoles),
+            unitRoles: $normalizedUnitRoles,
             globalRoles: ActorCollectionEvaluator::normalizeStringList($user->globalRoles),
             attributes: $user->attributes !== [] ? $user->attributes : ($existing !== null ? $existing->attributes : []),
             id: $resolvedId,
+            username: $normalizedUsername,
+            unitJoinedAt: ActorCollectionEvaluator::mergeUnitJoinedAt(
+                $existing !== null ? $existing->unitJoinedAt : [],
+                $normalizedUnitRoles,
+                $user->unitJoinedAt,
+            ),
         );
 
         $this->users[(string) $resolvedId] = $stored;

@@ -85,7 +85,8 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
         }
 
         $map = $this->readAllMap();
-        $type = $unit->type !== null && trim($unit->type) !== '' ? trim($unit->type) : null;
+        $existing = $map[$slug] ?? null;
+        $type = $unit->type !== null && trim($unit->type) !== '' ? trim($unit->type) : $existing?->type;
         $candidateParent = $unit->parentSlug !== null ? trim($unit->parentSlug) : '';
         $resolvedParent = ($candidateParent !== '' && $candidateParent !== $slug && isset($map[$candidateParent]))
             ? $candidateParent
@@ -95,8 +96,13 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
             slug: $slug,
             type: $type,
             parentSlug: $resolvedParent,
-            id: $unit->id ?? ($map[$slug]->id ?? $slug),
+            id: $unit->id ?? ($existing->id ?? $slug),
             parentId: $resolvedParent !== null ? ($map[$resolvedParent]->id ?? $resolvedParent) : null,
+            name: $unit->name !== null ? $this->optionalText($unit->name) : $existing?->name,
+            description: $unit->description !== null ? $this->optionalText($unit->description) : $existing?->description,
+            icon: $unit->icon !== null ? $this->optionalText($unit->icon) : $existing?->icon,
+            createdBy: $unit->createdBy ?? $existing?->createdBy,
+            isPredefined: $unit->isPredefined || ($existing !== null && $existing->isPredefined && $unit->createdBy === null),
         );
 
         $map[$slug] = $stored;
@@ -127,12 +133,36 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
         $keptMap = array_fill_keys(array_map('trim', $keptSlugs), true);
         $obsolete = [];
 
-        foreach (array_keys($map) as $slug) {
-            if (! isset($keptMap[$slug])) {
+        foreach ($map as $slug => $record) {
+            if (! isset($keptMap[$slug]) && $record->createdBy === null) {
                 $obsolete[] = $slug;
             }
         }
 
+        return $this->pruneObsolete($map, $obsolete);
+    }
+
+    public function deletePredefinedNotInSlugs(array $keptSlugs): int
+    {
+        $map = $this->readAllMap();
+        $keptMap = array_fill_keys(array_map('trim', $keptSlugs), true);
+        $obsolete = [];
+
+        foreach ($map as $slug => $record) {
+            if (! isset($keptMap[$slug]) && $record->isPredefined && $record->createdBy === null) {
+                $obsolete[] = $slug;
+            }
+        }
+
+        return $this->pruneObsolete($map, $obsolete);
+    }
+
+    /**
+     * @param  array<string, UnitRecord>  $map
+     * @param  list<string>  $obsolete
+     */
+    private function pruneObsolete(array $map, array $obsolete): int
+    {
         if ($obsolete === []) {
             return 0;
         }
@@ -182,9 +212,19 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
                 continue;
             }
 
-            $type = is_string($item['type'] ?? null) && trim($item['type']) !== '' ? trim($item['type']) : null;
-            $parent = is_string($item['parent_slug'] ?? null) ? trim($item['parent_slug']) : '';
-            $rawEntries[$slug] = ['type' => $type, 'parent' => $parent];
+            $createdBy = is_int($item['created_by'] ?? null) || is_string($item['created_by'] ?? null)
+                ? $item['created_by']
+                : null;
+
+            $rawEntries[$slug] = [
+                'type' => $this->optionalMixedString($item['type'] ?? null),
+                'parent' => is_string($item['parent_slug'] ?? null) ? trim($item['parent_slug']) : '',
+                'name' => $this->optionalMixedString($item['name'] ?? null),
+                'description' => $this->optionalMixedString($item['description'] ?? null),
+                'icon' => $this->optionalMixedString($item['icon'] ?? null),
+                'created_by' => $createdBy,
+                'is_predefined' => (bool) ($item['is_predefined'] ?? false),
+            ];
         }
 
         return $this->buildValidatedHierarchy($rawEntries);
@@ -207,16 +247,30 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
                 continue;
             }
 
-            $type = is_string($meta['type'] ?? null) && trim($meta['type']) !== '' ? trim($meta['type']) : null;
-            $parent = is_string($meta['parent'] ?? null) ? trim($meta['parent']) : '';
-            $rawEntries[$slug] = ['type' => $type, 'parent' => $parent];
+            $rawEntries[$slug] = [
+                'type' => $this->optionalMixedString($meta['type'] ?? null),
+                'parent' => is_string($meta['parent'] ?? null) ? trim($meta['parent']) : '',
+                'name' => $this->optionalMixedString($meta['name'] ?? null),
+                'description' => $this->optionalMixedString($meta['description'] ?? null),
+                'icon' => $this->optionalMixedString($meta['icon'] ?? null),
+                'created_by' => null,
+                'is_predefined' => true,
+            ];
         }
 
         return $this->buildValidatedHierarchy($rawEntries);
     }
 
     /**
-     * @param  array<string, array{type: ?string, parent: string}>  $entries
+     * @param  array<string, array{
+     *     type: ?string,
+     *     parent: string,
+     *     name: ?string,
+     *     description: ?string,
+     *     icon: ?string,
+     *     created_by: int|string|null,
+     *     is_predefined: bool
+     * }>  $entries
      * @return array<string, UnitRecord>
      */
     private function buildValidatedHierarchy(array $entries): array
@@ -232,6 +286,11 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
                 parentSlug: $validParent,
                 id: $slug,
                 parentId: $validParent,
+                name: $entry['name'],
+                description: $entry['description'],
+                icon: $entry['icon'],
+                createdBy: $entry['created_by'],
+                isPredefined: $entry['is_predefined'],
             );
         }
 
@@ -255,11 +314,26 @@ class PhpFileUnitRepository implements UnitRepositoryInterface
                     parentSlug: null,
                     id: $record->id,
                     parentId: null,
+                    name: $record->name,
+                    description: $record->description,
+                    icon: $record->icon,
+                    createdBy: $record->createdBy,
+                    isPredefined: $record->isPredefined,
                 );
             }
         }
 
         return $map;
+    }
+
+    private function optionalText(?string $value): ?string
+    {
+        return $value !== null && trim($value) !== '' ? trim($value) : null;
+    }
+
+    private function optionalMixedString(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /**

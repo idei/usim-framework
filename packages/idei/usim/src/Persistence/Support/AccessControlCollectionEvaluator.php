@@ -73,27 +73,38 @@ final class AccessControlCollectionEvaluator
     }
 
     /**
-     * Parse either a composite identifier ("guard:name") or a plain name/ID.
+     * Parse a composite identifier ("guard:name", "guard@unit:name") or a plain name/ID.
      *
-     * @return array{guard: ?string, name: string}
+     * @return array{guard: ?string, name: string, unit: ?string}
      */
     public static function parseCompositeKey(int|string $idOrName, ?string $guardName = null): array
     {
         $fallbackGuard = $guardName !== null && trim($guardName) !== '' ? trim($guardName) : null;
 
         if (is_string($idOrName) && str_contains($idOrName, ':')) {
-            [$rawGuard, $rawName] = explode(':', $idOrName, 2);
+            [$rawPrefix, $rawName] = explode(':', $idOrName, 2);
+            $unit = null;
+            $rawGuard = $rawPrefix;
+
+            if (str_contains($rawPrefix, '@')) {
+                [$rawGuard, $rawUnit] = explode('@', $rawPrefix, 2);
+                $trimmedUnit = trim($rawUnit);
+                $unit = $trimmedUnit !== '' ? $trimmedUnit : null;
+            }
+
             $parsedGuard = trim($rawGuard);
 
             return [
                 'guard' => $parsedGuard !== '' ? $parsedGuard : $fallbackGuard,
                 'name' => trim($rawName),
+                'unit' => $unit,
             ];
         }
 
         return [
             'guard' => $fallbackGuard,
             'name' => trim((string) $idOrName),
+            'unit' => null,
         ];
     }
 

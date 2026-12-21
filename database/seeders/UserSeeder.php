@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -76,6 +77,8 @@ class UserSeeder extends Seeder
         }
 
         $teamsEnabled = (bool) config('permission.teams', false);
+        $usesLobby = UsimConfig::unitsPolicy()->usesLobby();
+        $defaultUnitSlug = UsimConfig::unitsPolicy()->defaultUnit;
         $lobbyUnit = null;
         /** @var Collection<int, UsimUnit> $operationalUnits */
         $operationalUnits = collect();
@@ -95,8 +98,10 @@ class UserSeeder extends Seeder
                 }
             }
 
-            $lobbyUnit = $units->firstWhere('slug', 'lobby')
-                ?? UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system']);
+            if ($usesLobby) {
+                $lobbyUnit = $units->firstWhere('slug', 'lobby')
+                    ?? UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system']);
+            }
 
             $operationalUnits = $units->filter(
                 static fn(UsimUnit $unit): bool => $unit->type !== 'system' && !in_array($unit->slug, ['lobby', 'main'], true)
@@ -104,7 +109,7 @@ class UserSeeder extends Seeder
 
             if ($operationalUnits->isEmpty()) {
                 $fallbackUnit = UsimUnit::firstOrCreate(
-                    ['slug' => 'operations'],
+                    ['slug' => $defaultUnitSlug !== '' ? $defaultUnitSlug : 'general'],
                     ['type' => 'department']
                 );
                 $operationalUnits = collect([$fallbackUnit]);
@@ -116,23 +121,20 @@ class UserSeeder extends Seeder
             ->create()
             ->each(function (User $user, int $index) use (
                 $teamsEnabled,
+                $usesLobby,
                 $lobbyUnit,
                 $operationalUnits,
                 $registeringRole,
                 $operationalRoles
             ): void {
-                // 1. Decidir si el usuario está registrado:
-                // Se garantiza que existan tanto usuarios registrados como no registrados
-                $isRegistered = match ($index) {
+                $isRegistered = $usesLobby && match ($index) {
                     0 => true,
                     1 => false,
                     default => fake()->boolean(self::REGISTERED_PERCENTAGE),
                 };
 
                 if ($isRegistered) {
-                    // 1.a. Si está registrado: sólo puede estar en la unidad "lobby" y con role "registered"
-                    // $lobbyUnit siempre es un UsimUnit cuando $teamsEnabled es true (ver bloque de inicialización)
-                    if ($teamsEnabled) {
+                    if ($teamsEnabled && $lobbyUnit !== null) {
                         $user->usimUnits()->sync([$lobbyUnit->id]);
                         setPermissionsTeamId($lobbyUnit->id);
                     }

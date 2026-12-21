@@ -78,7 +78,7 @@ class FakeDataHelper
      * Generate fake user data for registration forms
      *
      * @param  list<string>  $roles  Available roles to choose from
-     * @return array{name: string, email: string, password: string, password_confirmation: string, role: string} User data with name, email, password, and role
+     * @return array{name: string, username: string, email: string, password: string, password_confirmation: string, role: string}
      */
     public static function userData(array $roles = ['user', 'admin', 'moderator']): array
     {
@@ -91,8 +91,14 @@ class FakeDataHelper
             $role = $roles[0] ?? 'user';
         }
 
+        $baseHandle = self::sanitizeForEmail($firstName).'.'.self::sanitizeForEmail($lastName);
+        $username = trim($baseHandle, '.') !== ''
+            ? substr(trim($baseHandle, '.'), 0, 24).random_int(10, 99)
+            : 'user'.random_int(1000, 9999);
+
         return [
             'name' => "$firstName $lastName",
+            'username' => $username,
             'email' => self::email($firstName, $lastName),
             'password' => $password,
             'password_confirmation' => $password,

@@ -54,13 +54,39 @@ class UsimRole extends SpatieRole
     /**
      * Helper de conveniencia que crea el rol y actualiza sus configuraciones extendidas
      */
-    public static function createWithHome(string $name, string $homeScreenSlug, int $priority = 100, string $guardName = 'web'): self
-    {
-        /** @var self $role */
-        $role = static::create([
+    public static function createWithHome(
+        string $name,
+        string $homeScreenSlug,
+        int $priority = 100,
+        string $guardName = 'web',
+        ?int $unitId = null,
+    ): self {
+        $rawTeamKey = config('permission.column_names.team_foreign_key', 'usim_unit_id');
+        $teamKey = is_string($rawTeamKey) && $rawTeamKey !== '' ? $rawTeamKey : 'usim_unit_id';
+        $teamsEnabled = (bool) config('permission.teams', false);
+
+        $attributes = [
             'name' => $name,
             'guard_name' => $guardName,
-        ]);
+        ];
+
+        if ($teamsEnabled) {
+            $attributes[$teamKey] = $unitId;
+        }
+
+        $previousTeamId = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
+        try {
+            if ($teamsEnabled && function_exists('setPermissionsTeamId')) {
+                setPermissionsTeamId($unitId);
+            }
+
+            /** @var self $role */
+            $role = static::create($attributes);
+        } finally {
+            if ($teamsEnabled && function_exists('setPermissionsTeamId')) {
+                setPermissionsTeamId($previousTeamId);
+            }
+        }
 
         $role->usimSetting()->update([
             'home_screen' => $homeScreenSlug,

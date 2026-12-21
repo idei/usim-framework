@@ -12,7 +12,10 @@ use Idei\Usim\DTOs\LoginCredentials;
 use Idei\Usim\Enums\AuthStatus;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 class LoginService implements LoginActionInterface
 {
@@ -37,6 +40,7 @@ class LoginService implements LoginActionInterface
      *         user: array{
      *             id: int,
      *             name: string,
+     *             username: string|null,
      *             email: string,
      *             roles: list<string>,
      *             permissions: list<string>
@@ -57,7 +61,7 @@ class LoginService implements LoginActionInterface
         ?string $unit = null,
         bool $startSession = false
     ): array {
-        $user = User::where('email', $email)->first();
+        $user = $this->resolveCandidateUser($email);
 
         if (! $user || ! Hash::check($password, $user->password)) {
             $message = t('service.auth.login.invalid_credentials');
@@ -83,17 +87,14 @@ class LoginService implements LoginActionInterface
         /** @var list<string> $roles */
         $roles = $user->getRoleNames()->toArray();
 
-        // Resolve units with roles
         $unitsWithRoles = $this->unitContextResolver->userUnitsWithRoles($user);
 
-        // Resolve active unit context (fallback to first user unit if not specified)
         $activeUnit = $unit;
         if (config('permission.teams', false)) {
             $resolvedUnit = $this->unitContextResolver->resolveUserUnit($user, $unit);
             $activeUnit = $resolvedUnit?->slug;
         }
 
-        // Resolve home screen and redirect path
         $homeScreen = $this->authSessionService->resolveHomeScreen($user, $activeUnit);
         $redirectTo = $homeScreen::getRoutePath();
 
@@ -108,6 +109,7 @@ class LoginService implements LoginActionInterface
                 'user' => [
                     'id' => $user->id,
                     'name' => $user->name,
+                    'username' => $user->getUsername(),
                     'email' => $user->email,
                     'roles' => $roles,
                     'permissions' => $permissions,
@@ -149,5 +151,39 @@ class LoginService implements LoginActionInterface
             activeUnit: $response['active_unit'],
             data: $response['data'],
         );
+    }
+
+    private function resolveCandidateUser(string $identifier): ?User
+    {
+        $trimmed = trim($identifier);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        /** @var User|null $byEmail */
+        $byEmail = User::where('email', $trimmed)->first();
+        if ($byEmail !== null) {
+            return $byEmail;
+        }
+
+        $usernameConfig = UsimConfig::identity()->username;
+        if (! $usernameConfig->enabled || ! $usernameConfig->allowLogin) {
+            return null;
+        }
+
+        $normalizedHandle = UsernameNormalizer::normalize($trimmed);
+        if ($normalizedHandle === null) {
+            return null;
+        }
+
+        $table = (new User)->getTable();
+        if (! Schema::hasColumn($table, 'username')) {
+            return null;
+        }
+
+        /** @var User|null $byUsername */
+        $byUsername = User::where('username', $normalizedHandle)->first();
+
+        return $byUsername;
     }
 }

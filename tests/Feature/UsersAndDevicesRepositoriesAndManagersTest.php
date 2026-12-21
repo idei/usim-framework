@@ -497,6 +497,7 @@ it('runs sync services, UsersManager, DevicesManager, pairing, and DeviceSecurit
             'languages' => $tempDir.'/storage/languages.php',
             'translations' => $tempDir.'/storage/translations',
         ]);
+        config()->set('usim.units.predefined', true);
         config()->set('usim.units.structure', [
             'main' => ['type' => 'system'],
             'lobby' => ['type' => 'system'],

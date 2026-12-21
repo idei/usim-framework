@@ -19,6 +19,7 @@ use Spatie\Permission\Traits\HasRoles;
  *
  * @property int $id
  * @property string $name
+ * @property string|null $username
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string|null $profile_image
@@ -32,6 +33,7 @@ trait InteractsWithUsim
     public function initializeInteractsWithUsim(): void
     {
         $this->mergeFillable([
+            'username',
             'profile_image',
             'terms_accepted_at',
             'email_verified_at',
@@ -40,6 +42,13 @@ trait InteractsWithUsim
         $this->mergeCasts([
             'terms_accepted_at' => 'datetime',
         ]);
+    }
+
+    public function getUsername(): ?string
+    {
+        $raw = $this->getAttribute('username');
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
     }
 
     public function getDisplayName(): string

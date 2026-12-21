@@ -24,9 +24,12 @@ Las Unidades representan los límites virtuales, departamentos o entidades dentr
 * **Jerarquía Recursiva:** Soportan anidamiento mediante un esquema de adyacencia (`parent_id`) para modelar dependencias estructurales estandarizadas.
 * **Membresía Desacoplada:** La relación física del usuario con la unidad se gestiona mediante una relación *BelongsToMany* estricta en la tabla pivote `unit_user`. Un usuario debe ser miembro explícito de una unidad para que el framework le permita inicializar dicho contexto.
 
-### 2.3. Catálogo Global de Roles y Permisos
+### 2.3. Catálogo Global de Roles y Roles Acotados por Unidad (`v4.1.0+`)
 
-Los roles y permisos mantienen una naturaleza estrictamente global en la base de datos. La segmentación ocurre exclusivamente en la tabla pivote de asignación (`model_has_roles`), donde se inyecta el `unit_id` como clave foránea contextual, instruyendo al motor de autorización a evaluar los privilegios únicamente cuando el contexto de la petición coincide con la unidad asignada.
+USIM soporta dos niveles complementarios de roles dentro de Spatie Teams:
+
+* **Roles Globales (`usim_unit_id IS NULL`)**: definidos en `config/usim.php` y administrados desde `RolesManager` (`root`, `admin`, `member`, `registered`, etc.). Son reutilizables en cualquier unidad a través de la tabla pivote `model_has_roles`.
+* **Roles Propios de Unidad (`usim_unit_id = <unit.id>`)**: cuando `units.self_managed.enabled = true` y `allow_custom_roles = true`, los administradores de una unidad pueden definir roles específicos de su circuito operativo (ej. `derivador`, `revisor` en *Mesa de Entradas* vs `revisor` en *Contable*) seleccionando únicamente permisos habilitados en la lista blanca `assignable_permissions` (*deny-by-default*). Estos roles no colisionan entre unidades y nunca aparecen en el catálogo global.
 
 ## 3. Ejemplos de Configuración (`config/usim.php`)
 
@@ -111,24 +114,27 @@ La configuración debe respetar estrictamente la existencia de las palabras rese
 
 ```
 
-## 4. Flujo Operativo: Del Registro a la Administración
+## 4. Flujo Operativo: Modos de Ingreso y Autogestión (`v4.1.0+`)
 
-### 4.1. Fase de Registro (El Patrón "Lobby")
+USIM permite elegir en `config/usim.php` (o durante `php artisan usim:install`) entre dos modelos de onboarding:
 
-Por diseño estructural, el sistema no expone la selección de unidades operativas al público durante el alta. Cuando un actor completa el proceso de registro estándar:
+### 4.1. Modo Institucional (`units.registration_mode = 'lobby'`, `units.predefined = true`)
 
-1. Es insertado en la base de datos principal de identidades (`users`).
-2. Es afiliado automáticamente a la unidad keyword por defecto `main`.
-3. El framework inyecta el contexto de `main` en el `PermissionRegistrar` y le asigna el rol base estipulado (`default_registering_role`, comúnmente `registered`).
+Cuando un usuario completa el registro estándar sin código de invitación:
 
-En este estado (Lobby), el usuario posee una sesión válida y es capaz de renderizar la pantalla inicial, pero carece de visibilidad o privilegios sobre los dominios funcionales operativos de la organización.
+1. Es insertado en `users` (con `@username` opcional u obligatorio según `identity.username`).
+2. Es afiliado automáticamente a la unidad `lobby` con el rol `default_registering_role` (`registered`).
+3. Un administrador con autoridad sobre el área destino (o `root`) lo incorpora desde `UsersManager` asignándole sus roles operativos.
 
-### 4.2. Anexión y Delegación de Autoridad
+### 4.2. Modo Colaborativo (`units.registration_mode = 'direct'`, `units.self_managed.enabled = true`)
 
-La incorporación de un usuario a un área operativa (ej. `engineering`) opera bajo un modelo de delegación estricta *Top-Down*:
+Cuando una aplicación abre el registro directo sin sala de espera:
 
-1. **Afiliación:** Un administrador con autoridad sobre el área (o el usuario Root) localiza la identidad del usuario en el sistema global y genera la vinculación explícita (`syncWithoutDetaching`) en la tabla `unit_user` asociada a la unidad destino.
-2. **Asignación Contextual:** Tras la afiliación, el administrador establece el rol operativo dentro de ese contexto específico, persistiendo el privilegio en la tabla pivote de Spatie amarrado al `unit_id` correspondiente.
+1. Todo nuevo usuario ingresa automáticamente a `units.default_unit` (por defecto `general`) con `units.default_direct_role` (`member`), mientras `root` sigue operando normalmente en `main`.
+2. Desde la pantalla vendor-first **`MyUnitsManager`**, cualquier miembro puede crear nuevas unidades organizacionales (`is_predefined = false`, protegidas durante `usim:sync units`) con ícono personalizado y mínimo de participantes (`min_members = 2`), incorporando usuarios por invitación (`membership_policy = 'invitation'`) o de forma directa (`'direct'`), buscando por nombre o `@username` sin exponer correos electrónicos.
+3. Cada unidad puede delegar el rol `admin`, asignar múltiples roles por miembro y definir sus propios roles acotados por unidad (`roles.usim_unit_id`) sujetos a la allowlist `assignable_permissions`.
+4. Si el creador o único administrador abandona la unidad mientras quedan otros miembros, USIM promueve automáticamente a `admin` al miembro activo que ingresó y aceptó primero (`created_at ASC, id ASC`). Si abandona el último miembro restante, la unidad se disuelve limpiamente.
+5. Los usuarios que participan en múltiples unidades cuentan con el **Selector Híbrido** (`sidebar_unit_menu` en `SidebarMenu` + indicador persistente con ícono, roles e invitaciones en `StatusBar`) y navegación contextual inteligente (`UnitSwitchCoordinator`). Consulta `packages/idei/usim/docs/IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md`.
 
 ## 5. Niveles de Autorización y Aislamiento
 

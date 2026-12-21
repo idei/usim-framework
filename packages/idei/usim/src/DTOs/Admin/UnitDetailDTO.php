@@ -16,5 +16,8 @@ final readonly class UnitDetailDTO
         public ?string $type = null,
         public ?string $parentSlug = null,
         public bool $isSystem = false,
+        public ?string $description = null,
+        public ?string $icon = null,
+        public bool $isPredefined = false,
     ) {}
 }

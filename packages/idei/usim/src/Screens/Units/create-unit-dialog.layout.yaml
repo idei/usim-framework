@@ -1,0 +1,131 @@
+name: create_unit_dialog_wrapper
+appearance: card
+width: "min(560px, 94vw)"
+max_width: 560
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - cnt_header:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          align: center
+          children:
+            - lbl_title:
+                text: "Nueva Unidad"
+                size: xl
+                font_weight: bold
+            - btn_close:
+                label: "✕"
+                style: secondary
+                variant: ghost
+                action: close_dialog
+
+    - cnt_meta_row:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [2fr, 1fr]
+          gap: m
+          children:
+            - input_name:
+                label: "Nombre de la unidad"
+                placeholder: "Ej. Mesa de Entradas"
+                required: true
+                width: full
+            - sel_icon:
+                label: "Ícono"
+                width: full
+
+    - input_description:
+        label: "Descripción"
+        placeholder: "Propósito o circuito de la unidad"
+        width: full
+
+    - cnt_search_box:
+        appearance: subtle
+        padding: m
+        grid:
+          cols: [1fr, auto]
+          gap: s
+          align: end
+          children:
+            - input_member_search:
+                span: 1
+                label: "Buscar usuarios (@usuario o nombre)"
+                placeholder: "@usuario"
+                width: full
+            - btn_search_users:
+                span: 1
+                label: "Buscar"
+                style: secondary
+                size: small
+                action: search_users
+            - lst_candidate_users:
+                span: 2
+                selection_mode: single
+                max_height: 150
+                empty_message: "Busca usuarios para agregarlos o invitarlos"
+            - chk_initial_roles:
+                span: 1
+                label: "Roles iniciales"
+                layout: horizontal
+            - btn_stage_member:
+                span: 1
+                label: "Seleccionar usuario"
+                style: secondary
+                size: small
+                icon: plus
+                action: stage_member
+
+    - cnt_staged_box:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          gap: s
+          align: end
+          children:
+            - lst_staged_members:
+                span: 2
+                title: "Integrantes iniciales seleccionados"
+                selection_mode: single
+                max_height: 150
+                empty_message: "Aún no seleccionaste integrantes iniciales"
+            - lbl_min_hint:
+                span: 1
+                text: ""
+                size: small
+                style: secondary
+            - btn_remove_staged:
+                span: 1
+                label: "Quitar seleccionado"
+                style: danger
+                variant: outline
+                size: xs
+                action: remove_staged
+
+    - cnt_footer:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          justify: end
+          children:
+            - btn_cancel:
+                label: "Cancelar"
+                style: secondary
+                action: close_dialog
+            - btn_submit_create:
+                label: "Crear unidad"
+                style: primary
+                icon: save
+                action: submit_create

@@ -17,6 +17,8 @@ beforeEach(function () {
 });
 
 it('validates login request data using LoginRequest::validateData', function () {
+    config(['usim.identity.username.enabled' => false]);
+
     // Valid data
     $validated = LoginRequest::validateData([
         'login_email' => 'user@example.com',
@@ -96,6 +98,8 @@ it('establishes session when LoginService::login is called with startSession: tr
 });
 
 it('returns 422 when API login fails FormRequest validation', function () {
+    config(['usim.identity.username.enabled' => false]);
+
     /** @var TestCase $this */
     $response = $this->postJson('/api/login', [
         'email' => 'invalid-email',

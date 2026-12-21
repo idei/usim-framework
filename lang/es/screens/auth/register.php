@@ -12,6 +12,11 @@ return [
     'photo' => [
         'label' => 'Foto',
     ],
+    'username' => [
+        'label' => 'Nombre de usuario',
+        'placeholder' => 'Ej. jdoe',
+        'taken' => 'Este nombre de usuario ya está en uso.',
+    ],
     'email' => [
         'label' => 'Correo',
         'placeholder' => 'Ingresa tu correo',

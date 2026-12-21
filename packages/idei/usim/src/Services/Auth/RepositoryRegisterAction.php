@@ -14,6 +14,7 @@ use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -47,8 +48,12 @@ class RepositoryRegisterAction implements RegisterActionInterface
             );
         }
 
-        $unitSlug = $this->resolveTargetUnitSlug($data->unit);
-        $roles = $this->resolveTargetRoles($data->roles);
+        $assignment = RegistrationOnboardingResolver::resolveTargetAssignment($data->unit, $data->roles);
+        $unitSlug = $this->ensureTargetUnit($assignment['unit']);
+        $roles = $this->ensureTargetRoles($assignment['roles']);
+        $normalizedUsername = UsimConfig::identity()->username->enabled
+            ? UsernameNormalizer::normalize($data->username)
+            : UsernameNormalizer::normalize($data->username);
 
         $saved = $this->users->upsert(new UserRecord(
             name: trim($data->name),
@@ -59,6 +64,7 @@ class RepositoryRegisterAction implements RegisterActionInterface
             termsAcceptedAt: $data->acceptTerms ? now()->toAtomString() : null,
             unitRoles: [$unitSlug => $roles],
             globalRoles: $roles,
+            username: $normalizedUsername,
         ));
 
         $authenticatable = $this->users->findAuthenticatable($saved->identifier());
@@ -66,6 +72,10 @@ class RepositoryRegisterAction implements RegisterActionInterface
         return RegistrationResult::success(
             message: t('screens.admin.users_manager.messages.created'),
             user: $authenticatable instanceof UsimUserInterface ? $authenticatable : null,
+            data: [
+                'active_unit' => $unitSlug,
+                'roles' => $roles,
+            ],
         );
     }
 
@@ -88,6 +98,19 @@ class RepositoryRegisterAction implements RegisterActionInterface
             $errors['email'] = ['The email has already been taken.'];
         }
 
+        $usernameConfig = UsimConfig::identity()->username;
+        if ($usernameConfig->enabled) {
+            $usernameError = UsernameNormalizer::validate($data->username, $usernameConfig);
+            if ($usernameError !== null) {
+                $errors['username'] = [$usernameError];
+            } else {
+                $normalized = UsernameNormalizer::normalize($data->username);
+                if ($normalized !== null && $this->users->usernameExists($normalized)) {
+                    $errors['username'] = ['The username has already been taken.'];
+                }
+            }
+        }
+
         if (strlen($data->password) < 8) {
             $errors['password'] = ['The password must be at least 8 characters.'];
         } elseif ($data->password !== $data->passwordConfirmation) {
@@ -97,9 +120,8 @@ class RepositoryRegisterAction implements RegisterActionInterface
         return $errors;
     }
 
-    private function resolveTargetUnitSlug(?string $requestedUnit): string
+    private function ensureTargetUnit(string $candidate): string
     {
-        $candidate = $requestedUnit !== null && trim($requestedUnit) !== '' ? trim($requestedUnit) : 'lobby';
         if ($this->units->findBySlug($candidate) === null) {
             $this->units->upsert(new UnitRecord(
                 slug: $candidate,
@@ -111,25 +133,11 @@ class RepositoryRegisterAction implements RegisterActionInterface
     }
 
     /**
-     * @param  array<int, string>  $requestedRoles
+     * @param  list<string>  $roles
      * @return list<string>
      */
-    private function resolveTargetRoles(array $requestedRoles): array
+    private function ensureTargetRoles(array $roles): array
     {
-        $clean = [];
-        foreach ($requestedRoles as $role) {
-            if (is_string($role) && trim($role) !== '') {
-                $clean[trim($role)] = true;
-            }
-        }
-
-        if ($clean === []) {
-            $defaultRole = config('usim.default_registering_role', 'registered');
-            $fallback = is_string($defaultRole) && trim($defaultRole) !== '' ? trim($defaultRole) : 'registered';
-            $clean[$fallback] = true;
-        }
-
-        $roles = array_keys($clean);
         foreach ($roles as $roleName) {
             if ($this->roles->findByName($roleName, 'web') === null) {
                 $this->roles->upsert(new RoleRecord(name: $roleName, guardName: 'web'));

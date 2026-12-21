@@ -11,7 +11,7 @@ use Idei\Usim\Persistence\Support\AccessControlCollectionEvaluator;
 use Illuminate\Support\Facades\File;
 
 /**
- * Filesystem-backed RoleRepositoryInterface storing roles and their permission grants in `usim_roles.json`.
+ * Filesystem-backed RoleRepositoryInterface storing global and unit-scoped roles in `usim_roles.json`.
  */
 class PhpFileRoleRepository implements RoleRepositoryInterface
 {
@@ -32,9 +32,35 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
 
     public function all(?string $guardName = null): array
     {
-        $hydrated = array_map($this->hydratePermissions(...), $this->readAllMap());
+        $globalOnly = array_filter(
+            $this->readAllMap(),
+            static fn (RoleRecord $role): bool => $role->isGlobal(),
+        );
+        $hydrated = array_map($this->hydratePermissions(...), $globalOnly);
 
         return AccessControlCollectionEvaluator::sortRoles($hydrated, $guardName);
+    }
+
+    public function allForUnit(int|string $unitIdOrSlug, ?string $guardName = 'web', bool $includeGlobal = true): array
+    {
+        $targetScope = trim((string) $unitIdOrSlug);
+        $matched = [];
+
+        foreach ($this->readAllMap() as $role) {
+            if ($role->isGlobal()) {
+                if ($includeGlobal) {
+                    $matched[] = $this->hydratePermissions($role);
+                }
+
+                continue;
+            }
+
+            if ($targetScope !== '' && ($role->unitScopeKey() === $targetScope || (string) $role->unitId === $targetScope)) {
+                $matched[] = $this->hydratePermissions($role);
+            }
+        }
+
+        return AccessControlCollectionEvaluator::sortRoles($matched, $guardName);
     }
 
     public function find(int|string $idOrName, ?string $guardName = null): ?RoleRecord
@@ -58,6 +84,31 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
         return $raw !== null ? $this->hydratePermissions($raw) : null;
     }
 
+    public function findByNameForUnit(
+        string $name,
+        int|string $unitIdOrSlug,
+        string $guardName = 'web',
+        bool $fallbackToGlobal = false,
+    ): ?RoleRecord {
+        $normalizedName = trim($name);
+        $normalizedGuard = trim($guardName) !== '' ? trim($guardName) : 'web';
+        $scope = trim((string) $unitIdOrSlug);
+
+        if ($normalizedName === '') {
+            return null;
+        }
+
+        $map = $this->readAllMap();
+        if ($scope !== '') {
+            $scoped = $map["{$normalizedGuard}@{$scope}:{$normalizedName}"] ?? null;
+            if ($scoped !== null) {
+                return $this->hydratePermissions($scoped);
+            }
+        }
+
+        return $fallbackToGlobal ? $this->findByName($normalizedName, $normalizedGuard) : null;
+    }
+
     public function upsert(RoleRecord $role): RoleRecord
     {
         $name = trim($role->name);
@@ -67,7 +118,18 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
 
         $guard = trim($role->guardName) !== '' ? trim($role->guardName) : 'web';
         $homeScreen = trim($role->homeScreen) !== '' ? trim($role->homeScreen) : 'home';
-        $composite = "{$guard}:{$name}";
+        $unitSlug = $role->unitSlug !== null && trim($role->unitSlug) !== '' ? trim($role->unitSlug) : null;
+        $unitId = $role->unitId ?? $unitSlug;
+
+        $draft = new RoleRecord(
+            name: $name,
+            guardName: $guard,
+            homeScreen: $homeScreen,
+            priority: $role->priority,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
+        );
+        $composite = $draft->compositeKey();
         $map = $this->readAllMap();
         $existing = $map[$composite] ?? null;
 
@@ -84,6 +146,8 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
             permissionNames: $permissionNames,
             permissionIds: array_map(static fn (string $perm): string => "{$guard}:{$perm}", $permissionNames),
             id: $composite,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
         );
 
         $map[$composite] = $stored;
@@ -112,6 +176,8 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
             permissionNames: $validNames,
             permissionIds: array_map(static fn (string $perm): string => "{$existing->guardName}:{$perm}", $validNames),
             id: $composite,
+            unitId: $existing->unitId,
+            unitSlug: $existing->unitSlug,
         );
 
         $map[$composite] = $updated;
@@ -140,9 +206,18 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
      */
     private function findRaw(array $map, int|string $idOrName, ?string $guardName = null): ?RoleRecord
     {
+        $rawKey = trim((string) $idOrName);
+        if ($rawKey !== '' && isset($map[$rawKey])) {
+            return $map[$rawKey];
+        }
+
         $parsed = AccessControlCollectionEvaluator::parseCompositeKey($idOrName, $guardName);
         if ($parsed['name'] === '') {
             return null;
+        }
+
+        if ($parsed['guard'] !== null && $parsed['unit'] !== null) {
+            return $map["{$parsed['guard']}@{$parsed['unit']}:{$parsed['name']}"] ?? null;
         }
 
         if ($parsed['guard'] !== null) {
@@ -150,6 +225,9 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
         }
 
         foreach (AccessControlCollectionEvaluator::sortRoles($map) as $record) {
+            if (! $record->isGlobal()) {
+                continue;
+            }
             if ($record->name === $parsed['name'] || (string) $record->id === $parsed['name']) {
                 return $record;
             }
@@ -210,7 +288,20 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
         $homeScreen = $rawHome !== '' ? $rawHome : 'home';
         $priority = is_numeric($item['priority'] ?? null) ? (int) $item['priority'] : 100;
         $perms = $this->extractStringList($item['permissions'] ?? []);
-        $composite = "{$guard}:{$name}";
+        $unitSlug = is_string($item['unit_slug'] ?? null) && trim($item['unit_slug']) !== ''
+            ? trim($item['unit_slug'])
+            : null;
+        $unitId = is_int($item['unit_id'] ?? null) || is_string($item['unit_id'] ?? null)
+            ? $item['unit_id']
+            : $unitSlug;
+
+        $draft = new RoleRecord(
+            name: $name,
+            guardName: $guard,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
+        );
+        $composite = $draft->compositeKey();
 
         return new RoleRecord(
             name: $name,
@@ -220,6 +311,8 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
             permissionNames: $perms,
             permissionIds: array_map(static fn (string $perm): string => "{$guard}:{$perm}", $perms),
             id: $composite,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
         );
     }
 
@@ -341,6 +434,8 @@ class PhpFileRoleRepository implements RoleRepositoryInterface
             permissionNames: $validNames,
             permissionIds: $validIds,
             id: $role->id,
+            unitId: $role->unitId,
+            unitSlug: $role->unitSlug,
         );
     }
 

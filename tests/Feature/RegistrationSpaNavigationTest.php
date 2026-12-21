@@ -36,6 +36,8 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
     $termsResponse = $ui->click('btn_terms', []);
     $termsResponse->assertOk();
 
+    config(['usim.units.registration_mode' => 'lobby']);
+
     // 4. Verify email via OTP
     $email = 'spa.register.' . uniqid() . '@example.com';
     $capturedCode = null;
@@ -58,6 +60,7 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
 
     $submitResponse = $ui->click('btn_submit_register', array_merge($baseParameters, [
         'name' => 'Juan Diego Olivares',
+        'username' => 'juan_spa_' . substr(uniqid(), -6),
         'email' => $email,
         'password' => 'secret1234',
         'password_confirmation' => 'secret1234',

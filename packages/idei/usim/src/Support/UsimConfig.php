@@ -10,11 +10,13 @@ use Idei\Usim\Screen;
 use Idei\Usim\Support\Config\ConfigReader;
 use Idei\Usim\Support\Config\DeviceConfig;
 use Idei\Usim\Support\Config\I18nConfig;
+use Idei\Usim\Support\Config\IdentityConfig;
 use Idei\Usim\Support\Config\LanguageConfig;
 use Idei\Usim\Support\Config\NavigationConfig;
 use Idei\Usim\Support\Config\PermissionConfig;
 use Idei\Usim\Support\Config\RoleConfig;
 use Idei\Usim\Support\Config\UnitConfig;
+use Idei\Usim\Support\Config\UnitsPolicyConfig;
 use Idei\Usim\Support\Config\UserConfig;
 use Illuminate\Support\Str;
 
@@ -86,6 +88,10 @@ final class UsimConfig
     /** @var array<string, PermissionConfig> */
     public private(set) array $permissions = [];
 
+    public private(set) IdentityConfig $identity;
+
+    public private(set) UnitsPolicyConfig $unitsPolicy;
+
     public private(set) I18nConfig $i18n;
 
     public private(set) NavigationConfig $navigation;
@@ -99,6 +105,8 @@ final class UsimConfig
 
         $this->loadBaseScalars($config);
         $this->models = $this->parseModels($config->section('models'));
+        $this->identity = IdentityConfig::fromArray($config->array('identity'));
+        $this->unitsPolicy = UnitsPolicyConfig::fromArray($config->array('units'));
         $this->units = ConfigReader::mapEntries($config->section('units')->array('structure'), UnitConfig::fromArray(...));
         $this->permissions = ConfigReader::mapEntries($config->array('permissions'), PermissionConfig::fromArray(...));
         $this->i18n = I18nConfig::fromArray($config->array('i18n'));
@@ -106,6 +114,26 @@ final class UsimConfig
         $this->roles = ConfigReader::mapEntries($config->array('roles'), RoleConfig::fromArray(...));
         $this->loadUsers($config->array('users'));
         $this->devices = ConfigReader::mapEntries($config->array('devices'), DeviceConfig::fromArray(...));
+    }
+
+    /**
+     * Resolve live `usim.identity` policy (Octane- and test-mutation-safe).
+     */
+    public static function identity(): IdentityConfig
+    {
+        $raw = config('usim.identity');
+
+        return IdentityConfig::fromArray(\is_array($raw) ? $raw : []);
+    }
+
+    /**
+     * Resolve live `usim.units` policy (Octane- and test-mutation-safe).
+     */
+    public static function unitsPolicy(): UnitsPolicyConfig
+    {
+        $raw = config('usim.units');
+
+        return UnitsPolicyConfig::fromArray(\is_array($raw) ? $raw : []);
     }
 
     private function loadBaseScalars(ConfigReader $config): void

@@ -11,23 +11,38 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $slug
+ * @property string|null $name
+ * @property string|null $description
+ * @property string|null $icon
  * @property string|null $type
  * @property int|null $parent_id
+ * @property int|null $created_by
+ * @property bool $is_predefined
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 class UsimUnit extends Model
 {
     /**
-     * Los atributos que son asignables en masa.
-     *
      * @var list<string>
      */
     protected $fillable = [
         'slug',
+        'name',
+        'description',
+        'icon',
         'type',
         'parent_id',
+        'created_by',
+        'is_predefined',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_predefined' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<self, $this>
@@ -77,8 +92,6 @@ class UsimUnit extends Model
      */
     public function devices(): MorphToMany
     {
-        // Resolvemos el nombre del modelo de dispositivos por string. Si el modelo no existe, la
-        // relación simplemente no funcionará, pero no romperá la carga de la clase.
         /** @var class-string<Model> $deviceClass */
         $deviceClass = config('usim.models.device', '\\App\\Models\\Device');
         if (! class_exists($deviceClass)) {
@@ -88,34 +101,35 @@ class UsimUnit extends Model
         return $this->morphedByMany($deviceClass, 'actor', 'usim_unit_actors')->withTimestamps();
     }
 
-    /**
-     * Helper para obtener la clave de traducción autogenerada por el comando usim:sync
-     * Por ejemplo, si el slug es 'software_dev', devolverá 'unit.software_dev.display_name'
-     */
     public function getTranslationKeyAttribute(): string
     {
         return "unit.{$this->slug}.display_name";
     }
 
-    /**
-     * Helper para obtener el nombre traducido directamente.
-     */
     public function getDisplayNameAttribute(): string
     {
         return trans($this->translation_key);
     }
 
-    /**
-     * Resolve human-readable unit label, falling back to capitalized slug when untranslated.
-     */
     public function resolvedDisplayName(): string
     {
-        $displayName = $this->getDisplayNameAttribute();
+        $explicitName = $this->getAttribute('name');
+        if (is_string($explicitName) && trim($explicitName) !== '') {
+            return trim($explicitName);
+        }
 
+        $displayName = $this->getDisplayNameAttribute();
         if ($displayName !== '' && $displayName !== $this->getTranslationKeyAttribute()) {
             return $displayName;
         }
 
         return ucfirst((string) $this->slug);
+    }
+
+    public function resolvedIcon(string $fallback = 'layout-grid'): string
+    {
+        $raw = $this->getAttribute('icon');
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : $fallback;
     }
 }

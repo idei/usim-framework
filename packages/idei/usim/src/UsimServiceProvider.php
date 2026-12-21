@@ -43,6 +43,7 @@ use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\TranslationRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UnitInvitationRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserInvitationRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
@@ -69,6 +70,7 @@ use Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentRoleRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository;
+use Idei\Usim\Persistence\Eloquent\EloquentUnitInvitationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUnitRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUserInvitationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
@@ -78,6 +80,7 @@ use Idei\Usim\Persistence\File\PhpFileLanguageRepository;
 use Idei\Usim\Persistence\File\PhpFilePermissionRepository;
 use Idei\Usim\Persistence\File\PhpFileRoleRepository;
 use Idei\Usim\Persistence\File\PhpFileTranslationRepository;
+use Idei\Usim\Persistence\File\PhpFileUnitInvitationRepository;
 use Idei\Usim\Persistence\File\PhpFileUnitRepository;
 use Idei\Usim\Persistence\File\PhpFileUserInvitationRepository;
 use Idei\Usim\Persistence\File\PhpFileUserRepository;
@@ -87,6 +90,7 @@ use Idei\Usim\Persistence\Memory\InMemoryLanguageRepository;
 use Idei\Usim\Persistence\Memory\InMemoryPermissionRepository;
 use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
 use Idei\Usim\Persistence\Memory\InMemoryTranslationRepository;
+use Idei\Usim\Persistence\Memory\InMemoryUnitInvitationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUnitRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUserInvitationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
@@ -254,6 +258,19 @@ class UsimServiceProvider extends ServiceProvider
                 default => is_string($driver) && class_exists($driver)
                     ? $app->make($driver)
                     : $app->make(EloquentUserInvitationRepository::class),
+            };
+        });
+
+        $this->app->scoped(UnitInvitationRepositoryInterface::class, function ($app): UnitInvitationRepositoryInterface {
+            $driver = $app['config']->get('usim.repositories.unit_invitations', $app['config']->get('usim.repositories.units', 'eloquent'));
+
+            return match ($driver) {
+                'eloquent', null, '' => $app->make(EloquentUnitInvitationRepository::class),
+                'file', 'php' => $app->make(PhpFileUnitInvitationRepository::class),
+                'memory' => new InMemoryUnitInvitationRepository,
+                default => is_string($driver) && class_exists($driver)
+                    ? $app->make($driver)
+                    : $app->make(EloquentUnitInvitationRepository::class),
             };
         });
 

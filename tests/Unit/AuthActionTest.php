@@ -117,7 +117,7 @@ it('allows Register screen to be tested in memory with mocked RegisterActionInte
     $authSessionMock = Mockery::mock(AuthSessionService::class);
     $authSessionMock->shouldReceive('establishSession')
         ->once()
-        ->with($mockUser, null, 'mock-reg-token-456');
+        ->with($mockUser, 'general', 'mock-reg-token-456');
 
     app()->instance(RegisterActionInterface::class, $registerActionMock);
     app()->instance(AuthSessionService::class, $authSessionMock);
@@ -128,6 +128,7 @@ it('allows Register screen to be tested in memory with mocked RegisterActionInte
 
     $screen->onSubmitRegister([
         'name' => 'Juan Pérez',
+        'username' => 'juan_perez',
         'email' => 'juan@test.com',
         'password' => 'password123',
         'password_confirmation' => 'password123',
@@ -158,6 +159,7 @@ it('allows Register screen to handle validation errors in memory', function () {
 
     $screen->onSubmitRegister([
         'name' => 'Juan Duplicado',
+        'username' => 'juan_duplicado',
         'email' => 'duplicado@test.com',
         'password' => 'password123',
         'password_confirmation' => 'password123',

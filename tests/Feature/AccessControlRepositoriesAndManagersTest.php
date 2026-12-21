@@ -289,6 +289,7 @@ it('runs sync services, RolesManager, and UnitsManager end-to-end on the file dr
 
         config([
             'permission.teams' => true,
+            'usim.units.predefined' => true,
             'usim.repositories.units' => 'file',
             'usim.repositories.permissions' => 'file',
             'usim.repositories.roles' => 'file',

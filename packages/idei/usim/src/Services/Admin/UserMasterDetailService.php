@@ -24,7 +24,9 @@ use Idei\Usim\Enums\Style;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Services\Auth\RepositoryRegisterAction;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Support\Collection;
@@ -130,6 +132,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             unit: $unitSlug,
             emailVerified: true,
             profileImage: $this->normalizeOptionalString($dto->profileImage),
+            username: $this->normalizeOptionalString($dto->username),
         ));
 
         if (! $result->isSuccess()) {
@@ -180,6 +183,9 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $nextUnitRoles = $this->computeNextUnitRoles($existing, $dto->roles, $targetUnitSlug);
         $nextGlobalRoles = $this->computeNextGlobalRoles($nextUnitRoles, $dto->roles);
         $verifiedAt = $existing->emailVerifiedAt;
+        $nextUsername = UsimConfig::identity()->username->enabled && $dto->username !== null
+            ? UsernameNormalizer::normalize($dto->username)
+            : $existing->username;
 
         $saved = $this->users->upsert(new UserRecord(
             name: trim($dto->name),
@@ -192,6 +198,8 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             globalRoles: $nextGlobalRoles,
             attributes: $existing->attributes,
             id: $existing->id,
+            username: $nextUsername,
+            unitJoinedAt: $existing->unitJoinedAt,
         ));
 
         $this->dispatchPostUpdateSideEffects($saved, $dto);
@@ -312,11 +320,13 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     {
         $roleNames = $user->allRoleNames();
         [$badge, $badgeStyle] = $this->resolveListBadge($user, $roleNames, $hasOperationalUnits);
+        $handle = UsimConfig::identity()->username->enabled ? $user->formattedUsername() : null;
+        $subtitle = $handle !== null ? "{$handle} · {$user->email}" : $user->email;
 
         return ListItemDTO::make(
             id: $user->identifier(),
             label: $user->name,
-            subtitle: $user->email,
+            subtitle: $subtitle,
             badge: $badge,
             badgeStyle: $badgeStyle,
             editable: false,
@@ -377,6 +387,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             activeUnitSlug: $activeSlug,
             activeUnitName: $detailUnit?->resolvedDisplayName(),
             unitsWithRoles: $user->unitRoles,
+            username: $user->username,
         );
     }
 
@@ -439,6 +450,19 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             $errors['email'] = ['The email has already been taken.'];
         }
 
+        $usernameConfig = UsimConfig::identity()->username;
+        if ($usernameConfig->enabled && $dto->username !== null) {
+            $usernameError = UsernameNormalizer::validate($dto->username, $usernameConfig, allowReserved: $existing->isRoot());
+            if ($usernameError !== null) {
+                $errors['username'] = [$usernameError];
+            } else {
+                $normalizedUsername = UsernameNormalizer::normalize($dto->username);
+                if ($normalizedUsername !== null && $this->users->usernameExists($normalizedUsername, $existing->identifier())) {
+                    $errors['username'] = ['The username has already been taken.'];
+                }
+            }
+        }
+
         $roleError = $this->validateUpdatedRoles($existing, $dto->roles, $targetUnitSlug);
         if ($roleError !== null) {
             $errors['roles'] = [$roleError];
@@ -464,7 +488,10 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         }
 
         foreach ($roles as $roleName) {
-            if ($this->roles->findByName($roleName, 'web') === null) {
+            $roleExists = $targetUnitSlug !== null
+                ? $this->roles->findByNameForUnit($roleName, $targetUnitSlug, 'web', fallbackToGlobal: true) !== null
+                : $this->roles->findByName($roleName, 'web') !== null;
+            if (! $roleExists) {
                 return "The role {$roleName} does not exist.";
             }
         }

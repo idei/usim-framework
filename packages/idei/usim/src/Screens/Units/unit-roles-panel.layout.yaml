@@ -1,0 +1,87 @@
+name: unit_roles_panel_wrapper
+appearance: card
+width: full
+padding: l
+
+grid:
+  cols: [1fr, 2fr]
+  gap: l
+  default_span: 1
+
+  children:
+    - cnt_roles_list_col:
+        appearance: subtle
+        padding: m
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - cnt_roles_list_header:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [1fr, auto]
+                  align: center
+                  children:
+                    - lbl_roles_heading:
+                        text: "Roles de la unidad"
+                        font_weight: bold
+                    - btn_new_role:
+                        label: "Nuevo"
+                        style: primary
+                        size: xs
+                        icon: plus
+                        action: start_new_role
+
+            - lst_unit_roles:
+                selection_mode: single
+                max_height: 280
+                empty_message: "Sin roles personalizados aún."
+                on_select: role_selected
+
+    - cnt_role_form_col:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr]
+          gap: m
+          children:
+            - lbl_form_title:
+                text: "Definir rol específico de la unidad"
+                font_weight: bold
+                size: large
+
+            - input_role_name:
+                label: "Identificador del rol"
+                placeholder: "Ej. derivador, revisor, firmante"
+                required: true
+                width: full
+
+            - chk_role_permissions:
+                label: "Permisos habilitados para este rol"
+                layout: vertical
+
+            - lbl_permissions_notice:
+                text: ""
+                size: small
+                style: secondary
+
+            - cnt_role_actions:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [auto, auto]
+                  gap: s
+                  justify: end
+                  children:
+                    - btn_delete_role:
+                        label: "Eliminar rol"
+                        style: danger
+                        variant: outline
+                        action: delete_role
+                        visible: false
+                    - btn_save_role:
+                        label: "Guardar rol"
+                        style: primary
+                        icon: save
+                        action: save_role

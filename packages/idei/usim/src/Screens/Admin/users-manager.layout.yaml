@@ -46,6 +46,7 @@ grid:
             - input_name:                  { span: 1, required: true, autocomplete: off, width: full }
             - input_email:                 { span: 1, type: email, readonly: true, autocomplete: off, width: full }
             - upl_profile_image:           { span: 1, minimized: true, label: .fields.profile_image.label, storage: uploads/images, remove_action: clear_media, aspect: "1:1", allowed_types: ['image/*'], max_files: 1, multiple: false, max_size: 5, size: 2 }
+            - input_username:              { span: 3, autocomplete: off, width: full, visible: false }
             - input_invitation_label:      { span: 3, autocomplete: off, width: full, visible: false }
             - cnt_roles_box:
                 span: 1

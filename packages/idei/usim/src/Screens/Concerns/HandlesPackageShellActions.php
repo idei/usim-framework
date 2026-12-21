@@ -14,6 +14,9 @@ use Idei\Usim\Navigation\AutoDiscoveredMenuProvider;
 use Idei\Usim\Navigation\Contracts\MenuProviderInterface;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Units\MyUnitsManager;
+use Idei\Usim\Screens\Units\UnitInvitationsDialog;
+use Idei\Usim\Services\Units\UnitSwitchCoordinator;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\Upload\UploadService;
@@ -109,6 +112,16 @@ trait HandlesPackageShellActions
     public function onCancelLogout(array $params): void
     {
         $this->closeModal();
+    }
+
+    public function onOpenUnitInvitations(): void
+    {
+        $this->openModal(UnitInvitationsDialog::class);
+    }
+
+    public function onOpenMyUnits(): void
+    {
+        $this->showInto(MyUnitsManager::class, updateBrowserUrl: true);
     }
 
     /**
@@ -266,27 +279,58 @@ trait HandlesPackageShellActions
     {
         $menu->clearItems();
 
-        if ($units->isEmpty()) {
+        $selfManagedEnabled = UsimConfig::unitsPolicy()->selfManaged->enabled;
+        $pendingCount = Auth::check() && $selfManagedEnabled
+            ? UnitSwitchCoordinator::countPendingInvitationsForAuthenticatedUser()
+            : 0;
+
+        if ($units->isEmpty() && $pendingCount === 0) {
             $menu->visible(false);
 
             return;
         }
 
-        $this->initActiveUnit($units);
+        $user = Auth::user();
+        if ($units->isNotEmpty()) {
+            $this->initActiveUnit($units);
+        }
         $menu->visible(true);
 
         $activeSlug = UIStateManager::getActiveUnit();
         $activeUnit = ($activeSlug !== null ? $units->firstWhere('slug', $activeSlug) : null) ?? $units->first();
         if ($activeUnit instanceof UsimUnit || $activeUnit instanceof UnitRecord) {
-            $menu->trigger($this->getUnitDisplayName($activeUnit), 'layout-grid');
+            $activeName = $this->getUnitDisplayName($activeUnit);
+            $activeRoles = UnitSwitchCoordinator::formatUserRolesForUnit($user, $activeUnit->slug);
+            $triggerLabel = $activeRoles !== '' ? "{$activeName} · {$activeRoles}" : $activeName;
+            if ($pendingCount > 0) {
+                $triggerLabel .= " ({$pendingCount})";
+            }
+            $menu->trigger($triggerLabel, UnitSwitchCoordinator::resolveUnitIcon($activeUnit, 'layout-grid'));
+        } else {
+            $menu->trigger("Invitaciones ({$pendingCount})", 'mail');
         }
 
         foreach ($units as $unit) {
-            $label = $this->getUnitDisplayName($unit);
+            $unitName = $this->getUnitDisplayName($unit);
+            $unitRoles = UnitSwitchCoordinator::formatUserRolesForUnit($user, $unit->slug);
+            $label = $unitRoles !== '' ? "{$unitName} · {$unitRoles}" : $unitName;
             if ($activeSlug !== null && $unit->slug === $activeSlug) {
                 $label = "✓ {$label}";
             }
-            $menu->item($label, 'changeUnit', ['unit' => $unit->slug, 'unit_id' => $unit->id]);
+            $menu->item(
+                $label,
+                'changeUnit',
+                ['unit' => $unit->slug, 'unit_id' => $unit->id],
+                UnitSwitchCoordinator::resolveUnitIcon($unit, 'layout-grid'),
+            );
+        }
+
+        if (Auth::check() && $selfManagedEnabled) {
+            $menu->separator();
+            if ($pendingCount > 0) {
+                $menu->item("Invitaciones pendientes ({$pendingCount})", 'openUnitInvitations', [], 'mail');
+            }
+            $menu->item(t('screens.units.my_units_manager.menu_label'), 'openMyUnits', [], 'users');
         }
     }
 
@@ -401,6 +445,10 @@ trait HandlesPackageShellActions
             'Now working in :unit',
             ['unit' => $this->getUnitDisplayName($unit)]
         ), 'success');
+
+        if (UnitSwitchCoordinator::shouldStayOnCurrentScreen($unit->slug)) {
+            return;
+        }
 
         $homeScreen = $this->resolveHomeScreenForUnit($user, $unit->slug);
         if ($homeScreen !== null) {

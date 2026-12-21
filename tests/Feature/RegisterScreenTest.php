@@ -144,6 +144,7 @@ it('registers user successfully with verified email, establishes session and red
 
     $response = $ui->click('btn_submit_register', [
         'name' => 'New User',
+        'username' => 'new_usr_' . substr(uniqid(), -6),
         'email' => $email,
         'password' => 'password123',
         'password_confirmation' => 'password123',

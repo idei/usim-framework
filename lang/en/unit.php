@@ -27,6 +27,6 @@ return [
     ],
     'general' => [
         'display_name' => 'General',
-        'description' => 'Generic example operational unit.',
+        'description' => 'General operational unit for all users.',
     ],
 ];

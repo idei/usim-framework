@@ -9,9 +9,13 @@ use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Services\Auth\RegistrationOnboardingResolver;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 
 class RegisterService implements RegisterActionInterface
@@ -21,8 +25,6 @@ class RegisterService implements RegisterActionInterface
     ) {}
 
     /**
-     * Summary of register
-     *
      * @param  array<string>  $roles
      * @return array{
      *  status: string,
@@ -36,10 +38,11 @@ class RegisterService implements RegisterActionInterface
         string $email,
         string $password,
         string $passwordConfirmation,
-        array $roles = ['user'],
+        array $roles = ['registered'],
         ?string $unit = null,
         ?string $profileImage = null,
         bool $emailVerified = true,
+        ?string $username = null,
     ): array {
         $validator = Validator::make([
             'name' => $name,
@@ -52,11 +55,28 @@ class RegisterService implements RegisterActionInterface
             'password' => 'required|string|min:8|confirmed',
         ]);
 
-        if ($validator->fails()) {
+        /** @var array<string, list<string>> $errors */
+        $errors = $validator->fails() ? $validator->errors()->toArray() : [];
+
+        $normalizedUsername = UsernameNormalizer::normalize($username);
+        $usernameConfig = UsimConfig::identity()->username;
+        $usersTable = (new User)->getTable();
+        $hasUsernameColumn = Schema::hasColumn($usersTable, 'username');
+
+        if ($usernameConfig->enabled) {
+            $usernameError = UsernameNormalizer::validate($username, $usernameConfig);
+            if ($usernameError !== null) {
+                $errors['username'] = [$usernameError];
+            } elseif ($normalizedUsername !== null && $hasUsernameColumn && User::where('username', $normalizedUsername)->exists()) {
+                $errors['username'] = [t('validation.unique', ['attribute' => 'username'])];
+            }
+        }
+
+        if ($errors !== []) {
             return [
                 'status' => 'error',
                 'message' => t('service.auth.register.validation_errors'),
-                'errors' => $validator->errors()->toArray(),
+                'errors' => $errors,
             ];
         }
 
@@ -64,8 +84,21 @@ class RegisterService implements RegisterActionInterface
             ? trim($profileImage)
             : null;
 
-        // Operación atómica de base de datos
-        $user = DB::transaction(function () use ($name, $email, $password, $roles, $unit, $normalizedProfileImage, $emailVerified) {
+        $assignment = RegistrationOnboardingResolver::resolveTargetAssignment($unit, array_values($roles));
+        $effectiveUnitSlug = $assignment['unit'];
+        $effectiveRoles = $assignment['roles'];
+
+        $user = DB::transaction(function () use (
+            $name,
+            $email,
+            $password,
+            $effectiveRoles,
+            $effectiveUnitSlug,
+            $normalizedProfileImage,
+            $emailVerified,
+            $normalizedUsername,
+            $hasUsernameColumn
+        ): User {
             $attributes = [
                 'name' => $name,
                 'email' => $email,
@@ -74,26 +107,23 @@ class RegisterService implements RegisterActionInterface
                 'email_verified_at' => $emailVerified ? now() : null,
             ];
 
+            if ($normalizedUsername !== null && $hasUsernameColumn) {
+                $attributes['username'] = $normalizedUsername;
+            }
+
             if ($normalizedProfileImage !== null) {
                 $attributes['profile_image'] = $normalizedProfileImage;
             }
 
             $user = User::create($attributes);
 
-            // Asignación de unidad y contexto de Spatie si Teams está activo
             if (config('permission.teams')) {
-                /** @var string $defaultRegisteringRole */
-                $defaultRegisteringRole = config('usim.default_registering_role', 'registered');
-                // Users registering with only the pending/default role must land in 'lobby', not 'main'
-                $isPendingRegistration = $roles === [$defaultRegisteringRole];
-                $unitSlug = $unit ?? ($isPendingRegistration ? 'lobby' : 'main');
-                $modelUnit = UsimUnit::firstOrCreate(['slug' => $unitSlug]);
-
+                $modelUnit = UsimUnit::firstOrCreate(['slug' => $effectiveUnitSlug]);
                 $user->usimUnits()->syncWithoutDetaching([$modelUnit->id]);
                 setPermissionsTeamId($modelUnit->id);
             }
 
-            foreach ($roles as $role) {
+            foreach ($effectiveRoles as $role) {
                 $user->assignRole($role);
             }
 
@@ -111,10 +141,12 @@ class RegisterService implements RegisterActionInterface
                 'user' => [
                     'id' => $user->id,
                     'name' => $user->name,
+                    'username' => $user->getUsername(),
                     'email' => $user->email,
                     'roles' => $user->getRoleNames()->toArray(),
                     'permissions' => $user->getAllPermissions()->pluck('name')->toArray(),
                 ],
+                'active_unit' => $effectiveUnitSlug,
                 'token' => $token,
             ],
             'user' => $user,
@@ -132,6 +164,7 @@ class RegisterService implements RegisterActionInterface
             unit: $data->unit,
             profileImage: $data->profileImage,
             emailVerified: $data->emailVerified,
+            username: $data->username,
         );
 
         if ($response['status'] !== 'success') {

@@ -221,6 +221,28 @@ class Checkbox extends UIComponent
         return $this->setConfig('selected_values', $values);
     }
 
+    /**
+     * Get the selected values for checkbox group
+     *
+     * @return list<string|int>
+     */
+    public function getSelectedValues(): array
+    {
+        $raw = $this->config['selected_values'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $values = [];
+        foreach ($raw as $item) {
+            if (is_string($item) || is_int($item)) {
+                $values[] = $item;
+            }
+        }
+
+        return $values;
+    }
+
     // ==================== Layout (for groups) ====================
 
     /**

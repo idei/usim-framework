@@ -17,5 +17,6 @@ final readonly class RegisterData
         public bool $emailVerified = true,
         public bool $acceptTerms = true,
         public ?string $profileImage = null,
+        public ?string $username = null,
     ) {}
 }

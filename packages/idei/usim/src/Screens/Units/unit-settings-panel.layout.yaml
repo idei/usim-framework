@@ -1,0 +1,52 @@
+name: unit_settings_panel_wrapper
+appearance: card
+width: full
+padding: l
+
+grid:
+  cols: [2fr, 1fr]
+  gap: m
+  default_span: 2
+
+  children:
+    - lbl_settings_heading:
+        text: "Configuración de la unidad"
+        font_weight: bold
+        size: large
+
+    - input_unit_name:
+        span: 1
+        label: "Nombre de la unidad"
+        required: true
+        width: full
+
+    - sel_unit_icon:
+        span: 1
+        label: "Ícono"
+        width: full
+
+    - input_unit_description:
+        span: 2
+        label: "Descripción"
+        width: full
+
+    - cnt_settings_actions:
+        span: 2
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          justify: space-between
+          children:
+            - btn_delete_unit:
+                label: "Eliminar unidad"
+                style: danger
+                variant: outline
+                icon: trash
+                action: request_delete_unit
+            - btn_save_settings:
+                label: "Guardar cambios"
+                style: primary
+                icon: save
+                action: save_settings

@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $username
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string|null $profile_image
@@ -26,7 +27,7 @@ class User extends Authenticatable implements AuthorizableActorInterface, CanRes
     use HasFactory;
     use InteractsWithUsim;
     use Notifiable;
-    protected $fillable = ['name', 'email', 'password'];
+    protected $fillable = ['name', 'username', 'email', 'password'];
     protected $hidden = ['password', 'remember_token'];
     protected function casts(): array
     {

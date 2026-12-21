@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\DTOs\Persistence;
 
 /**
- * Immutable ORM-agnostic representation of a role, its USIM settings, and its assigned permissions.
+ * Immutable ORM-agnostic representation of a role, its USIM settings, optional unit scope, and assigned permissions.
  */
 final readonly class RoleRecord
 {
@@ -21,10 +21,35 @@ final readonly class RoleRecord
         public array $permissionNames = [],
         public array $permissionIds = [],
         public int|string|null $id = null,
+        public int|string|null $unitId = null,
+        public ?string $unitSlug = null,
     ) {}
+
+    public function isGlobal(): bool
+    {
+        return $this->unitId === null && ($this->unitSlug === null || trim($this->unitSlug) === '');
+    }
+
+    public function unitScopeKey(): ?string
+    {
+        if ($this->unitSlug !== null && trim($this->unitSlug) !== '') {
+            return trim($this->unitSlug);
+        }
+
+        if ($this->unitId !== null && trim((string) $this->unitId) !== '') {
+            return trim((string) $this->unitId);
+        }
+
+        return null;
+    }
 
     public function compositeKey(): string
     {
+        $scope = $this->unitScopeKey();
+        if ($scope !== null) {
+            return "{$this->guardName}@{$scope}:{$this->name}";
+        }
+
         return "{$this->guardName}:{$this->name}";
     }
 
@@ -76,6 +101,8 @@ final readonly class RoleRecord
      *     guard_name: string,
      *     home_screen: string,
      *     priority: int,
+     *     unit_id: int|string|null,
+     *     unit_slug: ?string,
      *     permissions: list<string>
      * }
      */
@@ -87,6 +114,8 @@ final readonly class RoleRecord
             'guard_name' => $this->guardName,
             'home_screen' => $this->homeScreen,
             'priority' => $this->priority,
+            'unit_id' => $this->unitId,
+            'unit_slug' => $this->unitSlug,
             'permissions' => $this->permissionNames,
         ];
     }

@@ -31,5 +31,6 @@ final readonly class UserDetailDTO
         public ?string $activeUnitName = null,
         public array $unitsWithRoles = [],
         public bool $sendResetEmail = false,
+        public ?string $username = null,
     ) {}
 }

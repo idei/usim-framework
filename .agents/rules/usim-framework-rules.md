@@ -591,6 +591,17 @@ Cuando el usuario diga "publica el paquete" o una frase equivalente, sigue estos
   - Usa siempre el patron **Signal-then-Sync** (`UsimTopicChanged` solo con `{topic, version}`, nunca secretos ni trees UI) y respeta el registro automatico vendor-first de `/broadcasting/auth` + canales en `UsimServiceProvider` (no generes `routes/channels.php` salvo que la app necesite autorizacion custom).
   - Si modificas JS en `packages/idei/usim/resources/assets/js/`, publica los assets (`php artisan vendor:publish --tag=usim-assets --force`).
 
+## Identidad `@username`, Onboarding y Unidades Autogestionadas RBAC (v4.1.0+)
+
+- Usa `packages/idei/usim/docs/IDENTITY_AND_SELF_MANAGED_UNITS_AI_REFERENCE.md` como referencia tecnica de contratos.
+- Guardrails clave:
+  - Lee siempre las politicas mediante los lectores tipados Octane-safe `UsimConfig::identity()` y `UsimConfig::unitsPolicy()`.
+  - `@username` es **ortogonal** a `permission.teams` y a `self_managed.enabled`; nunca acoples `UsernameNormalizer` o login por identificador a equipos/unidades.
+  - En busquedas de directorio para invitar usuarios (`UserRepositoryInterface::searchDirectory()`), nunca expongas correos electronicos ni al usuario `root`.
+  - Los roles propios de unidad (`roles.usim_unit_id`) deben respetar estrictamente `assignable_permissions` (*deny-by-default*, nunca `admin.*` ni `manage.roles`) y aislarse del catalogo global (`RoleRepositoryInterface::all()`).
+  - Resetea siempre `setPermissionsTeamId(null)` antes de crear roles globales y al salir de contextos de equipo; `SpatieScreenAuthorizer` limpia las relaciones cacheadas `roles`/`permissions` al cambiar de unidad.
+  - Manten paridad en los 3 drivers (`eloquent`, `file`, `memory`) y cero `@phpstan-ignore` en PHPStan nivel 9.
+
 ## General
 
 Al final de cada respuesta dime "Ready!" para que sepa que terminaste de responder.

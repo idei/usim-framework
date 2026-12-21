@@ -20,6 +20,7 @@ use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
+use Idei\Usim\Screens\Units\MyUnitsManager;
 
 return [
 
@@ -167,54 +168,71 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Organizational Units (Units)
+    | User Identity & Username Policy
     |--------------------------------------------------------------------------
     |
-    | Define organizational units (departments, directions, etc.) and their hierarchy.
+    | Orthogonal identity configuration. Enabling `username` allows users to
+    | identify themselves with a unique @username handle, log in with email or
+    | username, and invite collaborators without exposing private emails.
+    */
+    'identity' => [
+        'username' => [
+            'enabled' => (bool) env('USIM_USERNAME_ENABLED', true),
+            'required' => (bool) env('USIM_USERNAME_REQUIRED', true),
+            'allow_login' => (bool) env('USIM_USERNAME_ALLOW_LOGIN', true),
+            'min_length' => 3,
+            'max_length' => 30,
+            'pattern' => '/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Organizational Units (Units) & Onboarding Policy
+    |--------------------------------------------------------------------------
+    |
+    | Production collaborative configuration:
+    | - Only `main` (system/root) and `general` (baseline operational unit)
+    | - Direct registration into `general` with `member` role (no lobby)
+    | - Self-managed units enabled (minimum 2 participants, invitation-based,
+    |   unit-scoped custom roles & permissions, automatic admin succession)
     */
     'units' => [
+        'predefined' => (bool) env('USIM_UNITS_PREDEFINED', false),
+        'registration_mode' => env('USIM_REGISTRATION_MODE', 'direct'),
+        'default_unit' => env('USIM_DEFAULT_UNIT', 'general'),
+        'default_direct_role' => env('USIM_DEFAULT_DIRECT_ROLE', 'member'),
+        'self_managed' => [
+            'enabled' => (bool) env('USIM_SELF_MANAGED_UNITS_ENABLED', true),
+            'min_members' => (int) env('USIM_SELF_MANAGED_UNITS_MIN_MEMBERS', 2),
+            'creator_role' => 'admin',
+            'default_member_role' => 'member',
+            'membership_policy' => env('USIM_UNIT_MEMBERSHIP_POLICY', 'invitation'),
+            'invitation_expires_hours' => (int) env('USIM_UNIT_INVITATION_EXPIRES_HOURS', 168),
+            'allow_admin_delegation' => true,
+            'allow_custom_roles' => true,
+            'default_icon' => 'users',
+            'assignable_permissions' => [
+                'home.access',
+                'demo.*',
+            ],
+        ],
         'structure' => [
             'main' => [
                 'parent' => null,
-                'type' => 'system', // Optional: institution, department, division, team, etc.
+                'type' => 'system',
                 'default_translations' => [
                     'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
                     'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
                 ],
             ],
-            'lobby' => [
-                'type' => 'system',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Lobby', 'description' => 'Default system unit.'],
-                    'es' => ['display_name' => 'Espera', 'description' => 'Unidad base del sistema.'],
-                ],
-            ],
-            'idei' => [
-                'type' => 'institute',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Institute of Informatics', 'description' => 'Institute for Idei operations.'],
-                    'es' => ['display_name' => 'Instituto de Informática', 'description' => 'Instituto de investigación.'],
-                ],
-            ],
-            'ingeo' => [
-                'type' => 'institute',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Institute of Geology', 'description' => 'Institute for Ingeo operations.'],
-                    'es' => ['display_name' => 'Instituto de Geología', 'description' => 'Instituto de investigación.'],
-                ],
-            ],
-            'oafa' => [
-                'type' => 'institute',
-                'default_translations' => [
-                    'en' => ['display_name' => 'A.O.F.A.', 'description' => 'Félix Aguilar Astronomical Observatory'],
-                    'es' => ['display_name' => 'O.A.F.A.', 'description' => 'Observatorio Astronómico Félix Aguilar'],
-                ],
-            ],
-            'comunicación' => [
+            'general' => [
+                'parent' => 'main',
                 'type' => 'department',
+                'icon' => 'globe',
                 'default_translations' => [
-                    'en' => ['display_name' => 'Communication', 'description' => 'Communication department.'],
-                    'es' => ['display_name' => 'Comunicación', 'description' => 'Departamento de comunicación.'],
+                    'en' => ['display_name' => 'General', 'description' => 'General operational unit for all users.'],
+                    'es' => ['display_name' => 'General', 'description' => 'Unidad operativa general para todos los usuarios.'],
                 ],
             ],
         ],
@@ -232,82 +250,11 @@ return [
         'root' => [
             'first_name' => env('ROOT_FIRST_NAME', 'Root'),
             'last_name' => env('ROOT_LAST_NAME', 'User'),
+            'username' => env('ROOT_USERNAME', 'root'),
             'email' => env('ROOT_EMAIL', 'root@example.com'),
             'password' => env('ROOT_PASSWORD', 'CHANGE_ME'),
             'unit_roles' => [
                 'main' => ['root'],
-            ],
-        ],
-
-        'admin' => [
-            'first_name' => 'Admin',
-            'last_name' => 'User',
-            'email' => 'admin@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'oafa' => ['admin'],
-                'ingeo' => ['admin'],
-                'idei' => ['translator'],
-            ],
-        ],
-
-        'test' => [
-            'first_name' => 'Test',
-            'last_name' => 'User',
-            'email' => 'test@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'idei' => ['admin', 'translator'],
-            ],
-        ],
-
-        'test2' => [
-            'first_name' => 'Test2',
-            'last_name' => 'User2',
-            'email' => 'test2@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'ingeo' => ['admin'],
-            ],
-        ],
-
-        'test3' => [
-            'first_name' => 'Test3',
-            'last_name' => 'User3',
-            'email' => 'test3@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'oafa' => ['admin'],
-            ],
-        ],
-
-        'com-admin' => [
-            'first_name' => 'Comunicación',
-            'last_name' => 'User',
-            'email' => 'comunicacion@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'comunicación' => ['admin'],
-            ],
-        ],
-
-        'idei-user-1' => [
-            'first_name' => 'Idei',
-            'last_name' => 'User',
-            'email' => 'idei@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'idei' => ['member'],
-            ],
-        ],
-
-        'registered-user' => [
-            'first_name' => 'Registered',
-            'last_name' => 'User',
-            'email' => 'registered@example.com',
-            'password' => '11111111',
-            'unit_roles' => [
-                'lobby' => ['registered'],
             ],
         ],
     ],
@@ -320,26 +267,7 @@ return [
     | Define dispositivos de hardware pre-aprobados.
     | Pueden ser exclusivos de una unidad o compartidos.
     */
-    'devices' => [
-        'tv-consultorio' => [
-            'name' => 'TV de la puerta del instituto',
-            'specs' => ['aspect_ratio' => '16:9', 'has_sound' => true, 'interactive' => false],
-            // Dispositivo EXCLUSIVO: Solo existe y opera dentro de Idei
-            'unit_roles' => [
-                'idei' => ['smart_tv'],
-            ],
-        ],
-
-        'sensor-hall' => [
-            'name' => 'Sensor de Movimiento Hall Central',
-            'specs' => ['aspect_ratio' => null, 'has_sound' => false, 'type' => 'motion'],
-            // Dispositivo COMPARTIDO: Reporta y existe para Ingeo y Oafa simultáneamente
-            'unit_roles' => [
-                'ingeo' => ['sensor'],
-                'oafa' => ['sensor'],
-            ],
-        ],
-    ],
+    'devices' => [],
 
     'roles' => [
         'registered' => [
@@ -403,7 +331,10 @@ return [
             ],
             'priority' => 4,
             'home_screen' => Home::class,
-            'permissions' => ['home.access'],
+            'permissions' => [
+                'home.access',
+                'units.my_units_manager.access',
+            ],
         ],
         'smart_tv' => [
             'default_translations' => [
@@ -550,6 +481,12 @@ return [
         ],
         'exclude_suffixes' => ['Dialog', 'Modal', 'Inspector', 'Stub'],
         'groups' => [
+            'Units' => [
+                'label' => 'screens.units.my_units_manager.menu_label',
+                'icon' => 'users',
+                'order' => 15,
+                'collapse_single' => true,
+            ],
             'Catalog' => [
                 'label' => 'screens.menu.groups.catalog',
                 'icon' => 'layout-grid',
@@ -578,6 +515,10 @@ return [
             Home::class => [
                 'order' => 0,
                 'icon' => 'home',
+            ],
+            MyUnitsManager::class => [
+                'order' => 15,
+                'icon' => 'users',
             ],
             About::class => [
                 'order' => 999,

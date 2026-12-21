@@ -35,9 +35,35 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
 
     public function all(?string $guardName = null): array
     {
-        $hydrated = array_map($this->hydratePermissions(...), $this->roles);
+        $globalOnly = array_filter(
+            $this->roles,
+            static fn (RoleRecord $role): bool => $role->isGlobal(),
+        );
+        $hydrated = array_map($this->hydratePermissions(...), $globalOnly);
 
         return AccessControlCollectionEvaluator::sortRoles($hydrated, $guardName);
+    }
+
+    public function allForUnit(int|string $unitIdOrSlug, ?string $guardName = 'web', bool $includeGlobal = true): array
+    {
+        $targetScope = trim((string) $unitIdOrSlug);
+        $matched = [];
+
+        foreach ($this->roles as $role) {
+            if ($role->isGlobal()) {
+                if ($includeGlobal) {
+                    $matched[] = $this->hydratePermissions($role);
+                }
+
+                continue;
+            }
+
+            if ($targetScope !== '' && ($role->unitScopeKey() === $targetScope || (string) $role->unitId === $targetScope)) {
+                $matched[] = $this->hydratePermissions($role);
+            }
+        }
+
+        return AccessControlCollectionEvaluator::sortRoles($matched, $guardName);
     }
 
     public function find(int|string $idOrName, ?string $guardName = null): ?RoleRecord
@@ -61,6 +87,30 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
         return $raw !== null ? $this->hydratePermissions($raw) : null;
     }
 
+    public function findByNameForUnit(
+        string $name,
+        int|string $unitIdOrSlug,
+        string $guardName = 'web',
+        bool $fallbackToGlobal = false,
+    ): ?RoleRecord {
+        $normalizedName = trim($name);
+        $normalizedGuard = trim($guardName) !== '' ? trim($guardName) : 'web';
+        $scope = trim((string) $unitIdOrSlug);
+
+        if ($normalizedName === '') {
+            return null;
+        }
+
+        if ($scope !== '') {
+            $scoped = $this->roles["{$normalizedGuard}@{$scope}:{$normalizedName}"] ?? null;
+            if ($scoped !== null) {
+                return $this->hydratePermissions($scoped);
+            }
+        }
+
+        return $fallbackToGlobal ? $this->findByName($normalizedName, $normalizedGuard) : null;
+    }
+
     public function upsert(RoleRecord $role): RoleRecord
     {
         $name = trim($role->name);
@@ -70,7 +120,18 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
 
         $guard = trim($role->guardName) !== '' ? trim($role->guardName) : 'web';
         $homeScreen = trim($role->homeScreen) !== '' ? trim($role->homeScreen) : 'home';
-        $composite = "{$guard}:{$name}";
+        $unitSlug = $role->unitSlug !== null && trim($role->unitSlug) !== '' ? trim($role->unitSlug) : null;
+        $unitId = $role->unitId ?? $unitSlug;
+
+        $draft = new RoleRecord(
+            name: $name,
+            guardName: $guard,
+            homeScreen: $homeScreen,
+            priority: $role->priority,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
+        );
+        $composite = $draft->compositeKey();
         $existing = $this->roles[$composite] ?? null;
 
         $initialCandidates = array_merge($role->permissionNames, $role->permissionIds);
@@ -86,6 +147,8 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
             permissionNames: $permissionNames,
             permissionIds: array_map(static fn (string $perm): string => "{$guard}:{$perm}", $permissionNames),
             id: $composite,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
         );
 
         $this->roles[$composite] = $stored;
@@ -111,6 +174,8 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
             permissionNames: $validNames,
             permissionIds: array_map(static fn (string $perm): string => "{$existing->guardName}:{$perm}", $validNames),
             id: $composite,
+            unitId: $existing->unitId,
+            unitSlug: $existing->unitSlug,
         );
 
         $this->roles[$composite] = $updated;
@@ -132,9 +197,18 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
 
     private function findRaw(int|string $idOrName, ?string $guardName = null): ?RoleRecord
     {
+        $rawKey = trim((string) $idOrName);
+        if ($rawKey !== '' && isset($this->roles[$rawKey])) {
+            return $this->roles[$rawKey];
+        }
+
         $parsed = AccessControlCollectionEvaluator::parseCompositeKey($idOrName, $guardName);
         if ($parsed['name'] === '') {
             return null;
+        }
+
+        if ($parsed['guard'] !== null && $parsed['unit'] !== null) {
+            return $this->roles["{$parsed['guard']}@{$parsed['unit']}:{$parsed['name']}"] ?? null;
         }
 
         if ($parsed['guard'] !== null) {
@@ -142,6 +216,9 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
         }
 
         foreach (AccessControlCollectionEvaluator::sortRoles($this->roles) as $record) {
+            if (! $record->isGlobal()) {
+                continue;
+            }
             if ($record->name === $parsed['name'] || (string) $record->id === $parsed['name']) {
                 return $record;
             }
@@ -188,6 +265,8 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
             permissionNames: $validNames,
             permissionIds: $validIds,
             id: $role->id,
+            unitId: $role->unitId,
+            unitSlug: $role->unitSlug,
         );
     }
 }

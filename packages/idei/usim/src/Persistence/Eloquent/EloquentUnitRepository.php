@@ -9,6 +9,7 @@ use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Models\UsimUnit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Eloquent-backed UnitRepositoryInterface adapter wrapping UsimUnit.
@@ -109,13 +110,32 @@ class EloquentUnitRepository implements UnitRepositoryInterface
             $parentId = is_numeric($rawParentId) ? (int) $rawParentId : null;
         }
 
+        $attributes = [
+            'type' => $type,
+            'parent_id' => $parentId,
+        ];
+
+        if (Schema::hasColumn('usim_units', 'name') && $unit->name !== null) {
+            $attributes['name'] = trim($unit->name) !== '' ? trim($unit->name) : null;
+        }
+        if (Schema::hasColumn('usim_units', 'description') && $unit->description !== null) {
+            $attributes['description'] = trim($unit->description) !== '' ? trim($unit->description) : null;
+        }
+        if (Schema::hasColumn('usim_units', 'icon') && $unit->icon !== null) {
+            $attributes['icon'] = trim($unit->icon) !== '' ? trim($unit->icon) : null;
+        }
+        if (Schema::hasColumn('usim_units', 'created_by') && $unit->createdBy !== null && is_numeric($unit->createdBy)) {
+            $attributes['created_by'] = (int) $unit->createdBy;
+        }
+        if (Schema::hasColumn('usim_units', 'is_predefined')) {
+            $existing = UsimUnit::query()->where('slug', $slug)->first();
+            $attributes['is_predefined'] = $unit->isPredefined || ($existing !== null && (bool) $existing->is_predefined && $unit->createdBy === null);
+        }
+
         /** @var UsimUnit $model */
         $model = UsimUnit::query()->updateOrCreate(
             ['slug' => $slug],
-            [
-                'type' => $type,
-                'parent_id' => $parentId,
-            ]
+            $attributes
         );
 
         $model->load('parent');
@@ -148,10 +168,47 @@ class EloquentUnitRepository implements UnitRepositoryInterface
     {
         $cleanKept = array_values(array_filter(array_map('trim', $keptSlugs), static fn (string $s): bool => $s !== ''));
 
-        $obsoleteIds = $cleanKept === []
-            ? UsimUnit::query()->pluck('id')
-            : UsimUnit::query()->whereNotIn('slug', $cleanKept)->pluck('id');
+        $query = $cleanKept === []
+            ? UsimUnit::query()
+            : UsimUnit::query()->whereNotIn('slug', $cleanKept);
 
+        if (Schema::hasColumn('usim_units', 'created_by')) {
+            $query->whereNull('created_by');
+        }
+
+        $obsoleteIds = $query->pluck('id');
+        if ($obsoleteIds->isEmpty()) {
+            return 0;
+        }
+
+        return DB::transaction(static function () use ($obsoleteIds): int {
+            UsimUnit::query()->whereIn('parent_id', $obsoleteIds)->update(['parent_id' => null]);
+
+            /** @var int $deleted */
+            $deleted = UsimUnit::query()->whereIn('id', $obsoleteIds)->delete();
+
+            return $deleted;
+        });
+    }
+
+    public function deletePredefinedNotInSlugs(array $keptSlugs): int
+    {
+        if (! Schema::hasColumn('usim_units', 'is_predefined')) {
+            return 0;
+        }
+
+        $cleanKept = array_values(array_filter(array_map('trim', $keptSlugs), static fn (string $s): bool => $s !== ''));
+        $query = UsimUnit::query()->where('is_predefined', true);
+
+        if ($cleanKept !== []) {
+            $query->whereNotIn('slug', $cleanKept);
+        }
+
+        if (Schema::hasColumn('usim_units', 'created_by')) {
+            $query->whereNull('created_by');
+        }
+
+        $obsoleteIds = $query->pluck('id');
         if ($obsoleteIds->isEmpty()) {
             return 0;
         }
@@ -181,9 +238,14 @@ class EloquentUnitRepository implements UnitRepositoryInterface
         /** @var UsimUnit|null $parent */
         $parent = $model->relationLoaded('parent') ? $model->getRelation('parent') : $model->parent()->first();
         $rawSlug = $model->getAttribute('slug');
+        $rawName = $model->getAttribute('name');
+        $rawDescription = $model->getAttribute('description');
+        $rawIcon = $model->getAttribute('icon');
         $rawType = $model->getAttribute('type');
         $rawParentSlug = $parent?->getAttribute('slug');
         $rawParentId = $model->getAttribute('parent_id');
+        $rawCreatedBy = $model->getAttribute('created_by');
+        $rawIsPredefined = $model->getAttribute('is_predefined');
         $rawId = $model->getKey();
 
         return new UnitRecord(
@@ -192,6 +254,11 @@ class EloquentUnitRepository implements UnitRepositoryInterface
             parentSlug: is_string($rawParentSlug) && trim($rawParentSlug) !== '' ? trim($rawParentSlug) : null,
             id: is_numeric($rawId) ? (int) $rawId : 0,
             parentId: is_numeric($rawParentId) ? (int) $rawParentId : null,
+            name: is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : null,
+            description: is_string($rawDescription) && trim($rawDescription) !== '' ? trim($rawDescription) : null,
+            icon: is_string($rawIcon) && trim($rawIcon) !== '' ? trim($rawIcon) : null,
+            createdBy: is_numeric($rawCreatedBy) ? (int) $rawCreatedBy : null,
+            isPredefined: (bool) $rawIsPredefined,
         );
     }
 }

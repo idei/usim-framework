@@ -6,6 +6,12 @@ use Idei\Usim\Models\UsimUnit;
 use Tests\TestCase;
 
 it('seeds realistic users adhering to role and unit assignment policies', function () {
+    config([
+        'usim.units.registration_mode' => 'lobby',
+        'usim.units.predefined' => true,
+    ]);
+    UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system', 'is_predefined' => true]);
+    UsimUnit::firstOrCreate(['slug' => 'general'], ['type' => 'department', 'is_predefined' => true]);
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
 
     // Run the seeder

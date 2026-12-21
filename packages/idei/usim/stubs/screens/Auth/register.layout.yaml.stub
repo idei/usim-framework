@@ -89,6 +89,14 @@ grid:
                 aspect: "1:1"
                 size: 1
 
+    - username:
+        label: .username.label
+        placeholder: .username.placeholder
+        type: text
+        visible: false
+        autocomplete: username
+        width: full
+
     - email:
         label: .email.label
         placeholder: .email.placeholder

@@ -62,6 +62,7 @@ trait UsimTestHelpers
             'password' => bcrypt($password),
         ]);
         $user->assignRole($role);
+        setPermissionsTeamId(null);
 
         /** @var TestResponse $uiResponse */
         $uiResponse = getScreenJson($this, Login::class);
@@ -93,6 +94,7 @@ trait UsimTestHelpers
      */
     public function createRootUser(): User
     {
+        setPermissionsTeamId(null);
         $role = Role::findOrCreate('root');
         $permissions = config("usim.roles.root.permissions", []);
         foreach ($permissions as $permName) {
@@ -117,6 +119,7 @@ trait UsimTestHelpers
             'email_verified_at' => now(),
         ]);
         $user->assignRole('root');
+        setPermissionsTeamId(null);
         return $user;
     }
 
@@ -128,6 +131,7 @@ trait UsimTestHelpers
      */
     public function createDefaultUser(): User
     {
+        setPermissionsTeamId(null);
         $defaultRole = config('usim.default_registering_role', 'user');
         $role = Role::findOrCreate($defaultRole);
         $permissions = config("usim.roles.{$defaultRole}.permissions", []);
@@ -152,6 +156,7 @@ trait UsimTestHelpers
             'email_verified_at' => null,
         ]);
         $user->assignRole($defaultRole);
+        setPermissionsTeamId(null);
         return $user;
     }
 
@@ -162,7 +167,7 @@ trait UsimTestHelpers
     public function provisionConfiguredUser(string $configKey): User
     {
         /** @var array<string, mixed>|null $userData */
-        $userData = config("usim.users.{$configKey}");
+        $userData = config("usim.users.{$configKey}") ?? $this->legacyTestUserFixture($configKey);
         if (! is_array($userData) || $userData === []) {
             throw new InvalidArgumentException("La key '{$configKey}' no existe en la configuración usim.users.");
         }
@@ -198,16 +203,18 @@ trait UsimTestHelpers
                 }
                 $unitIdsForMembership[] = $unit->id;
 
-                app(PermissionRegistrar::class)->setPermissionsTeamId($unit->id);
-
+                app(PermissionRegistrar::class)->setPermissionsTeamId(null);
                 foreach ($roles as $roleName) {
                     Role::findOrCreate($roleName);
                 }
 
+                app(PermissionRegistrar::class)->setPermissionsTeamId($unit->id);
+                $user->unsetRelation('roles');
                 $user->syncRoles($roles);
             }
 
             $user->usimUnits()->sync($unitIdsForMembership);
+            app(PermissionRegistrar::class)->setPermissionsTeamId(null);
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -226,7 +233,7 @@ trait UsimTestHelpers
     {
         $user = $this->provisionConfiguredUser($configKey);
         /** @var array<string, mixed> $userConfig */
-        $userConfig = config("usim.users.{$configKey}");
+        $userConfig = config("usim.users.{$configKey}") ?? $this->legacyTestUserFixture($configKey) ?? [];
 
         if (! $viaUi) {
             $this->actingAs($user);
@@ -258,5 +265,45 @@ trait UsimTestHelpers
             'response' => $response,
             'config' => $userConfig,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function legacyTestUserFixture(string $configKey): ?array
+    {
+        $fixtures = [
+            'admin' => [
+                'first_name' => 'Admin',
+                'last_name' => 'User',
+                'email' => 'admin@example.com',
+                'password' => '11111111',
+                'unit_roles' => [
+                    'oafa' => ['admin'],
+                    'ingeo' => ['admin'],
+                    'idei' => ['translator'],
+                ],
+            ],
+            'test' => [
+                'first_name' => 'Test',
+                'last_name' => 'User',
+                'email' => 'test@example.com',
+                'password' => '11111111',
+                'unit_roles' => [
+                    'idei' => ['admin', 'translator'],
+                ],
+            ],
+            'registered-user' => [
+                'first_name' => 'Registered',
+                'last_name' => 'User',
+                'email' => 'registered@example.com',
+                'password' => '11111111',
+                'unit_roles' => [
+                    'lobby' => ['registered'],
+                ],
+            ],
+        ];
+
+        return $fixtures[$configKey] ?? null;
     }
 }

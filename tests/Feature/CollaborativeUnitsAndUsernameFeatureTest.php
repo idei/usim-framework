@@ -1,0 +1,267 @@
+<?php
+
+declare(strict_types=1);
+
+use Idei\Usim\Mail\EmailVerificationCodeMail;
+use App\Models\User;
+use App\UI\Screens\Auth\Login;
+use App\UI\Screens\Auth\Profile;
+use App\UI\Screens\Auth\Register;
+use App\UI\Screens\Home;
+use Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator;
+use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\SidebarMenu;
+use Idei\Usim\Screens\StatusBar;
+use Idei\Usim\Screens\Units\CreateUnitDialog;
+use Idei\Usim\Screens\Units\MyUnitsManager;
+use Idei\Usim\Screens\Units\UnitInvitationsDialog;
+use Idei\Usim\Screens\Units\UnitRolesPanel;
+use Idei\Usim\Screens\Units\UnitSettingsPanel;
+use Idei\Usim\Services\Units\UnitInvitationService;
+use Idei\Usim\Services\Units\UnitSwitchCoordinator;
+use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Support\UIStateManager;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+beforeEach(function () {
+    setPermissionsTeamId(null);
+    app(RoleAndPermissionSyncService::class)->sync();
+    UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system', 'is_predefined' => true]);
+    UsimUnit::firstOrCreate(['slug' => 'general'], ['type' => 'department', 'icon' => 'globe', 'is_predefined' => true]);
+    Role::findOrCreate('member', 'web');
+    Role::findOrCreate('admin', 'web');
+});
+
+it('registers users directly into general with member role and supports login by both email and @username while root keeps working', function () {
+    /** @var TestCase $this */
+    Mail::fake();
+    $ui = uiScenario($this, Register::class, ['reset' => true]);
+    $email = 'direct.user.'.uniqid().'@example.com';
+    $username = 'maria_'.substr(uniqid(), -5);
+
+    $capturedCode = null;
+    $ui->action('email', 'email_verification_requested', ['email' => $email])->assertOk();
+    Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
+        $capturedCode = $mail->code;
+
+        return true;
+    });
+
+    $ui->action('email', 'email_verification_submitted', [
+        'email' => $email,
+        'code' => (string) $capturedCode,
+    ])->assertOk();
+
+    $registerRes = $ui->click('btn_submit_register', [
+        'name' => 'Maria Directa',
+        'username' => "@{$username}",
+        'email' => $email,
+        'password' => 'SecretPass123!',
+        'password_confirmation' => 'SecretPass123!',
+        'accept_terms' => true,
+    ]);
+
+    $registerRes->assertOk();
+    expect($registerRes->json('toast.type'))->toBe('success');
+
+    $user = User::where('email', $email)->firstOrFail();
+    expect($user->username)->toBe(strtolower($username))
+        ->and($user->usimUnits()->pluck('slug')->all())->toBe(['general']);
+
+    $general = UsimUnit::where('slug', 'general')->firstOrFail();
+    setPermissionsTeamId($general->id);
+    expect($user->fresh()?->hasRole('member'))->toBeTrue();
+    setPermissionsTeamId(null);
+
+    // Logout and login via @username
+    Auth::logout();
+    $loginUi = uiScenario($this, Login::class, ['reset' => true]);
+    $loginRes = $loginUi->click('btn_submit_login', [
+        'login_email' => "@{$username}",
+        'login_password' => 'SecretPass123!',
+    ]);
+    $loginRes->assertOk();
+    expect($loginRes->json('toast.type'))->toBe('success');
+    $this->assertAuthenticatedAs($user);
+
+    // Update username in Profile
+    $newUsername = 'maria_upd_'.substr(uniqid(), -4);
+    $profileUi = uiScenario($this, Profile::class, ['reset' => true]);
+    $saveProfile = $profileUi->click('btn_save_profile', [
+        'input_name' => 'Maria Actualizada',
+        'input_username' => "@{$newUsername}",
+    ]);
+    $saveProfile->assertOk();
+    expect($saveProfile->json('toast.type'))->toBe('success')
+        ->and($user->fresh()?->username)->toBe(strtolower($newUsername));
+
+    // Root continues operating normally
+    Auth::logout();
+    $rootLogin = $this->loginAs('root');
+    $rootLogin['response']->assertOk();
+    expect($rootLogin['response']->json('toast.type'))->toBe('success');
+});
+
+it('runs full self-managed units workflow across MyUnitsManager, CreateUnitDialog, UnitInvitationsDialog, UnitRolesPanel, UnitSettingsPanel, and Hybrid Switcher', function () {
+    /** @var TestCase $this */
+    setPermissionsTeamId(null);
+    Permission::findOrCreate('demo.intake', 'web');
+    $general = UsimUnit::where('slug', 'general')->firstOrFail();
+
+    $alice = User::factory()->create(['name' => 'Alice Creator', 'username' => 'alice_c']);
+    $bob = User::factory()->create(['name' => 'Bob Invitee', 'username' => 'bob_inv']);
+
+    foreach ([$alice, $bob] as $member) {
+        $member->usimUnits()->sync([$general->id]);
+        setPermissionsTeamId($general->id);
+        $member->syncRoles(['member']);
+    }
+    setPermissionsTeamId(null);
+
+    // Menu visibility respects Auth::check() and self_managed.enabled
+    expect(MyUnitsManager::shouldShowInMenu())->toBeFalse();
+    $this->actingAs($alice);
+    UIStateManager::setActiveUnit('general');
+
+    config(['usim.units.self_managed.enabled' => false]);
+    expect(MyUnitsManager::shouldShowInMenu())->toBeFalse();
+    config(['usim.units.self_managed.enabled' => true]);
+    expect(MyUnitsManager::shouldShowInMenu())->toBeTrue();
+
+    // 1. Alice creates a unit via CreateUnitDialog
+
+    $myUnitsUi = uiScenario($this, MyUnitsManager::class, ['reset' => true]);
+    $myUnitsUi->assertNoIssues();
+
+    $createUi = uiScenario($this, CreateUnitDialog::class, ['reset' => true]);
+    $createUi->click('btn_search_users', ['input_member_search' => 'bob_inv'])->assertOk();
+    $createUi->click('btn_stage_member', [
+        'lst_candidate_users' => [$bob->id],
+        'chk_initial_roles' => ['member'],
+    ])->assertOk();
+
+    $submitCreate = $createUi->click('btn_submit_create', [
+        'input_name' => 'Mesa de Entradas',
+        'sel_icon' => 'inbox',
+        'input_description' => 'Recepción de expedientes',
+    ]);
+    $submitCreate->assertOk();
+    expect($submitCreate->json('toast.type'))->toBe('success');
+
+    $createdUnit = UsimUnit::where('name', 'Mesa de Entradas')->first();
+    expect($createdUnit)->not->toBeNull()
+        ->and($createdUnit?->icon)->toBe('inbox')
+        ->and($createdUnit?->is_predefined)->toBeFalse();
+
+    $unitSlug = (string) $createdUnit?->slug;
+
+    // 2. Alice defines a custom unit-scoped role in UnitRolesPanel
+    $rolesUi = uiScenario($this, UnitRolesPanel::class, ['reset' => true, 'unit_slug' => $unitSlug]);
+    $saveRoleRes = $rolesUi->click('btn_save_role', [
+        'input_role_name' => 'derivador',
+        'chk_role_permissions' => ['demo.intake'],
+    ]);
+    $saveRoleRes->assertOk();
+    expect($saveRoleRes->json('toast.type'))->toBe('success');
+
+    // 3. Alice updates icon/description in UnitSettingsPanel
+    $settingsUi = uiScenario($this, UnitSettingsPanel::class, ['reset' => true, 'unit_slug' => $unitSlug]);
+    $saveSettings = $settingsUi->click('btn_save_settings', [
+        'input_unit_name' => 'Mesa de Entradas Central',
+        'sel_unit_icon' => 'briefcase',
+        'input_unit_description' => 'Circuito administrativo',
+    ]);
+    $saveSettings->assertOk();
+    expect($createdUnit?->fresh()?->icon)->toBe('briefcase');
+
+    // 4. Bob sees incoming invitation in StatusBar/SidebarMenu and accepts via UnitInvitationsDialog
+    $this->actingAs($bob);
+    UIStateManager::setActiveUnit('general');
+
+    $invService = app(UnitInvitationService::class);
+    $incoming = $invService->listIncomingForUser($bob->id);
+    expect($incoming)->toHaveCount(1);
+
+    $invDialogUi = uiScenario($this, UnitInvitationsDialog::class, ['reset' => true]);
+    $acceptRes = $invDialogUi->click('btn_accept_invitation', [
+        'lst_incoming_invitations' => [$incoming[0]->id],
+    ]);
+    $acceptRes->assertOk();
+    expect($acceptRes->json('toast.type'))->toBe('success');
+
+    // 5. Hybrid switcher in SidebarMenu & StatusBar displays Bob's units with custom icon
+    UIStateManager::setActiveUnit($unitSlug);
+    $sidebarUi = uiScenario($this, SidebarMenu::class, ['reset' => true]);
+    $sidebarTrigger = $sidebarUi->component('sidebar_unit_menu')->data()['trigger'] ?? [];
+    expect($sidebarTrigger['icon'] ?? null)->toBe('briefcase');
+
+    $statusUi = uiScenario($this, StatusBar::class, ['reset' => true]);
+    $statusTrigger = $statusUi->component('unit_menu')->data()['trigger'] ?? [];
+    expect($statusTrigger['icon'] ?? null)->toBe('briefcase')
+        ->and((string) ($statusTrigger['label'] ?? ''))->toContain('Mesa de Entradas Central');
+
+    // 6. Smart navigation coordinator: stays on MyUnitsManager (AUTHENTICATED + authorized), leaves Home (PUBLIC)
+    UIStateManager::setClientCurrentScreen(MyUnitsManager::getRoutePath(), MyUnitsManager::class);
+    expect(UnitSwitchCoordinator::shouldStayOnCurrentScreen($unitSlug))->toBeTrue();
+
+    UIStateManager::setClientCurrentScreen(Home::getRoutePath(), Home::class);
+    expect(UnitSwitchCoordinator::shouldStayOnCurrentScreen($unitSlug))->toBeFalse();
+
+    // UsersManager requires admin.users.access -> Bob is NOT authorized so switching units must NOT stay on UsersManager
+    UIStateManager::setClientCurrentScreen(UsersManager::getRoutePath(), UsersManager::class);
+    expect(UnitSwitchCoordinator::shouldStayOnCurrentScreen($unitSlug))->toBeFalse();
+});
+
+it('resolves non-interactive installer defaults retrocompatibly and persists collaborative preset flags cleanly', function () {
+    $tempDir = sys_get_temp_dir().'/usim_installer_policy_'.uniqid();
+    File::ensureDirectoryExists($tempDir);
+
+    try {
+        $configurator = new InstallUserPolicyConfigurator;
+
+        // 1. Non-interactive with no explicit flags returns null (preserves existing institutional defaults)
+        $noFlagsCmd = Mockery::mock(Command::class);
+        $noFlagsCmd->shouldReceive('option')->with('user-mode')->andReturn(null);
+        $noFlagsCmd->shouldReceive('option')->with('with-username')->andReturn(false);
+        $noFlagsCmd->shouldReceive('option')->with('without-username')->andReturn(false);
+        $noFlagsCmd->shouldReceive('option')->with('membership-policy')->andReturn(null);
+        $noFlagsCmd->shouldReceive('option')->with('no-interaction')->andReturn(true);
+
+        expect($configurator->resolveFromCommand($noFlagsCmd, inputInteractive: false))->toBeNull();
+
+        // 2. Explicit collaborative + username + invitation flags resolve and write .env cleanly
+        $flagsCmd = Mockery::mock(Command::class);
+        $flagsCmd->shouldReceive('option')->with('user-mode')->andReturn('collaborative');
+        $flagsCmd->shouldReceive('option')->with('with-username')->andReturn(true);
+        $flagsCmd->shouldReceive('option')->with('without-username')->andReturn(false);
+        $flagsCmd->shouldReceive('option')->with('membership-policy')->andReturn('invitation');
+        $flagsCmd->shouldReceive('option')->with('no-interaction')->andReturn(true);
+
+        $selection = $configurator->resolveFromCommand($flagsCmd, inputInteractive: false);
+        expect($selection)->toBe([
+            'user_mode' => 'collaborative',
+            'username_enabled' => true,
+            'membership_policy' => 'invitation',
+        ]);
+
+        $envFile = $tempDir.'/.env';
+        File::put($envFile, "APP_NAME=Test\n");
+        $configurator->apply($selection, $envFile);
+
+        $envContent = File::get($envFile);
+        expect($envContent)->toContain('USIM_UNITS_PREDEFINED=false')
+            ->and($envContent)->toContain('USIM_REGISTRATION_MODE=direct')
+            ->and($envContent)->toContain('USIM_SELF_MANAGED_UNITS_ENABLED=true')
+            ->and($envContent)->toContain('USIM_UNIT_MEMBERSHIP_POLICY=invitation')
+            ->and($envContent)->toContain('USIM_USERNAME_ENABLED=true');
+    } finally {
+        File::deleteDirectory($tempDir);
+    }
+});

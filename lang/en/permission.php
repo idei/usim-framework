@@ -159,4 +159,42 @@ return [
             ],
         ],
     ],
+    'units' => [
+        'unit_settings_panel' => [
+            'access' => [
+                'name' => 'Access Units Unit Settings Panel',
+                'description' => 'Permission to access Units Unit Settings Panel.',
+            ],
+        ],
+        'unit_members_panel' => [
+            'access' => [
+                'name' => 'Access Units Unit Members Panel',
+                'description' => 'Permission to access Units Unit Members Panel.',
+            ],
+        ],
+        'unit_roles_panel' => [
+            'access' => [
+                'name' => 'Access Units Unit Roles Panel',
+                'description' => 'Permission to access Units Unit Roles Panel.',
+            ],
+        ],
+        'unit_invitations_dialog' => [
+            'access' => [
+                'name' => 'Access Units Unit Invitations Dialog',
+                'description' => 'Permission to access Units Unit Invitations Dialog.',
+            ],
+        ],
+        'create_unit_dialog' => [
+            'access' => [
+                'name' => 'Access Units Create Unit Dialog',
+                'description' => 'Permission to access Units Create Unit Dialog.',
+            ],
+        ],
+        'my_units_manager' => [
+            'access' => [
+                'name' => 'Access Units My Units Manager',
+                'description' => 'Permission to access Units My Units Manager.',
+            ],
+        ],
+    ],
 ];

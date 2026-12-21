@@ -1,0 +1,137 @@
+name: my_units_manager_wrapper
+appearance: plain
+width: full
+padding: l
+i18n: auto
+
+refresh:
+  name: tmr_auto_refresh
+  action: refresh
+  interval: 0
+  on_focus: true
+  pause_when_hidden: true
+  topics: [units.workspace]
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - cnt_empty_state:
+        appearance: card
+        max_width: 640
+        center_horizontal: true
+        padding: xl
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - lbl_empty_title:
+                text: .empty.title
+                size: xl
+                font_weight: bold
+                text_align: center
+            - lbl_empty_description:
+                text: .empty.description
+                style: secondary
+                text_align: center
+            - btn_empty_create:
+                label: .empty.create_action
+                style: primary
+                icon: plus
+                justify: center
+                action: open_create_unit
+
+    - cnt_panel_host:
+        appearance: plain
+        width: full
+        padding: none
+        visible: false
+
+slots:
+  top_bar:
+    open: true
+    fallback: inline_top
+    appearance: plain
+    padding: s
+    grid:
+      cols: [1fr, auto, auto, auto, auto]
+      gap: s
+      align: center
+      children:
+        - lbl_detail_heading:
+            font_weight: bold
+            size: large
+        - btn_tab_members:
+            label: .tabs.members
+            style: primary
+            size: small
+            action: select_tab_members
+            visible: false
+        - btn_tab_roles:
+            label: .tabs.roles
+            style: secondary
+            size: small
+            action: select_tab_roles
+            visible: false
+        - btn_tab_settings:
+            label: .tabs.settings
+            style: secondary
+            size: small
+            action: select_tab_settings
+            visible: false
+        - btn_activate_context:
+            label: .actions.activate_context
+            style: secondary
+            variant: outline
+            size: small
+            action: activate_unit_context
+            visible: false
+
+  left_panel:
+    open: true
+    size: 320px
+    fallback: inline_top
+    appearance: subtle
+    padding: m
+    grid:
+      cols: [1fr]
+      gap: s
+      children:
+        - cnt_master_header:
+            grid:
+              cols: [1fr, auto, auto]
+              gap: s
+              align: center
+              children:
+                - lbl_master_title:
+                    text: .master.title
+                    font_weight: bold
+                - btn_invitations:
+                    label: .master.invitations
+                    style: secondary
+                    size: xs
+                    icon: mail
+                    action: open_invitations
+                - btn_new_unit:
+                    label: ""
+                    tooltip: .master.new
+                    style: primary
+                    size: xs
+                    icon: plus
+                    action: open_create_unit
+        - lst_my_units:
+            selection_mode: single
+            searchable: true
+            variant: plain
+            max_height: 540
+            scrollbar: auto
+            empty_message: .master.empty
+            on_select: unit_selected
+
+  status_bar:
+    children:
+      - lbl_status_summary:
+          size: small
+          style: secondary

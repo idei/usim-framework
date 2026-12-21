@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -23,13 +24,19 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
-        return [
+        $attributes = [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+
+        if (Schema::hasTable('users') && Schema::hasColumn('users', 'username')) {
+            $attributes['username'] = 'user_'.strtolower(Str::random(10));
+        }
+
+        return $attributes;
     }
 
     /**

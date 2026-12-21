@@ -7,20 +7,24 @@ namespace Idei\Usim\Persistence\Eloquent;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\Models\UsimRole;
+use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Persistence\Support\AccessControlCollectionEvaluator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Eloquent-backed RoleRepositoryInterface adapter unifying UsimRole, UsimRoleSetting, and Spatie permissions.
+ * Eloquent-backed RoleRepositoryInterface adapter unifying UsimRole, UsimRoleSetting, unit scopes, and Spatie permissions.
  */
 class EloquentRoleRepository implements RoleRepositoryInterface
 {
     public function all(?string $guardName = null): array
     {
         $query = UsimRole::query()->with(['usimSetting', 'permissions']);
+        $this->applyGlobalScope($query);
+
         if ($guardName !== null && trim($guardName) !== '') {
             $query->where('guard_name', trim($guardName));
         }
@@ -28,7 +32,42 @@ class EloquentRoleRepository implements RoleRepositoryInterface
         $records = [];
         /** @var UsimRole $model */
         foreach ($query->get() as $model) {
-            $records[] = $this->toRecord($model);
+            $records[] = $this->toRecord($model, null);
+        }
+
+        return AccessControlCollectionEvaluator::sortRoles($records, $guardName);
+    }
+
+    public function allForUnit(int|string $unitIdOrSlug, ?string $guardName = 'web', bool $includeGlobal = true): array
+    {
+        [$unitId, $unitSlug] = $this->resolveUnitPair($unitIdOrSlug);
+        if ($unitId === null) {
+            return $includeGlobal ? $this->all($guardName) : [];
+        }
+
+        $teamKey = $this->teamForeignKey();
+        if (! $this->hasTeamColumn()) {
+            return $includeGlobal ? $this->all($guardName) : [];
+        }
+
+        $query = UsimRole::query()->with(['usimSetting', 'permissions']);
+        if ($guardName !== null && trim($guardName) !== '') {
+            $query->where('guard_name', trim($guardName));
+        }
+
+        if ($includeGlobal) {
+            $query->where(static function (Builder $nested) use ($teamKey, $unitId): void {
+                $nested->where($teamKey, $unitId)->orWhereNull($teamKey);
+            });
+        } else {
+            $query->where($teamKey, $unitId);
+        }
+
+        $records = [];
+        /** @var UsimRole $model */
+        foreach ($query->get() as $model) {
+            $rawUnit = $model->getAttribute($teamKey);
+            $records[] = $this->toRecord($model, is_numeric($rawUnit) ? $unitSlug : null);
         }
 
         return AccessControlCollectionEvaluator::sortRoles($records, $guardName);
@@ -49,15 +88,49 @@ class EloquentRoleRepository implements RoleRepositoryInterface
         }
 
         $normalizedGuard = trim($guardName) !== '' ? trim($guardName) : 'web';
-
-        /** @var UsimRole|null $found */
-        $found = UsimRole::query()
+        $query = UsimRole::query()
             ->with(['usimSetting', 'permissions'])
             ->where('name', $normalizedName)
-            ->where('guard_name', $normalizedGuard)
-            ->first();
+            ->where('guard_name', $normalizedGuard);
 
-        return $found !== null ? $this->toRecord($found) : null;
+        $this->applyGlobalScope($query);
+
+        /** @var UsimRole|null $found */
+        $found = $query->first();
+
+        return $found !== null ? $this->toRecord($found, null) : null;
+    }
+
+    public function findByNameForUnit(
+        string $name,
+        int|string $unitIdOrSlug,
+        string $guardName = 'web',
+        bool $fallbackToGlobal = false,
+    ): ?RoleRecord {
+        $normalizedName = trim($name);
+        if ($normalizedName === '') {
+            return null;
+        }
+
+        $normalizedGuard = trim($guardName) !== '' ? trim($guardName) : 'web';
+        [$unitId, $unitSlug] = $this->resolveUnitPair($unitIdOrSlug);
+
+        if ($unitId !== null && $this->hasTeamColumn()) {
+            $teamKey = $this->teamForeignKey();
+            /** @var UsimRole|null $unitFound */
+            $unitFound = UsimRole::query()
+                ->with(['usimSetting', 'permissions'])
+                ->where('name', $normalizedName)
+                ->where('guard_name', $normalizedGuard)
+                ->where($teamKey, $unitId)
+                ->first();
+
+            if ($unitFound !== null) {
+                return $this->toRecord($unitFound, $unitSlug);
+            }
+        }
+
+        return $fallbackToGlobal ? $this->findByName($normalizedName, $normalizedGuard) : null;
     }
 
     public function upsert(RoleRecord $role): RoleRecord
@@ -69,15 +142,26 @@ class EloquentRoleRepository implements RoleRepositoryInterface
 
         $guard = trim($role->guardName) !== '' ? trim($role->guardName) : 'web';
         $homeScreen = trim($role->homeScreen) !== '' ? trim($role->homeScreen) : 'home';
+        [$unitId, $unitSlug] = $this->resolveRoleUnitTarget($role);
+
+        $query = UsimRole::query()
+            ->where('name', $name)
+            ->where('guard_name', $guard);
+
+        if ($this->hasTeamColumn()) {
+            $teamKey = $this->teamForeignKey();
+            if ($unitId !== null) {
+                $query->where($teamKey, $unitId);
+            } else {
+                $query->whereNull($teamKey);
+            }
+        }
 
         /** @var UsimRole|null $existing */
-        $existing = UsimRole::query()
-            ->where('name', $name)
-            ->where('guard_name', $guard)
-            ->first();
+        $existing = $query->first();
 
         if ($existing === null) {
-            $model = UsimRole::createWithHome($name, $homeScreen, $role->priority, $guard);
+            $model = UsimRole::createWithHome($name, $homeScreen, $role->priority, $guard, $unitId);
             $initialCandidates = array_merge($role->permissionNames, $role->permissionIds);
             if ($initialCandidates !== []) {
                 $permissions = $this->resolvePermissionsForGuard($initialCandidates, $guard);
@@ -95,7 +179,7 @@ class EloquentRoleRepository implements RoleRepositoryInterface
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $model->load(['usimSetting', 'permissions']);
 
-        return $this->toRecord($model);
+        return $this->toRecord($model, $unitId !== null ? $unitSlug : null);
     }
 
     public function syncPermissions(int|string $roleIdOrName, array $permissionIdsOrNames, ?string $guardName = null): ?RoleRecord
@@ -159,6 +243,19 @@ class EloquentRoleRepository implements RoleRepositoryInterface
             $query->where('guard_name', $parsed['guard']);
         }
 
+        if ($this->hasTeamColumn()) {
+            $teamKey = $this->teamForeignKey();
+            if ($parsed['unit'] !== null) {
+                [$unitId] = $this->resolveUnitPair($parsed['unit']);
+                if ($unitId === null) {
+                    return null;
+                }
+                $query->where($teamKey, $unitId);
+            } else {
+                $query->whereNull($teamKey);
+            }
+        }
+
         /** @var UsimRole|null $found */
         $found = $query->first();
 
@@ -210,7 +307,7 @@ class EloquentRoleRepository implements RoleRepositoryInterface
             ->get();
     }
 
-    private function toRecord(UsimRole $model): RoleRecord
+    private function toRecord(UsimRole $model, ?string $knownUnitSlug = null): RoleRecord
     {
         $model->loadMissing(['usimSetting', 'permissions']);
 
@@ -228,6 +325,21 @@ class EloquentRoleRepository implements RoleRepositoryInterface
         usort($pairs, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
         $roleKey = $model->getKey();
 
+        $unitId = null;
+        $unitSlug = null;
+        if ($this->hasTeamColumn()) {
+            $rawUnit = $model->getAttribute($this->teamForeignKey());
+            if (is_numeric($rawUnit)) {
+                $unitId = (int) $rawUnit;
+                if ($knownUnitSlug !== null) {
+                    $unitSlug = $knownUnitSlug;
+                } elseif (Schema::hasTable('usim_units')) {
+                    $foundSlug = UsimUnit::query()->whereKey($unitId)->value('slug');
+                    $unitSlug = is_string($foundSlug) && $foundSlug !== '' ? $foundSlug : null;
+                }
+            }
+        }
+
         return new RoleRecord(
             name: (string) $model->name,
             guardName: (string) $model->guard_name,
@@ -236,6 +348,85 @@ class EloquentRoleRepository implements RoleRepositoryInterface
             permissionNames: array_column($pairs, 'name'),
             permissionIds: array_column($pairs, 'id'),
             id: is_numeric($roleKey) ? (int) $roleKey : 0,
+            unitId: $unitId,
+            unitSlug: $unitSlug,
         );
+    }
+
+    /**
+     * @param  Builder<UsimRole>  $query
+     */
+    private function applyGlobalScope(Builder $query): void
+    {
+        if ($this->hasTeamColumn()) {
+            $query->whereNull($this->teamForeignKey());
+        }
+    }
+
+    /**
+     * @return array{0: ?int, 1: ?string}
+     */
+    private function resolveRoleUnitTarget(RoleRecord $role): array
+    {
+        if ($role->isGlobal()) {
+            return [null, null];
+        }
+
+        if ($role->unitId !== null) {
+            return $this->resolveUnitPair($role->unitId);
+        }
+
+        return $role->unitSlug !== null ? $this->resolveUnitPair($role->unitSlug) : [null, null];
+    }
+
+    /**
+     * @return array{0: ?int, 1: ?string}
+     */
+    private function resolveUnitPair(int|string $unitIdOrSlug): array
+    {
+        if (! Schema::hasTable('usim_units')) {
+            if (is_int($unitIdOrSlug) || ctype_digit((string) $unitIdOrSlug)) {
+                return [(int) $unitIdOrSlug, null];
+            }
+
+            return [null, trim((string) $unitIdOrSlug)];
+        }
+
+        if (is_int($unitIdOrSlug) || ctype_digit((string) $unitIdOrSlug)) {
+            /** @var UsimUnit|null $byId */
+            $byId = UsimUnit::query()->find((int) $unitIdOrSlug);
+            if ($byId !== null) {
+                $key = $byId->getKey();
+
+                return [is_int($key) || is_numeric($key) ? (int) $key : null, (string) $byId->slug];
+            }
+        }
+
+        $slug = trim((string) $unitIdOrSlug);
+        if ($slug === '') {
+            return [null, null];
+        }
+
+        /** @var UsimUnit|null $bySlug */
+        $bySlug = UsimUnit::query()->where('slug', $slug)->first();
+        if ($bySlug === null) {
+            return [null, null];
+        }
+
+        $key = $bySlug->getKey();
+
+        return [is_int($key) || is_numeric($key) ? (int) $key : null, (string) $bySlug->slug];
+    }
+
+    private function hasTeamColumn(): bool
+    {
+        return (bool) config('permission.teams', false) && Schema::hasColumn('roles', $this->teamForeignKey());
+    }
+
+    private function teamForeignKey(): string
+    {
+        $raw = config('permission.column_names.team_foreign_key', 'usim_unit_id');
+
+        return is_string($raw) && $raw !== '' ? $raw : 'usim_unit_id';
     }
 }

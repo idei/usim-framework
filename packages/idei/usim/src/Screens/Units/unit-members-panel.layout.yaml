@@ -1,0 +1,150 @@
+name: unit_members_panel_wrapper
+appearance: plain
+width: full
+padding: none
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - cnt_members_card:
+        appearance: card
+        padding: l
+        grid:
+          cols: [1fr]
+          gap: m
+          children:
+            - cnt_members_header:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [1fr, auto]
+                  align: center
+                  children:
+                    - lbl_members_title:
+                        text: "Integrantes de la unidad"
+                        font_weight: bold
+                        size: large
+                    - btn_leave_unit:
+                        label: "Abandonar unidad"
+                        style: danger
+                        variant: outline
+                        size: small
+                        action: request_leave_unit
+                        visible: false
+
+            - lst_members:
+                selection_mode: single
+                max_height: 280
+                empty_message: "No hay integrantes en esta unidad."
+                on_select: member_selected
+
+            - cnt_member_editor:
+                appearance: subtle
+                padding: m
+                visible: false
+                grid:
+                  cols: [1fr, auto, auto]
+                  gap: s
+                  align: end
+                  children:
+                    - lbl_editing_member:
+                        span: 3
+                        text: ""
+                        font_weight: bold
+                    - chk_member_roles:
+                        span: 1
+                        label: "Roles en esta unidad"
+                        layout: horizontal
+                    - btn_save_member_roles:
+                        span: 1
+                        label: "Guardar roles"
+                        style: primary
+                        size: small
+                        action: save_member_roles
+                    - btn_remove_member:
+                        span: 1
+                        label: "Quitar de la unidad"
+                        style: danger
+                        variant: outline
+                        size: small
+                        action: remove_member
+
+    - cnt_invite_card:
+        appearance: card
+        padding: l
+        visible: false
+        grid:
+          cols: [1fr]
+          gap: m
+          children:
+            - lbl_invite_title:
+                text: "Incorporar integrantes"
+                font_weight: bold
+                size: large
+
+            - cnt_search_row:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [1fr, auto]
+                  gap: s
+                  align: end
+                  children:
+                    - input_user_search:
+                        label: "Buscar por @usuario o nombre"
+                        placeholder: "@usuario"
+                        width: full
+                    - btn_find_users:
+                        label: "Buscar"
+                        style: secondary
+                        size: small
+                        action: find_users
+
+            - lst_found_users:
+                selection_mode: single
+                max_height: 160
+                empty_message: "Ingresa un término de búsqueda para encontrar usuarios."
+
+            - cnt_send_row:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [1fr, auto]
+                  gap: s
+                  align: end
+                  children:
+                    - chk_invite_roles:
+                        label: "Roles a otorgar"
+                        layout: horizontal
+                    - btn_send_invite:
+                        label: "Invitar"
+                        style: primary
+                        size: small
+                        icon: plus
+                        action: send_invite
+
+            - cnt_outgoing_box:
+                appearance: subtle
+                padding: m
+                visible: false
+                grid:
+                  cols: [1fr, auto]
+                  gap: s
+                  align: end
+                  children:
+                    - lst_outgoing_invitations:
+                        span: 2
+                        title: "Invitaciones enviadas pendientes"
+                        selection_mode: single
+                        max_height: 160
+                    - btn_revoke_outgoing:
+                        span: 2
+                        label: "Revocar invitación seleccionada"
+                        style: danger
+                        variant: outline
+                        size: xs
+                        justify: end
+                        action: revoke_outgoing

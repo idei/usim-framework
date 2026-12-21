@@ -174,6 +174,11 @@ class UnitMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             parentSlug: $parentSlug,
             id: $existing->id,
             parentId: $existing->parentId,
+            name: $existing->name,
+            description: $dto->description ?? $existing->description,
+            icon: $dto->icon ?? $existing->icon,
+            createdBy: $existing->createdBy,
+            isPredefined: $existing->isPredefined,
         ));
 
         return DetailMutationResult::success(
@@ -239,6 +244,9 @@ class UnitMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             type: $unit->type,
             parentSlug: $unit->parentSlug,
             isSystem: $unit->isSystem(),
+            description: $unit->description,
+            icon: $unit->icon,
+            isPredefined: $unit->isPredefined,
         );
     }
 

@@ -13,6 +13,7 @@ final class UnitConfig
         public private(set) ?string $parent = null,
         public private(set) ?string $type = null,
         public private(set) array $defaultTranslations = [],
+        public private(set) ?string $icon = null,
     ) {}
 
     /**
@@ -29,6 +30,7 @@ final class UnitConfig
             parent: $reader->nullableString('parent'),
             type: $reader->nullableString('type'),
             defaultTranslations: $defaultTranslations,
+            icon: $reader->nonEmptyString('icon'),
         );
     }
 }

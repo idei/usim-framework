@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Idei\Usim\Persistence\Eloquent;
 
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
+use Idei\Usim\DTOs\Persistence\UnitMemberRecord;
+use Idei\Usim\DTOs\Persistence\UserDirectoryEntry;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Models\UsimUser;
 use Idei\Usim\Persistence\Support\ActorCollectionEvaluator;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +31,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     private const CORE_COLUMNS = [
         'id',
         'name',
+        'username',
         'email',
         'password',
         'remember_token',
@@ -47,7 +52,11 @@ class EloquentUserRepository implements UserRepositoryInterface
         }
 
         $direction = strtolower(trim($sortDirection)) === 'desc' ? 'desc' : 'asc';
-        $column = in_array($sortBy, ['id', 'name', 'email', 'created_at', 'updated_at'], true) ? $sortBy : 'name';
+        $allowedSort = ['id', 'name', 'email', 'created_at', 'updated_at'];
+        if ($this->hasColumn($query->getModel(), 'username')) {
+            $allowedSort[] = 'username';
+        }
+        $column = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
         $query->orderBy($column, $direction);
 
         $records = [];
@@ -79,6 +88,39 @@ class EloquentUserRepository implements UserRepositoryInterface
         return $found !== null ? $this->toRecord($found) : null;
     }
 
+    public function findByUsername(string $username): ?UserRecord
+    {
+        $normalized = UsernameNormalizer::normalize($username);
+        if ($normalized === null) {
+            return null;
+        }
+
+        $model = $this->newModel();
+        if (! $this->hasColumn($model, 'username')) {
+            return null;
+        }
+
+        /** @var Model|null $found */
+        $found = $this->newQuery()->where('username', $normalized)->first();
+
+        return $found !== null ? $this->toRecord($found) : null;
+    }
+
+    public function findByIdentifier(string $identifier): ?UserRecord
+    {
+        $trimmed = trim($identifier);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $byEmail = $this->findByEmail($trimmed);
+        if ($byEmail !== null) {
+            return $byEmail;
+        }
+
+        return $this->findByUsername($trimmed);
+    }
+
     public function emailExists(string $email, int|string|null $ignoreId = null): bool
     {
         $normalized = trim($email);
@@ -92,6 +134,154 @@ class EloquentUserRepository implements UserRepositoryInterface
         }
 
         return $query->exists();
+    }
+
+    public function usernameExists(string $username, int|string|null $ignoreId = null): bool
+    {
+        $normalized = UsernameNormalizer::normalize($username);
+        if ($normalized === null) {
+            return false;
+        }
+
+        $model = $this->newModel();
+        if (! $this->hasColumn($model, 'username')) {
+            return false;
+        }
+
+        $query = $model->newQuery()->where('username', $normalized);
+        if ($ignoreId !== null && (is_int($ignoreId) || ctype_digit((string) $ignoreId))) {
+            $query->whereKeyNot((int) $ignoreId);
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * @param  list<int|string>  $excludeIds
+     * @return list<UserDirectoryEntry>
+     */
+    public function searchDirectory(string $query, int $limit = 10, array $excludeIds = []): array
+    {
+        $rawTerm = trim($query);
+        $handleTerm = ltrim($rawTerm, '@');
+        if ($handleTerm === '' || $limit <= 0) {
+            return [];
+        }
+
+        $model = $this->newModel();
+        $table = $model->getTable();
+        $hasUsernameCol = $this->hasColumn($model, 'username');
+        $usernameEnabled = UsimConfig::identity()->username->enabled;
+
+        $numericExcludes = [];
+        foreach ($excludeIds as $excludeId) {
+            if (is_int($excludeId) || ctype_digit((string) $excludeId)) {
+                $numericExcludes[] = (int) $excludeId;
+            }
+        }
+
+        $builder = $this->newQuery();
+        if ($numericExcludes !== []) {
+            $builder->whereNotIn("{$table}.id", $numericExcludes);
+        }
+
+        $builder->where(static function (Builder $nested) use ($table, $rawTerm, $handleTerm, $hasUsernameCol, $usernameEnabled): void {
+            if ($hasUsernameCol) {
+                $nested->where("{$table}.username", 'like', "%{$handleTerm}%");
+            }
+            if (! str_starts_with($rawTerm, '@')) {
+                $nested->orWhere("{$table}.name", 'like', "%{$handleTerm}%");
+                if (! $usernameEnabled) {
+                    $nested->orWhere("{$table}.email", 'like', "%{$handleTerm}%");
+                }
+            }
+        });
+
+        $records = [];
+        /** @var Model $candidate */
+        foreach ($builder->limit($limit * 3)->get() as $candidate) {
+            $records[] = $this->toRecord($candidate);
+        }
+
+        return ActorCollectionEvaluator::searchDirectory($records, $query, $limit, $excludeIds);
+    }
+
+    /**
+     * @return list<UnitMemberRecord>
+     */
+    public function membersOfUnit(string $unitSlug, string $search = ''): array
+    {
+        $slug = trim($unitSlug);
+        if ($slug === '' || ! Schema::hasTable('usim_units') || ! Schema::hasTable('usim_unit_actors')) {
+            return [];
+        }
+
+        /** @var UsimUnit|null $unit */
+        $unit = UsimUnit::query()->where('slug', $slug)->first();
+        if ($unit === null) {
+            return [];
+        }
+
+        $model = $this->newModel();
+        $pivotRows = DB::table('usim_unit_actors')
+            ->where('usim_unit_id', $unit->getKey())
+            ->where('actor_type', $model->getMorphClass())
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['actor_id', 'created_at']);
+
+        if ($pivotRows->isEmpty()) {
+            return [];
+        }
+
+        $actorIds = [];
+        $joinedByActor = [];
+        foreach ($pivotRows as $row) {
+            if (is_numeric($row->actor_id ?? null)) {
+                $id = (int) $row->actor_id;
+                $actorIds[] = $id;
+                $joinedByActor[$id] = is_string($row->created_at ?? null) ? $row->created_at : null;
+            }
+        }
+
+        if ($actorIds === []) {
+            return [];
+        }
+
+        $modelsById = [];
+        /** @var Model $memberModel */
+        foreach ($this->newQuery()->whereIn($model->getTable().'.id', $actorIds)->get() as $memberModel) {
+            $rawKey = $memberModel->getKey();
+            if (is_numeric($rawKey)) {
+                $modelsById[(int) $rawKey] = $memberModel;
+            }
+        }
+
+        $term = mb_strtolower(ltrim(trim($search), '@'));
+        $members = [];
+        $orderIndex = 0;
+
+        foreach ($actorIds as $actorId) {
+            $memberModel = $modelsById[$actorId] ?? null;
+            if ($memberModel === null) {
+                continue;
+            }
+
+            $record = $this->toRecord($memberModel);
+            $roles = $record->unitRoles[$slug] ?? [];
+            if ($term !== '' && ! $this->matchesUnitMemberSearch($record, $roles, $term)) {
+                continue;
+            }
+
+            $members[] = new UnitMemberRecord(
+                user: $record,
+                roles: $roles,
+                joinedAt: $joinedByActor[$actorId] ?? ($record->unitJoinedAt[$slug] ?? null),
+                orderIndex: $orderIndex++,
+            );
+        }
+
+        return $members;
     }
 
     public function upsert(UserRecord $user): UserRecord
@@ -149,10 +339,30 @@ class EloquentUserRepository implements UserRepositoryInterface
         return $model instanceof Authenticatable ? $model : null;
     }
 
+    /**
+     * @param  list<string>  $roles
+     */
+    private function matchesUnitMemberSearch(UserRecord $user, array $roles, string $term): bool
+    {
+        $haystack = mb_strtolower(implode(' ', [
+            $user->name,
+            $user->username ?? '',
+            implode(' ', $roles),
+        ]));
+
+        return str_contains($haystack, $term);
+    }
+
     private function populateAttributes(Model $model, UserRecord $user, string $email): void
     {
         $model->setAttribute('name', trim($user->name));
         $model->setAttribute('email', $email);
+
+        if ($this->hasColumn($model, 'username')) {
+            if ($user->username !== null) {
+                $model->setAttribute('username', UsernameNormalizer::normalize($user->username));
+            }
+        }
 
         if ($user->passwordHash !== null && $user->passwordHash !== '') {
             $model->forceFill(['password' => $user->passwordHash]);
@@ -216,17 +426,18 @@ class EloquentUserRepository implements UserRepositoryInterface
             foreach ($effectiveMap as $unitSlug => $roles) {
                 $unit = UsimUnit::query()->firstOrCreate(['slug' => $unitSlug]);
                 $unitId = $unit->getKey();
-                if (is_numeric($unitId)) {
-                    $unitIds[] = (int) $unitId;
+                $numericUnitId = is_numeric($unitId) ? (int) $unitId : null;
+                if ($numericUnitId !== null) {
+                    $unitIds[] = $numericUnitId;
                 }
 
                 if ($roles !== [] && method_exists($model, 'syncRoles')) {
-                    $this->ensureWebRolesExist($roles);
                     if (function_exists('setPermissionsTeamId') && (is_int($unitId) || is_string($unitId))) {
                         setPermissionsTeamId($unitId);
                     }
+                    $resolvedRoleModels = $this->resolveTeamWebRoles($roles, $numericUnitId);
                     $model->unsetRelation('roles');
-                    $model->syncRoles($roles);
+                    $model->syncRoles($resolvedRoleModels);
                 }
             }
         } finally {
@@ -255,8 +466,8 @@ class EloquentUserRepository implements UserRepositoryInterface
         }
 
         if (method_exists($model, 'syncRoles')) {
-            $this->ensureWebRolesExist($mergedRoles);
-            $model->syncRoles($mergedRoles);
+            $roleModels = $this->resolveTeamWebRoles($mergedRoles, null);
+            $model->syncRoles($roleModels);
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -284,13 +495,67 @@ class EloquentUserRepository implements UserRepositoryInterface
     }
 
     /**
+     * Resolve roles preferring unit-scoped (`usim_unit_id = $unitId`) over global (`usim_unit_id IS NULL`),
+     * creating a global role only when neither exists.
+     *
      * @param  list<string>  $roles
+     * @return list<UsimRole>
      */
-    private function ensureWebRolesExist(array $roles): void
+    private function resolveTeamWebRoles(array $roles, ?int $unitId): array
     {
+        $teamKey = $this->configString('permission.column_names.team_foreign_key', 'usim_unit_id');
+        $hasTeamCol = (bool) config('permission.teams', false) && Schema::hasColumn('roles', $teamKey);
+        $models = [];
+
         foreach ($roles as $roleName) {
-            UsimRole::findOrCreate($roleName, 'web');
+            if ($hasTeamCol && $unitId !== null) {
+                /** @var UsimRole|null $unitScoped */
+                $unitScoped = UsimRole::query()
+                    ->where('name', $roleName)
+                    ->where('guard_name', 'web')
+                    ->where($teamKey, $unitId)
+                    ->first();
+                if ($unitScoped !== null) {
+                    $models[] = $unitScoped;
+
+                    continue;
+                }
+            }
+
+            $globalQuery = UsimRole::query()
+                ->where('name', $roleName)
+                ->where('guard_name', 'web');
+            if ($hasTeamCol) {
+                $globalQuery->whereNull($teamKey);
+            }
+
+            /** @var UsimRole|null $globalRole */
+            $globalRole = $globalQuery->first();
+            if ($globalRole !== null) {
+                $models[] = $globalRole;
+
+                continue;
+            }
+
+            $previousTeam = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
+            try {
+                if (function_exists('setPermissionsTeamId')) {
+                    setPermissionsTeamId(null);
+                }
+                /** @var UsimRole $created */
+                $created = UsimRole::create([
+                    'name' => $roleName,
+                    'guard_name' => 'web',
+                ]);
+                $models[] = $created;
+            } finally {
+                if (function_exists('setPermissionsTeamId')) {
+                    setPermissionsTeamId($previousTeam);
+                }
+            }
         }
+
+        return $models;
     }
 
     private function clearModelRolePivot(Model $model): void
@@ -308,7 +573,7 @@ class EloquentUserRepository implements UserRepositoryInterface
 
     private function toRecord(Model $model): UserRecord
     {
-        $unitRoles = $this->readUnitRoles($model);
+        [$unitRoles, $unitJoinedAt] = $this->readUnitRolesAndJoinDates($model);
         $globalRoles = $this->readGlobalRoles($model);
         $rawKey = $model->getKey();
 
@@ -323,20 +588,34 @@ class EloquentUserRepository implements UserRepositoryInterface
             globalRoles: $globalRoles,
             attributes: $this->readExtraAttributes($model),
             id: is_numeric($rawKey) ? (int) $rawKey : (is_string($rawKey) ? $rawKey : null),
+            username: $this->hasColumn($model, 'username')
+                ? UsernameNormalizer::normalize($this->optionalStringAttr($model, 'username'))
+                : null,
+            unitJoinedAt: $unitJoinedAt,
         );
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array{0: array<string, list<string>>, 1: array<string, string>}
      */
-    private function readUnitRoles(Model $model): array
+    private function readUnitRolesAndJoinDates(Model $model): array
     {
         $map = [];
+        $joinedAt = [];
+
         if (method_exists($model, 'usimUnits')) {
             /** @var iterable<UsimUnit> $units */
             $units = $model->relationLoaded('usimUnits') ? $model->getRelation('usimUnits') : $model->usimUnits()->get();
             foreach ($units as $unit) {
-                $map[(string) $unit->slug] = [];
+                $slug = (string) $unit->slug;
+                $map[$slug] = [];
+                $pivot = $unit->getAttribute('pivot');
+                $rawCreated = is_object($pivot) ? ($pivot->created_at ?? null) : null;
+                if ($rawCreated instanceof \DateTimeInterface) {
+                    $joinedAt[$slug] = $rawCreated->format(DATE_ATOM);
+                } elseif (is_string($rawCreated) && trim($rawCreated) !== '') {
+                    $joinedAt[$slug] = trim($rawCreated);
+                }
             }
         }
 
@@ -346,7 +625,7 @@ class EloquentUserRepository implements UserRepositoryInterface
                 $map[$slug] = $roles;
             }
 
-            return $map;
+            return [$map, $joinedAt];
         }
 
         $teamKey = $this->configString('permission.column_names.team_foreign_key', 'usim_unit_id');
@@ -373,7 +652,7 @@ class EloquentUserRepository implements UserRepositoryInterface
             }
         }
 
-        return $map;
+        return [$map, $joinedAt];
     }
 
     /**
@@ -415,11 +694,18 @@ class EloquentUserRepository implements UserRepositoryInterface
      */
     private function applySearch(Builder $query, string $term): void
     {
-        $table = $query->getModel()->getTable();
+        $model = $query->getModel();
+        $table = $model->getTable();
+        $hasUsername = $this->hasColumn($model, 'username');
+        $cleanTerm = ltrim($term, '@');
 
-        $query->where(static function (Builder $nested) use ($table, $term): void {
+        $query->where(static function (Builder $nested) use ($table, $term, $cleanTerm, $hasUsername): void {
             $nested->where("{$table}.name", 'like', "%{$term}%")
                 ->orWhere("{$table}.email", 'like', "%{$term}%");
+
+            if ($hasUsername && $cleanTerm !== '') {
+                $nested->orWhere("{$table}.username", 'like', "%{$cleanTerm}%");
+            }
 
             if (method_exists($nested->getModel(), 'globalRoles')) {
                 $nested->orWhereHas('globalRoles', static function (Builder $roleQuery) use ($term): void {

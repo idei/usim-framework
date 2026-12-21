@@ -8,6 +8,7 @@ use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\UnitsServiceInterface;
 use Idei\Usim\Contracts\UnitSyncResult;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
+use Idei\Usim\Support\UsimConfig;
 
 /**
  * ORM-agnostic implementation of UnitsServiceInterface backed by UnitRepositoryInterface.
@@ -35,6 +36,9 @@ class UnitsSyncService implements UnitsServiceInterface
      * @param array<string, array{
      *     type?: string|null,
      *     parent?: string|null,
+     *     icon?: string|null,
+     *     name?: string|null,
+     *     description?: string|null,
      *     default_translations?: array<string, mixed>
      * }>|null $structure
      * @param  (callable(int $current, int $total, string $slug): void)|null  $onProgress
@@ -47,7 +51,7 @@ class UnitsSyncService implements UnitsServiceInterface
             );
         }
 
-        $resolvedStructure = $structure ?? $this->getStructure();
+        $resolvedStructure = $structure ?? $this->getEffectiveStructure();
         $configuredSlugs = array_values(array_map('strval', array_keys($resolvedStructure)));
 
         $deletedCount = $this->deleteObsoleteUnits($configuredSlugs);
@@ -69,6 +73,11 @@ class UnitsSyncService implements UnitsServiceInterface
      */
     public function deleteObsoleteUnits(array $configuredSlugs): int
     {
+        $policy = UsimConfig::unitsPolicy();
+        if (! $policy->predefined || $policy->selfManaged->enabled) {
+            return $this->units->deletePredefinedNotInSlugs(array_values($configuredSlugs));
+        }
+
         return $this->units->deleteNotInSlugs(array_values($configuredSlugs));
     }
 
@@ -76,6 +85,9 @@ class UnitsSyncService implements UnitsServiceInterface
      * @param array<string, array{
      *     type?: string|null,
      *     parent?: string|null,
+     *     icon?: string|null,
+     *     name?: string|null,
+     *     description?: string|null,
      *     default_translations?: array<string, mixed>
      * }> $structure
      * @param  (callable(int $current, int $total, string $slug): void)|null  $onProgress
@@ -96,6 +108,10 @@ class UnitsSyncService implements UnitsServiceInterface
                 slug: $slug,
                 type: $data['type'] ?? null,
                 parentSlug: $existing?->parentSlug,
+                name: isset($data['name']) && is_string($data['name']) ? $data['name'] : $existing?->name,
+                description: isset($data['description']) && is_string($data['description']) ? $data['description'] : $existing?->description,
+                icon: isset($data['icon']) && is_string($data['icon']) ? $data['icon'] : $existing?->icon,
+                isPredefined: true,
             ));
 
             $current++;
@@ -111,6 +127,9 @@ class UnitsSyncService implements UnitsServiceInterface
      * @param array<string, array{
      *     type?: string|null,
      *     parent?: string|null,
+     *     icon?: string|null,
+     *     name?: string|null,
+     *     description?: string|null,
      *     default_translations?: array<string, mixed>
      * }> $structure
      */
@@ -134,6 +153,10 @@ class UnitsSyncService implements UnitsServiceInterface
                 slug: $slug,
                 type: $type,
                 parentSlug: $parentSlug,
+                name: $existing?->name,
+                description: $existing?->description,
+                icon: isset($data['icon']) && is_string($data['icon']) ? $data['icon'] : $existing?->icon,
+                isPredefined: true,
             ));
 
             $updated++;
@@ -159,6 +182,9 @@ class UnitsSyncService implements UnitsServiceInterface
      * @return array<string, array{
      *     type?: string|null,
      *     parent?: string|null,
+     *     icon?: string|null,
+     *     name?: string|null,
+     *     description?: string|null,
      *     default_translations?: array<string, mixed>
      * }>
      */
@@ -169,11 +195,71 @@ class UnitsSyncService implements UnitsServiceInterface
         /** @var array<string, array{
          *     type?: string|null,
          *     parent?: string|null,
+         *     icon?: string|null,
+         *     name?: string|null,
+         *     description?: string|null,
          *     default_translations?: array<string, mixed>
          * }> $resolved
          */
         $resolved = is_array($structure) ? $structure : [];
 
         return $resolved;
+    }
+
+    /**
+     * Resolve effective config structure honoring `units.predefined` and `units.registration_mode`.
+     *
+     * @return array<string, array{
+     *     type?: string|null,
+     *     parent?: string|null,
+     *     icon?: string|null,
+     *     name?: string|null,
+     *     description?: string|null,
+     *     default_translations?: array<string, mixed>
+     * }>
+     */
+    public function getEffectiveStructure(): array
+    {
+        $configured = $this->getStructure();
+        $policy = UsimConfig::unitsPolicy();
+
+        if ($policy->predefined) {
+            return $configured;
+        }
+
+        $baseline = [];
+        $baseline['main'] = $configured['main'] ?? [
+            'parent' => null,
+            'type' => 'system',
+            'default_translations' => [
+                'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
+                'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
+            ],
+        ];
+
+        if ($policy->usesLobby()) {
+            $baseline['lobby'] = $configured['lobby'] ?? [
+                'type' => 'system',
+                'default_translations' => [
+                    'en' => ['display_name' => 'Lobby', 'description' => 'Default system unit.'],
+                    'es' => ['display_name' => 'Espera', 'description' => 'Unidad base del sistema.'],
+                ],
+            ];
+        }
+
+        $defaultUnit = $policy->defaultUnit;
+        if ($defaultUnit !== '' && ! isset($baseline[$defaultUnit])) {
+            $baseline[$defaultUnit] = $configured[$defaultUnit] ?? [
+                'parent' => 'main',
+                'type' => 'department',
+                'icon' => 'globe',
+                'default_translations' => [
+                    'en' => ['display_name' => ucfirst($defaultUnit), 'description' => 'Default operational unit.'],
+                    'es' => ['display_name' => ucfirst($defaultUnit), 'description' => 'Unidad operativa general.'],
+                ],
+            ];
+        }
+
+        return $baseline;
     }
 }

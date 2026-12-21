@@ -39,6 +39,8 @@ class SidebarMenu extends Screen
 
     public static bool $showInMenu = false;
 
+    protected MenuDropdown $sidebar_unit_menu;
+
     protected NavTree $main_menu;
 
     protected MenuDropdown $user_menu;
@@ -100,7 +102,9 @@ class SidebarMenu extends Screen
             ->padding(Spacing::px(0))
             ->margin(Spacing::px(0));
 
+        $this->sidebar_unit_menu = $this->buildSidebarUnitMenu();
         $this->main_menu = $this->buildNavTree();
+        $body->add($this->sidebar_unit_menu);
         $body->add($this->main_menu);
 
         // 3. VS Code-style footer: User SVG (`user`) + Settings SVG (`settings`)
@@ -140,7 +144,32 @@ class SidebarMenu extends Screen
         );
         $this->populateSidebarUserMenu($this->user_menu);
         $this->populateSettingsMenu($this->settings_menu);
+        $this->refreshSidebarUnitMenu();
         $this->populateNavTree($this->main_menu);
+    }
+
+    private function buildSidebarUnitMenu(): MenuDropdown
+    {
+        $menu = UI::menuDropdown('sidebar_unit_menu')
+            ->position('right-bottom')
+            ->floating(true)
+            ->width(Size::px(250))
+            ->customClass('usim-sidebar-unit-switcher');
+
+        $this->refreshSidebarUnitMenu($menu);
+
+        return $menu;
+    }
+
+    private function refreshSidebarUnitMenu(?MenuDropdown $target = null): void
+    {
+        $menu = $target ?? $this->sidebar_unit_menu;
+        if (Auth::check()) {
+            $this->populateUnitDropdown($menu, $this->getAvailableOperationalUnits());
+        } else {
+            $menu->clearItems();
+            $menu->visible(false);
+        }
     }
 
     private function buildNavTree(): NavTree
@@ -304,6 +333,7 @@ class SidebarMenu extends Screen
         );
 
         $this->populateSidebarUserMenu($this->user_menu);
+        $this->refreshSidebarUnitMenu();
         $this->populateNavTree($this->main_menu);
 
         if (\is_string($homeScreen) && $homeScreen !== '') {
@@ -381,10 +411,33 @@ class SidebarMenu extends Screen
     /**
      * @param  array<string, mixed>  $params
      */
+    public function onChangeUnit(array $params): void
+    {
+        $this->executeUnitSwitch(
+            params: $params,
+            onUpdated: function (): void {
+                $this->refreshSidebarUnitMenu();
+                $this->populateNavTree($this->main_menu);
+            }
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
     public function onUnitChanged(array $params): void
     {
         $this->state_active_group = '';
+        $this->refreshSidebarUnitMenu();
         $this->populateNavTree($this->main_menu);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    public function onUnitsWorkspaceUpdated(array $params = []): void
+    {
+        $this->refreshSidebarUnitMenu();
     }
 
     /**
@@ -427,12 +480,14 @@ class SidebarMenu extends Screen
     {
         $this->store_token = '';
         $this->applyUserTrigger(
-            $this->user_menu,
+            $menu = $this->user_menu,
             null,
             guestLabel: $this->translateOrFallback('screens.menu.items.login', 'Login'),
             guestIcon: 'user'
         );
-        $this->populateSidebarUserMenu($this->user_menu);
+        $this->populateSidebarUserMenu($menu);
+        $this->sidebar_unit_menu->clearItems();
+        $this->sidebar_unit_menu->visible(false);
         $this->populateNavTree($this->main_menu);
 
         if ($homeScreen !== null) {

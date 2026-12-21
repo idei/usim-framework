@@ -51,6 +51,10 @@ return [
         'label' => 'Nombre Completo',
         'placeholder' => 'Tu nombre completo',
     ],
+    'username' => [
+        'label' => 'Nombre de usuario',
+        'placeholder' => 'Ej. jdoe',
+    ],
     'name_label' => 'Nombre Completo',
     'name_placeholder' => 'Tu nombre completo',
     'photo' => [

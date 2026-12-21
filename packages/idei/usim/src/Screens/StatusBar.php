@@ -203,6 +203,16 @@ class StatusBar extends Screen
     /**
      * @param  array<string, mixed>  $params
      */
+    public function onUnitsWorkspaceUpdated(array $params = []): void
+    {
+        if (Auth::check()) {
+            $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
     public function onLoggedUser(array $params): void
     {
         $unitValue = $params['unit'] ?? '';

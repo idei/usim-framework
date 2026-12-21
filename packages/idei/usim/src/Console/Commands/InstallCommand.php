@@ -16,6 +16,7 @@ use Idei\Usim\Console\Commands\Support\InstallMigrationStatusChecker;
 use Idei\Usim\Console\Commands\Support\InstallScaffoldingManager;
 use Idei\Usim\Console\Commands\Support\InstallStateManager;
 use Idei\Usim\Console\Commands\Support\InstallStubPublisher;
+use Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator;
 use Idei\Usim\Console\Commands\Support\InstallWorkflowBuilder;
 use Idei\Usim\Console\Commands\Support\MissingDatabaseException;
 use Idei\Usim\Console\Commands\Support\SeedAccessControl;
@@ -35,7 +36,11 @@ class InstallCommand extends Command
 
     protected $signature = 'usim:install
                             {--force : Overwrite existing files}
-                            {--skip-icons : Skip publishing standard USIM SVG icons}';
+                            {--skip-icons : Skip publishing standard USIM SVG icons}
+                            {--user-mode= : User & unit workflow preset (institutional|collaborative)}
+                            {--with-username : Enable @username identification and login}
+                            {--without-username : Disable @username identification}
+                            {--membership-policy= : Collaborative unit join policy (invitation|direct)}';
 
     protected $description = 'Install the USIM framework scaffolding';
 
@@ -60,6 +65,8 @@ class InstallCommand extends Command
     protected InstallWorkflowBuilder $installWorkflowBuilder;
 
     protected InstallStubPublisher $installStubPublisher;
+
+    protected InstallUserPolicyConfigurator $installUserPolicyConfigurator;
 
     protected bool $force;
 
@@ -117,6 +124,7 @@ class InstallCommand extends Command
         $this->installScaffoldingManager = app(InstallScaffoldingManager::class);
         $this->installStubPublisher = app(InstallStubPublisher::class);
         $this->installWorkflowBuilder = app(InstallWorkflowBuilder::class);
+        $this->installUserPolicyConfigurator = app(InstallUserPolicyConfigurator::class);
     }
 
     public function handle(): int
@@ -347,6 +355,10 @@ class InstallCommand extends Command
             },
             configureRoot: function () use (&$envPath): void {
                 $this->configureRootStep($envPath, fn (string $message) => throw new \RuntimeException($message));
+                $selection = $this->installUserPolicyConfigurator->resolveFromCommand($this, $this->input->isInteractive());
+                if ($selection !== null) {
+                    $this->installUserPolicyConfigurator->apply($selection, $envPath);
+                }
             },
             registerHelpers: function (): void {
                 $this->registerPackageHelpersAutoload();

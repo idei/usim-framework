@@ -23,8 +23,11 @@ it('loads login screen with expected components and actions', function () {
     $submitButton = $ui->component('btn_submit_login');
     $forgotButton = $ui->component('btn_forgot_password');
 
+    $expectedInputType = (config('usim.identity.username.enabled', false) && config('usim.identity.username.allow_login', true))
+        ? 'text'
+        : 'email';
     $emailInput->expect('type')->toBe('input');
-    $emailInput->expect('input_type')->toBe('email');
+    $emailInput->expect('input_type')->toBe($expectedInputType);
 
     $passwordInput->expect('type')->toBe('input');
     $passwordInput->expect('input_type')->toBe('password');

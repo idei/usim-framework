@@ -15,6 +15,7 @@ final class UserConfig
         public private(set) string $email,
         public private(set) string $password,
         public private(set) array $unitRoles = [],
+        public private(set) ?string $username = null,
     ) {}
 
     /**
@@ -33,6 +34,7 @@ final class UserConfig
             email: $reader->string('email'),
             password: $reader->string('password'),
             unitRoles: $unitRoles,
+            username: $reader->nonEmptyString('username'),
         );
     }
 }

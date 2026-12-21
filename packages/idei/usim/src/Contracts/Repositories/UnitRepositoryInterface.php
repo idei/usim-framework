@@ -50,4 +50,12 @@ interface UnitRepositoryInterface
      * @param  list<string>  $keptSlugs
      */
     public function deleteNotInSlugs(array $keptSlugs): int;
+
+    /**
+     * Delete only predefined/config-managed units (`is_predefined = true` and `created_by IS NULL`)
+     * whose slug is not in $keptSlugs, preserving runtime user-created units.
+     *
+     * @param  list<string>  $keptSlugs
+     */
+    public function deletePredefinedNotInSlugs(array $keptSlugs): int;
 }

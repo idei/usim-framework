@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Mail;
 it('opens register modal from guest menu', function () {
     $originalLocale = app()->getLocale();
 
+    config(['usim.units.registration_mode' => 'lobby']);
+
     foreach (['en', 'es'] as $locale) {
         app()->setLocale($locale);
         $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
@@ -41,6 +43,8 @@ it('verifies email via OTP inside register modal and creates a verified user', f
     $originalLocale = app()->getLocale();
 
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+
+    config(['usim.units.registration_mode' => 'lobby']);
 
     foreach (['en', 'es'] as $locale) {
         Auth::logout();
@@ -79,6 +83,7 @@ it('verifies email via OTP inside register modal and creates a verified user', f
 
         $submitResponse = $ui->click('btn_submit_register', array_merge($baseParameters, [
             'name' => 'Register Modal User',
+            'username' => "reg_modal_{$locale}",
             'email' => $email,
             'password' => 'password123',
             'password_confirmation' => 'password123',

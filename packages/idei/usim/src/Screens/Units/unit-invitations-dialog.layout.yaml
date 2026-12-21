@@ -1,0 +1,62 @@
+name: unit_invitations_dialog_wrapper
+appearance: card
+width: "min(540px, 94vw)"
+max_width: 540
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - cnt_header:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          align: center
+          children:
+            - lbl_title:
+                text: "Invitaciones a Unidades"
+                size: xl
+                font_weight: bold
+            - btn_close:
+                label: "✕"
+                style: secondary
+                variant: ghost
+                action: close_dialog
+
+    - lst_incoming_invitations:
+        selection_mode: single
+        max_height: 300
+        empty_message: "No tienes invitaciones pendientes."
+        on_select: invitation_selected
+
+    - lbl_selected_summary:
+        text: ""
+        size: small
+        style: secondary
+
+    - cnt_actions:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto, auto]
+          gap: s
+          justify: end
+          children:
+            - btn_reject_invitation:
+                label: "Rechazar"
+                style: danger
+                variant: outline
+                action: reject_invitation
+            - btn_accept_invitation:
+                label: "Aceptar e ingresar"
+                style: primary
+                action: accept_invitation
+            - btn_done:
+                label: "Cerrar"
+                style: secondary
+                action: close_dialog

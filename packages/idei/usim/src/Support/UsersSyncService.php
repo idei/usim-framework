@@ -11,6 +11,7 @@ use Idei\Usim\Contracts\UserSyncResult;
 use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\Config\UserConfig;
 use Illuminate\Support\Facades\Hash;
 
@@ -108,6 +109,9 @@ class UsersSyncService
         $verifiedAt = $existing !== null && $existing->emailVerifiedAt !== null
             ? $existing->emailVerifiedAt
             : now()->toAtomString();
+        $resolvedUsername = $userConfig->username !== null
+            ? UsernameNormalizer::normalize($userConfig->username)
+            : $existing?->username;
 
         $this->users->upsert(new UserRecord(
             name: $name !== '' ? $name : ucfirst($key),
@@ -120,6 +124,8 @@ class UsersSyncService
             globalRoles: $globalRoles,
             attributes: $existing !== null ? $existing->attributes : [],
             id: $existing?->id,
+            username: $resolvedUsername,
+            unitJoinedAt: $existing !== null ? $existing->unitJoinedAt : [],
         ));
 
         return $existing === null ? 'created' : 'updated';

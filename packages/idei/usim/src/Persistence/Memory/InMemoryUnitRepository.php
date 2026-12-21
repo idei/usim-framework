@@ -97,7 +97,8 @@ class InMemoryUnitRepository implements UnitRepositoryInterface
             throw new \InvalidArgumentException('Unit slug cannot be empty.');
         }
 
-        $type = $unit->type !== null && trim($unit->type) !== '' ? trim($unit->type) : null;
+        $existing = $this->units[$slug] ?? null;
+        $type = $unit->type !== null && trim($unit->type) !== '' ? trim($unit->type) : $existing?->type;
         $candidateParent = $unit->parentSlug !== null ? trim($unit->parentSlug) : '';
         $resolvedParent = ($candidateParent !== '' && $candidateParent !== $slug && isset($this->units[$candidateParent]))
             ? $candidateParent
@@ -107,8 +108,13 @@ class InMemoryUnitRepository implements UnitRepositoryInterface
             slug: $slug,
             type: $type,
             parentSlug: $resolvedParent,
-            id: $unit->id ?? ($this->units[$slug]->id ?? $slug),
+            id: $unit->id ?? ($existing->id ?? $slug),
             parentId: $resolvedParent !== null ? ($this->units[$resolvedParent]->id ?? $resolvedParent) : null,
+            name: $unit->name !== null ? $this->optionalText($unit->name) : $existing?->name,
+            description: $unit->description !== null ? $this->optionalText($unit->description) : $existing?->description,
+            icon: $unit->icon !== null ? $this->optionalText($unit->icon) : $existing?->icon,
+            createdBy: $unit->createdBy ?? $existing?->createdBy,
+            isPredefined: $unit->isPredefined || ($existing !== null && $existing->isPredefined && $unit->createdBy === null),
         );
 
         $this->units[$slug] = $stored;
@@ -134,12 +140,34 @@ class InMemoryUnitRepository implements UnitRepositoryInterface
         $keptMap = array_fill_keys(array_map('trim', $keptSlugs), true);
         $obsoleteSlugs = [];
 
-        foreach (array_keys($this->units) as $slug) {
-            if (! isset($keptMap[$slug])) {
+        foreach ($this->units as $slug => $record) {
+            if (! isset($keptMap[$slug]) && $record->createdBy === null) {
                 $obsoleteSlugs[] = $slug;
             }
         }
 
+        return $this->pruneObsolete($obsoleteSlugs);
+    }
+
+    public function deletePredefinedNotInSlugs(array $keptSlugs): int
+    {
+        $keptMap = array_fill_keys(array_map('trim', $keptSlugs), true);
+        $obsoleteSlugs = [];
+
+        foreach ($this->units as $slug => $record) {
+            if (! isset($keptMap[$slug]) && $record->isPredefined && $record->createdBy === null) {
+                $obsoleteSlugs[] = $slug;
+            }
+        }
+
+        return $this->pruneObsolete($obsoleteSlugs);
+    }
+
+    /**
+     * @param  list<string>  $obsoleteSlugs
+     */
+    private function pruneObsolete(array $obsoleteSlugs): int
+    {
         if ($obsoleteSlugs === []) {
             return 0;
         }
@@ -167,8 +195,18 @@ class InMemoryUnitRepository implements UnitRepositoryInterface
                     parentSlug: null,
                     id: $record->id,
                     parentId: null,
+                    name: $record->name,
+                    description: $record->description,
+                    icon: $record->icon,
+                    createdBy: $record->createdBy,
+                    isPredefined: $record->isPredefined,
                 );
             }
         }
+    }
+
+    private function optionalText(?string $value): ?string
+    {
+        return $value !== null && trim($value) !== '' ? trim($value) : null;
     }
 }

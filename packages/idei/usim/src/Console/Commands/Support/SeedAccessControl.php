@@ -15,11 +15,13 @@ use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
 use Idei\Usim\Persistence\Support\PhpArrayFileExporter;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -138,7 +140,8 @@ class SeedAccessControl
                 continue;
             }
             $type = is_array($data) && is_string($data['type'] ?? null) ? $data['type'] : null;
-            $unitRepo->upsert(new UnitRecord(slug: trim($slug), type: $type));
+            $icon = is_array($data) && is_string($data['icon'] ?? null) ? $data['icon'] : null;
+            $unitRepo->upsert(new UnitRecord(slug: trim($slug), type: $type, icon: $icon, isPredefined: true));
         }
 
         foreach ($structure as $slug => $data) {
@@ -148,7 +151,8 @@ class SeedAccessControl
             $cleanSlug = trim($slug);
             $type = is_string($data['type'] ?? null) ? $data['type'] : null;
             $parent = is_string($data['parent'] ?? null) && trim($data['parent']) !== '' ? trim($data['parent']) : null;
-            $unitRepo->upsert(new UnitRecord(slug: $cleanSlug, type: $type, parentSlug: $parent));
+            $icon = is_string($data['icon'] ?? null) && trim($data['icon']) !== '' ? trim($data['icon']) : null;
+            $unitRepo->upsert(new UnitRecord(slug: $cleanSlug, type: $type, parentSlug: $parent, icon: $icon, isPredefined: true));
             $this->syncUnitDefaultTranslations($cleanSlug, $data['default_translations'] ?? null);
         }
 
@@ -199,9 +203,13 @@ class SeedAccessControl
                 'unit' => $this->normalizeStringConfigValue($rootConfig['unit'] ?? config('usim.users.root.unit', 'main'), 'main'),
             ];
 
+        $rawRootUsername = $rootValues['username'] ?? ($rootConfig['username'] ?? config('usim.users.root.username'));
+        $rootUsername = is_string($rawRootUsername) && trim($rawRootUsername) !== '' ? trim($rawRootUsername) : null;
+
         $rootPayload = [
             'first_name' => $rootValues['first_name'] ?? 'Root',
             'last_name' => $rootValues['last_name'] ?? 'User',
+            'username' => $rootUsername,
             'email' => $rootValues['email'] ?? '',
             'password' => $rootValues['password'] ?? '',
             'unit' => $rootValues['unit'] ?? 'main',
@@ -267,13 +275,16 @@ class SeedAccessControl
 
         [$email, $password] = $credentials;
         $name = $this->resolveUserFullName($userConfig, $key);
+        $username = is_string($userConfig['username'] ?? null)
+            ? UsernameNormalizer::normalize($userConfig['username'])
+            : null;
         $rawUnitRoles = $this->extractRawUnitRoles($userConfig, $fallbackRole);
 
         if ($isEloquentUsers) {
             /** @var class-string<Model> $userModelClass */
-            $created = $this->persistEloquentUser($userModelClass, $email, $password, $name, $rawUnitRoles, $forceRootRules, $guardName);
+            $created = $this->persistEloquentUser($userModelClass, $email, $password, $name, $username, $rawUnitRoles, $forceRootRules, $guardName);
         } else {
-            $created = $this->persistRepositoryUser($email, $password, $name, $rawUnitRoles, $forceRootRules, $guardName);
+            $created = $this->persistRepositoryUser($email, $password, $name, $username, $rawUnitRoles, $forceRootRules, $guardName);
         }
 
         $stats[$created ? 'users_created' : 'users_updated']++;
@@ -328,6 +339,7 @@ class SeedAccessControl
         string $email,
         string $password,
         string $name,
+        ?string $username,
         array $unitRoles,
         bool $forceRootRules,
         string $guardName,
@@ -343,6 +355,9 @@ class SeedAccessControl
         }
 
         $user->setAttribute('name', $name);
+        if ($username !== null && Schema::hasColumn($user->getTable(), 'username')) {
+            $user->setAttribute('username', $username);
+        }
         $user->setAttribute('password', bcrypt($password));
         if ($user->getAttribute('email_verified_at') === null) {
             $user->setAttribute('email_verified_at', now());
@@ -416,6 +431,7 @@ class SeedAccessControl
         string $email,
         string $password,
         string $name,
+        ?string $username,
         array $rawUnitRoles,
         bool $forceRootRules,
         string $guardName,
@@ -430,6 +446,7 @@ class SeedAccessControl
                 $unitRepo->upsert(new UnitRecord(
                     slug: $unitSlug,
                     type: in_array($unitSlug, ['main', 'lobby'], true) ? 'system' : null,
+                    isPredefined: true,
                 ));
             }
 
@@ -460,6 +477,8 @@ class SeedAccessControl
             globalRoles: array_keys($globalRoles),
             attributes: $existing !== null ? $existing->attributes : [],
             id: $existing?->id,
+            username: $username ?? $existing?->username,
+            unitJoinedAt: $existing !== null ? $existing->unitJoinedAt : [],
         ));
 
         return $existing === null;

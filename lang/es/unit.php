@@ -27,6 +27,6 @@ return [
     ],
     'general' => [
         'display_name' => 'General',
-        'description' => 'Unidad operativa genérica de ejemplo.',
+        'description' => 'Unidad operativa general para todos los usuarios.',
     ],
 ];

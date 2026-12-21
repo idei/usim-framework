@@ -18,6 +18,7 @@ use Idei\Usim\DTOs\LoginCredentials;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Validation\ValidationException;
 
 class Login extends Screen
@@ -50,6 +51,8 @@ class Login extends Screen
 
     protected function startingUI(): Container
     {
+        $this->configureIdentifierInput();
+
         if (config('app.env') === 'local') {
             $rawDefaultEmail = config('usim.users.root.email', '');
             $defaultEmail = is_string($rawDefaultEmail) ? $rawDefaultEmail : '';
@@ -67,6 +70,8 @@ class Login extends Screen
 
     protected function postLoadUI(): void
     {
+        $this->configureIdentifierInput();
+
         if (isset($this->lbl_login_result)) {
             $this->lbl_login_result->text('')->style('');
         }
@@ -112,8 +117,6 @@ class Login extends Screen
     }
 
     /**
-     * Handles domain event when a user logs in successfully.
-     *
      * @param  array<string, mixed>  $params
      */
     public function onLoggedUser(array $params): void
@@ -149,7 +152,6 @@ class Login extends Screen
             return;
         }
 
-        // Check for intended redirect destination (only for full-page login)
         $rawRedirect = $this->query('redirect');
         if (! is_string($rawRedirect) && session()->isStarted()) {
             $rawRedirect = session()->pull('url.intended');
@@ -169,8 +171,6 @@ class Login extends Screen
     }
 
     /**
-     * Handles domain event when a login attempt fails.
-     *
      * @param  array<string, mixed>  $params
      */
     public function onLoginFailed(array $params): void
@@ -198,5 +198,34 @@ class Login extends Screen
         }
 
         $this->showInto(Home::class, force: true, updateBrowserUrl: true);
+    }
+
+    private function configureIdentifierInput(): void
+    {
+        $usernameConfig = UsimConfig::identity()->username;
+        if ($usernameConfig->enabled && $usernameConfig->allowLogin) {
+            $label = $this->translateKeyOrFallback('screens.auth.login.identifier.label', 'Email or username');
+            $placeholder = $this->translateKeyOrFallback('screens.auth.login.identifier.placeholder', 'user@example.com or @username');
+            $this->login_email
+                ->type('text')
+                ->autocomplete('username')
+                ->label($label)
+                ->placeholder($placeholder);
+
+            return;
+        }
+
+        $this->login_email
+            ->type('email')
+            ->autocomplete('email')
+            ->label(t('screens.auth.login.email.label'))
+            ->placeholder(t('screens.auth.login.email.placeholder'));
+    }
+
+    private function translateKeyOrFallback(string $key, string $fallback): string
+    {
+        $translated = t($key);
+
+        return $translated !== '' && $translated !== $key ? $translated : $fallback;
     }
 }

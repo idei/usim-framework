@@ -17,11 +17,14 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Mail\EmailChangedNoticeMail;
 use Idei\Usim\Screen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\Upload\UploadService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Profile extends Screen
@@ -51,6 +54,8 @@ class Profile extends Screen
     protected Button $btn_confirm_email_change;
 
     protected Input $input_name;
+
+    protected Input $input_username;
 
     protected Uploader $uploader_profile;
 
@@ -293,6 +298,30 @@ class Profile extends Screen
                 return;
             }
 
+            $this->input_username->error(null);
+            $usernameConfig = UsimConfig::identity()->username;
+            if ($usernameConfig->enabled && Schema::hasColumn($user->getTable(), 'username') && array_key_exists('input_username', $params)) {
+                $rawUsername = is_string($params['input_username']) ? trim($params['input_username']) : null;
+                $usernameError = UsernameNormalizer::validate($rawUsername, $usernameConfig, allowReserved: $user->isRoot());
+                if ($usernameError !== null) {
+                    $this->input_username->error($usernameError);
+                    $this->toast($usernameError, 'error');
+
+                    return;
+                }
+
+                $normalizedUsername = UsernameNormalizer::normalize($rawUsername);
+                if ($normalizedUsername !== null && $this->userRepository->usernameExists($normalizedUsername, ignoreId: $user->id)) {
+                    $takenMessage = $this->translateProfileOrFallback('screens.auth.profile.validation.username_taken', 'This username is already taken.');
+                    $this->input_username->error($takenMessage);
+                    $this->toast($takenMessage, 'error');
+
+                    return;
+                }
+
+                $user->username = $normalizedUsername;
+            }
+
             $user->name = $name;
 
             $confirmedFile = $this->uploader_profile->confirm($params, 'images', $user->profile_image);
@@ -414,6 +443,15 @@ class Profile extends Screen
         $this->input_email->value((string) $user->email)->error(null);
         $this->input_name->value($user->name ?? '');
 
+        $usernameConfig = UsimConfig::identity()->username;
+        $this->input_username
+            ->visible($usernameConfig->enabled)
+            ->required($usernameConfig->enabled && $usernameConfig->required)
+            ->label($this->translateProfileOrFallback('screens.auth.profile.username.label', 'Username'))
+            ->placeholder($this->translateProfileOrFallback('screens.auth.profile.username.placeholder', 'e.g. jdoe'))
+            ->value($user->getUsername() ?? '')
+            ->error(null);
+
         $profileImage = $user->profile_image;
         $imageUrl = null;
         if (is_string($profileImage) && $profileImage !== '') {
@@ -455,5 +493,12 @@ class Profile extends Screen
         $this->input_pwd_current->error(null);
         $this->input_pwd_new->error(null);
         $this->input_pwd_confirmation->error(null);
+    }
+
+    private function translateProfileOrFallback(string $key, string $fallback): string
+    {
+        $translated = t($key);
+
+        return $translated !== '' && $translated !== $key ? $translated : $fallback;
     }
 }

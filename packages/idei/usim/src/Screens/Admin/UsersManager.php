@@ -19,6 +19,7 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screens\MasterDetailScreen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -44,6 +45,8 @@ class UsersManager extends MasterDetailScreen
     protected Input $input_name;
 
     protected Input $input_email;
+
+    protected Input $input_username;
 
     protected Input $input_invitation_label;
 
@@ -129,6 +132,14 @@ class UsersManager extends MasterDetailScreen
         $this->input_name->visible(true)->required(true)->value($dto->name);
         $this->input_email->visible(true)->readonly(true)->value($dto->email);
 
+        $usernameConfig = UsimConfig::identity()->username;
+        $this->input_username
+            ->visible($usernameConfig->enabled)
+            ->required($usernameConfig->enabled && $usernameConfig->required)
+            ->label($this->resolveUsernameLabel())
+            ->placeholder('@username')
+            ->value($dto->username ?? '');
+
         $this->input_invitation_label->visible(false)->value('');
         $this->cnt_invitation_result->visible(false);
         $this->txt_pending_invitations->visible(false)->value('');
@@ -160,6 +171,7 @@ class UsersManager extends MasterDetailScreen
 
         $this->input_name->visible(false)->required(false)->value('');
         $this->input_email->visible(false)->value('');
+        $this->input_username->visible(false)->required(false)->value('');
 
         $this->input_invitation_label->visible(true)->value('');
         $this->cnt_invitation_result->visible(false);
@@ -185,6 +197,7 @@ class UsersManager extends MasterDetailScreen
     {
         $this->input_name->error(null);
         $this->input_email->error(null);
+        $this->input_username->error(null);
         $this->input_invitation_label->error(null);
         $this->chk_roles->errorMessage(null);
     }
@@ -448,6 +461,11 @@ class UsersManager extends MasterDetailScreen
             return;
         }
 
+        $hasUsernameParam = array_key_exists('input_username', $params) || array_key_exists('username', $params);
+        $username = UsimConfig::identity()->username->enabled && $hasUsernameParam
+            ? trim($this->readStringParam($params, ['input_username', 'username']))
+            : null;
+
         $dto = new UserDetailDTO(
             id: $this->state_selected_id,
             profileImage: $this->resolveUploadedImage($this->upl_profile_image, $params, $current?->profileImage),
@@ -456,6 +474,7 @@ class UsersManager extends MasterDetailScreen
             roles: $roles,
             activeUnitId: $this->state_active_unit_id,
             sendResetEmail: $this->readBoolParam($params, ['chk_send_reset_email', 'send_reset_email'], false),
+            username: $username,
         );
 
         $result = $this->service->updateWithResult($this->state_selected_id, $dto);
@@ -550,6 +569,8 @@ class UsersManager extends MasterDetailScreen
             'input_name' => $this->input_name,
             'email' => $this->input_email,
             'input_email' => $this->input_email,
+            'username' => $this->input_username,
+            'input_username' => $this->input_username,
         ];
 
         foreach ($errors as $field => $messages) {
@@ -635,5 +656,14 @@ class UsersManager extends MasterDetailScreen
         }
 
         return $this->t('.fields.roles.label');
+    }
+
+    protected function resolveUsernameLabel(): string
+    {
+        $translated = $this->t('.fields.username.label');
+
+        return $translated !== '' && ! str_ends_with($translated, '.fields.username.label')
+            ? $translated
+            : 'Username';
     }
 }

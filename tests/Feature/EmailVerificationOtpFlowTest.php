@@ -128,6 +128,7 @@ it('completes full admin invitation onboarding from UsersManager through Registe
 
     $submitRes = $regUi->click('btn_submit_register', [
         'name' => 'Invited Editor',
+        'username' => 'invited_ed_' . substr(uniqid(), -6),
         'email' => $newEmail,
         'password' => 'secret1234',
         'password_confirmation' => 'secret1234',

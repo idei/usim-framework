@@ -23,6 +23,7 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Units\UnitSwitchCoordinator;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
@@ -264,6 +265,10 @@ class Menu extends Screen
             'screens.menu.unit_changed',
             ['unit' => $this->getUnitDisplayName($unit)]
         ), 'success');
+
+        if (UnitSwitchCoordinator::shouldStayOnCurrentScreen($unit->slug)) {
+            return;
+        }
 
         $homeScreen = $this->authSessionService->resolveHomeScreen($user, $unit->slug);
         if ($homeScreen) {

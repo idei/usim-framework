@@ -32,12 +32,19 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
 
         if ($targetUnitId !== null && function_exists('getPermissionsTeamId') && function_exists('setPermissionsTeamId')) {
             $previousTeamId = getPermissionsTeamId();
+            $teamChanged = $previousTeamId !== $targetUnitId;
             try {
                 setPermissionsTeamId($targetUnitId);
+                if ($teamChanged) {
+                    $this->clearActorPermissionRelations($actor);
+                }
 
                 return $this->checkActorPermission($actor, $permission);
             } finally {
                 setPermissionsTeamId($previousTeamId);
+                if ($teamChanged) {
+                    $this->clearActorPermissionRelations($actor);
+                }
             }
         }
 
@@ -62,16 +69,33 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
 
         if ($targetUnitId !== null && function_exists('getPermissionsTeamId') && function_exists('setPermissionsTeamId')) {
             $previousTeamId = getPermissionsTeamId();
+            $teamChanged = $previousTeamId !== $targetUnitId;
             try {
                 setPermissionsTeamId($targetUnitId);
+                if ($teamChanged) {
+                    $this->clearActorPermissionRelations($actor);
+                }
 
                 return $this->checkActorRole($actor, $roles);
             } finally {
                 setPermissionsTeamId($previousTeamId);
+                if ($teamChanged) {
+                    $this->clearActorPermissionRelations($actor);
+                }
             }
         }
 
         return $this->checkActorRole($actor, $roles);
+    }
+
+    protected function clearActorPermissionRelations(object $actor): void
+    {
+        if (method_exists($actor, 'unsetRelation')) {
+            /** @var callable $unset */
+            $unset = [$actor, 'unsetRelation'];
+            $unset('roles');
+            $unset('permissions');
+        }
     }
 
     protected function isActorRoot(object $actor): bool
