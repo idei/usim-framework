@@ -105,11 +105,19 @@ export VPS_APP_DIR=/var/www/usim-app
 ./scripts/deploy_docker_vps.sh
 ```
 
-Opciones útiles:
+Opciones útiles (disponibles tanto en `scripts/deploy_docker_vps.sh` como en `scripts/deploy_docker_remote.sh`):
 - `-d`: Ejecuta `DatabaseSeeder`.
 - `-c NombreSeeder`: Ejecuta un seeder específico.
+- `--reload-env`: Recrea `app`, `worker`, `scheduler` (y `reverb` si broadcasting está activo) para aplicar cambios del `.env` sin hacer push/pull ni reconstruir la imagen.
+- `--sync-nginx`: Respalda el virtualhost actual en `~/usim-backups`, copia `docker/production/nginx/usim.idei.unsj.edu.ar.conf`, ejecuta `nginx -t` (revierte si falla) y recarga Nginx.
+- `--fresh`: Borra los volúmenes Docker (MariaDB, Redis y `storage_app`), despliega desde cero y ejecuta seeders (pide confirmación salvo con `-y`).
+- `-y` / `--yes`: Omite la confirmación interactiva (útil junto a `--fresh`).
+- `--no-backup`: Omite el backup automático de MariaDB previo a las migraciones o `--fresh`.
+- `--no-cache-clear`: Omite `php artisan cache:clear` al finalizar el deploy.
 - `--no-cache`: Reconstruye la imagen Docker sin caché de capas.
-- `--no-push`: Despliega sin hacer `git push` previo.
+- `--no-push`: Despliega sin hacer `git push` previo (solo `deploy_docker_vps.sh`).
+
+En cada despliegue normal el script realiza automáticamente: backup comprimido de MariaDB en `~/usim-backups` (conservando los 10 más recientes), migraciones, `usim:discover --force`, `usim:sync`, recreación de contenedores (incluyendo `reverb` si `USIM_BROADCASTING_ENABLED=true`), verificación de `/up`, `redis-cli ping` (`PONG`) y puerto TCP de Reverb, y limpieza de snapshots UI en Redis (`php artisan cache:clear`). También detecta si el archivo Nginx del host difiere del del repositorio.
 
 ---
 
@@ -131,13 +139,16 @@ Si deseas que se despliegue automáticamente en cada `push` a `main`, descomenta
 ## 4. Operación diaria y backups de MariaDB
 
 ```bash
-# Ver estado de contenedores
-docker compose -f compose.prod.yaml ps
+# Ver estado de contenedores (incluido reverb cuando broadcasting está activo)
+docker compose -f compose.prod.yaml --profile broadcasting ps
 
 # Ver logs en tiempo real
-docker compose -f compose.prod.yaml logs -f app worker
+docker compose -f compose.prod.yaml --profile broadcasting logs -f app worker reverb
 
-# Backup de MariaDB (comprimido)
+# Verificar Redis manualmente
+docker compose -f compose.prod.yaml exec redis redis-cli ping
+
+# Backup manual de MariaDB (además del backup automático en ~/usim-backups en cada deploy)
 docker compose -f compose.prod.yaml exec -T mariadb \
   sh -c 'mariadb-dump -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' \
   | gzip > "backup-usim-$(date +%F-%H%M).sql.gz"

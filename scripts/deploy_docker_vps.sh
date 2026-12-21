@@ -11,9 +11,11 @@ set -euo pipefail
 #   DEPLOY_BRANCH=main
 #
 # Example:
-#   ./scripts/deploy_docker_vps.sh
-#   ./scripts/deploy_docker_vps.sh -d
-#   ./scripts/deploy_docker_vps.sh --host otro-vps --dir /var/www/app
+#   ./scripts/deploy_docker_vps.sh --host user@vps-ip
+#   ./scripts/deploy_docker_vps.sh --host usim-vps -d
+#   ./scripts/deploy_docker_vps.sh --host usim-vps --sync-nginx
+#   ./scripts/deploy_docker_vps.sh --host usim-vps --reload-env
+#   ./scripts/deploy_docker_vps.sh --host usim-vps --fresh
 # =============================================================================
 
 RED='\033[0;31m'
@@ -31,6 +33,8 @@ VPS_HOST="${VPS_HOST:-vps-test}"
 VPS_APP_DIR="${VPS_APP_DIR:-/var/www/usim-app}"
 BRANCH="${DEPLOY_BRANCH:-main}"
 PUSH_FIRST=true
+RELOAD_ENV=false
+FRESH_DEPLOY=false
 REMOTE_ARGS=()
 
 show_help() {
@@ -38,7 +42,7 @@ show_help() {
 Usage: scripts/deploy_docker_vps.sh [options]
 
 Options:
-  --host <ssh_target>   SSH host or alias (default: vps-test, overrides VPS_HOST)
+  --host <ssh_target>   SSH host, user@ip, or alias from ~/.ssh/config (default: vps-test, overrides VPS_HOST)
   --dir <remote_dir>    Remote repo directory (default: /var/www/usim-app)
   -b <branch>           Git branch to push and deploy (default: main)
   --no-push             Do not run 'git push origin <branch>' before deploying
@@ -46,12 +50,21 @@ Options:
   -c <seeder_class>     Run a specific seeder class on the VPS
   --pull                Pull prebuilt Docker image on VPS instead of building
   --no-cache            Build Docker image without cache on VPS
+  --no-prune            Do not prune dangling Docker images after deploy
+  --reload-env          Recreate containers on VPS to apply .env changes (skips git push/pull and rebuild)
+  --sync-nginx          Backup & sync host Nginx config from the repo, test, and reload Nginx
+  --fresh               Wipe VPS Docker volumes (MariaDB/Redis), redeploy from scratch, and run seeders
+  -y, --yes             Skip interactive confirmation prompts (used with --fresh)
+  --no-backup           Skip automatic MariaDB backup before migrations or --fresh
+  --no-cache-clear      Skip 'php artisan cache:clear' after deploy
   -h, --help            Show this help
 
 Examples:
-  ./scripts/deploy_docker_vps.sh
-  ./scripts/deploy_docker_vps.sh -d
-  ./scripts/deploy_docker_vps.sh --host vps-test --dir /var/www/app
+  ./scripts/deploy_docker_vps.sh --host user@vps-ip
+  ./scripts/deploy_docker_vps.sh --host usim-vps -d
+  ./scripts/deploy_docker_vps.sh --host usim-vps --sync-nginx
+  ./scripts/deploy_docker_vps.sh --host usim-vps --reload-env
+  ./scripts/deploy_docker_vps.sh --host usim-vps --fresh
 EOF
 }
 
@@ -73,7 +86,18 @@ while [[ $# -gt 0 ]]; do
             PUSH_FIRST=false
             shift
             ;;
-        -d|--pull|--no-cache|--no-prune)
+        --reload-env)
+            PUSH_FIRST=false
+            RELOAD_ENV=true
+            REMOTE_ARGS+=("$1")
+            shift
+            ;;
+        --fresh)
+            FRESH_DEPLOY=true
+            REMOTE_ARGS+=("$1")
+            shift
+            ;;
+        -d|--pull|--no-cache|--no-prune|--sync-nginx|-y|--yes|--no-backup|--no-cache-clear)
             REMOTE_ARGS+=("$1")
             shift
             ;;
@@ -98,7 +122,14 @@ if [[ -z "$VPS_HOST" ]]; then
     exit 1
 fi
 
-REMOTE_ARGS+=("-b" "$BRANCH")
+if [[ "$RELOAD_ENV" == true && "$FRESH_DEPLOY" == true ]]; then
+    error "--reload-env and --fresh cannot be used together."
+    exit 1
+fi
+
+if [[ "$RELOAD_ENV" == false ]]; then
+    REMOTE_ARGS+=("-b" "$BRANCH")
+fi
 
 if [[ "$PUSH_FIRST" == true ]]; then
     if [[ -n "$(git status --porcelain)" ]]; then
@@ -115,8 +146,21 @@ for arg in "${REMOTE_ARGS[@]}"; do
     ESCAPED_ARGS+=" $(printf '%q' "$arg")"
 done
 
-info "Connecting to ${VPS_HOST} and running remote Docker deploy in ${VPS_APP_DIR}..."
-ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS_HOST" \
-    "cd $(printf '%q' "$VPS_APP_DIR") && git fetch origin --prune && git checkout $(printf '%q' "$BRANCH") && git reset --hard origin/$(printf '%q' "$BRANCH") && bash scripts/deploy_docker_remote.sh --skip-git${ESCAPED_ARGS}"
+if [[ "$RELOAD_ENV" == true ]]; then
+    REMOTE_CMD="cd $(printf '%q' "$VPS_APP_DIR") && bash scripts/deploy_docker_remote.sh${ESCAPED_ARGS}"
+    info "Connecting to ${VPS_HOST} and reloading .env in ${VPS_APP_DIR}..."
+else
+    REMOTE_CMD="cd $(printf '%q' "$VPS_APP_DIR") && git fetch origin --prune && git checkout $(printf '%q' "$BRANCH") && git reset --hard origin/$(printf '%q' "$BRANCH") && bash scripts/deploy_docker_remote.sh --skip-git${ESCAPED_ARGS}"
+    info "Connecting to ${VPS_HOST} and running remote Docker deploy in ${VPS_APP_DIR}..."
+fi
+
+SSH_OPTS=(-o ConnectTimeout=15)
+if [[ -t 0 ]]; then
+    SSH_OPTS=(-t "${SSH_OPTS[@]}")
+else
+    SSH_OPTS=(-o BatchMode=yes "${SSH_OPTS[@]}")
+fi
+
+ssh "${SSH_OPTS[@]}" "$VPS_HOST" "$REMOTE_CMD"
 
 success "Remote deploy finished."
