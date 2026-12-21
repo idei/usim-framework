@@ -53,12 +53,30 @@ def run_ffmpeg(args: list[str]) -> None:
 
 def collect_slide_plans(timeline: dict[str, Any]) -> list[dict[str, Any]]:
     """
-    Agrupa bloques consecutivos que comparten el mismo `slide: N` y calcula:
-      - slide_num
-      - total_duration
-      - steps: lista de duraciones de cada sub-bloque (ej. Slide 2 -> [7.0, 8.0, 9.0])
+    Obtiene el plan de renderizado de cada slide desde `timeline.json`:
+      - mode "clips" (v2): lee `timeline["items"]` donde `kind == "slide"`.
+      - mode "scenes" (legacy): agrupa bloques consecutivos que comparten `slide: N`.
+    Devuelve dicts con `slide`, `slide_file`, `start`, `end`, `duration` y `steps`.
     """
     plans: list[dict[str, Any]] = []
+    if timeline.get("mode") == "clips":
+        for item in timeline.get("items", []):
+            if item.get("kind") != "slide":
+                continue
+            s_num = int(item["slide"])
+            slide_file = str(item.get("slide_file") or f"slide_{s_num}.mp4")
+            segs = item.get("segments", [])
+            steps = [float(seg["duration"]) for seg in segs] or [float(item["duration"])]
+            plans.append({
+                "slide": s_num,
+                "slide_file": slide_file,
+                "start": float(item.get("final_start", 0.0)),
+                "end": float(item.get("final_end", item["duration"])),
+                "duration": round(float(item["duration"]), 3),
+                "steps": steps,
+            })
+        return plans
+
     for sc in timeline.get("scenes", []):
         for seg in sc.get("segments", []):
             slide = seg.get("slide")
@@ -76,6 +94,7 @@ def collect_slide_plans(timeline: dict[str, Any]) -> list[dict[str, Any]]:
             else:
                 plans.append({
                     "slide": s_num,
+                    "slide_file": f"slide_{s_num}.mp4",
                     "start": start,
                     "end": end,
                     "duration": round(dur, 3),
@@ -220,7 +239,8 @@ def main() -> None:
                     s_num = plan["slide"]
                     dur = plan["duration"]
                     steps = plan["steps"]
-                    out_mp4 = out_dir / f"slide_{s_num}.mp4"
+                    slide_file = str(plan.get("slide_file") or f"slide_{s_num}.mp4")
+                    out_mp4 = out_dir / slide_file
                     print(f"  • Slide {s_num}: {dur:.1f}s ({len(steps)} paso(s): {[round(x, 1) for x in steps]}) -> {out_mp4.name}")
                     render_single_slide(
                         browser=browser,
@@ -237,7 +257,8 @@ def main() -> None:
                 browser.close()
 
     print(f"\n¡Listo! Slides animadas guardadas en: {out_dir}")
-    print(f"Ahora ejecuta `python3 tutorials/studio/ensamblar_final.py --name {html_path.parent.name}`.")
+    print(f"Sigue `output/guia_grabacion.md` para grabar tus tomas y luego ejecuta:")
+    print(f"  python3 tutorials/studio/ensamblar_final.py --name {html_path.parent.name}")
 
 
 if __name__ == "__main__":
