@@ -258,7 +258,7 @@ trait HandlesEmailVerification
         $found = [];
 
         foreach ($container->getChildren() as $child) {
-            if ($child instanceof Input && $child->isVerifyEnabled()) {
+            if ($child instanceof Input && $child->isVerifyEnabled() && ! $child->isUsernameVerifyEnabled()) {
                 $found[] = $child;
             } elseif ($child instanceof Container) {
                 $found = array_merge($found, $this->collectVerifiableInputs($child));

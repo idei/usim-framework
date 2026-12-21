@@ -6,6 +6,18 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.2.0)
+- **Inline Username Availability Verification & Atomic Temporary Reservations (`Input::verifyUsername()`, `HandlesUsernameVerification`, `UsernameAvailabilityServiceInterface`, `UsernameAvailabilityService`, `UsernameReservationRepositoryInterface`, `UsimUsernameReservation`, `UsernameReservationRecord`)**:
+  - Extended `Input::verify(true)` on non-email inputs (plus explicit `Input::verifyUsername()`, `markUsernameVerified()`, `getVerifiedUsername()`, `isUsernameVerifiedFor()`) and modular frontend `UsimInputComponent` (`components/input/index.js`) to provide inline username availability verification mirroring email OTP UX (`Verificar` -> `✓ Disponible` + `Cambiar`), automatically gating `Button::requiresVerification(true)` alongside email OTP before form submission.
+  - Added `HandlesUsernameVerification` trait composed into `Idei\Usim\Screen` (`onUsernameVerificationRequested`, `onUsernameVerificationReset`, `isUsernameInputVerified`, `consumeVerifiedUsername`, `releaseUsernameReservation`) and guarded `HandlesEmailVerification::collectVerifiableInputs()` against matching username-verifiable inputs.
+  - Added hexagonal persistence port `UsernameReservationRepositoryInterface` (`usim.repositories.username_reservations`, falling back to `users`) with full 3-driver parity (`EloquentUsernameReservationRepository` with DB `UNIQUE(username)` lock, `PhpFileUsernameReservationRepository` with `flock(LOCK_EX)`, and `InMemoryUsernameReservationRepository`), defensive migration `packages/idei/usim/database/migrations/users/0002_01_05_000004_create_usim_username_reservations_table.php`, and `UsernameAvailabilityService` (lock-first atomic reservation with configurable TTL via `usim.identity.username.reservation_ttl_minutes`, default `15` min) preventing concurrent registration race conditions.
+  - Added EN/ES translations under `packages/idei/usim/lang/{en,es}/component/input.php` (`username_verification.*`) and `auth.php` (`no_spaces`, `no_leading_underscore`).
+
+### Changed (v4.2.0)
+- **Strict Username Format Policy (`UsernameConfig`, `UsernameNormalizer`, `FakeDataHelper`, `Register` + stubs)**:
+  - Tightened default username rules to strictly lowercase, no spaces, no leading underscore (`_`), underscores only (`[a-z0-9_]`, pattern `/^[a-z0-9][a-z0-9_]*$/`), and minimum `8` characters (`min_length = 8`), while keeping system `root` permitted when `allowReserved: true`.
+  - Updated `Register` (`app/UI/Screens/Auth/Register.php`, `register.layout.yaml`, and package stubs) so `username` renders visibly with inline `verify: true` when enabled, enforces server-side reservation verification before creating the user, consumes the reservation on registration success, and releases it on dialog cancel/reset.
+
 ### Added (v4.1.0)
 - **Orthogonal `@username` Identity (`IdentityConfig`, `UsernameConfig`, `UsernameNormalizer`, `UserDirectoryEntry`)**:
   - Added declarative `config('usim.identity.username')` policy independent of Spatie Teams (`permission.teams`), supporting normalized unique handles (`@handle` -> `handle`), reserved system handle protection (`root`, `admin`, `system`, `main`, `lobby`, etc.), optional email-or-`@username` login (`LoginRequest`, `LoginService`, `Login`), registration & profile editing (`Register`, `Profile`, `UsersManager` + installer stubs), and privacy-safe directory search (`UserRepositoryInterface::searchDirectory()` returning only `id`, `name`, `username` — never exposing emails or `root`) across all 3 persistence drivers (`eloquent`, `file`, `memory`).

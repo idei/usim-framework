@@ -164,7 +164,7 @@ class Register extends Screen
         $this->username->error(null);
 
         $name = is_string($params['name'] ?? null) ? trim($params['name']) : '';
-        $rawUsername = is_string($params['username'] ?? null) ? trim($params['username']) : null;
+        $rawUsername = is_string($params['username'] ?? null) ? $params['username'] : null;
         $email = is_string($params['email'] ?? null) ? mb_strtolower(trim($params['email'])) : '';
         $password = is_string($params['password'] ?? null) ? $params['password'] : '';
         $passwordConfirmation = is_string($params['password_confirmation'] ?? null) ? $params['password_confirmation'] : '';
@@ -174,19 +174,29 @@ class Register extends Screen
         if ($usernameConfig->enabled) {
             $usernameError = UsernameNormalizer::validate($rawUsername, $usernameConfig);
             if ($usernameError !== null) {
-                $this->username->error($usernameError);
+                $this->username->error($usernameError)->verificationError($usernameError);
                 $this->toast($usernameError, type: 'error');
 
                 return;
             }
 
             $normalizedUsername = UsernameNormalizer::normalize($rawUsername);
-            if ($normalizedUsername !== null && $this->userRepository->usernameExists($normalizedUsername)) {
-                $takenMessage = $this->translateKeyOrFallback('screens.auth.register.username.taken', 'This username is already taken.');
-                $this->username->error($takenMessage);
-                $this->toast($takenMessage, type: 'error');
+            if ($normalizedUsername !== null) {
+                if (! $this->isUsernameInputVerified($this->username, $normalizedUsername)) {
+                    $notVerifiedMsg = t('usim.component.input.username_verification.errors.not_verified');
+                    $this->username->error($notVerifiedMsg)->verificationError($notVerifiedMsg);
+                    $this->toast($notVerifiedMsg, type: 'error');
 
-                return;
+                    return;
+                }
+
+                if ($this->userRepository->usernameExists($normalizedUsername)) {
+                    $takenMessage = $this->translateKeyOrFallback('screens.auth.register.username.taken', 'This username is already taken.');
+                    $this->username->error($takenMessage)->verificationError($takenMessage);
+                    $this->toast($takenMessage, type: 'error');
+
+                    return;
+                }
             }
         }
 
@@ -230,6 +240,9 @@ class Register extends Screen
         }
 
         $this->consumeVerifiedEmail($this->email, $email);
+        if ($normalizedUsername !== null) {
+            $this->consumeVerifiedUsername($this->username, $normalizedUsername);
+        }
 
         $user = $result->user;
         if ($invitation instanceof UserInvitationRecord) {
@@ -273,6 +286,10 @@ class Register extends Screen
 
     public function onCloseRegisterDialog(): void
     {
+        if (isset($this->username) && $this->username->isUsernameVerifyEnabled()) {
+            $this->releaseUsernameReservation($this->username);
+        }
+
         if ($this->isOpenedAsModal()) {
             $this->closeModal();
 
@@ -288,8 +305,11 @@ class Register extends Screen
         $this->username
             ->visible($usernameConfig->enabled)
             ->required($usernameConfig->enabled && $usernameConfig->required)
+            ->verifyUsername($usernameConfig->enabled)
+            ->minlength($usernameConfig->minLength)
+            ->maxlength($usernameConfig->maxLength)
             ->label($this->translateKeyOrFallback('screens.auth.register.username.label', 'Username'))
-            ->placeholder($this->translateKeyOrFallback('screens.auth.register.username.placeholder', 'e.g. jdoe'));
+            ->placeholder($this->translateKeyOrFallback('screens.auth.register.username.placeholder', 'e.g. john_smith'));
     }
 
     private function translateKeyOrFallback(string $key, string $fallback): string

@@ -93,7 +93,7 @@ grid:
         label: .username.label
         placeholder: .username.placeholder
         type: text
-        visible: false
+        verify: true
         autocomplete: username
         width: full
 

@@ -9,6 +9,7 @@ use Idei\Usim\Concerns\HandlesEmailVerification;
 use Idei\Usim\Concerns\HandlesModals;
 use Idei\Usim\Concerns\HandlesNavigation;
 use Idei\Usim\Concerns\HandlesScreenProperties;
+use Idei\Usim\Concerns\HandlesUsernameVerification;
 use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
 use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Events\UsimEvent;
@@ -63,6 +64,7 @@ abstract class Screen
     use HandlesEmailVerification;
     use HandlesModals;
     use HandlesNavigation;
+    use HandlesUsernameVerification;
     use HandlesScreenProperties;
 
     public function __construct()

@@ -113,7 +113,10 @@ php artisan usim:sync
 
 Cuando `identity.username.enabled = true`:
 
-- **Registro (`Register`)**: solicita `@username`, lo normaliza a minúsculas sin `@` (`@Maria.Lopez` → `maria.lopez`), valida longitud/patrón y rechaza nombres reservados del sistema (`root`, `admin`, `system`, `lobby`, `main`, etc., salvo para el propio usuario `root`).
+- **Registro (`Register`) con verificación inline y reserva atómica**:
+  - Solicita `@username` con las reglas estrictas: **siempre en minúsculas**, **sin espacios**, **solo letras, números y guión bajo (`_`)**, **sin caracteres especiales**, **no puede comenzar con `_`** y **mínimo 8 caracteres** (rechaza también handles reservados del sistema como `root`, `admin`, `system`, `lobby`, `main`).
+  - Al igual que el email OTP, incluye botón **Verificar** (`verify: true`): valida el formato, comprueba que no exista en `users` y **reserva atómicamente el nombre en `usim_username_reservations`** (`UNIQUE(username)` con TTL configurable de 15 min) para impedir que dos usuarios simultáneos tomen el mismo nombre.
+  - El botón **Registrarse** (`requires_verification: true`) solo se habilita cuando **tanto el nombre de usuario como el email** están verificados. Si el usuario pulsa **Cambiar** o cancela el registro, la reserva se libera de inmediato; al completar el alta, se consume y persiste en `users`.
 - **Inicio de sesión (`Login`)**: si `allow_login = true`, el campo principal acepta **tanto correo electrónico como `@username`**.
 - **Perfil (`Profile`) y Administración (`UsersManager`)**: permite actualizar el `@username` validando unicidad.
 - **Privacidad en invitaciones**: al buscar usuarios para invitar a una unidad (`UserRepositoryInterface::searchDirectory()`), el sistema expone únicamente `id`, `name` y `@username` — **nunca filtra correos electrónicos** ni lista al usuario `root`.

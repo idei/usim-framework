@@ -33,7 +33,7 @@ php artisan usim:sync
 Never read raw nested arrays from `config('usim.identity')` or `config('usim.units')` manually inside services/screens. Always use the typed value objects in `Idei\Usim\Support\Config\*` via live Octane-safe readers on `UsimConfig`:
 
 - `UsimConfig::identity(): IdentityConfig`
-  - `IdentityConfig::$username` (`UsernameConfig`): `enabled`, `required`, `allowLogin`, `minLength`, `maxLength`, `pattern`.
+  - `IdentityConfig::$username` (`UsernameConfig`): `enabled`, `required`, `allowLogin`, `minLength` (default `8`), `maxLength` (default `30`), `pattern` (default `/^[a-z0-9][a-z0-9_]*$/` — lowercase, no spaces, no leading `_`, underscores only), `reservationTtlMinutes` (default `15`).
 - `UsimConfig::unitsPolicy(): UnitsPolicyConfig`
   - `predefined: bool`
   - `registrationMode: RegistrationMode` (`LOBBY = 'lobby'`, `DIRECT = 'direct'`)
@@ -73,8 +73,13 @@ All 10 USIM repository ports support `eloquent`, `file`, `memory`, and custom `c
    - `create()`, `find()`, `findActivePending()`, `listPendingForUser()`, `listPendingForUnit()`, `updateStatus()`, `deleteForUnit()`.
    - Backed by `EloquentUnitInvitationRepository` (`UsimUnitInvitation` / `usim_unit_invitations`), `PhpFileUnitInvitationRepository` (`usim_unit_invitations.json`), and `InMemoryUnitInvitationRepository`.
 
+5. **`UsernameReservationRepositoryInterface`** (`usim.repositories.username_reservations`, falling back to `users`) & **`UsernameAvailabilityServiceInterface`**:
+   - Atomic temporary reservation preventing concurrent registration race conditions across all 3 drivers: `EloquentUsernameReservationRepository` (DB `UNIQUE(username)` on `usim_username_reservations`), `PhpFileUsernameReservationRepository` (`flock(LOCK_EX)` on `usim_username_reservations.json`), and `InMemoryUsernameReservationRepository`.
+   - `HandlesUsernameVerification` trait (composed into `Screen`) handles `username_verification_requested` and `username_verification_reset` for `Input::verifyUsername()` / YAML `verify: true` on non-email inputs, gated alongside email OTP by `UsimButtonComponent` (`requires_verification: true`) and server-side `isUsernameInputVerified()` + `consumeVerifiedUsername()`.
+
 Defensive package migrations (auto-loaded via `PackageMigrationPathResolver` when the corresponding domain uses `'eloquent'`):
 - `packages/idei/usim/database/migrations/users/0002_01_05_000003_add_username_to_users_table.php`
+- `packages/idei/usim/database/migrations/users/0002_01_05_000004_create_usim_username_reservations_table.php`
 - `packages/idei/usim/database/migrations/units/0002_01_03_000002_add_metadata_columns_to_usim_units_table.php` (`is_predefined` defaults to `true`)
 - `packages/idei/usim/database/migrations/units/0002_01_03_000003_create_usim_unit_invitations_table.php`
 

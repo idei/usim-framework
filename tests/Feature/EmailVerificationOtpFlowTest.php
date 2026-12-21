@@ -126,9 +126,13 @@ it('completes full admin invitation onboarding from UsersManager through Registe
         'code' => (string) $capturedCode,
     ])->assertOk();
 
+    $invitedUsername = 'invited_ed_'.substr(uniqid(), -6);
+    $regUi->action('username', 'username_verification_requested', ['username' => $invitedUsername])->assertOk();
+    $regUi->component('username')->expect('verification_state')->toBe('verified');
+
     $submitRes = $regUi->click('btn_submit_register', [
         'name' => 'Invited Editor',
-        'username' => 'invited_ed_' . substr(uniqid(), -6),
+        'username' => $invitedUsername,
         'email' => $newEmail,
         'password' => 'secret1234',
         'password_confirmation' => 'secret1234',

@@ -25,4 +25,22 @@ return [
             'send_failed' => 'Could not send the verification code. Please try again.',
         ],
     ],
+    'username_verification' => [
+        'verify_button' => 'Verify',
+        'checking' => 'Checking...',
+        'change_button' => 'Change',
+        'verified_badge' => 'Available',
+        'pending_hint' => 'Lowercase letters, numbers, and underscore (_) only, no spaces or leading underscore (min :min chars). Verify availability to continue.',
+        'verified_success' => 'Username @:username is available and reserved for your registration.',
+        'errors' => [
+            'required' => 'Please enter a username.',
+            'no_spaces' => 'The username cannot contain spaces.',
+            'no_leading_underscore' => 'The username cannot start with an underscore (_).',
+            'min_length' => 'The username must be at least :min characters.',
+            'invalid_format' => 'Only lowercase letters, numbers, and underscores (_) are allowed, with no spaces or special characters.',
+            'taken' => 'This username is already taken. Please choose another one.',
+            'reserved_by_other' => 'This username is currently being registered by another user. Please choose another one.',
+            'not_verified' => 'You must verify username availability before continuing.',
+        ],
+    ],
 ];

@@ -13,20 +13,42 @@ class UsimInputComponent extends UIComponent {
         return (this.config.input_type || 'text') === 'email' && Boolean(this.config.verify);
     }
 
+    isUsernameVerificationEnabled() {
+        if (!Boolean(this.config.verify)) {
+            return false;
+        }
+        const mode = this.config.verification_mode || null;
+        if (mode === 'username') {
+            return true;
+        }
+        return mode === null && (this.config.input_type || 'text') !== 'email';
+    }
+
+    isVerificationEnabled() {
+        return this.isEmailVerificationEnabled() || this.isUsernameVerificationEnabled();
+    }
+
     getVerificationLabels() {
         const labels = this.config.verification_labels || {};
         const length = Number(this.config.verification_code_length || 6);
+        const minLen = Number(this.config.minlength || 8);
         return {
             verify_button: labels.verify_button || 'Verificar',
             resend_button: labels.resend_button || 'Reenviar',
             resend_countdown: labels.resend_countdown || 'Reenviar (:seconds s)',
-            sending: labels.sending || 'Enviando...',
+            sending: labels.sending || (this.isUsernameVerificationEnabled() ? 'Verificando...' : 'Enviando...'),
             confirm_button: labels.confirm_button || 'Confirmar',
             confirming: labels.confirming || 'Validando...',
             change_button: labels.change_button || 'Cambiar',
-            verified_badge: labels.verified_badge || 'Verificado',
+            verified_badge: labels.verified_badge || (this.isUsernameVerificationEnabled() ? 'Disponible' : 'Verificado'),
             code_placeholder: labels.code_placeholder || `Código de ${length} dígitos`,
-            pending_hint: labels.pending_hint || 'Verificá tu email para poder enviar el formulario.',
+            pending_hint: labels.pending_hint || (this.isUsernameVerificationEnabled()
+                ? `Solo minúsculas, números y guión bajo (_), sin espacios ni guión bajo inicial (mínimo ${minLen} caracteres).`
+                : 'Verificá tu email para poder enviar el formulario.'),
+            no_spaces_error: labels.no_spaces_error || 'El nombre de usuario no puede contener espacios.',
+            no_leading_underscore_error: labels.no_leading_underscore_error || 'El nombre de usuario no puede comenzar con guión bajo (_).',
+            min_length_error: labels.min_length_error || `El nombre de usuario debe tener al menos ${minLen} caracteres.`,
+            invalid_format_error: labels.invalid_format_error || 'Solo se permiten letras minúsculas, números y guión bajo (_), sin espacios ni caracteres especiales.',
         };
     }
 
@@ -104,7 +126,7 @@ class UsimInputComponent extends UIComponent {
             inputWrapper.appendChild(errorIcon);
         }
 
-        if (this.isEmailVerificationEnabled()) {
+        if (this.isVerificationEnabled()) {
             const verifyRow = document.createElement('div');
             verifyRow.className = 'ui-input-verify-row';
             verifyRow.appendChild(inputWrapper);
@@ -127,7 +149,7 @@ class UsimInputComponent extends UIComponent {
         this.element = group;
         const rendered = this.applyCommonAttributes(group);
 
-        if (this.isEmailVerificationEnabled()) {
+        if (this.isVerificationEnabled()) {
             this.renderVerificationUI();
         }
 
@@ -201,9 +223,11 @@ class UsimInputComponent extends UIComponent {
             }
         }
 
-        if (this.isEmailVerificationEnabled() && (
+        if (this.isVerificationEnabled() && (
             newConfig.verification_state !== undefined
             || newConfig.verified_email !== undefined
+            || newConfig.verified_username !== undefined
+            || newConfig.verification_mode !== undefined
             || newConfig.resend_available_at !== undefined
             || newConfig.verification_error !== undefined
             || newConfig.verification_labels !== undefined
@@ -216,7 +240,25 @@ class UsimInputComponent extends UIComponent {
 
     attachVerificationInputListeners(input) {
         input.addEventListener('input', () => {
-            if (!this.isEmailVerificationEnabled()) {
+            if (!this.isVerificationEnabled()) {
+                return;
+            }
+
+            if (this.isUsernameVerificationEnabled()) {
+                // Always enforce lowercase as the user types while preserving cursor position
+                const lower = (input.value || '').toLowerCase();
+                if (input.value !== lower) {
+                    const start = input.selectionStart;
+                    const end = input.selectionEnd;
+                    input.value = lower;
+                    if (start !== null && end !== null) {
+                        input.setSelectionRange(start, end);
+                    }
+                }
+                const liveError = this.getUsernameFormatError(input.value);
+                this.config.verification_error = input.value.length > 0 ? liveError : null;
+                this.renderVerificationFeedbackOnly();
+                this.syncVerifyButtonDisabled();
                 return;
             }
 
@@ -262,14 +304,56 @@ class UsimInputComponent extends UIComponent {
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
     }
 
+    getUsernameFormatError(rawValue) {
+        const value = String(rawValue || '');
+        const labels = this.getVerificationLabels();
+        const minLen = Number(this.config.minlength || 8);
+        const maxLen = Number(this.config.maxlength || 30);
+
+        if (value === '') {
+            return labels.min_length_error;
+        }
+        if (/\s/.test(value)) {
+            return labels.no_spaces_error;
+        }
+        if (value.startsWith('_')) {
+            return labels.no_leading_underscore_error;
+        }
+        if (!/^[a-z0-9_]+$/.test(value)) {
+            return labels.invalid_format_error;
+        }
+        if (value.length < minLen || value.length > maxLen) {
+            return labels.min_length_error;
+        }
+        return null;
+    }
+
+    isUsernameFormatValid(rawValue) {
+        return this.getUsernameFormatError(rawValue) === null;
+    }
+
+    renderVerificationFeedbackOnly() {
+        if (!this.element) return;
+        const verifyPanel = this.element.querySelector('.ui-input-verify-panel');
+        if (!verifyPanel) return;
+        verifyPanel.innerHTML = '';
+        this.renderVerificationFeedback(verifyPanel, this.getVerificationLabels());
+    }
+
     syncVerifyButtonDisabled() {
         if (!this.element) return;
         const verifyBtn = this.element.querySelector('.ui-input-verify-btn');
-        const emailInput = this.element.querySelector('input:not([data-usim-internal="true"])');
-        if (!verifyBtn || !emailInput) return;
+        const mainInput = this.element.querySelector('input:not([data-usim-internal="true"])');
+        if (!verifyBtn || !mainInput) return;
+
+        if (this.isUsernameVerificationEnabled()) {
+            const validUsername = this.isUsernameFormatValid(mainInput.value);
+            verifyBtn.disabled = this._verifyBusy || !validUsername || Boolean(this.config.disabled);
+            return;
+        }
 
         const remaining = this.getRemainingCooldownSeconds();
-        const validEmail = this.isEmailFormatValid(emailInput.value);
+        const validEmail = this.isEmailFormatValid(mainInput.value);
         verifyBtn.disabled = this._verifyBusy || remaining > 0 || !validEmail || Boolean(this.config.disabled);
     }
 
@@ -306,7 +390,7 @@ class UsimInputComponent extends UIComponent {
             this.renderVerifiedControls(controlsSlot, labels);
         } else {
             this.renderUnverifiedControls(controlsSlot, state, labels);
-            if (state === 'code_sent') {
+            if (!this.isUsernameVerificationEnabled() && state === 'code_sent') {
                 this.renderCodeInputRow(verifyPanel, labels);
             }
             this.renderVerificationFeedback(verifyPanel, labels);
@@ -444,12 +528,39 @@ class UsimInputComponent extends UIComponent {
 
     async handleVerificationRequest() {
         if (this._verifyBusy || !this.element) return;
-        const emailInput = this.element.querySelector('input:not([data-usim-internal="true"])');
-        if (!emailInput) return;
+        const mainInput = this.element.querySelector('input:not([data-usim-internal="true"])');
+        if (!mainInput) return;
 
-        const email = (emailInput.value || '').trim();
+        if (this.isUsernameVerificationEnabled()) {
+            const rawUsername = String(mainInput.value || '').toLowerCase();
+            mainInput.value = rawUsername;
+            const formatError = this.getUsernameFormatError(rawUsername);
+            if (formatError !== null) {
+                this.config.verification_error = formatError;
+                this.renderVerificationFeedbackOnly();
+                mainInput.focus();
+                return;
+            }
+
+            this._verifyBusy = true;
+            this.syncVerifyButtonDisabled();
+
+            try {
+                await this.triggerVerificationAction('username_verification_requested', {
+                    username: rawUsername,
+                    value: rawUsername,
+                    input_name: this.config.name || '',
+                });
+            } finally {
+                this._verifyBusy = false;
+                this.renderVerificationUI();
+            }
+            return;
+        }
+
+        const email = (mainInput.value || '').trim();
         if (!this.isEmailFormatValid(email)) {
-            emailInput.focus();
+            mainInput.focus();
             return;
         }
 
@@ -501,16 +612,20 @@ class UsimInputComponent extends UIComponent {
     async handleVerificationReset() {
         if (this._verifyBusy || !this.element) return;
 
+        const action = this.isUsernameVerificationEnabled()
+            ? 'username_verification_reset'
+            : 'email_verification_reset';
+
         this._verifyBusy = true;
         try {
-            await this.triggerVerificationAction('email_verification_reset', {
+            await this.triggerVerificationAction(action, {
                 input_name: this.config.name || '',
             });
         } finally {
             this._verifyBusy = false;
-            const emailInput = this.element?.querySelector('input:not([data-usim-internal="true"])');
-            if (emailInput) {
-                emailInput.focus();
+            const mainInput = this.element?.querySelector('input:not([data-usim-internal="true"])');
+            if (mainInput) {
+                mainInput.focus();
             }
         }
     }

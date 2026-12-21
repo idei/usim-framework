@@ -2,21 +2,39 @@
 
 declare(strict_types=1);
 
+use Idei\Usim\Contracts\Repositories\UsernameReservationRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\DTOs\Persistence\UserDirectoryEntry;
 use Idei\Usim\DTOs\Persistence\UserInvitationRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Persistence\Eloquent\EloquentUsernameReservationRepository;
 use Idei\Usim\Persistence\Eloquent\EloquentUserRepository;
 use Idei\Usim\Persistence\File\PhpFilePermissionRepository;
 use Idei\Usim\Persistence\File\PhpFileRoleRepository;
+use Idei\Usim\Persistence\File\PhpFileUsernameReservationRepository;
 use Idei\Usim\Persistence\File\PhpFileUserRepository;
+use Idei\Usim\Persistence\Memory\InMemoryUsernameReservationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
 use Idei\Usim\Services\Auth\RegistrationOnboardingResolver;
+use Idei\Usim\Services\Auth\UsernameAvailabilityService;
 use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\Config\UsernameConfig;
 use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Role;
+
+function makeReservationDriver(string $driver, string $tempDir): UsernameReservationRepositoryInterface
+{
+    if ($driver === 'eloquent') {
+        return new EloquentUsernameReservationRepository;
+    }
+
+    if ($driver === 'file') {
+        return new PhpFileUsernameReservationRepository($tempDir);
+    }
+
+    return new InMemoryUsernameReservationRepository;
+}
 
 function makeUserDriver(string $driver, string $tempDir): UserRepositoryInterface
 {
@@ -34,25 +52,31 @@ function makeUserDriver(string $driver, string $tempDir): UserRepositoryInterfac
     return new InMemoryUserRepository;
 }
 
-it('normalizes and validates usernames according to UsernameConfig policy', function () {
+it('normalizes and validates usernames according to strict lowercase underscore >= 8 chars policy', function () {
     $config = new UsernameConfig(
         enabled: true,
         required: true,
         allowLogin: true,
-        minLength: 3,
-        maxLength: 20,
-        pattern: '/^[a-z0-9._-]+$/',
+        minLength: 8,
+        maxLength: 30,
+        pattern: '/^[a-z0-9][a-z0-9_]*$/',
     );
 
-    expect(UsernameNormalizer::normalize('  @Maria.Lopez  '))->toBe('maria.lopez')
+    expect(UsernameNormalizer::normalize('  @Maria_Lopez_01  '))->toBe('maria_lopez_01')
         ->and(UsernameNormalizer::normalize(''))->toBeNull()
         ->and(UsernameNormalizer::normalize(null))->toBeNull()
-        ->and(UsernameNormalizer::formatHandle('maria.lopez'))->toBe('@maria.lopez')
-        ->and(UsernameNormalizer::formatHandle('@maria.lopez'))->toBe('@maria.lopez')
-        ->and(UsernameNormalizer::validate('maria.lopez', $config))->toBeNull()
+        ->and(UsernameNormalizer::formatHandle('maria_lopez_01'))->toBe('@maria_lopez_01')
+        ->and(UsernameNormalizer::formatHandle('@maria_lopez_01'))->toBe('@maria_lopez_01')
+        ->and(UsernameNormalizer::validate('maria_lopez', $config))->toBeNull()
+        ->and(UsernameNormalizer::validate('juan_1234', $config))->toBeNull()
         ->and(UsernameNormalizer::validate('', $config))->not->toBeNull()
-        ->and(UsernameNormalizer::validate('ab', $config))->not->toBeNull()
-        ->and(UsernameNormalizer::validate('bad handle!', $config))->not->toBeNull()
+        ->and(UsernameNormalizer::validate('juan_12', $config))->not->toBeNull() // < 8 chars
+        ->and(UsernameNormalizer::validate('_maria_lopez', $config))->not->toBeNull() // starts with _
+        ->and(UsernameNormalizer::validate('maria lopez', $config))->not->toBeNull() // contains space
+        ->and(UsernameNormalizer::validate(' maria_lopez', $config))->not->toBeNull() // leading space
+        ->and(UsernameNormalizer::validate('maria.lopez', $config))->not->toBeNull() // dot not allowed
+        ->and(UsernameNormalizer::validate('maria-lopez', $config))->not->toBeNull() // hyphen not allowed
+        ->and(UsernameNormalizer::validate('maria$lopez', $config))->not->toBeNull() // special char not allowed
         ->and(UsernameNormalizer::validate('root', $config, allowReserved: false))->not->toBeNull()
         ->and(UsernameNormalizer::validate('root', $config, allowReserved: true))->toBeNull();
 
@@ -60,6 +84,55 @@ it('normalizes and validates usernames according to UsernameConfig policy', func
     expect(UsernameNormalizer::validate('', $optionalConfig))->toBeNull()
         ->and(UsernameNormalizer::validate(null, $optionalConfig))->toBeNull();
 });
+
+it('prevents concurrent race conditions with atomic username reservations across all 3 drivers', function (string $driver) {
+    $tempDir = sys_get_temp_dir().'/usim_username_res_test_'.uniqid();
+    File::ensureDirectoryExists($tempDir);
+
+    try {
+        config([
+            'usim.identity.username.enabled' => true,
+            'usim.identity.username.min_length' => 8,
+            'usim.identity.username.pattern' => '/^[a-z0-9][a-z0-9_]*$/',
+            'usim.identity.username.reservation_ttl_minutes' => 15,
+        ]);
+
+        $users = makeUserDriver($driver, $tempDir);
+        $reservations = makeReservationDriver($driver, $tempDir);
+        $service = new UsernameAvailabilityService($users, $reservations);
+
+        // 1. Owner A validates & reserves 'maria_garcia_01'
+        $resA = $service->checkAndReserve('Maria_Garcia_01', 'owner-a');
+        expect($resA['ok'])->toBeTrue()
+            ->and($resA['username'] ?? null)->toBe('maria_garcia_01')
+            ->and($service->isReservedByOwner('maria_garcia_01', 'owner-a'))->toBeTrue();
+
+        // 2. Concurrent Owner B trying the exact same username is BLOCKED immediately
+        $resB = $service->checkAndReserve('maria_garcia_01', 'owner-b');
+        expect($resB['ok'])->toBeFalse()
+            ->and($service->isReservedByOwner('maria_garcia_01', 'owner-b'))->toBeFalse();
+
+        // 3. Same Owner A re-verifying refreshes their own hold cleanly
+        expect($service->checkAndReserve('maria_garcia_01', 'owner-a')['ok'])->toBeTrue();
+
+        // 4. Owner A switches to a different username -> previous hold is automatically released!
+        expect($service->checkAndReserve('maria_garcia_02', 'owner-a')['ok'])->toBeTrue()
+            ->and($reservations->findActive('maria_garcia_01'))->toBeNull();
+
+        // 5. Now Owner B can reserve 'maria_garcia_01'
+        expect($service->checkAndReserve('maria_garcia_01', 'owner-b')['ok'])->toBeTrue();
+
+        // 6. Expired reservation is auto-cleaned and available to another user
+        $reservations->reserve('expired_user_01', 'owner-old', now()->subMinute());
+        expect($service->checkAndReserve('expired_user_01', 'owner-c')['ok'])->toBeTrue();
+
+        // 7. Consuming removes reservation upon registration
+        expect($service->consume('maria_garcia_01', 'owner-b'))->toBeTrue()
+            ->and($reservations->findActive('maria_garcia_01'))->toBeNull();
+    } finally {
+        File::deleteDirectory($tempDir);
+    }
+})->with(['eloquent', 'file', 'memory']);
 
 it('supports orthogonal username lookup, privacy-safe directory search, and chronological unit members across all 3 drivers', function (string $driver) {
     $tempDir = sys_get_temp_dir().'/usim_user_driver_test_'.uniqid();

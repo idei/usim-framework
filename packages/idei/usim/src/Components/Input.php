@@ -385,36 +385,87 @@ class Input extends UIComponent
     }
 
     /**
-     * Enable or disable inline OTP verification for email inputs.
+     * Enable or disable inline verification for email (OTP) or username (availability + atomic reservation) inputs.
      */
     public function verify(bool $verify = true): self
     {
         $this->setConfig('verify', $verify);
 
         if ($verify) {
-            $rawLength = config('usim.email_verification.code_length', 6);
-            $codeLength = max(4, min(10, is_numeric($rawLength) ? (int) $rawLength : 6));
-            $this->setConfig('verification_code_length', $codeLength);
-            $this->setConfig('verification_labels', [
-                'verify_button' => t('usim.component.input.verification.verify_button'),
-                'resend_button' => t('usim.component.input.verification.resend_button'),
-                'resend_countdown' => t('usim.component.input.verification.resend_countdown'),
-                'sending' => t('usim.component.input.verification.sending'),
-                'confirm_button' => t('usim.component.input.verification.confirm_button'),
-                'confirming' => t('usim.component.input.verification.confirming'),
-                'change_button' => t('usim.component.input.verification.change_button'),
-                'verified_badge' => t('usim.component.input.verification.verified_badge'),
-                'code_placeholder' => t('usim.component.input.verification.code_placeholder', ['length' => $codeLength]),
-                'pending_hint' => t('usim.component.input.verification.pending_hint'),
-            ]);
+            $isEmail = ($this->config['input_type'] ?? 'text') === 'email';
+            if ($isEmail) {
+                $rawLength = config('usim.email_verification.code_length', 6);
+                $codeLength = max(4, min(10, is_numeric($rawLength) ? (int) $rawLength : 6));
+                $this->setConfig('verification_mode', 'email_otp');
+                $this->setConfig('verification_code_length', $codeLength);
+                $this->setConfig('verification_labels', [
+                    'verify_button' => t('usim.component.input.verification.verify_button'),
+                    'resend_button' => t('usim.component.input.verification.resend_button'),
+                    'resend_countdown' => t('usim.component.input.verification.resend_countdown'),
+                    'sending' => t('usim.component.input.verification.sending'),
+                    'confirm_button' => t('usim.component.input.verification.confirm_button'),
+                    'confirming' => t('usim.component.input.verification.confirming'),
+                    'change_button' => t('usim.component.input.verification.change_button'),
+                    'verified_badge' => t('usim.component.input.verification.verified_badge'),
+                    'code_placeholder' => t('usim.component.input.verification.code_placeholder', ['length' => $codeLength]),
+                    'pending_hint' => t('usim.component.input.verification.pending_hint'),
+                ]);
+            } else {
+                $this->applyUsernameVerificationConfig();
+            }
         }
 
         return $this;
     }
 
+    /**
+     * Enable or disable inline username availability verification and temporary reservation.
+     */
+    public function verifyUsername(bool $verify = true): self
+    {
+        $this->setConfig('verify', $verify);
+
+        if ($verify) {
+            $this->applyUsernameVerificationConfig();
+        }
+
+        return $this;
+    }
+
+    private function applyUsernameVerificationConfig(): void
+    {
+        $minLength = \Idei\Usim\Support\UsimConfig::identity()->username->minLength;
+        $this->setConfig('verification_mode', 'username');
+        $this->setConfig('verification_labels', [
+            'verify_button' => t('usim.component.input.username_verification.verify_button'),
+            'sending' => t('usim.component.input.username_verification.checking'),
+            'change_button' => t('usim.component.input.username_verification.change_button'),
+            'verified_badge' => t('usim.component.input.username_verification.verified_badge'),
+            'pending_hint' => t('usim.component.input.username_verification.pending_hint', ['min' => $minLength]),
+            'no_spaces_error' => t('usim.component.input.username_verification.errors.no_spaces'),
+            'no_leading_underscore_error' => t('usim.component.input.username_verification.errors.no_leading_underscore'),
+            'min_length_error' => t('usim.component.input.username_verification.errors.min_length', ['min' => $minLength]),
+            'invalid_format_error' => t('usim.component.input.username_verification.errors.invalid_format'),
+        ]);
+    }
+
     public function isVerifyEnabled(): bool
     {
         return (bool) ($this->config['verify'] ?? false);
+    }
+
+    public function isUsernameVerifyEnabled(): bool
+    {
+        if (! $this->isVerifyEnabled()) {
+            return false;
+        }
+
+        $mode = $this->config['verification_mode'] ?? null;
+        if ($mode === 'username') {
+            return true;
+        }
+
+        return $mode === null && ($this->config['input_type'] ?? 'text') !== 'email';
     }
 
     public function getValue(): mixed
@@ -436,6 +487,13 @@ class Input extends UIComponent
         return is_string($verified) && $verified !== '' ? $verified : null;
     }
 
+    public function getVerifiedUsername(): ?string
+    {
+        $verified = $this->config['verified_username'] ?? null;
+
+        return is_string($verified) && $verified !== '' ? $verified : null;
+    }
+
     public function isVerifiedFor(string $email): bool
     {
         if (! $this->isVerifyEnabled()) {
@@ -448,6 +506,21 @@ class Input extends UIComponent
         }
 
         return mb_strtolower(trim($verifiedEmail)) === mb_strtolower(trim($email));
+    }
+
+    public function isUsernameVerifiedFor(string $username): bool
+    {
+        if (! $this->isUsernameVerifyEnabled()) {
+            return true;
+        }
+
+        $verifiedUsername = $this->getVerifiedUsername();
+        if ($verifiedUsername === null || $this->getVerificationState() !== 'verified') {
+            return false;
+        }
+
+        return \Idei\Usim\Services\Auth\UsernameNormalizer::normalize($verifiedUsername)
+            === \Idei\Usim\Services\Auth\UsernameNormalizer::normalize($username);
     }
 
     public function markVerificationCodeSent(string $email, int $resendAvailableAt): self
@@ -477,6 +550,19 @@ class Input extends UIComponent
             ->setConfig('verification_error', null);
     }
 
+    public function markUsernameVerified(string $username): self
+    {
+        $normalized = \Idei\Usim\Services\Auth\UsernameNormalizer::normalize($username) ?? mb_strtolower(trim($username));
+
+        return $this
+            ->value($normalized)
+            ->readonly(true)
+            ->error(null)
+            ->setConfig('verification_state', 'verified')
+            ->setConfig('verified_username', $normalized)
+            ->setConfig('verification_error', null);
+    }
+
     public function resetVerification(): self
     {
         return $this
@@ -484,6 +570,7 @@ class Input extends UIComponent
             ->error(null)
             ->setConfig('verification_state', 'idle')
             ->setConfig('verified_email', null)
+            ->setConfig('verified_username', null)
             ->setConfig('resend_available_at', null)
             ->setConfig('verification_error', null);
     }

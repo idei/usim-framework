@@ -142,9 +142,13 @@ it('registers user successfully with verified email, establishes session and red
         'code' => (string) $capturedCode,
     ])->assertOk();
 
+    $username = 'new_user_'.substr(uniqid(), -6);
+    $ui->action('username', 'username_verification_requested', ['username' => $username])->assertOk();
+    $ui->component('username')->expect('verification_state')->toBe('verified');
+
     $response = $ui->click('btn_submit_register', [
         'name' => 'New User',
-        'username' => 'new_usr_' . substr(uniqid(), -6),
+        'username' => $username,
         'email' => $email,
         'password' => 'password123',
         'password_confirmation' => 'password123',

@@ -8,7 +8,7 @@ use Idei\Usim\Support\Config\UsernameConfig;
 use Idei\Usim\Support\UsimConfig;
 
 /**
- * Pure domain normalizer and validator for `@username` handles.
+ * Pure domain normalizer and validator for lowercase `@username` handles.
  */
 final class UsernameNormalizer
 {
@@ -56,11 +56,30 @@ final class UsernameNormalizer
             return null;
         }
 
+        if ($raw !== null && preg_match('/\s/u', $raw) === 1) {
+            return self::translateOrFallback(
+                'usim::auth.username.no_spaces',
+                'The username cannot contain spaces.',
+            );
+        }
+
         $normalized = self::normalize($raw);
         if ($normalized === null) {
             return $effective->required
                 ? self::translateOrFallback('usim::auth.username.required', 'The username field is required.')
                 : null;
+        }
+
+        // Reserved system root account is always permitted when allowReserved=true even if shorter than minLength.
+        if ($allowReserved && $normalized === 'root') {
+            return null;
+        }
+
+        if (str_starts_with($normalized, '_')) {
+            return self::translateOrFallback(
+                'usim::auth.username.no_leading_underscore',
+                'The username cannot start with an underscore (_).',
+            );
         }
 
         $length = mb_strlen($normalized);
@@ -75,7 +94,7 @@ final class UsernameNormalizer
         if (@preg_match($effective->pattern, $normalized) !== 1) {
             return self::translateOrFallback(
                 'usim::auth.username.invalid_format',
-                'The username may only contain lowercase letters, numbers, dots, underscores, and hyphens.',
+                'The username may only contain lowercase letters, numbers, and underscores (_), without special characters or spaces.',
             );
         }
 

@@ -91,10 +91,17 @@ class FakeDataHelper
             $role = $roles[0] ?? 'user';
         }
 
-        $baseHandle = self::sanitizeForEmail($firstName).'.'.self::sanitizeForEmail($lastName);
-        $username = trim($baseHandle, '.') !== ''
-            ? substr(trim($baseHandle, '.'), 0, 24).random_int(10, 99)
-            : 'user'.random_int(1000, 9999);
+        $firstSanitized = preg_replace('/[^a-z0-9]+/', '', self::sanitizeForEmail($firstName)) ?? '';
+        $lastSanitized = preg_replace('/[^a-z0-9]+/', '', self::sanitizeForEmail($lastName)) ?? '';
+        $baseHandle = trim($firstSanitized.'_'.$lastSanitized, '_');
+        if ($baseHandle === '' || str_starts_with($baseHandle, '_')) {
+            $baseHandle = 'user_member';
+        }
+        $suffix = (string) random_int(100, 999);
+        $username = substr($baseHandle, 0, 24).'_'.$suffix;
+        while (strlen($username) < 8) {
+            $username .= (string) random_int(0, 9);
+        }
 
         return [
             'name' => "$firstName $lastName",

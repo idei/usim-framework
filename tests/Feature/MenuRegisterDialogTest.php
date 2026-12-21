@@ -76,6 +76,11 @@ it('verifies email via OTP inside register modal and creates a verified user', f
         $ui->component('email')->expect('verification_state')->toBe('verified');
         $ui->component('email')->expect('readonly')->toBeTrue();
 
+        $username = "reg_modal_{$locale}_01";
+        $ui->action('username', 'username_verification_requested', ['username' => $username])->assertOk();
+        $ui->component('username')->expect('verification_state')->toBe('verified');
+        $ui->component('username')->expect('readonly')->toBeTrue();
+
         $submitButton = $ui->component('btn_submit_register')->data();
         $baseParameters = is_array($submitButton['parameters'] ?? null)
             ? $submitButton['parameters']
@@ -83,7 +88,7 @@ it('verifies email via OTP inside register modal and creates a verified user', f
 
         $submitResponse = $ui->click('btn_submit_register', array_merge($baseParameters, [
             'name' => 'Register Modal User',
-            'username' => "reg_modal_{$locale}",
+            'username' => $username,
             'email' => $email,
             'password' => 'password123',
             'password_confirmation' => 'password123',

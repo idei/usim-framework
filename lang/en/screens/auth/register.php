@@ -14,7 +14,7 @@ return [
     ],
     'username' => [
         'label' => 'Username',
-        'placeholder' => 'e.g. jdoe',
+        'placeholder' => 'e.g. john_smith',
         'taken' => 'This username is already taken.',
     ],
     'email' => [

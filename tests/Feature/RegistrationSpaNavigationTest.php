@@ -52,6 +52,11 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
         'code' => (string) $capturedCode,
     ])->assertOk();
 
+    // 4b. Verify username availability
+    $username = 'juan_spa_'.substr(uniqid(), -6);
+    $ui->action('username', 'username_verification_requested', ['username' => $username])->assertOk();
+    $ui->component('username')->expect('verification_state')->toBe('verified');
+
     // 5. Submit registration
     $submitButton = $ui->component('btn_submit_register')->data();
     $baseParameters = is_array($submitButton['parameters'] ?? null)
@@ -60,7 +65,7 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
 
     $submitResponse = $ui->click('btn_submit_register', array_merge($baseParameters, [
         'name' => 'Juan Diego Olivares',
-        'username' => 'juan_spa_' . substr(uniqid(), -6),
+        'username' => $username,
         'email' => $email,
         'password' => 'secret1234',
         'password_confirmation' => 'secret1234',

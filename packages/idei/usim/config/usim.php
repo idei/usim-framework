@@ -187,9 +187,10 @@ return [
             'enabled' => (bool) env('USIM_USERNAME_ENABLED', false),
             'required' => (bool) env('USIM_USERNAME_REQUIRED', true),
             'allow_login' => (bool) env('USIM_USERNAME_ALLOW_LOGIN', true),
-            'min_length' => 3,
+            'min_length' => 8,
             'max_length' => 30,
-            'pattern' => '/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
+            'pattern' => '/^[a-z0-9][a-z0-9_]*$/',
+            'reservation_ttl_minutes' => 15,
         ],
     ],
 

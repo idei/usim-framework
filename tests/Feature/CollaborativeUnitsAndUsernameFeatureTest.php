@@ -10,6 +10,7 @@ use App\UI\Screens\Auth\Register;
 use App\UI\Screens\Home;
 use Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Models\UsimUsernameReservation;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
@@ -44,8 +45,30 @@ it('registers users directly into general with member role and supports login by
     Mail::fake();
     $ui = uiScenario($this, Register::class, ['reset' => true]);
     $email = 'direct.user.'.uniqid().'@example.com';
-    $username = 'maria_'.substr(uniqid(), -5);
+    $username = 'maria_dir_'.substr(uniqid(), -5);
 
+    // Username input must be visible & verifiable on Register
+    $ui->component('username')->expect('verify')->toBeTrue();
+    $ui->component('username')->expect('verification_mode')->toBe('username');
+
+    // Invalid username formats are rejected without creating reservations
+    $badSpace = $ui->action('username', 'username_verification_requested', ['username' => 'maria directa']);
+    $badSpace->assertOk();
+    expect($badSpace->json('toast.type'))->toBe('error');
+
+    $badLead = $ui->action('username', 'username_verification_requested', ['username' => '_maria_directa']);
+    $badLead->assertOk();
+    expect($badLead->json('toast.type'))->toBe('error');
+
+    $badShort = $ui->action('username', 'username_verification_requested', ['username' => 'maria_1']);
+    $badShort->assertOk();
+    expect($badShort->json('toast.type'))->toBe('error');
+
+    $badSpecial = $ui->action('username', 'username_verification_requested', ['username' => 'maria.directa']);
+    $badSpecial->assertOk();
+    expect($badSpecial->json('toast.type'))->toBe('error');
+
+    // Verify email via OTP first
     $capturedCode = null;
     $ui->action('email', 'email_verification_requested', ['email' => $email])->assertOk();
     Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
@@ -59,9 +82,42 @@ it('registers users directly into general with member role and supports login by
         'code' => (string) $capturedCode,
     ])->assertOk();
 
+    // Attempting to submit BEFORE verifying username is rejected server-side
+    $blockedSubmit = $ui->click('btn_submit_register', [
+        'name' => 'Maria Directa',
+        'username' => $username,
+        'email' => $email,
+        'password' => 'SecretPass123!',
+        'password_confirmation' => 'SecretPass123!',
+        'accept_terms' => true,
+    ]);
+    $blockedSubmit->assertOk();
+    expect($blockedSubmit->json('toast.type'))->toBe('error');
+
+    // Verify username -> atomically reserved in usim_username_reservations
+    $verifyUserRes = $ui->action('username', 'username_verification_requested', ['username' => strtoupper($username)]);
+    $verifyUserRes->assertOk();
+    expect($verifyUserRes->json('toast.type'))->toBe('success');
+    $ui->component('username')->expect('verification_state')->toBe('verified');
+    $ui->component('username')->expect('readonly')->toBeTrue();
+    expect(UsimUsernameReservation::where('username', strtolower($username))->exists())->toBeTrue();
+
+    // Another concurrent client trying to reserve the exact same username is blocked
+    $otherClientService = app(\Idei\Usim\Contracts\UsernameAvailabilityServiceInterface::class);
+    expect($otherClientService->checkAndReserve($username, 'other-concurrent-client')['ok'])->toBeFalse();
+
+    // Clicking "Change" (reset) releases the reservation and allows re-verification
+    $ui->action('username', 'username_verification_reset', [])->assertOk();
+    $ui->component('username')->expect('verification_state')->toBe('idle');
+    expect(UsimUsernameReservation::where('username', strtolower($username))->exists())->toBeFalse();
+
+    // Re-verify username and submit registration
+    $ui->action('username', 'username_verification_requested', ['username' => $username])->assertOk();
+    $ui->component('username')->expect('verification_state')->toBe('verified');
+
     $registerRes = $ui->click('btn_submit_register', [
         'name' => 'Maria Directa',
-        'username' => "@{$username}",
+        'username' => $username,
         'email' => $email,
         'password' => 'SecretPass123!',
         'password_confirmation' => 'SecretPass123!',
@@ -70,6 +126,8 @@ it('registers users directly into general with member role and supports login by
 
     $registerRes->assertOk();
     expect($registerRes->json('toast.type'))->toBe('success');
+    // Reservation is consumed/removed once the user is persisted in `users`
+    expect(UsimUsernameReservation::where('username', strtolower($username))->exists())->toBeFalse();
 
     $user = User::where('email', $email)->firstOrFail();
     expect($user->username)->toBe(strtolower($username))
@@ -92,11 +150,11 @@ it('registers users directly into general with member role and supports login by
     $this->assertAuthenticatedAs($user);
 
     // Update username in Profile
-    $newUsername = 'maria_upd_'.substr(uniqid(), -4);
+    $newUsername = 'maria_upd_'.substr(uniqid(), -5);
     $profileUi = uiScenario($this, Profile::class, ['reset' => true]);
     $saveProfile = $profileUi->click('btn_save_profile', [
         'input_name' => 'Maria Actualizada',
-        'input_username' => "@{$newUsername}",
+        'input_username' => $newUsername,
     ]);
     $saveProfile->assertOk();
     expect($saveProfile->json('toast.type'))->toBe('success')

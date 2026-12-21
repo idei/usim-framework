@@ -25,4 +25,22 @@ return [
             'send_failed' => 'No se pudo enviar el código de verificación. Intenta nuevamente.',
         ],
     ],
+    'username_verification' => [
+        'verify_button' => 'Verificar',
+        'checking' => 'Verificando...',
+        'change_button' => 'Cambiar',
+        'verified_badge' => 'Disponible',
+        'pending_hint' => 'Solo minúsculas, números y guión bajo (_), sin espacios ni guión bajo inicial (mínimo :min caracteres). Verificá disponibilidad para continuar.',
+        'verified_success' => 'El nombre de usuario @:username está disponible y reservado para tu registro.',
+        'errors' => [
+            'required' => 'Ingresa un nombre de usuario.',
+            'no_spaces' => 'El nombre de usuario no puede contener espacios.',
+            'no_leading_underscore' => 'El nombre de usuario no puede comenzar con guión bajo (_).',
+            'min_length' => 'El nombre de usuario debe tener al menos :min caracteres.',
+            'invalid_format' => 'Solo se permiten letras minúsculas, números y guión bajo (_), sin espacios ni caracteres especiales.',
+            'taken' => 'Este nombre de usuario ya existe. Elige otro.',
+            'reserved_by_other' => 'Este nombre de usuario está siendo registrado por otro usuario en este momento. Elige otro.',
+            'not_verified' => 'Debes verificar la disponibilidad del nombre de usuario antes de continuar.',
+        ],
+    ],
 ];
