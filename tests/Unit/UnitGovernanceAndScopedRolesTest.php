@@ -86,6 +86,10 @@ function makeGovernanceStack(string $driver, string $tempDir): array
     ];
 }
 
+beforeEach(function () {
+    config(['usim.units.enabled' => true]);
+});
+
 it('preserves user-created units while pruning obsolete predefined units during sync across all 3 drivers', function (string $driver) {
     $tempDir = sys_get_temp_dir().'/usim_unit_sync_preserve_'.uniqid();
     $tempLang = sys_get_temp_dir().'/usim_unit_sync_lang_'.uniqid();

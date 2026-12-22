@@ -27,7 +27,7 @@ return [
         'name' => 'Developer',
     ],
     'user' => [
-        'description' => 'User with basic access to the system.',
+        'description' => 'Standard authenticated user with access to application features.',
         'name' => 'User',
     ],
     'guest' => [

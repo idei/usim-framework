@@ -165,6 +165,10 @@ function makeDeviceRepositoryDriver(string $driver): array
     ];
 }
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('satisfies UserRepositoryInterface identically across memory, file, and eloquent drivers', function (string $driver): void {
     $ctx = makeUserRepositoryDriver($driver);
     $repo = $ctx['repo'];
@@ -569,10 +573,11 @@ it('runs sync services, UsersManager, DevicesManager, pairing, and DeviceSecurit
         $usersScreen->onSaveDetail([
             'input_name' => 'File Updated Operator',
             'input_email' => 'operator.file@example.test',
-            'chk_roles' => ['member'],
+            'chk_roles' => ['admin'],
         ]);
-        expect(app(UserRepositoryInterface::class)->findByEmail('operator.file@example.test')?->name)
-            ->toBe('File Updated Operator');
+        $reloadedOperator = app(UserRepositoryInterface::class)->findByEmail('operator.file@example.test');
+        expect($reloadedOperator?->name)->toBe('File Created Operator')
+            ->and($reloadedOperator?->allRoleNames())->toContain('admin');
 
         $usersScreen->onConfirmDelete();
         expect(app(UserRepositoryInterface::class)->findByEmail('operator.file@example.test'))->toBeNull();

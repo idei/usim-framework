@@ -39,7 +39,7 @@ class RegisterService implements RegisterActionInterface
         string $email,
         string $password,
         string $passwordConfirmation,
-        array $roles = ['registered'],
+        array $roles = [],
         ?string $unit = null,
         ?string $profileImage = null,
         bool $emailVerified = true,

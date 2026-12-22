@@ -87,6 +87,7 @@ class Register extends Screen
     {
         $this->configureUsernameField();
         $this->configurePasswordField();
+        $this->configureInvitationField();
 
         $fakeData = config('app.env') === 'local';
         if ($fakeData) {
@@ -103,7 +104,7 @@ class Register extends Screen
         $this->btn_close_modal->visible($this->isOpenedAsModal());
 
         $queryCode = $this->query('invitation');
-        if (is_string($queryCode) && trim($queryCode) !== '') {
+        if (UsimConfig::invitationsEnabled() && is_string($queryCode) && trim($queryCode) !== '') {
             $this->state_invitation_open = true;
             $this->cnt_invitation_box->visible(true);
             $this->input_invitation_code->value(trim($queryCode));
@@ -117,6 +118,7 @@ class Register extends Screen
     {
         $this->configureUsernameField();
         $this->configurePasswordField();
+        $this->configureInvitationField();
 
         if (isset($this->lbl_register_result)) {
             $this->lbl_register_result->text('')->style('')->visible(false);
@@ -134,6 +136,10 @@ class Register extends Screen
 
     public function onToggleInvitation(): void
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return;
+        }
+
         $this->state_invitation_open = ! $this->state_invitation_open;
         $this->cnt_invitation_box->visible($this->state_invitation_open);
     }
@@ -143,6 +149,10 @@ class Register extends Screen
      */
     public function onApplyInvitation(array $params = []): void
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return;
+        }
+
         $code = is_string($params['input_invitation_code'] ?? null)
             ? trim($params['input_invitation_code'])
             : '';
@@ -368,6 +378,10 @@ class Register extends Screen
      */
     private function resolveSubmittedInvitation(array $params): UserInvitationRecord|null|false
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return null;
+        }
+
         $typedCode = is_string($params['input_invitation_code'] ?? null)
             ? trim($params['input_invitation_code'])
             : '';
@@ -402,6 +416,19 @@ class Register extends Screen
         }
 
         return $messages !== [] ? implode(' ', $messages) : $fallback;
+    }
+
+    private function configureInvitationField(): void
+    {
+        $enabled = UsimConfig::invitationsEnabled();
+        $this->btn_toggle_invitation->visible($enabled);
+
+        if (! $enabled) {
+            $this->state_invitation_open = false;
+            $this->state_invitation_code = '';
+            $this->cnt_invitation_box->visible(false);
+            $this->lbl_invitation_status->text('')->visible(false);
+        }
     }
 
     private function tryApplyInvitationCode(string $code, bool $silentToast): void

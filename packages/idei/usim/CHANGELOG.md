@@ -6,6 +6,34 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.4.0)
+- **Centralized Screen Feature Gating (`Screen::isFeatureEnabled()`, `HandlesAuthorization::checkAccess()`, `Screen::shouldShowInMenu()`)**:
+  - Added static `Screen::isFeatureEnabled(): bool` evaluated as step 0 inside `HandlesAuthorization::checkAccess()` (before `authorize()`, blocking direct URL, event, data, and navigation requests with `abort` code `404` even for `root`) and inside `Screen::shouldShowInMenu()` so disabled modules disappear automatically from all menus.
+- **Implicit Single-Unit Mode & Fixed Units Policy (`UnitsPolicyConfig`, `UsimServiceProvider`, `UnitsSyncService`, `RegistrationOnboardingResolver`, `RepositoryUnitContextResolver`, `HandlesPackageShellActions`)**:
+  - Formalized the framework invariant that at least one unit (`main`, `type: system`) always exists with `permission.teams = true` so apps never require DB schema migrations if they later enable multi-unit features.
+  - Added `units.enabled` (auto-set to `false` by `UsimServiceProvider` whenever a published `config/usim.php` omits the `'units'` key) and `units.allow_admin_management` (`UnitsPolicyConfig::allowsAdminManagement()`, `isSelfManagedEnabled()`) to support 4 declarative topologies: implicit single-unit (`main` only), fixed config-only units (`UnitsManager` blocked with `404`), institutional multi-unit with lobby, and self-managed collaborative RBAC units.
+  - Wired `UnitsSyncService`, `RegistrationOnboardingResolver`, `RepositoryUnitContextResolver`, `HandlesPackageShellActions`, `UnitsManager`, and `InteractsWithUnitsWorkspace` (`MyUnitsManager` + all unit dialogs/panels) to enforce single-unit mode and hide unit switchers/screens cleanly.
+- **Modular Feature Toggles for Devices/IoT, i18n Management & User Invitations (`UsimConfig`, `I18nConfig`, `DeviceSyncHandler`, `UserInvitationService`, `UsersManager`, `Register` + stub)**:
+  - Added `config('usim.devices_enabled')` (`UsimConfig::devicesEnabled()`, default `true` in package) gating `DevicesManager`, `AdminDevicePairingScreen`, `DevicePairingScreen`, `KioskScreen`, and `DeviceSyncHandler`.
+  - Added `config('usim.i18n.management_enabled')` (`UsimConfig::i18nManagementEnabled()`, default `true` in package) gating `LanguagesManager`, `TranslateManager`, and `EditTranslationDialog` while keeping runtime multi-language switching (`EN`/`ES`) intact.
+  - Added `config('usim.invitations.enabled')` (`UsimConfig::invitationsEnabled()`, default `true` in package) hiding `+ Invite` (`btn_new`/`btn_empty_create`) in `UsersManager`, hiding `"Have an invitation code?"` and ignoring `?invitation=` in `Register` (app + stub), and rejecting creation/lookup in `UserInvitationService`.
+
+### Changed (v4.4.0)
+- **Read-Only Personal Identity & Streamlined `UsersManager` (`UsersManager`, `users-manager.layout.yaml`, `lang/{en,es}/screens/admin/users_manager.php`)**:
+  - Made `Full name`, `Username` (adding missing EN/ES labels), `Email address`, and `Profile image` (replaced editable `Uploader` with read-only `Image`) strictly read-only in `UsersManager` and preserved existing personal identity attributes on save so admins manage roles without overwriting user-owned profile data.
+  - Automatically hid `Other unit memberships` (`txt_other_units`) when `units.enabled === false` and removed the `Send password reset email` checkbox from `UsersManager`.
+- **Laboratory Showcase Configuration (`config/usim.php`, `packages/idei/usim/config/usim.php`)**:
+  - Simplified the showcase lab app to implicit single-unit mode (omitted `'units'`), `devices_enabled => false`, `i18n.management_enabled => false` (keeping `EN`/`ES` selector), `invitations.enabled => false`, only `root` and `user` roles (`default_registering_role => 'user'`), and `root` with `username` + `'roles' => ['root']`.
+  - Added `'username' => env('ROOT_USERNAME', 'root')` and explicit feature flags (`units.enabled`, `units.allow_admin_management`, `devices_enabled`, `i18n.management_enabled`, `invitations.enabled`) to the package blueprint `packages/idei/usim/config/usim.php` (all defaulting to `true` for 100% backwards compatibility).
+
+### Fixed (v4.4.0)
+- **Non-Lobby Assignable Roles in `UsersManager` (`UserMasterDetailService::getRoleOptions()`)**:
+  - Excluded `default_registering_role` from assignable roles only when `UsimConfig::unitsPolicy()->usesLobby()` is `true`, fixing apps with only `root` and `user` (no lobby) where `User` was hidden and replaced by a hardcoded `['member', 'admin']` fallback.
+- **Published Config Ownership in `SeedAccessControl::loadUsimConfig()`**:
+  - Prevented `array_replace_recursive` from resurrecting deleted package blueprint entries (`roles`, `users`, `devices`, `units`, `i18n.languages`) when a consuming app defines its own collections in published `config/usim.php`.
+- **Trait Visibility in `InteractsWithUnitsWorkspace::authorize()`**:
+  - Replaced `static::requireAuth()` (protected static via `@mixin`) with `Auth::check()` to eliminate static-analyzer warnings in IDEs.
+
 ### Added (v4.3.0)
 - **Vendor-First `ChangeEmailDialog` & `ChangePasswordDialog` Modals + `Profile` Inline Username Verification (`Idei\Usim\Screens\Auth\{ChangeEmailDialog,ChangePasswordDialog}`, `Profile` + stubs)**:
   - Extracted Profile's email change (current password + OTP + security notice) and password change flows into dedicated vendor-first modal screens (`ChangeEmailDialog`, `ChangePasswordDialog` + `.layout.yaml`), eliminating competing primary buttons and nested verification conflicts while synchronizing `Profile`'s email field live via `UsimEvent('updated_profile')` and aligning `btn_toggle_change_email` (`size: medium`) with `input_email`.

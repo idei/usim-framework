@@ -279,7 +279,14 @@ trait HandlesPackageShellActions
     {
         $menu->clearItems();
 
-        $selfManagedEnabled = UsimConfig::unitsPolicy()->selfManaged->enabled;
+        $policy = UsimConfig::unitsPolicy();
+        if (! $policy->enabled) {
+            $menu->visible(false);
+
+            return;
+        }
+
+        $selfManagedEnabled = $policy->isSelfManagedEnabled();
         $pendingCount = Auth::check() && $selfManagedEnabled
             ? UnitSwitchCoordinator::countPendingInvitationsForAuthenticatedUser()
             : 0;

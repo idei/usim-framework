@@ -10,6 +10,10 @@ use Idei\Usim\Support\UIStateManager;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('adapts user list badges and subtitles in Simple Mode (only system units)', function () {
     UsimUnit::whereNotIn('slug', ['main', 'lobby'])->delete();
     $lobbyUnit = UsimUnit::firstOrCreate(['slug' => 'lobby'], ['type' => 'system']);

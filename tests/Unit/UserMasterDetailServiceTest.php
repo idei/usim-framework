@@ -55,6 +55,10 @@ function makeUserMasterDetailSut(?RegisterActionInterface $register = null, ?Uni
     ];
 }
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('lists sorted and searched users with expected badge styles across modes', function (): void {
     $sut = makeUserMasterDetailSut();
     $sut['units']->upsert(new UnitRecord(slug: 'main', type: 'system'));

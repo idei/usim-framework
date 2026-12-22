@@ -6,7 +6,9 @@ use Idei\Usim\Models\UsimUnit;
 use Tests\TestCase;
 
 it('seeds realistic users adhering to role and unit assignment policies', function () {
+    $this->useFullPackageUsimConfig();
     config([
+        'usim.units.enabled' => true,
         'usim.units.registration_mode' => 'lobby',
         'usim.units.predefined' => true,
     ]);

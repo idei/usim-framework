@@ -218,7 +218,7 @@ abstract class Screen
 
     public static function shouldShowInMenu(): bool
     {
-        return static::$showInMenu;
+        return static::$showInMenu && static::isFeatureEnabled();
     }
 
     public static function getMenuOrder(): ?int

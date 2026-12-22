@@ -78,7 +78,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
      */
     public function list(string $search = '', array $context = []): Collection
     {
-        $hasOperationalUnits = $this->units->hasOperationalUnits();
+        $hasOperationalUnits = UsimConfig::unitsPolicy()->enabled && $this->units->hasOperationalUnits();
         $items = [];
 
         foreach ($this->users->all(search: trim($search), sortBy: 'name', sortDirection: 'asc') as $user) {
@@ -241,11 +241,13 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
      */
     public function getRoleOptions(): array
     {
-        $defaultReg = $this->defaultRegisteringRole();
+        $excludedRegisteringRole = UsimConfig::unitsPolicy()->usesLobby()
+            ? $this->defaultRegisteringRole()
+            : null;
         $options = [];
 
         foreach ($this->roles->all('web') as $role) {
-            if ($role->isSystemRole($defaultReg)) {
+            if ($role->isSystemRole($excludedRegisteringRole)) {
                 continue;
             }
             $options[] = [
@@ -258,9 +260,17 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             return $options;
         }
 
+        if (UsimConfig::unitsPolicy()->usesLobby()) {
+            return [
+                ['value' => 'member', 'label' => t('role.member.name')],
+                ['value' => 'admin', 'label' => t('role.admin.name')],
+            ];
+        }
+
+        $fallbackRole = $this->defaultRegisteringRole();
+
         return [
-            ['value' => 'member', 'label' => t('role.member.name')],
-            ['value' => 'admin', 'label' => t('role.admin.name')],
+            ['value' => $fallbackRole, 'label' => t("role.{$fallbackRole}.name")],
         ];
     }
 
@@ -300,6 +310,10 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     public function resolveActiveUnit(): UsimUnit|UnitRecord|null
     {
+        if (! UsimConfig::unitsPolicy()->enabled) {
+            return $this->units->findBySlug('main');
+        }
+
         /** @var Authenticatable|null $user */
         $user = Auth::user();
         $resolved = $this->unitContextResolver->resolveUserUnit($user, UIStateManager::getActiveUnit());
@@ -309,7 +323,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     public function resolveActiveUnitLabel(): ?string
     {
-        if (! $this->units->hasOperationalUnits()) {
+        if (! UsimConfig::unitsPolicy()->enabled || ! $this->units->hasOperationalUnits()) {
             return null;
         }
 
@@ -365,7 +379,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     protected function toDetailDto(UserRecord $user): UserDetailDTO
     {
         $isInLobby = $user->isInLobby();
-        $hasOperationalUnits = $this->units->hasOperationalUnits();
+        $hasOperationalUnits = UsimConfig::unitsPolicy()->enabled && $this->units->hasOperationalUnits();
         $detailUnit = $this->resolveDetailUnit($hasOperationalUnits);
         $activeSlug = $detailUnit !== null ? (string) $detailUnit->slug : null;
 

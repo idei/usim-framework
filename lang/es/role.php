@@ -27,7 +27,7 @@ return [
         'name' => 'Programador',
     ],
     'user' => [
-        'description' => 'Usuario con acceso básico al sistema.',
+        'description' => 'Usuario autenticado estándar con acceso a las funciones de la aplicación.',
         'name' => 'Usuario',
     ],
     'guest' => [

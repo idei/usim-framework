@@ -6,6 +6,10 @@ use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('returns empty array when user has no units or roles', function () {
     $user = User::factory()->create();
     $resolver = app(RepositoryUnitContextResolver::class);

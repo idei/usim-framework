@@ -11,12 +11,18 @@ use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\DevicePairingManager;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
 
 class DevicePairingScreen extends Screen
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::devicesEnabled();
+    }
+
     public static Visibility $visibility = Visibility::PUBLIC;
 
     public static ?string $layout = null;

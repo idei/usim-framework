@@ -18,6 +18,7 @@ final class I18nConfig
         public private(set) bool $logAutokeySuggestions,
         public private(set) array $languages = [],
         public private(set) array $keyPrefixes = [],
+        public private(set) bool $managementEnabled = true,
     ) {}
 
     /**
@@ -35,6 +36,7 @@ final class I18nConfig
             logAutokeySuggestions: $reader->bool('log_autokey_suggestions', true),
             languages: ConfigReader::listEntries($reader->array('languages'), LanguageConfig::fromArray(...)),
             keyPrefixes: $reader->stringMap('i18n_key_prefixes'),
+            managementEnabled: $reader->bool('management_enabled', true),
         );
     }
 }

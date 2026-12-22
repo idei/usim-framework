@@ -9,12 +9,18 @@ use Idei\Usim\Contracts\ModalInterface;
 use Idei\Usim\Enums\JustifyContent;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
 
 class EditTranslationDialog extends Screen implements ModalInterface
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::i18nManagementEnabled();
+    }
+
     public static function open(?Screen $caller = null, mixed ...$params): void
     {
         static::openAsModal(params: $params, caller: $caller);

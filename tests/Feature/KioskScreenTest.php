@@ -10,6 +10,7 @@ use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     $prev = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
     if (function_exists('setPermissionsTeamId')) {
         setPermissionsTeamId(null);

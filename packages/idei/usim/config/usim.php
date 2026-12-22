@@ -213,6 +213,8 @@ return [
     | mode ('lobby' vs 'direct'), and collaborative self-managed unit rules.
     */
     'units' => [
+        'enabled' => (bool) env('USIM_UNITS_ENABLED', true),
+        'allow_admin_management' => (bool) env('USIM_UNITS_ALLOW_ADMIN_MANAGEMENT', true),
         'predefined' => (bool) env('USIM_UNITS_PREDEFINED', true),
         'registration_mode' => env('USIM_REGISTRATION_MODE', 'lobby'),
         'default_unit' => env('USIM_DEFAULT_UNIT', 'general'),
@@ -268,6 +270,7 @@ return [
         'root' => [
             'first_name' => env('ROOT_FIRST_NAME', 'Root'),
             'last_name' => env('ROOT_LAST_NAME', 'User'),
+            'username' => env('ROOT_USERNAME', 'root'),
             'email' => env('ROOT_EMAIL', 'root@example.com'),
             'password' => env('ROOT_PASSWORD', 'CHANGE_ME'),
             'unit_roles' => [
@@ -284,6 +287,7 @@ return [
     | Define dispositivos de hardware pre-aprobados.
     | Pueden ser exclusivos de una unidad o compartidos.
     */
+    'devices_enabled' => (bool) env('USIM_DEVICES_ENABLED', true),
     'devices' => [
         // Example pre-approved device (uncomment and run `php artisan usim:sync devices`):
         // 'kiosk-lobby' => [
@@ -444,6 +448,7 @@ return [
     |
     */
     'i18n' => [
+        'management_enabled' => (bool) env('USIM_I18N_MANAGEMENT_ENABLED', true),
         'default_locale' => env('USIM_DEFAULT_LOCALE', env('APP_LOCALE', 'en')),
         'fallback_locale' => env('USIM_FALLBACK_LOCALE', 'en'),
         'auto_key_max_length' => (int) env('USIM_I18N_AUTO_KEY_MAX_LENGTH', 30),
@@ -631,6 +636,7 @@ return [
      | Controls expiration of single-use invitation codes generated from UsersManager.
      */
     'invitations' => [
+        'enabled' => (bool) env('USIM_INVITATIONS_ENABLED', true),
         'expires_hours' => (int) env('USIM_INVITATION_EXPIRES_HOURS', 48),
     ],
 

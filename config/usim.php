@@ -11,16 +11,10 @@ use App\UI\Screens\Home;
 use App\UI\Screens\Registered;
 use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
-use Idei\Usim\Screens\Admin\DevicesManager;
-use Idei\Usim\Screens\Admin\LanguagesManager;
 use Idei\Usim\Screens\Admin\RolesManager;
-use Idei\Usim\Screens\Admin\TranslateManager;
-use Idei\Usim\Screens\Admin\UnitsManager;
 use Idei\Usim\Screens\Admin\UsersManager;
-use Idei\Usim\Screens\Device\KioskScreen;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
-use Idei\Usim\Screens\Units\MyUnitsManager;
 
 return [
 
@@ -199,62 +193,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Organizational Units (Units) & Onboarding Policy
+    | Organizational Units (Implicit Single-Unit Mode)
     |--------------------------------------------------------------------------
     |
-    | Production collaborative configuration:
-    | - Only `main` (system/root) and `general` (baseline operational unit)
-    | - Direct registration into `general` with `member` role (no lobby)
-    | - Self-managed units enabled (minimum 2 participants, invitation-based,
-    |   unit-scoped custom roles & permissions, automatic admin succession)
+    | Omitting the `units` section runs USIM in implicit single-unit mode:
+    | all users belong to the system `main` unit, unit selectors and unit
+    | management screens are disabled (HTTP 404), and self-registration
+    | assigns `default_registering_role` directly.
     */
-    'units' => [
-        'predefined' => (bool) env('USIM_UNITS_PREDEFINED', false),
-        'registration_mode' => env('USIM_REGISTRATION_MODE', 'direct'),
-        'default_unit' => env('USIM_DEFAULT_UNIT', 'general'),
-        'default_direct_role' => env('USIM_DEFAULT_DIRECT_ROLE', 'member'),
-        'self_managed' => [
-            'enabled' => (bool) env('USIM_SELF_MANAGED_UNITS_ENABLED', true),
-            'min_members' => (int) env('USIM_SELF_MANAGED_UNITS_MIN_MEMBERS', 2),
-            'creator_role' => 'admin',
-            'default_member_role' => 'member',
-            'membership_policy' => env('USIM_UNIT_MEMBERSHIP_POLICY', 'invitation'),
-            'invitation_expires_hours' => (int) env('USIM_UNIT_INVITATION_EXPIRES_HOURS', 168),
-            'allow_admin_delegation' => true,
-            'allow_custom_roles' => true,
-            'default_icon' => 'users',
-            'assignable_permissions' => [
-                'home.access',
-                'demo.*',
-            ],
-        ],
-        'structure' => [
-            'main' => [
-                'parent' => null,
-                'type' => 'system',
-                'default_translations' => [
-                    'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
-                    'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
-                ],
-            ],
-            'general' => [
-                'parent' => 'main',
-                'type' => 'department',
-                'icon' => 'globe',
-                'default_translations' => [
-                    'en' => ['display_name' => 'General', 'description' => 'General operational unit for all users.'],
-                    'es' => ['display_name' => 'General', 'description' => 'Unidad operativa general para todos los usuarios.'],
-                ],
-            ],
-        ],
-    ],
 
     /*
     |--------------------------------------------------------------------------
     | Default Users Configuration
     |--------------------------------------------------------------------------
     |
-    | Centralized role metadata used by scaffolded auth/install flows.
+    | Centralized default user definitions used by `usim:install` and `usim:sync`.
     |
     */
     'users' => [
@@ -264,32 +217,22 @@ return [
             'username' => env('ROOT_USERNAME', 'root'),
             'email' => env('ROOT_EMAIL', 'root@example.com'),
             'password' => env('ROOT_PASSWORD', 'CHANGE_ME'),
-            'unit_roles' => [
-                'main' => ['root'],
-            ],
+            'roles' => ['root'],
         ],
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Default Devices Configuration
+    | Hardware Devices / IoT Capability
     |--------------------------------------------------------------------------
     |
-    | Define dispositivos de hardware pre-aprobados.
-    | Pueden ser exclusivos de una unidad o compartidos.
+    | Set `devices_enabled` to false to disable DevicesManager, device pairing,
+    | and kiosk screens across menus and direct URLs (HTTP 404).
     */
+    'devices_enabled' => (bool) env('USIM_DEVICES_ENABLED', false),
     'devices' => [],
 
     'roles' => [
-        'registered' => [
-            'default_translations' => [
-                'en' => ['display_name' => 'Registered User', 'description' => 'User with basic access to the system.'],
-                'es' => ['display_name' => 'Usuario Registrado', 'description' => 'Usuario con acceso básico al sistema.'],
-            ],
-            'priority' => 5,
-            'home_screen' => Registered::class,
-            'permissions' => ['registered.access'],
-        ],
         'root' => [
             'default_translations' => [
                 'en' => ['display_name' => 'Root', 'description' => 'User with total and unconditional access to all features.'],
@@ -299,74 +242,21 @@ return [
             'home_screen' => UsersManager::class,
             'permissions' => [
                 'admin.users_manager.access',
-                'admin.devices_manager.access',
                 'admin.roles_manager.access',
-                'admin.units_manager.access',
-                'admin.languages_manager.access',
                 'manage.roles',
             ],
         ],
-        'admin' => [
+        'user' => [
             'default_translations' => [
-                'en' => ['display_name' => 'Administrator', 'description' => 'Manages the system and users.'],
-                'es' => ['display_name' => 'Administrador', 'description' => 'Gestiona el sistema y los usuarios.'],
+                'en' => ['display_name' => 'User', 'description' => 'Standard authenticated user with access to application features.'],
+                'es' => ['display_name' => 'Usuario', 'description' => 'Usuario autenticado estándar con acceso a las funciones de la aplicación.'],
             ],
             'priority' => 2,
-            'home_screen' => UsersManager::class,
-            'permissions' => [
-                'admin.users_manager.access',
-                'admin.devices_manager.access',
-                'admin.admin_device_pairing.access',
-                'admin.edit_user.access',
-                'device.edit_device.access',
-                'device.link.access',
-            ],
-        ],
-        'translator' => [
-            'default_translations' => [
-                'en' => ['display_name' => 'Translator', 'description' => 'User responsible for managing translations.'],
-                'es' => ['display_name' => 'Traductor', 'description' => 'Usuario responsable de gestionar las traducciones.'],
-            ],
-            'priority' => 3,
-            'home_screen' => TranslateManager::class,
-            'permissions' => [
-                'admin.translate_manager.access',
-                'admin.languages_manager.access',
-                'admin.edit_translation_dialog.access',
-            ],
-        ],
-        'member' => [
-            'default_translations' => [
-                'en' => ['display_name' => 'Member', 'description' => 'User with access to specific features.'],
-                'es' => ['display_name' => 'Miembro', 'description' => 'Usuario con acceso a funciones específicas.'],
-            ],
-            'priority' => 4,
             'home_screen' => Home::class,
             'permissions' => [
                 'home.access',
-                'units.my_units_manager.access',
+                'demo.chat_demo.access',
             ],
-        ],
-        'smart_tv' => [
-            'default_translations' => [
-                'en' => ['display_name' => 'Smart TV', 'description' => 'Kiosk mode display.'],
-                'es' => ['display_name' => 'Smart TV', 'description' => 'Pantalla en modo kiosco.'],
-            ],
-            'priority' => 10,
-            'home_screen' => KioskScreen::class,
-            'permissions' => ['device.kiosk_screen.access'],
-            'guard_name' => 'device',
-        ],
-        'sensor' => [
-            'default_translations' => [
-                'en' => ['display_name' => 'Hardware Sensor', 'description' => 'IoT data provider.'],
-                'es' => ['display_name' => 'Sensor de Hardware', 'description' => 'Proveedor de datos IoT.'],
-            ],
-            'priority' => 11,
-            // Los sensores puros (headless) no renderizan UI, pero requieren este campo por tu diseño de modelo.
-            'home_screen' => 'home',
-            'permissions' => [],
-            'guard_name' => 'device',
         ],
     ],
 
@@ -387,7 +277,7 @@ return [
     | Rol que se le asignará al usuario al registrarse.
     |
     */
-    'default_registering_role' => 'registered',
+    'default_registering_role' => 'user',
 
     /*
     |--------------------------------------------------------------------------
@@ -422,6 +312,7 @@ return [
     |
     */
     'i18n' => [
+        'management_enabled' => (bool) env('USIM_I18N_MANAGEMENT_ENABLED', false),
         'default_locale' => env('USIM_DEFAULT_LOCALE', env('APP_LOCALE', 'en')),
         'fallback_locale' => env('USIM_FALLBACK_LOCALE', 'en'),
         'auto_key_max_length' => (int) env('USIM_I18N_AUTO_KEY_MAX_LENGTH', 30),
@@ -492,12 +383,6 @@ return [
         ],
         'exclude_suffixes' => ['Dialog', 'Modal', 'Inspector', 'Stub'],
         'groups' => [
-            'Units' => [
-                'label' => 'screens.units.my_units_manager.menu_label',
-                'icon' => 'users',
-                'order' => 15,
-                'collapse_single' => true,
-            ],
             'Catalog' => [
                 'label' => 'screens.menu.groups.catalog',
                 'icon' => 'layout-grid',
@@ -509,11 +394,7 @@ return [
                 'order' => 80,
                 'items_order' => [
                     UsersManager::class,
-                    DevicesManager::class,
                     RolesManager::class,
-                    UnitsManager::class,
-                    LanguagesManager::class,
-                    TranslateManager::class,
                 ],
             ],
             'Demo' => [
@@ -526,10 +407,6 @@ return [
             Home::class => [
                 'order' => 0,
                 'icon' => 'home',
-            ],
-            MyUnitsManager::class => [
-                'order' => 15,
-                'icon' => 'users',
             ],
             About::class => [
                 'order' => 999,
@@ -620,6 +497,7 @@ return [
      | Controls expiration of single-use invitation codes generated from UsersManager.
      */
     'invitations' => [
+        'enabled' => (bool) env('USIM_INVITATIONS_ENABLED', false),
         'expires_hours' => (int) env('USIM_INVITATION_EXPIRES_HOURS', 48),
     ],
 

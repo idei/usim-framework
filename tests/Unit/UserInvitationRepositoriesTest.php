@@ -9,6 +9,10 @@ use Idei\Usim\Persistence\Memory\InMemoryUserInvitationRepository;
 use Idei\Usim\Services\Auth\UserInvitationService;
 use Illuminate\Support\Facades\File;
 
+beforeEach(function () {
+    config(['usim.invitations.enabled' => true]);
+});
+
 it('satisfies UserInvitationRepositoryInterface identically across eloquent, file, and memory drivers', function (string $driver): void {
     $tempDir = null;
 

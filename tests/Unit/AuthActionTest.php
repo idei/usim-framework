@@ -117,7 +117,7 @@ it('allows Register screen to be tested in memory with mocked RegisterActionInte
     $authSessionMock = Mockery::mock(AuthSessionService::class);
     $authSessionMock->shouldReceive('establishSession')
         ->once()
-        ->with($mockUser, 'general', 'mock-reg-token-456');
+        ->with($mockUser, 'main', 'mock-reg-token-456');
 
     app()->instance(RegisterActionInterface::class, $registerActionMock);
     app()->instance(AuthSessionService::class, $authSessionMock);

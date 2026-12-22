@@ -43,6 +43,7 @@ use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     app(RoleAndPermissionSyncService::class)->sync();
     AbstractLayout::setCurrent(null);
     UIStateManager::clearClientCurrentScreen();

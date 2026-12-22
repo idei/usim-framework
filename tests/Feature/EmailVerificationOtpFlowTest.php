@@ -84,6 +84,7 @@ it('enforces cooldown, invalid attempts, verification state, and reset on verifi
 
 it('completes full admin invitation onboarding from UsersManager through Register with OTP', function () {
     /** @var TestCase $this */
+    config(['usim.invitations.enabled' => true]);
     Mail::fake();
     Role::findOrCreate('editor', 'web');
     $ideiUnit = UsimUnit::firstOrCreate(['slug' => 'idei'], ['type' => 'institute']);

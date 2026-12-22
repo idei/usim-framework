@@ -9,6 +9,7 @@ use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
 
@@ -68,6 +69,10 @@ class RepositoryUnitContextResolver implements UnitContextResolverInterface
      */
     public function availableOperationalUnits(?Authenticatable $user = null): array
     {
+        if (! UsimConfig::unitsPolicy()->enabled) {
+            return [];
+        }
+
         $targetUser = $user ?? (Auth::check() ? Auth::user() : null);
         if ($targetUser === null) {
             return [];

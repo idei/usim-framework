@@ -5,8 +5,10 @@ use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     config([
         'permission.teams' => true,
+        'usim.units.enabled' => true,
         'usim.units.predefined' => true,
     ]);
     $originalLangPath = app()->langPath();

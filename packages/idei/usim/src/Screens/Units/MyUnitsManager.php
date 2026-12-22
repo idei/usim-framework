@@ -99,7 +99,7 @@ class MyUnitsManager extends Screen
 
     public static function shouldShowInMenu(): bool
     {
-        return Auth::check() && UsimConfig::unitsPolicy()->selfManaged->enabled;
+        return Auth::check() && static::isFeatureEnabled();
     }
 
     public static function getMenuLabel(): string

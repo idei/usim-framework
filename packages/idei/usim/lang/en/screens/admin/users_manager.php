@@ -65,6 +65,10 @@ return [
             'label' => 'Full name',
             'placeholder' => 'e.g. Jane Doe',
         ],
+        'username' => [
+            'label' => 'Username',
+            'placeholder' => '@username',
+        ],
         'email' => [
             'label' => 'Email address',
             'placeholder' => 'e.g. jane@example.com',

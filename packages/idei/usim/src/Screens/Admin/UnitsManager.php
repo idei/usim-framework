@@ -14,6 +14,7 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screens\MasterDetailScreen;
 use Idei\Usim\Services\Admin\UnitMasterDetailService;
+use Idei\Usim\Support\UsimConfig;
 
 /**
  * Built-in package Master-Detail Screen for ORM-agnostic organizational unit administration.
@@ -54,6 +55,11 @@ class UnitsManager extends MasterDetailScreen
     {
         $this->service = $service ?? app(UnitMasterDetailService::class);
         parent::__construct();
+    }
+
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::unitsPolicy()->allowsAdminManagement();
     }
 
     public static function getMenuLabel(): string

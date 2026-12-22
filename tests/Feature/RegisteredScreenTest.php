@@ -8,6 +8,10 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('loads registered screen with expected components and message for registered user', function () {
     $role = Role::findOrCreate('registered');
     $perm = Permission::findOrCreate('registered.access');

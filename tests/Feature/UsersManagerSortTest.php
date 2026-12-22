@@ -9,6 +9,7 @@ use Tests\TestCase;
 
 it('completes Master-Detail invitation generation, user update, reset, and delete workflow in UsersManager', function () {
     /** @var TestCase $this */
+    config(['usim.invitations.enabled' => true]);
     $this->loginAs('root');
     Role::findOrCreate('member', 'web');
 
@@ -46,23 +47,25 @@ it('completes Master-Detail invitation generation, user update, reset, and delet
     $ui->action('btn_revoke_invitation', 'revoke_invitation', ['code' => $code])->assertOk();
     expect(UsimUserInvitation::where('code', $code)->exists())->toBeFalse();
 
-    // 3. Select existing user & update
+    // 3. Select existing user & update roles (identity fields remain read-only)
+    Role::findOrCreate('editor', 'web');
     $ui->action('lst_items', 'item_selected', ['selected' => [$targetUser->id]])->assertOk();
     $ui->component('input_name')->expect('value')->toBe('Elena Morales');
+    $ui->component('input_name')->expect('readonly')->toBeTrue();
     $ui->component('input_email')->expect('readonly')->toBeTrue();
 
     $updateRes = $ui->action('btn_save', 'save_detail', [
-        'input_name' => 'Elena M. Actualizada',
-        'input_email' => 'elena.morales@example.com',
-        'chk_roles' => ['member'],
+        'chk_roles' => ['editor'],
     ]);
     $updateRes->assertOk();
-    expect($targetUser->fresh()->name)->toBe('Elena M. Actualizada');
+    expect($targetUser->fresh()->name)->toBe('Elena Morales');
+    setPermissionsTeamId($mainUnit->id);
+    expect($targetUser->fresh()->hasRole('editor'))->toBeTrue();
 
     // 4. Reset / cancel reloads persisted values
     $cancelRes = $ui->action('btn_cancel', 'cancel_detail', []);
     $cancelRes->assertOk();
-    $ui->component('input_name')->expect('value')->toBe('Elena M. Actualizada');
+    $ui->component('input_name')->expect('value')->toBe('Elena Morales');
 
     // 5. Request delete & confirm
     $ui->action('btn_delete', 'request_delete', [])->assertOk();

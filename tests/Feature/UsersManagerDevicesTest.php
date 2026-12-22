@@ -11,6 +11,7 @@ use Idei\Usim\Support\DevicePairingManager;
 use Tests\TestCase;
 
 beforeEach(function () {
+    config(['usim.devices_enabled' => true]);
     $prev = function_exists('getPermissionsTeamId') ? getPermissionsTeamId() : null;
     if (function_exists('setPermissionsTeamId')) {
         setPermissionsTeamId(null);

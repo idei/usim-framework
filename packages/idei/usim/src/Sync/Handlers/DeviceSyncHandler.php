@@ -6,6 +6,7 @@ use Idei\Usim\Contracts\DeviceSyncResult;
 use Idei\Usim\Contracts\SyncEntityHandlerInterface;
 use Idei\Usim\Contracts\SyncResultInterface;
 use Idei\Usim\Support\DeviceSyncService;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\Sync\Concerns\WritesSyncOutput;
 use Illuminate\Console\Command;
 use Illuminate\Console\OutputStyle;
@@ -43,6 +44,12 @@ class DeviceSyncHandler implements SyncEntityHandlerInterface
 
     public function sync(Command|OutputStyle|null $output = null): SyncResultInterface
     {
+        if (! UsimConfig::devicesEnabled()) {
+            $this->writeLine($output, 'Hardware devices / IoT feature is disabled in usim.php. Skipping.');
+
+            return DeviceSyncResult::skipped('Hardware devices / IoT feature is disabled in usim.php.');
+        }
+
         /** @var mixed $rawDevicesConfig */
         $rawDevicesConfig = config('usim.devices', []);
 

@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('loads device pairing screen and exposes pin with storage variables in initial payload', function () {
     /** @var TestCase $this */
     $ui = uiScenario($this, DevicePairingScreen::class, ['reset' => true]);

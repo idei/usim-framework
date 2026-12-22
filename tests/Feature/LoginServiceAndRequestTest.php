@@ -13,6 +13,7 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     app(RoleAndPermissionSyncService::class)->sync();
 });
 

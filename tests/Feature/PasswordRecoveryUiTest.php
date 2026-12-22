@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('sends reset-password email from forgot-password screen', function () {
     $originalLocale = app()->getLocale();
 

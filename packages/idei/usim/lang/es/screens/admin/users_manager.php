@@ -65,6 +65,10 @@ return [
             'label' => 'Nombre completo',
             'placeholder' => 'Ej: María Pérez',
         ],
+        'username' => [
+            'label' => 'Nombre de usuario',
+            'placeholder' => '@usuario',
+        ],
         'email' => [
             'label' => 'Correo electrónico',
             'placeholder' => 'Ej: maria@ejemplo.com',

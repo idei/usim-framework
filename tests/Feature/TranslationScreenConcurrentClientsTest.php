@@ -5,6 +5,10 @@ use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('isolates translation screen state across concurrent browser clients', function () {
     /** @var TestCase $test */
     $test = $this;

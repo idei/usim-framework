@@ -9,12 +9,18 @@ use Idei\Usim\Components\Container;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Contracts\PairableActorInterface;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Spacing;
 use Illuminate\Support\Facades\Auth;
 
 class KioskScreen extends Screen
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::devicesEnabled();
+    }
+
     public static ?string $guard = 'device';
 
     public static ?string $layout = null;

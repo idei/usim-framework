@@ -13,6 +13,10 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('approves pairing when valid 4-digit pin is submitted via ApprovePairingRequest', function () {
     /** @var TestCase $this */
     $unit = UsimUnit::firstOrCreate(['slug' => 'lobby']);

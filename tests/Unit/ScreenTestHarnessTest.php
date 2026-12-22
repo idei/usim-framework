@@ -142,6 +142,7 @@ it('handles validation failure on Login submission', function () {
 });
 
 it('tests UsersManager invitation generation in memory using ScreenTestHarness', function () {
+    config(['usim.invitations.enabled' => true]);
     $harness = testScreen(UsersManager::class);
     $harness->call('start_create');
     $harness->call('save_detail', [

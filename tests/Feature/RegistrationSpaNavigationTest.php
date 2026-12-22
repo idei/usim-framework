@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
 });
 

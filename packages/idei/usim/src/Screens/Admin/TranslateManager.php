@@ -14,6 +14,7 @@ use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Admin\TableModels\TranslationKeysTableModel;
 use Idei\Usim\Support\TranslationService;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
@@ -27,6 +28,11 @@ class TranslateManager extends Screen
     protected Select $language_filter;
 
     protected Select $group_filter;
+
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::i18nManagementEnabled();
+    }
 
     public static function getMenuLabel(): string
     {

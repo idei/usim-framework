@@ -4,16 +4,21 @@ USIM permite configurar declarativamente cómo se identifican los usuarios, cóm
 
 ---
 
-## 1. Dos modelos de operación (100% configurables)
+## 1. Cuatro modelos de operación (100% configurables desde `v4.4.0+`)
 
-| Dimensión | Modelo Institucional (default retrocompatible) | Modelo Colaborativo (ej. producción abierta) |
-|---|---|---|
-| **Unidades predefinidas** (`units.predefined`) | `true` (estructura definida en `config/usim.php`) | `false` (solo `main` de sistema + `general` operativa) |
-| **Ingreso al registrarse** (`units.registration_mode`) | `'lobby'` (sala de espera con rol `registered` hasta aprobación) | `'direct'` (ingreso automático a `general` con rol `member`) |
-| **Unidades autogestionadas** (`units.self_managed.enabled`) | `false` | `true` (los usuarios crean y administran sus propias unidades) |
-| **Ingreso a unidades** (`membership_policy`) | Asignación por admin / `UsersManager` | `'invitation'` (acepta/rechaza) o `'direct'` (alta inmediata) |
-| **Identidad `@username`** (`identity.username.enabled`) | Opcional (`false` por defecto) | Ortogonal: activable con o sin unidades (`teams = true/false`) |
-| **Usuario `root`** | Siempre operativo en unidad `main` | Siempre operativo en unidad `main` |
+USIM mantiene **siempre al menos una unidad interna (`main`)** con `permission.teams = true`. Esto permite cambiar de una app simple "sin unidades" a unidades fijas o grupos autogestionados en el futuro **sin migraciones destructivas de base de datos**.
+
+| Dimensión | 1. Single-Unit Implícita *(sin `'units'`)* | 2. Unidades Fijas *(solo config)* | 3. Institucional *(con `UnitsManager`)* | 4. Colaborativo *(autogestionado RBAC)* |
+|---|---|---|---|---|
+| **Clave `'units'` en `config/usim.php`** | Omitida *(o `enabled: false`)* | `enabled: true`, `predefined: true`, `allow_admin_management: false` | `enabled: true`, `predefined: true`, `allow_admin_management: true` | `enabled: true`, `predefined: false`, `self_managed.enabled: true` |
+| **Ingreso al registrarse** | Directo a `main` con `default_registering_role` (ej. `user`) | `'lobby'` o `'direct'` a unidad fija | `'lobby'` (rol `registered` hasta aprobación) | `'direct'` a `general` con rol `member` |
+| **Selectores de unidad (`Sidebar`/`StatusBar`)** | Ocultos automáticamente | Visibles si el usuario tiene unidades | Visibles | Visibles + badge de invitaciones |
+| **`UnitsManager` (`/admin/units-manager`)** | Bloqueado (`404` incluso para `root`) | Bloqueado (`404` incluso para `root`) | Habilitado | Habilitado |
+| **`MyUnitsManager` (`/units/my-units-manager`)** | Bloqueado (`404`) | Bloqueado (`404`) | Bloqueado (`404`) | Habilitado |
+| **Identidad `@username`** (`identity.username.enabled`) | Ortogonal (activable en cualquiera de los 4 modelos) | Ortogonal | Ortogonal | Recomendado (`true`) |
+| **Usuario `root`** | Siempre operativo en `main` | Siempre operativo en `main` | Siempre operativo en `main` | Siempre operativo en `main` |
+
+> **Interruptores modulares adicionales (`v4.4.0+`)**: además de `'units'`, puedes activar o desactivar independientemente `devices_enabled` (IoT/Kiosk), `i18n.management_enabled` (`LanguagesManager`/`TranslateManager` manteniendo el selector `EN`/`ES` en runtime) e `invitations.enabled` (`+ Invite` en `UsersManager` y código en `Register`). Todo módulo apagado se oculta del menú **y responde `404` por URL directa**. Consulta las 5 recetas completas de `config/usim.php` en [GETTING_STARTED.md](GETTING_STARTED.md).
 
 > **Importante:** Las unidades autogestionadas **no son simples grupos de chat**. Son unidades reales de Spatie Teams (`usim_units`) donde cada unidad puede definir sus propios **roles y permisos acotados a esa unidad** (por ejemplo, *Mesa de Entradas* derivando expedientes a *Contable*, con roles como `derivador`, `revisor` o `auditor` con permisos distintos en cada área).
 
@@ -118,7 +123,7 @@ Cuando `identity.username.enabled = true`:
   - Al igual que el email OTP, incluye botón **Verificar** (`verify: true`): valida el formato, comprueba que no exista en `users` y **reserva atómicamente el nombre en `usim_username_reservations`** (`UNIQUE(username)` con TTL configurable de 15 min) para impedir que dos usuarios simultáneos tomen el mismo nombre.
   - El botón **Registrarse** (`requires_verification: true`) solo se habilita cuando **tanto el nombre de usuario como el email** están verificados. Si el usuario pulsa **Cambiar** o cancela el registro, la reserva se libera de inmediato; al completar el alta, se consume y persiste en `users`.
 - **Inicio de sesión (`Login`)**: si `allow_login = true`, el campo principal acepta **tanto correo electrónico como `@username`**.
-- **Perfil (`Profile`) y Administración (`UsersManager`)**: permite actualizar el `@username` validando unicidad.
+- **Perfil (`Profile`) y Administración (`UsersManager`)**: el propio usuario puede actualizar su `@username` (con verificación inline + reserva atómica en `Profile`), su email (modal `ChangeEmailDialog` con clave actual + OTP) y su contraseña (modal `ChangePasswordDialog` con política configurable en `identity.password`). En `UsersManager`, la identidad personal (`Full name`, `Username`, `Email`, `Profile image`) es **solo lectura** para preservar la autonomía del usuario; el administrador gestiona exclusivamente los roles asignados (y el panel `Other unit memberships` se oculta automáticamente en modo single-unit).
 - **Privacidad en invitaciones**: al buscar usuarios para invitar a una unidad (`UserRepositoryInterface::searchDirectory()`), el sistema expone únicamente `id`, `name` y `@username` — **nunca filtra correos electrónicos** ni lista al usuario `root`.
 - **Independencia total**: una aplicación puede activar `identity.username.enabled = true` incluso con `permission.teams = false` y `self_managed.enabled = false`.
 

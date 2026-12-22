@@ -143,10 +143,20 @@ class UsimServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        /** @var \Illuminate\Contracts\Config\Repository $configRepo */
+        $configRepo = $this->app->make('config');
+        $publishedConfig = $configRepo->get('usim');
+        $hasPublishedConfig = \is_array($publishedConfig) && $publishedConfig !== [];
+        $omittedUnits = $hasPublishedConfig && ! \array_key_exists('units', $publishedConfig);
+
         $this->mergeConfigFrom(
             __DIR__.'/../config/usim.php',
             'usim'
         );
+
+        if ($omittedUnits) {
+            $configRepo->set('usim.units', ['enabled' => false]);
+        }
 
         $this->app->bindIf(
             ImagePlaceholderGeneratorInterface::class,

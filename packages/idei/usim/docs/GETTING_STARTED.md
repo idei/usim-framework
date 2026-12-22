@@ -58,28 +58,194 @@ Abre `http://localhost:8000` e inicia sesión con las credenciales `ROOT_EMAIL` 
 
 ---
 
-## 3. Suite Administrativa Vendor-First (Zero-Copy)
+## 3. Perfiles de Configuración de Aplicaciones Soportados (`v4.4.0+`)
+
+USIM mantiene **siempre al menos una unidad interna (`main`)** con `permission.teams = true` en `config/permission.php`. Eso significa que puedes empezar con una aplicación simple **sin unidades visibles** y activar unidades fijas o grupos autogestionados en el futuro **sin migrar el esquema de base de datos**.
+
+Además, cada módulo opcional cuenta con su interruptor declarativo en `config/usim.php`, protegido por **`Screen::isFeatureEnabled()`**: cuando un módulo está deshabilitado desaparece automáticamente de todos los menús **y bloquea cualquier acceso por URL/API directa con `404` (incluso para `root`)**.
+
+| Perfil de aplicación | `'units'` en `config/usim.php` | `devices_enabled` | `i18n.management_enabled` | `invitations.enabled` | Roles típicos |
+|---|---|---|---|---|---|
+| **1. App simple / SaaS abierto** *(sin unidades visibles)* | Omitido *(o `['enabled' => false]`)* | `false` | `false` | `false` | `root`, `user` |
+| **2. App multi-rol con invitaciones** *(sin unidades visibles)* | Omitido *(o `['enabled' => false]`)* | `false` | `false` | `true` | `root`, `editor`, `moderator`, `user` |
+| **3. Institucional con unidades fijas** *(solo config + lobby o directo)* | `enabled: true`, `predefined: true`, `allow_admin_management: false` | Opcional | Opcional | `true` | `root`, `admin`, `member`, `registered` |
+| **4. Colaborativa autogestionada RBAC** *(`MyUnitsManager`)* | `enabled: true`, `predefined: false`, `registration_mode: 'direct'`, `self_managed.enabled: true` | `false` | Opcional | Opcional | `root`, `admin`, `member` + roles propios por unidad |
+| **5. IoT / Kiosk / Multi-idioma / Zero-SQL** | Cualquiera de los anteriores | `true` | `true` | `true` | + `translator`, `smart_tv`, `sensor` (`guard: device`) |
+
+### Recetas listas para copiar en `config/usim.php`
+
+#### Receta 1 — App simple / showcase abierta (single-unit implícita `main`, solo `root` y `user`)
+
+Ideal para portales públicos, SaaS B2C o demos donde todos los usuarios tienen el mismo nivel de acceso y el idioma `EN`/`ES` se elige en la barra sin pantallas de administración de traducciones:
+
+```php
+// Omitir la clave 'units' activa automáticamente el modo single-unit implícito (solo 'main').
+'identity' => [
+    'username' => ['enabled' => true, 'required' => true, 'allow_login' => true, 'min_length' => 5],
+    'password' => ['min_length' => 8],
+],
+'users' => [
+    'root' => [
+        'first_name' => env('ROOT_FIRST_NAME', 'Root'),
+        'last_name' => env('ROOT_LAST_NAME', 'User'),
+        'username' => env('ROOT_USERNAME', 'root'),
+        'email' => env('ROOT_EMAIL', 'root@example.com'),
+        'password' => env('ROOT_PASSWORD', 'CHANGE_ME'),
+        'roles' => ['root'],
+    ],
+],
+'devices_enabled' => false,
+'devices' => [],
+'roles' => [
+    'root' => [
+        'priority' => 1,
+        'home_screen' => \Idei\Usim\Screens\Admin\UsersManager::class,
+        'permissions' => ['admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles'],
+    ],
+    'user' => [
+        'priority' => 2,
+        'home_screen' => \App\UI\Screens\Home::class,
+        'permissions' => ['home.access'],
+    ],
+],
+'default_registering_role' => 'user',
+'i18n' => [
+    'management_enabled' => false, // Oculta y bloquea (404) LanguagesManager y TranslateManager
+    'default_locale' => 'es',
+    'fallback_locale' => 'en',
+    'languages' => [
+        ['code' => 'en', 'name' => 'English', 'native_name' => 'English', 'active' => true],
+        ['code' => 'es', 'name' => 'Spanish', 'native_name' => 'Español', 'active' => true],
+    ],
+],
+'invitations' => [
+    'enabled' => false, // Oculta "+ Invite" en UsersManager y "Have an invitation code?" en Register
+    'expires_hours' => 48,
+],
+```
+
+#### Receta 2 — App sin unidades pero con roles diferenciados e invitaciones de alta
+
+Perfecta para blogs corporativos, portales editoriales o sistemas internos planos donde el admin invita editores/moderadores por código de un solo uso:
+
+```php
+// Sin bloque 'units' (todo opera sobre la unidad implícita 'main')
+'devices_enabled' => false,
+'invitations' => [
+    'enabled' => true, // "+ Invite" visible en UsersManager para invitar con rol 'editor' o 'moderator'
+    'expires_hours' => 48,
+],
+'roles' => [
+    'root' => ['priority' => 1, 'home_screen' => \Idei\Usim\Screens\Admin\UsersManager::class, 'permissions' => ['admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles']],
+    'editor' => ['priority' => 2, 'home_screen' => \App\UI\Screens\Home::class, 'permissions' => ['home.access', 'articles.manage']],
+    'user' => ['priority' => 3, 'home_screen' => \App\UI\Screens\Home::class, 'permissions' => ['home.access']],
+],
+'default_registering_role' => 'user',
+```
+
+#### Receta 3 — Organización con unidades fijas (solo por config) + Lobby de aprobación
+
+Las áreas/departamentos están fijos en `config/usim.php` y nadie puede crear ni editar unidades desde la UI (`allow_admin_management => false` bloquea `UnitsManager` con `404`):
+
+```php
+'units' => [
+    'enabled' => true,
+    'predefined' => true,
+    'allow_admin_management' => false, // Unidades estrictamente fijas desde config/usim.php
+    'registration_mode' => 'lobby',    // Nuevos usuarios esperan aprobación en 'lobby' con rol 'registered'
+    'self_managed' => ['enabled' => false],
+    'structure' => [
+        'main' => ['parent' => null, 'type' => 'system'],
+        'lobby' => ['type' => 'system'],
+        'mesa_entradas' => ['parent' => 'main', 'type' => 'department'],
+        'contable' => ['parent' => 'main', 'type' => 'department'],
+    ],
+],
+'default_registering_role' => 'registered',
+```
+
+*(Si prefieres que los usuarios entren directo a una unidad fija sin sala de espera, cambia `'registration_mode' => 'direct'`, `'default_unit' => 'mesa_entradas'` y `'default_direct_role' => 'member'`.)*
+
+#### Receta 4 — Plataforma colaborativa con unidades autogestionadas RBAC (`MyUnitsManager`)
+
+Todos entran directo a `general` y pueden crear sus propias unidades con roles/permisos locales acotados por unidad, invitaciones por `@username` y sucesión automática de administrador:
+
+```php
+'identity' => [
+    'username' => ['enabled' => true, 'required' => true, 'allow_login' => true, 'min_length' => 5],
+],
+'units' => [
+    'enabled' => true,
+    'predefined' => false,
+    'allow_admin_management' => true,
+    'registration_mode' => 'direct',
+    'default_unit' => 'general',
+    'default_direct_role' => 'member',
+    'self_managed' => [
+        'enabled' => true,
+        'min_members' => 2,
+        'membership_policy' => 'invitation', // 'invitation' | 'direct'
+        'allow_admin_delegation' => true,
+        'allow_custom_roles' => true,
+        'assignable_permissions' => ['home.access', 'expedientes.*'],
+    ],
+    'structure' => [
+        'main' => ['parent' => null, 'type' => 'system'],
+        'general' => ['parent' => 'main', 'type' => 'department', 'icon' => 'globe'],
+    ],
+],
+```
+
+#### Receta 5 — App con dispositivos físicos / Kiosk IoT y gestión de traducciones en vivo
+
+Activa pantallas de cartelería digital (`KioskScreen`), emparejamiento por PIN (`DevicesManager` + `DevicePairingScreen`) y traducción en caliente desde el panel (`LanguagesManager` + `TranslateManager`):
+
+```php
+'devices_enabled' => true,
+'devices' => [
+    'tv-recepcion' => [
+        'name' => 'TV Recepción',
+        'specs' => ['aspect_ratio' => '16:9', 'has_sound' => true, 'interactive' => false],
+        'unit_roles' => ['general' => ['smart_tv']],
+    ],
+],
+'i18n' => [
+    'management_enabled' => true,
+    'default_locale' => 'es',
+    'fallback_locale' => 'en',
+    'languages' => [
+        ['code' => 'en', 'name' => 'English', 'native_name' => 'English', 'active' => true],
+        ['code' => 'es', 'name' => 'Spanish', 'native_name' => 'Español', 'active' => true],
+    ],
+],
+```
+
+> Tras cambiar cualquiera de estos perfiles en `config/usim.php`, ejecuta siempre `php artisan config:clear && php artisan usim:sync`.
+
+---
+
+## 4. Suite Administrativa Vendor-First (Zero-Copy)
 
 Todas las pantallas administrativas del framework se sirven **nativamente desde `vendor/idei/usim`** sin copiar código a `app/`:
 
-| Pantalla | Clase en el paquete | Ruta SPA | Permiso requerido |
+| Pantalla | Clase en el paquete | Ruta SPA | Permiso / Feature Flag requerido |
 |---|---|---|---|
-| Usuarios | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | `admin.users_manager.access` |
-| Dispositivos | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | `admin.devices_manager.access` |
-| Vinculación PIN | `Idei\Usim\Screens\Admin\AdminDevicePairingScreen` | `/admin/admin-device-pairing-screen` | `admin.admin_device_pairing_screen.access` |
+| Usuarios | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | `admin.users_manager.access` *(identidad de solo lectura; `+ Invite` controlado por `invitations.enabled`)* |
+| Dispositivos | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | `admin.devices_manager.access` + `devices_enabled` |
+| Vinculación PIN | `Idei\Usim\Screens\Admin\AdminDevicePairingScreen` | `/admin/admin-device-pairing-screen` | `admin.admin_device_pairing_screen.access` + `devices_enabled` |
 | Roles y Permisos | `Idei\Usim\Screens\Admin\RolesManager` | `/admin/roles-manager` | `admin.roles_manager.access` |
-| Unidades | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | `admin.units_manager.access` |
-| Idiomas | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | `admin.languages_manager.access` |
-| Traducciones | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | `admin.translate_manager.access` |
-| Mis Unidades (Autogestión) | `Idei\Usim\Screens\Units\MyUnitsManager` | `/units/my-units-manager` | Autenticado + `units.self_managed.enabled` |
-| Vinculación TV/Kiosk | `Idei\Usim\Screens\Device\DevicePairingScreen` | `/device/device-pairing-screen` | Público |
-| Pantalla Kiosk | `Idei\Usim\Screens\Device\KioskScreen` | `/device/kiosk-screen` | `device.kiosk_screen.access` (guard `device`) |
+| Unidades | `Idei\Usim\Screens\Admin\UnitsManager` | `/admin/units-manager` | `admin.units_manager.access` + `units.enabled && units.allow_admin_management` |
+| Idiomas | `Idei\Usim\Screens\Admin\LanguagesManager` | `/admin/languages-manager` | `admin.languages_manager.access` + `i18n.management_enabled` |
+| Traducciones | `Idei\Usim\Screens\Admin\TranslateManager` | `/admin/translate-manager` | `admin.translate_manager.access` + `i18n.management_enabled` |
+| Mis Unidades (Autogestión) | `Idei\Usim\Screens\Units\MyUnitsManager` | `/units/my-units-manager` | Autenticado + `units.enabled && units.self_managed.enabled` |
+| Vinculación TV/Kiosk | `Idei\Usim\Screens\Device\DevicePairingScreen` | `/device/device-pairing-screen` | Público + `devices_enabled` |
+| Pantalla Kiosk | `Idei\Usim\Screens\Device\KioskScreen` | `/device/kiosk-screen` | `device.kiosk_screen.access` (guard `device`) + `devices_enabled` |
 
 > **Override por convención:** Si en algún proyecto necesitas personalizar cualquiera de estas pantallas, basta con crear la clase homónima en tu aplicación (por ejemplo `App\UI\Screens\Admin\UsersManager`) y ejecutar `php artisan usim:discover`. `ScreenRootRegistry` prioriza automáticamente el namespace `App\UI\Screens` sobre `Idei\Usim\Screens`.
 
 ---
 
-## 4. Arquitectura Hexagonal: Drivers `eloquent`, `file`, `memory` o Propios
+## 5. Arquitectura Hexagonal: Drivers `eloquent`, `file`, `memory` o Propios
 
 USIM desacopla sus 10 agregados internos detrás de contratos puros en `Idei\Usim\Contracts\Repositories\*` que intercambian registros POPO inmutables (`Idei\Usim\DTOs\Persistence\*`):
 
@@ -141,7 +307,7 @@ En `config/usim.php`, reemplaza el string `'eloquent'` por el `::class` de tu ad
 
 ---
 
-## 5. Crear tu primera funcionalidad de negocio
+## 6. Crear tu primera funcionalidad de negocio
 
 Una vez instalado USIM, puedes generar pantallas declarativas o módulos CRUD Master-Detail completos en segundos:
 
@@ -195,7 +361,7 @@ php artisan usim:sync
 
 ---
 
-## 6. Próximos pasos recomendados
+## 7. Próximos pasos recomendados
 
 - **[IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md](IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md)** — Identidad `@username` ortogonal, modo colaborativo vs. institucional (`lobby` vs `direct`), unidades autogestionadas RBAC (`MyUnitsManager`), roles por unidad, invitaciones, sucesión automática y selector híbrido.
 - **[MASTER_DETAIL_CRUD_GUIDE.md](MASTER_DETAIL_CRUD_GUIDE.md)** — Tutoriales paso a paso de `usim:crud` y `usim:dto` (`1:N`, `M:N`, `Uploader`, `RichText`, `BackedEnum`).

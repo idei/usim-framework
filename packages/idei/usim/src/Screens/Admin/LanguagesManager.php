@@ -14,12 +14,18 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screens\MasterDetailScreen;
 use Idei\Usim\Services\Admin\LanguageMasterDetailService;
+use Idei\Usim\Support\UsimConfig;
 
 /**
  * Built-in package Master-Detail Screen for ORM-agnostic language administration.
  */
 class LanguagesManager extends MasterDetailScreen
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::i18nManagementEnabled();
+    }
+
     public static Visibility $visibility = Visibility::AUTHENTICATED;
 
     public static ?string $menuIcon = 'globe';

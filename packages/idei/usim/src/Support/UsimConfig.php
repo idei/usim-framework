@@ -48,6 +48,10 @@ final class UsimConfig
 
     public private(set) bool $headlessMode;
 
+    public private(set) bool $devicesEnabled = true;
+
+    public private(set) bool $invitationsEnabled = true;
+
     public private(set) string $defaultRegisteringRole;
 
     public private(set) string $defaultLayout;
@@ -106,8 +110,11 @@ final class UsimConfig
         $this->loadBaseScalars($config);
         $this->models = $this->parseModels($config->section('models'));
         $this->identity = IdentityConfig::fromArray($config->array('identity'));
-        $this->unitsPolicy = UnitsPolicyConfig::fromArray($config->array('units'));
-        $this->units = ConfigReader::mapEntries($config->section('units')->array('structure'), UnitConfig::fromArray(...));
+        $rawUnits = $config->raw('units');
+        $this->unitsPolicy = self::parseUnitsPolicy($rawUnits);
+        $this->units = $this->unitsPolicy->enabled
+            ? ConfigReader::mapEntries($config->section('units')->array('structure'), UnitConfig::fromArray(...))
+            : [];
         $this->permissions = ConfigReader::mapEntries($config->array('permissions'), PermissionConfig::fromArray(...));
         $this->i18n = I18nConfig::fromArray($config->array('i18n'));
         $this->navigation = NavigationConfig::fromArray($config->array('navigation'));
@@ -131,7 +138,39 @@ final class UsimConfig
      */
     public static function unitsPolicy(): UnitsPolicyConfig
     {
-        $raw = config('usim.units');
+        return self::parseUnitsPolicy(config('usim.units'));
+    }
+
+    /**
+     * Whether hardware devices / IoT management and pairing screens are enabled.
+     */
+    public static function devicesEnabled(): bool
+    {
+        return (bool) config('usim.devices_enabled', true);
+    }
+
+    /**
+     * Whether language & translation administration screens (`LanguagesManager`, `TranslateManager`) are enabled.
+     */
+    public static function i18nManagementEnabled(): bool
+    {
+        return (bool) config('usim.i18n.management_enabled', true);
+    }
+
+    /**
+     * Whether single-use user registration invitations are enabled (`+ Invite` in UsersManager
+     * and invitation-code redemption in Register).
+     */
+    public static function invitationsEnabled(): bool
+    {
+        return (bool) config('usim.invitations.enabled', true);
+    }
+
+    private static function parseUnitsPolicy(mixed $raw): UnitsPolicyConfig
+    {
+        if ($raw === false || $raw === null) {
+            return UnitsPolicyConfig::disabled();
+        }
 
         return UnitsPolicyConfig::fromArray(\is_array($raw) ? $raw : []);
     }
@@ -151,6 +190,8 @@ final class UsimConfig
         $this->dtosPath = $config->string('dtos_path', app_path('DTOs'));
         $this->uploadDisk = $config->string('upload_disk', 'local');
         $this->headlessMode = $config->bool('headless_mode', false);
+        $this->devicesEnabled = $config->bool('devices_enabled', true);
+        $this->invitationsEnabled = $config->section('invitations')->bool('enabled', true);
         $this->defaultRegisteringRole = $config->string('default_registering_role', 'registered');
         $this->defaultLayout = $config->string('default_layout', 'App\\UI\\Layouts\\WorkbenchLayout');
         $this->guestLayout = $config->nonEmptyString('guest_layout');

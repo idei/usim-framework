@@ -32,6 +32,21 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+    config([
+        'usim.units.enabled' => true,
+        'usim.units.predefined' => false,
+        'usim.units.registration_mode' => 'direct',
+        'usim.units.default_unit' => 'general',
+        'usim.units.default_direct_role' => 'member',
+        'usim.units.self_managed.enabled' => true,
+        'usim.units.self_managed.membership_policy' => 'invitation',
+        'usim.units.self_managed.min_members' => 2,
+        'usim.units.self_managed.allow_admin_delegation' => true,
+        'usim.units.self_managed.allow_custom_roles' => true,
+        'usim.units.self_managed.assignable_permissions' => ['home.access', 'demo.*'],
+        'usim.roles.member.permissions' => ['home.access', 'units.my_units_manager.access'],
+    ]);
     setPermissionsTeamId(null);
     app(RoleAndPermissionSyncService::class)->sync();
     UsimUnit::firstOrCreate(['slug' => 'main'], ['type' => 'system', 'is_predefined' => true]);

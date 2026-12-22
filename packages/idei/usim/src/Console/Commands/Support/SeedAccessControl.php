@@ -120,9 +120,26 @@ class SeedAccessControl
 
         $usimConfig = $this->loadUsimConfig();
         $unitsConfig = $usimConfig['units'] ?? config('usim.units', []);
-        $structure = is_array($unitsConfig) && is_array($unitsConfig['structure'] ?? null)
-            ? $unitsConfig['structure']
-            : [];
+        $explicitlyDisabled = $unitsConfig === false
+            || $unitsConfig === null
+            || (is_array($unitsConfig) && array_key_exists('enabled', $unitsConfig) && ! (bool) $unitsConfig['enabled']);
+
+        if ($explicitlyDisabled) {
+            $structure = [
+                'main' => [
+                    'parent' => null,
+                    'type' => 'system',
+                    'default_translations' => [
+                        'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
+                        'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
+                    ],
+                ],
+            ];
+        } else {
+            $structure = is_array($unitsConfig) && is_array($unitsConfig['structure'] ?? null)
+                ? $unitsConfig['structure']
+                : [];
+        }
 
         if ($structure === []) {
             return;
@@ -763,6 +780,28 @@ class SeedAccessControl
 
         /** @var array<string, mixed> $merged */
         $merged = array_replace_recursive($packageConfig, $publishedConfig);
+
+        if ($publishedConfig !== []) {
+            foreach (['roles', 'users', 'devices'] as $ownedKey) {
+                if (array_key_exists($ownedKey, $publishedConfig)) {
+                    $merged[$ownedKey] = $publishedConfig[$ownedKey];
+                }
+            }
+
+            if (is_array($publishedConfig['i18n'] ?? null) && array_key_exists('languages', $publishedConfig['i18n'])) {
+                $mergedI18n = is_array($merged['i18n'] ?? null) ? $merged['i18n'] : [];
+                $mergedI18n['languages'] = $publishedConfig['i18n']['languages'];
+                $merged['i18n'] = $mergedI18n;
+            }
+
+            if (! array_key_exists('units', $publishedConfig)) {
+                $merged['units'] = ['enabled' => false];
+            } elseif (is_array($publishedConfig['units']) && array_key_exists('structure', $publishedConfig['units'])) {
+                $mergedUnits = is_array($merged['units'] ?? null) ? $merged['units'] : [];
+                $mergedUnits['structure'] = $publishedConfig['units']['structure'];
+                $merged['units'] = $mergedUnits;
+            }
+        }
 
         return $merged;
     }

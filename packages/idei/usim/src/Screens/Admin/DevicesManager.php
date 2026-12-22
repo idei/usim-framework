@@ -15,12 +15,18 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screens\MasterDetailScreen;
 use Idei\Usim\Services\Admin\DeviceMasterDetailService;
+use Idei\Usim\Support\UsimConfig;
 
 /**
  * Built-in package Master-Detail Screen for ORM-agnostic hardware device management and PIN pairing.
  */
 class DevicesManager extends MasterDetailScreen
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::devicesEnabled();
+    }
+
     public static Visibility $visibility = Visibility::AUTHENTICATED;
 
     public static ?string $menuIcon = 'monitor';

@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('preserves user authentication session across multiple continuous reactive screen transitions', function () {
     /** @var TestCase $test */
     $test = $this;

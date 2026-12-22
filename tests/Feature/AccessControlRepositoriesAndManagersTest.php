@@ -138,6 +138,10 @@ function makeNonEloquentRootActor(): Authenticatable&AuthorizableActorInterface
     };
 }
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('satisfies the UnitRepositoryInterface contract identically across memory, file, and eloquent drivers', function (string $driver): void {
     [$unitRepo, , , $tempDir] = buildAccessControlDriverTriple($driver);
 

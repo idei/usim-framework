@@ -21,14 +21,24 @@ final class RegistrationOnboardingResolver
      */
     public static function resolveForSelfRegistration(?UserInvitationRecord $invitation = null): array
     {
+        $policy = UsimConfig::unitsPolicy();
+
         if ($invitation instanceof UserInvitationRecord) {
+            $invitedUnit = trim($invitation->unitSlug) !== '' ? trim($invitation->unitSlug) : 'main';
+
             return [
-                'unit' => trim($invitation->unitSlug) !== '' ? trim($invitation->unitSlug) : 'main',
+                'unit' => $policy->enabled ? $invitedUnit : 'main',
                 'roles' => self::cleanRoles($invitation->roles, self::defaultRegisteringRole()),
             ];
         }
 
-        $policy = UsimConfig::unitsPolicy();
+        if (! $policy->enabled) {
+            return [
+                'unit' => 'main',
+                'roles' => [self::defaultRegisteringRole()],
+            ];
+        }
+
         if ($policy->registrationMode === RegistrationMode::DIRECT) {
             return [
                 'unit' => $policy->defaultUnit,
@@ -54,9 +64,16 @@ final class RegistrationOnboardingResolver
         $defaultRegisteringRole = self::defaultRegisteringRole();
         $policy = UsimConfig::unitsPolicy();
         $cleanRoles = self::cleanRoles($requestedRoles, '');
+        $explicitUnit = $requestedUnit !== null && trim($requestedUnit) !== '' ? trim($requestedUnit) : null;
+
+        if (! $policy->enabled) {
+            return [
+                'unit' => $explicitUnit ?? 'main',
+                'roles' => $cleanRoles !== [] ? $cleanRoles : [$defaultRegisteringRole],
+            ];
+        }
 
         $isDefaultSelfRegRoles = $cleanRoles === [] || $cleanRoles === [$defaultRegisteringRole];
-        $explicitUnit = $requestedUnit !== null && trim($requestedUnit) !== '' ? trim($requestedUnit) : null;
 
         if ($explicitUnit !== null) {
             $roles = $cleanRoles !== []

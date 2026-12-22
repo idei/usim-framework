@@ -12,25 +12,29 @@ it('assigns distinct access permissions to UsersManager, DevicesManager, and Rol
 });
 
 it('hides AdminDevicePairingScreen from auto-discovered navigation menus', function () {
+    config(['usim.devices_enabled' => true]);
+
     expect(AdminDevicePairingScreen::shouldShowInMenu())->toBeFalse()
         ->and(UsersManager::shouldShowInMenu())->toBeTrue()
         ->and(DevicesManager::shouldShowInMenu())->toBeTrue()
         ->and(RolesManager::shouldShowInMenu())->toBeTrue();
 });
 
-it('configures separate permissions for root and admin roles in config/usim.php', function () {
-    $rootPermissions = config('usim.roles.root.permissions', []);
-    $adminPermissions = config('usim.roles.admin.permissions', []);
+it('configures separate permissions for root and admin roles in package blueprint config', function () {
+    /** @var array<string, mixed> $packageConfig */
+    $packageConfig = require base_path('packages/idei/usim/config/usim.php');
+    $rootPermissions = $packageConfig['roles']['root']['permissions'] ?? [];
+    $adminPermissions = $packageConfig['roles']['admin']['permissions'] ?? [];
 
     expect($rootPermissions)
         ->toContain('admin.users_manager.access')
-        ->toContain('admin.devices_manager.access')
         ->toContain('admin.roles_manager.access');
 
     expect($adminPermissions)
         ->toContain('admin.users_manager.access')
-        ->toContain('admin.devices_manager.access')
         ->not->toContain('admin.roles_manager.access');
+
+    expect(array_keys(config('usim.roles', [])))->toBe(['root', 'user']);
 });
 
 it('uses separated i18n namespaces for users, devices, and roles managers', function () {

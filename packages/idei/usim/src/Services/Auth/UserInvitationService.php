@@ -7,6 +7,7 @@ namespace Idei\Usim\Services\Auth;
 use Idei\Usim\Contracts\Repositories\UserInvitationRepositoryInterface;
 use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\DTOs\Persistence\UserInvitationRecord;
+use Idei\Usim\Support\UsimConfig;
 
 /**
  * ORM-agnostic domain service for creating, validating, listing, revoking,
@@ -30,6 +31,10 @@ class UserInvitationService implements UserInvitationServiceInterface
         int|string|null $createdBy = null,
         ?int $expiresHours = null,
     ): UserInvitationRecord {
+        if (! UsimConfig::invitationsEnabled()) {
+            throw new \RuntimeException('User invitations are disabled in the current application configuration.');
+        }
+
         $cleanRoles = $this->sanitizeRoles($roles);
         $resolvedUnit = is_string($unitSlug) && trim($unitSlug) !== '' ? trim($unitSlug) : 'main';
         $resolvedLabel = is_string($label) && trim($label) !== '' ? mb_substr(trim($label), 0, 150) : null;
@@ -53,6 +58,10 @@ class UserInvitationService implements UserInvitationServiceInterface
 
     public function findActiveByCode(string $code): ?UserInvitationRecord
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return null;
+        }
+
         $normalized = $this->normalizeCode($code);
         if ($normalized === '') {
             return null;
@@ -68,6 +77,10 @@ class UserInvitationService implements UserInvitationServiceInterface
 
     public function listActive(?string $unitSlug = null): array
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return [];
+        }
+
         return $this->repository->listActive($unitSlug);
     }
 

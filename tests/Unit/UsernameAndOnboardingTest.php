@@ -52,6 +52,10 @@ function makeUserDriver(string $driver, string $tempDir): UserRepositoryInterfac
     return new InMemoryUserRepository;
 }
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('normalizes and validates usernames according to strict lowercase underscore >= 5 chars policy', function () {
     $config = new UsernameConfig(
         enabled: true,

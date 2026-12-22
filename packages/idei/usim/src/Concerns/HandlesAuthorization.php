@@ -33,12 +33,35 @@ trait HandlesAuthorization
     public static ?string $guard = null;
 
     /**
+     * Whether the feature/module owning this screen is enabled in `config('usim')`.
+     *
+     * Returning `false` hides the screen from menus AND blocks direct URL/API access
+     * with HTTP 404 (even for root users).
+     */
+    public static function isFeatureEnabled(): bool
+    {
+        return true;
+    }
+
+    /**
      * Check if current user has access to this screen and handle unauthorized actions.
      *
      * @return array{allowed: bool, action: ?string, params: array<string, mixed>}
      */
     public static function checkAccess(): array
     {
+        // 0. Enforce module/feature flag before any authentication or root bypass
+        if (! static::isFeatureEnabled()) {
+            return [
+                'allowed' => false,
+                'action' => 'abort',
+                'params' => [
+                    'code' => 404,
+                    'message' => 'This feature is disabled in the current application configuration.',
+                ],
+            ];
+        }
+
         // 1. Check authorization logic
         if (static::authorize()) {
             return ['allowed' => true, 'action' => null, 'params' => []];

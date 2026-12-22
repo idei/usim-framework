@@ -7,11 +7,11 @@ namespace Idei\Usim\Screens\Admin;
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Checkbox;
 use Idei\Usim\Components\Container;
+use Idei\Usim\Components\Image;
 use Idei\Usim\Components\Input;
 use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Components\Textarea;
 use Idei\Usim\Components\Timer;
-use Idei\Usim\Components\Uploader;
 use Idei\Usim\Contracts\MasterDetail\Detailable;
 use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\DTOs\Admin\UserDetailDTO;
@@ -40,7 +40,9 @@ class UsersManager extends MasterDetailScreen
 
     protected Textarea $txt_pending_invitations;
 
-    protected Uploader $upl_profile_image;
+    protected Container $cnt_profile_image;
+
+    protected Image $img_profile_image;
 
     protected Input $input_name;
 
@@ -59,8 +61,6 @@ class UsersManager extends MasterDetailScreen
     protected NewLabel $lbl_invitation_hint;
 
     protected Checkbox $chk_roles;
-
-    protected Checkbox $chk_send_reset_email;
 
     protected Button $btn_new;
 
@@ -127,15 +127,17 @@ class UsersManager extends MasterDetailScreen
         $this->state_editing_lobby_user = $dto->isInLobby;
         $this->state_last_invitation_code = '';
 
-        $this->upl_profile_image->visible(true)->clear()->existingFile($dto->profileImage);
+        $this->cnt_profile_image->visible(true);
+        $this->img_profile_image->src($dto->profileImage ?? '')->alt($dto->name);
 
-        $this->input_name->visible(true)->required(true)->value($dto->name);
+        $this->input_name->visible(true)->readonly(true)->required(false)->value($dto->name);
         $this->input_email->visible(true)->readonly(true)->value($dto->email);
 
         $usernameConfig = UsimConfig::identity()->username;
         $this->input_username
             ->visible($usernameConfig->enabled)
-            ->required($usernameConfig->enabled && $usernameConfig->required)
+            ->readonly(true)
+            ->required(false)
             ->label($this->resolveUsernameLabel())
             ->placeholder('@username')
             ->value($dto->username ?? '');
@@ -146,15 +148,19 @@ class UsersManager extends MasterDetailScreen
 
         $rolesUnitName = $dto->hasOperationalUnits ? $dto->activeUnitName : null;
         $this->chk_roles
+            ->options($this->service->getRoleOptions())
             ->label($this->resolveRolesLabel($rolesUnitName))
             ->selectedValues($dto->roles);
 
         $this->lbl_lobby_banner->visible($dto->isInLobby);
 
-        $otherMemberships = $this->service->formatOtherMemberships($dto->unitsWithRoles, $dto->activeUnitSlug);
-        $this->txt_other_units->visible(true)->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
-
-        $this->chk_send_reset_email->checked(false)->visible(true);
+        $unitsEnabled = UsimConfig::unitsPolicy()->enabled;
+        $otherMemberships = $unitsEnabled
+            ? $this->service->formatOtherMemberships($dto->unitsWithRoles, $dto->activeUnitSlug)
+            : [];
+        $this->txt_other_units
+            ->visible($unitsEnabled)
+            ->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
 
         $this->btn_save->label($this->resolveSaveButtonLabel($dto));
         $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
@@ -167,7 +173,7 @@ class UsersManager extends MasterDetailScreen
         $this->state_editing_lobby_user = false;
         $this->state_last_invitation_code = '';
 
-        $this->upl_profile_image->visible(false)->clear();
+        $this->cnt_profile_image->visible(false);
 
         $this->input_name->visible(false)->required(false)->value('');
         $this->input_email->visible(false)->value('');
@@ -185,7 +191,6 @@ class UsersManager extends MasterDetailScreen
 
         $this->lbl_lobby_banner->visible(false);
         $this->txt_other_units->visible(false)->value('');
-        $this->chk_send_reset_email->checked(false)->visible(false);
 
         $this->refreshPendingInvitationsSummary();
 
@@ -206,6 +211,10 @@ class UsersManager extends MasterDetailScreen
     {
         parent::syncMasterDetailVisibility($dto);
 
+        $invitationsEnabled = UsimConfig::invitationsEnabled();
+        $this->btn_new->visible($invitationsEnabled);
+        $this->btn_empty_create->visible($invitationsEnabled);
+
         if ($this->state_detail_mode === 'editing' && $this->state_selected_id !== null) {
             $authId = Auth::id();
             $isSelf = $authId !== null && (string) $authId === (string) $this->state_selected_id;
@@ -216,6 +225,15 @@ class UsersManager extends MasterDetailScreen
             $this->lbl_lobby_banner->visible(false);
             $this->updateStatusSummary(null);
         }
+    }
+
+    public function onStartCreate(): void
+    {
+        if (! UsimConfig::invitationsEnabled()) {
+            return;
+        }
+
+        parent::onStartCreate();
     }
 
     /**
@@ -233,10 +251,7 @@ class UsersManager extends MasterDetailScreen
             return;
         }
 
-        $name = trim($this->readStringParam($params, ['input_name', 'name']));
-        $email = trim($this->readStringParam($params, ['input_email', 'email']));
-
-        $this->handleUpdateSave($params, $name, $email, $roles);
+        $this->handleUpdateSave($roles);
     }
 
     /**
@@ -244,6 +259,10 @@ class UsersManager extends MasterDetailScreen
      */
     public function onRevokeInvitation(array $params = []): void
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return;
+        }
+
         $code = trim($this->readStringParam($params, ['code', 'input_invitation_code']));
         if ($code === '') {
             $code = $this->state_last_invitation_code;
@@ -378,6 +397,10 @@ class UsersManager extends MasterDetailScreen
      */
     private function handleCreateInvitation(array $params, array $roles): void
     {
+        if (! UsimConfig::invitationsEnabled()) {
+            return;
+        }
+
         if ($roles === []) {
             $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
             $this->toast($this->t('.messages.validation_error'), 'error');
@@ -440,41 +463,42 @@ class UsersManager extends MasterDetailScreen
     }
 
     /**
-     * @param  array<string, mixed>  $params
      * @param  list<string>  $roles
      */
-    private function handleUpdateSave(array $params, string $name, string $email, array $roles): void
+    private function handleUpdateSave(array $roles): void
     {
         if ($this->state_selected_id === null) {
             return;
         }
 
         $current = $this->service->findDetail($this->state_selected_id);
-        $effectiveEmail = $current !== null ? $current->email : $email;
-        $hasOtherMemberships = $current !== null
+        if (! $current instanceof UserDetailDTO) {
+            $this->toast($this->t('.messages.not_found'), 'error');
+
+            return;
+        }
+
+        $effectiveName = $current->name;
+        $effectiveEmail = $current->email;
+        $hasOtherMemberships = UsimConfig::unitsPolicy()->enabled
             && ! $current->isInLobby
             && $this->service->formatOtherMemberships($current->unitsWithRoles, $current->activeUnitSlug) !== [];
 
-        if (! $this->validateUpdateInputs($name, $effectiveEmail, $roles, $hasOtherMemberships)) {
+        if (! $this->validateUpdateInputs($effectiveName, $effectiveEmail, $roles, $hasOtherMemberships)) {
             $this->toast($this->t('.messages.validation_error'), 'error');
 
             return;
         }
 
-        $hasUsernameParam = array_key_exists('input_username', $params) || array_key_exists('username', $params);
-        $username = UsimConfig::identity()->username->enabled && $hasUsernameParam
-            ? trim($this->readStringParam($params, ['input_username', 'username']))
-            : null;
-
         $dto = new UserDetailDTO(
             id: $this->state_selected_id,
-            profileImage: $this->resolveUploadedImage($this->upl_profile_image, $params, $current?->profileImage),
-            name: $name,
+            profileImage: $current->profileImage,
+            name: $effectiveName,
             email: $effectiveEmail,
             roles: $roles,
             activeUnitId: $this->state_active_unit_id,
-            sendResetEmail: $this->readBoolParam($params, ['chk_send_reset_email', 'send_reset_email'], false),
-            username: $username,
+            sendResetEmail: false,
+            username: $current->username,
         );
 
         $result = $this->service->updateWithResult($this->state_selected_id, $dto);

@@ -24,6 +24,25 @@ trait UsimTestHelpers
     // use RefreshDatabase;
 
     /**
+     * Restore the full package blueprint USIM configuration (units, devices, i18n management,
+     * and standard blueprint roles) for package tests exercising features disabled in the lab app.
+     */
+    protected function useFullPackageUsimConfig(): void
+    {
+        /** @var array<string, mixed> $packageConfig */
+        $packageConfig = require base_path('packages/idei/usim/config/usim.php');
+
+        config([
+            'usim.units' => $packageConfig['units'] ?? [],
+            'usim.devices_enabled' => true,
+            'usim.i18n.management_enabled' => true,
+            'usim.invitations.enabled' => true,
+            'usim.roles' => $packageConfig['roles'] ?? [],
+            'usim.default_registering_role' => $packageConfig['default_registering_role'] ?? 'registered',
+        ]);
+    }
+
+    /**
      * Logs in a configured role user via the real UI event endpoint.
      *
      * @param  class-string<Screen>|null  $withScreenPermission
@@ -189,6 +208,9 @@ trait UsimTestHelpers
 
         /** @var array<string, list<string>> $unitRoles */
         $unitRoles = is_array($userData['unit_roles'] ?? null) ? $userData['unit_roles'] : [];
+        if ($unitRoles === [] && is_array($userData['roles'] ?? null) && $userData['roles'] !== []) {
+            $unitRoles = ['main' => array_values(array_map('strval', $userData['roles']))];
+        }
         $unitIdsForMembership = [];
 
         if ($unitRoles !== []) {

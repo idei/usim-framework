@@ -34,7 +34,10 @@ Never read raw nested arrays from `config('usim.identity')` or `config('usim.uni
 
 - `UsimConfig::identity(): IdentityConfig`
   - `IdentityConfig::$username` (`UsernameConfig`): `enabled`, `required`, `allowLogin`, `minLength` (default `5`), `maxLength` (default `30`), `pattern` (default `/^[a-z0-9][a-z0-9_]*$/` — lowercase, no spaces, no leading `_`, underscores only), `reservationTtlMinutes` (default `15`).
+  - `IdentityConfig::$password` (`PasswordPolicyConfig`): `minLength` (default `8`), `maxLength` (default `128`), `requireUppercase`, `requireLowercase`, `requireNumbers`, `requireSymbols`, `allowSpaces`, `pattern`. Validated via `PasswordPolicyValidator`.
 - `UsimConfig::unitsPolicy(): UnitsPolicyConfig`
+  - `enabled: bool` — omitting `'units'` in published `config/usim.php` causes `UsimServiceProvider::register()` to set `usim.units = ['enabled' => false]` (implicit single-unit mode with `main` only while keeping `permission.teams = true`).
+  - `allowAdminManagement: bool` — set `false` for fixed config-only units (blocks `UnitsManager` with `404`).
   - `predefined: bool`
   - `registrationMode: RegistrationMode` (`LOBBY = 'lobby'`, `DIRECT = 'direct'`)
   - `defaultUnit: string` (default `'general'`)
@@ -44,9 +47,23 @@ Never read raw nested arrays from `config('usim.identity')` or `config('usim.uni
     - `allowAdminDelegation: bool`, `allowCustomRoles: bool`
     - `assignablePermissions: list<string>` (**deny-by-default**: empty array allows zero delegated permissions)
     - `defaultAdminRole: string`, `defaultMemberRole: string`, `defaultIcon: string`, `invitationTtlDays: int`
-  - Helpers: `$policy->usesLobby(): bool`, `$policy->usesDirectEntry(): bool`.
+  - Helpers: `$policy->usesLobby(): bool`, `$policy->allowsAdminManagement(): bool`, `$policy->isSelfManagedEnabled(): bool`, `UnitsPolicyConfig::disabled()`.
+- Modular feature flags on `UsimConfig` (all default `true` in package blueprint for backwards compatibility):
+  - `UsimConfig::devicesEnabled(): bool` (`usim.devices_enabled`) — gates `DevicesManager`, `AdminDevicePairingScreen`, `DevicePairingScreen`, `KioskScreen`, and `DeviceSyncHandler`.
+  - `UsimConfig::i18nManagementEnabled(): bool` (`usim.i18n.management_enabled`) — gates `LanguagesManager`, `TranslateManager`, and `EditTranslationDialog` without disabling runtime `EN`/`ES` locale switching.
+  - `UsimConfig::invitationsEnabled(): bool` (`usim.invitations.enabled`) — gates `+ Invite` in `UsersManager`, invitation toggle/`?invitation=` in `Register`, and `UserInvitationService`.
 
-Package defaults in `packages/idei/usim/config/usim.php` remain strictly retrocompatible (`username.enabled = false`, `units.predefined = true`, `registration_mode = 'lobby'`, `self_managed.enabled = false`).
+Package defaults in `packages/idei/usim/config/usim.php` remain strictly retrocompatible (`username.enabled = false`, `units.enabled = true`, `units.allow_admin_management = true`, `units.predefined = true`, `registration_mode = 'lobby'`, `self_managed.enabled = false`, `devices_enabled = true`, `i18n.management_enabled = true`, `invitations.enabled = true`).
+
+### Supported Application Configuration Profiles (AI Quick Reference)
+
+| Profile | `units` | `devices_enabled` | `i18n.management_enabled` | `invitations.enabled` | Roles |
+|---|---|---|---|---|---|
+| Simple / Open SaaS (single-unit `main`) | Omit `'units'` | `false` | `false` | `false` | `root`, `user` (`default_registering_role = 'user'`) |
+| Flat Multi-Role + Invitations | Omit `'units'` | `false` | `false` | `true` | `root`, `editor`, `user` |
+| Fixed Units (config-only) | `enabled: true, predefined: true, allow_admin_management: false` | optional | optional | `true` | `root`, `admin`, `member`, `registered` |
+| Collaborative Self-Managed RBAC | `enabled: true, predefined: false, registration_mode: 'direct', self_managed.enabled: true` | `false` | optional | optional | `root`, `admin`, `member` + unit-scoped roles |
+| Full Suite (IoT + Kiosk + Live i18n) | Any of the above | `true` | `true` | `true` | + `translator`, `smart_tv`, `sensor` (`guard_name: 'device'`) |
 
 ---
 
@@ -106,11 +123,16 @@ Defensive package migrations (auto-loaded via `PackageMigrationPathResolver` whe
 
 ## 5. Vendor-First Modular Screens & Hybrid Unit Switcher
 
-- Screens under `Idei\Usim\Screens\Units\*` (all compose `InteractsWithUnitsWorkspace`, which implements `authorize(): bool => static::requireAuth() && UsimConfig::unitsPolicy()->selfManaged->enabled`):
-  - `MyUnitsManager` (`my-units-manager.layout.yaml`, `$menuOrder = 15`, `shouldShowInMenu()` gated on `Auth::check() && selfManaged->enabled`).
-  - `CreateUnitDialog` (`create-unit-dialog.layout.yaml`).
-  - `UnitInvitationsDialog` (`unit-invitations-dialog.layout.yaml`).
-  - `UnitMembersPanel`, `UnitRolesPanel`, `UnitSettingsPanel` (embedded modularly into `MyUnitsManager` tabs).
+- **Centralized Feature Gating (`Screen::isFeatureEnabled()`, `v4.4.0+`)**:
+  - `HandlesAuthorization::checkAccess()` evaluates `static::isFeatureEnabled()` BEFORE `authorize()` (even `root` receives `abort` code `404` on disabled screens), and `Screen::shouldShowInMenu()` requires `static::isFeatureEnabled()`.
+  - Screens under `Idei\Usim\Screens\Units\*` compose `InteractsWithUnitsWorkspace` (`isFeatureEnabled(): bool => UsimConfig::unitsPolicy()->isSelfManagedEnabled()`, `authorize(): bool => Auth::check() && static::isFeatureEnabled()`):
+    - `MyUnitsManager` (`my-units-manager.layout.yaml`, `$menuOrder = 15`, `shouldShowInMenu()` gated on `Auth::check() && static::isFeatureEnabled()`).
+    - `CreateUnitDialog`, `UnitInvitationsDialog`, `UnitMembersPanel`, `UnitRolesPanel`, `UnitSettingsPanel`.
+  - `UnitsManager::isFeatureEnabled()` checks `UsimConfig::unitsPolicy()->allowsAdminManagement()`.
+  - `LanguagesManager`, `TranslateManager`, and `EditTranslationDialog` check `UsimConfig::i18nManagementEnabled()`.
+  - `DevicesManager`, `AdminDevicePairingScreen`, `DevicePairingScreen`, and `KioskScreen` check `UsimConfig::devicesEnabled()`.
+- **`UsersManager` Read-Only Identity (`v4.4.0+`)**:
+  - `input_name`, `input_username`, `input_email`, and `img_profile_image` are read-only in `UsersManager`; `handleUpdateSave()` preserves user-owned identity fields and updates roles only. `txt_other_units` is hidden when `! UsimConfig::unitsPolicy()->enabled`, and `UserMasterDetailService::getRoleOptions()` only excludes `default_registering_role` when `unitsPolicy()->usesLobby()` is `true`.
 - **Hybrid Unit Switcher**:
   - `SidebarMenu` mounts `sidebar_unit_menu` at the top of the Activity Bar.
   - `StatusBar` keeps `unit_menu` persistently visible with unit icon, name, user roles, and pending invitations badge.
@@ -124,5 +146,8 @@ Defensive package migrations (auto-loaded via `PackageMigrationPathResolver` whe
 2. **Never leak emails or `root` in unit directory search**: always use `UserRepositoryInterface::searchDirectory()` (`UserDirectoryEntry`).
 3. **Never leak Spatie team context**: always reset `setPermissionsTeamId(null)` before creating global roles (`Role::findOrCreate`) and after team-scoped assignments. `SpatieScreenAuthorizer` clears cached Eloquent `roles`/`permissions` relations whenever evaluating across team IDs—preserve this invariant.
 4. **Preserve partial-update semantics for `username`**: in `UsersManager` and `Profile`, omitting `input_username` from `$params` must preserve `$existing->username` rather than blanking it out.
-5. **Keep `@username` orthogonal to `permission.teams`**: never couple `UsernameNormalizer` or `LoginService`/`RegisterService` username logic to `permission.teams === true` or `self_managed.enabled === true`.
-6. **Maintain PHPStan Level 9 (zero `@phpstan-ignore`) and 3-driver parity**: any new repository method must be implemented and tested across `eloquent`, `file`, and `memory`.
+5. **Keep `@username` orthogonal to `permission.teams` and `units.enabled`**: never couple `UsernameNormalizer` or `LoginService`/`RegisterService` username logic to multi-unit mode or `self_managed.enabled === true`.
+6. **Keep `permission.teams = true` even in single-unit apps**: use `units.enabled = false` (or omit `'units'` in `config/usim.php`) rather than disabling Spatie Teams, so the implicit `main` unit preserves schema compatibility.
+7. **Always gate optional package screens via `Screen::isFeatureEnabled()`** (not `shouldShowInMenu()` alone) so disabled features return `404` on direct URL/API access even for `root`.
+8. **Respect published `config/usim.php` ownership**: `SeedAccessControl::loadUsimConfig()` replaces package blueprint collections (`roles`, `users`, `devices`, `units`, `i18n.languages`) when declared in the app config; never reintroduce `array_replace_recursive` merges over those keys.
+9. **Maintain PHPStan Level 9 (zero `@phpstan-ignore`) and 3-driver parity**: any new repository method must be implemented and tested across `eloquent`, `file`, and `memory`.

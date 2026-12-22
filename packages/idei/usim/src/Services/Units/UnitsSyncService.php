@@ -223,6 +223,19 @@ class UnitsSyncService implements UnitsServiceInterface
         $configured = $this->getStructure();
         $policy = UsimConfig::unitsPolicy();
 
+        if (! $policy->enabled) {
+            return [
+                'main' => $configured['main'] ?? [
+                    'parent' => null,
+                    'type' => 'system',
+                    'default_translations' => [
+                        'en' => ['display_name' => 'Initial', 'description' => 'Default system unit.'],
+                        'es' => ['display_name' => 'Inicial', 'description' => 'Unidad base del sistema.'],
+                    ],
+                ],
+            ];
+        }
+
         if ($policy->predefined) {
             return $configured;
         }

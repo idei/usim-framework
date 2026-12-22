@@ -20,9 +20,14 @@ use Illuminate\Support\Facades\Auth;
  */
 trait InteractsWithUnitsWorkspace
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::unitsPolicy()->isSelfManagedEnabled();
+    }
+
     public static function authorize(): bool
     {
-        return static::requireAuth() && UsimConfig::unitsPolicy()->selfManaged->enabled;
+        return Auth::check() && static::isFeatureEnabled();
     }
 
     protected function resolveCurrentUserRecord(UserRepositoryInterface $users): ?UserRecord

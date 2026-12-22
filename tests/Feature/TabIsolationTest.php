@@ -6,6 +6,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('prioritizes X-UI-Client-Id header over cookie in UIStateManager', function () {
     $cookieClientId = 'cookie-client-'.Str::uuid();
     $headerClientId = 'tab-client-'.Str::uuid();

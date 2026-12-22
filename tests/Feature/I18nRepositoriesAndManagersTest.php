@@ -59,6 +59,10 @@ function buildI18nDriverPair(string $driver): array
     ];
 }
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('satisfies the LanguageRepositoryInterface contract identically across memory, file, and eloquent drivers', function (string $driver): void {
     [$langRepo, , $tempDir] = buildI18nDriverPair($driver);
 

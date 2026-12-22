@@ -7,6 +7,10 @@ use Idei\Usim\Support\LayoutLoader\LayoutOrchestrator;
 use Idei\Usim\UI;
 use Tests\TestCase;
 
+beforeEach(function () {
+    $this->useFullPackageUsimConfig();
+});
+
 it('creates a timer component with default configuration', function () {
     $timer = UI::timer('test_timer');
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 beforeEach(function () {
+    $this->useFullPackageUsimConfig();
     app(RoleAndPermissionSyncService::class)->sync();
 });
 

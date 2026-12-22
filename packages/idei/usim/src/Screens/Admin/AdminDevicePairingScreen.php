@@ -12,12 +12,18 @@ use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Http\Requests\ApprovePairingRequest;
 use Idei\Usim\Screen;
 use Idei\Usim\Services\Admin\DeviceMasterDetailService;
+use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
 
 class AdminDevicePairingScreen extends Screen
 {
+    public static function isFeatureEnabled(): bool
+    {
+        return UsimConfig::devicesEnabled();
+    }
+
     public static bool $showInMenu = false;
 
     protected Label $lbl_instruction;
