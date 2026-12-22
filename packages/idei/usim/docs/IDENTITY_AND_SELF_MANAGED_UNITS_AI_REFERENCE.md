@@ -33,7 +33,7 @@ php artisan usim:sync
 Never read raw nested arrays from `config('usim.identity')` or `config('usim.units')` manually inside services/screens. Always use the typed value objects in `Idei\Usim\Support\Config\*` via live Octane-safe readers on `UsimConfig`:
 
 - `UsimConfig::identity(): IdentityConfig`
-  - `IdentityConfig::$username` (`UsernameConfig`): `enabled`, `required`, `allowLogin`, `minLength` (default `8`), `maxLength` (default `30`), `pattern` (default `/^[a-z0-9][a-z0-9_]*$/` — lowercase, no spaces, no leading `_`, underscores only), `reservationTtlMinutes` (default `15`).
+  - `IdentityConfig::$username` (`UsernameConfig`): `enabled`, `required`, `allowLogin`, `minLength` (default `5`), `maxLength` (default `30`), `pattern` (default `/^[a-z0-9][a-z0-9_]*$/` — lowercase, no spaces, no leading `_`, underscores only), `reservationTtlMinutes` (default `15`).
 - `UsimConfig::unitsPolicy(): UnitsPolicyConfig`
   - `predefined: bool`
   - `registrationMode: RegistrationMode` (`LOBBY = 'lobby'`, `DIRECT = 'direct'`)

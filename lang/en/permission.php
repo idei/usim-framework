@@ -34,6 +34,18 @@ return [
                 'description' => 'Permission to access Auth Edit User.',
             ],
         ],
+        'change_email_dialog' => [
+            'access' => [
+                'name' => 'Access Auth Change Email Dialog',
+                'description' => 'Permission to access Auth Change Email Dialog.',
+            ],
+        ],
+        'change_password_dialog' => [
+            'access' => [
+                'name' => 'Access Auth Change Password Dialog',
+                'description' => 'Permission to access Auth Change Password Dialog.',
+            ],
+        ],
     ],
     'admin' => [
         'translate_manager' => [

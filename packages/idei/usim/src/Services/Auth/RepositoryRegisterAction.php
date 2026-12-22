@@ -111,8 +111,9 @@ class RepositoryRegisterAction implements RegisterActionInterface
             }
         }
 
-        if (strlen($data->password) < 8) {
-            $errors['password'] = ['The password must be at least 8 characters.'];
+        $passwordError = PasswordPolicyValidator::validate($data->password);
+        if ($passwordError !== null) {
+            $errors['password'] = [$passwordError];
         } elseif ($data->password !== $data->passwordConfirmation) {
             $errors['password_confirmation'] = ['The password confirmation does not match.'];
         }

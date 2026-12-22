@@ -34,6 +34,18 @@ return [
                 'description' => 'Permite acceder a la pantalla Auth Edit User.',
             ],
         ],
+        'change_email_dialog' => [
+            'access' => [
+                'name' => 'Acceder a Auth Change Email Dialog',
+                'description' => 'Permite acceder a la pantalla Auth Change Email Dialog.',
+            ],
+        ],
+        'change_password_dialog' => [
+            'access' => [
+                'name' => 'Acceder a Auth Change Password Dialog',
+                'description' => 'Permite acceder a la pantalla Auth Change Password Dialog.',
+            ],
+        ],
     ],
     'admin' => [
         'translate_manager' => [

@@ -60,7 +60,7 @@ it('registers users directly into general with member role and supports login by
     $badLead->assertOk();
     expect($badLead->json('toast.type'))->toBe('error');
 
-    $badShort = $ui->action('username', 'username_verification_requested', ['username' => 'maria_1']);
+    $badShort = $ui->action('username', 'username_verification_requested', ['username' => 'mari']);
     $badShort->assertOk();
     expect($badShort->json('toast.type'))->toBe('error');
 
@@ -149,16 +149,43 @@ it('registers users directly into general with member role and supports login by
     expect($loginRes->json('toast.type'))->toBe('success');
     $this->assertAuthenticatedAs($user);
 
-    // Update username in Profile
+    // Update username in Profile: starts verified with current username, blocks unverified change, succeeds after verify + reservation
     $newUsername = 'maria_upd_'.substr(uniqid(), -5);
     $profileUi = uiScenario($this, Profile::class, ['reset' => true]);
+    $profileUi->component('input_username')->expect('verification_state')->toBe('verified');
+
+    // Editing only Full Name with existing username succeeds immediately without re-verification
+    $nameOnlySave = $profileUi->click('btn_save_profile', [
+        'input_name' => 'Maria Solo Nombre',
+        'input_username' => strtolower($username),
+    ]);
+    $nameOnlySave->assertOk();
+    expect($nameOnlySave->json('toast.type'))->toBe('success')
+        ->and($user->fresh()?->name)->toBe('Maria Solo Nombre');
+
+    // Changing username WITHOUT verifying is rejected server-side
+    $unverifiedChange = $profileUi->click('btn_save_profile', [
+        'input_name' => 'Maria Actualizada',
+        'input_username' => $newUsername,
+    ]);
+    $unverifiedChange->assertOk();
+    expect($unverifiedChange->json('toast.type'))->toBe('error')
+        ->and($user->fresh()?->username)->toBe(strtolower($username));
+
+    // Clicking "Change" (reset), verifying new username -> reserved, then saving consumes reservation
+    $profileUi->action('input_username', 'username_verification_reset', [])->assertOk();
+    $profileUi->action('input_username', 'username_verification_requested', ['username' => $newUsername])->assertOk();
+    $profileUi->component('input_username')->expect('verification_state')->toBe('verified');
+    expect(UsimUsernameReservation::where('username', strtolower($newUsername))->exists())->toBeTrue();
+
     $saveProfile = $profileUi->click('btn_save_profile', [
         'input_name' => 'Maria Actualizada',
         'input_username' => $newUsername,
     ]);
     $saveProfile->assertOk();
     expect($saveProfile->json('toast.type'))->toBe('success')
-        ->and($user->fresh()?->username)->toBe(strtolower($newUsername));
+        ->and($user->fresh()?->username)->toBe(strtolower($newUsername))
+        ->and(UsimUsernameReservation::where('username', strtolower($newUsername))->exists())->toBeFalse();
 
     // Root continues operating normally
     Auth::logout();

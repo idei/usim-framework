@@ -14,7 +14,9 @@ use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
+use Idei\Usim\Services\Auth\PasswordPolicyValidator;
 use Idei\Usim\Support\UIStateManager;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Facades\Auth;
 
 class ResetPassword extends Screen
@@ -35,8 +37,6 @@ class ResetPassword extends Screen
 
     protected Input $password;
 
-    protected Input $password_confirmation;
-
     protected Label $lbl_result;
 
     protected Button $btn_reset;
@@ -50,6 +50,7 @@ class ResetPassword extends Screen
     protected function startingUI(): Container
     {
         $this->hydrateResetQueryParams();
+        $this->configurePasswordFields();
 
         return $this->layoutContainer();
     }
@@ -57,9 +58,15 @@ class ResetPassword extends Screen
     protected function postLoadUI(): void
     {
         $this->hydrateResetQueryParams();
+        $this->configurePasswordFields();
         $this->password->value('');
-        $this->password_confirmation->value('');
         $this->lbl_result->text('')->visible(false);
+    }
+
+    private function configurePasswordFields(): void
+    {
+        $passwordConfig = UsimConfig::identity()->password;
+        $this->password->passwordPolicy($passwordConfig);
     }
 
     private function hydrateResetQueryParams(): void
@@ -82,8 +89,9 @@ class ResetPassword extends Screen
         $expires = is_numeric($expiresRaw) ? (int) $expiresRaw : 0;
         $passwordRaw = $params['password'] ?? '';
         $password = is_scalar($passwordRaw) ? (string) $passwordRaw : '';
-        $passwordConfirmationRaw = $params['password_confirmation'] ?? '';
-        $passwordConfirmation = is_scalar($passwordConfirmationRaw) ? (string) $passwordConfirmationRaw : '';
+        $passwordConfirmation = array_key_exists('password_confirmation', $params) && is_scalar($params['password_confirmation'])
+            ? (string) $params['password_confirmation']
+            : $password;
 
         if ($token === '' || $email === '') {
             $this->showError(t('screens.auth.reset_password.errors.invalid_link'));
@@ -97,8 +105,9 @@ class ResetPassword extends Screen
             return;
         }
 
-        if (strlen($password) < 8) {
-            $this->showError(t('screens.auth.reset_password.validation.min_length'));
+        $passwordError = PasswordPolicyValidator::validate($password);
+        if ($passwordError !== null) {
+            $this->showError($passwordError);
 
             return;
         }

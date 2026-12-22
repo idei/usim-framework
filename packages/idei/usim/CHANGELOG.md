@@ -6,6 +6,28 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.3.0)
+- **Vendor-First `ChangeEmailDialog` & `ChangePasswordDialog` Modals + `Profile` Inline Username Verification (`Idei\Usim\Screens\Auth\{ChangeEmailDialog,ChangePasswordDialog}`, `Profile` + stubs)**:
+  - Extracted Profile's email change (current password + OTP + security notice) and password change flows into dedicated vendor-first modal screens (`ChangeEmailDialog`, `ChangePasswordDialog` + `.layout.yaml`), eliminating competing primary buttons and nested verification conflicts while synchronizing `Profile`'s email field live via `UsimEvent('updated_profile')` and aligning `btn_toggle_change_email` (`size: medium`) with `input_email`.
+  - Enabled inline `verifyUsername()` + atomic reservation on `Profile`'s `input_username` (`btn_save_profile` with `requires_verification: true`), pre-hydrating the user's existing username as verified so editing name/avatar works immediately while changing username requires verification and consumes the reservation on save.
+- **Configurable Password Policy, Live Checklist & Password Reveal Eye Toggle (`PasswordPolicyConfig`, `PasswordPolicyValidator`, `Input::passwordPolicy()`, `Input::revealable()`)**:
+  - Added typed `PasswordPolicyConfig` under `config('usim.identity.password')` (defaulting to `min_length: 8`, customizable with `max_length`, `require_uppercase`, `require_lowercase`, `require_numbers`, `require_symbols`, `allow_spaces`, and regex `pattern`) exposed via `UsimConfig::identity()->password`.
+  - Added centralized `PasswordPolicyValidator` (`validate()`, `helpText()`, `clientRules()`, `laravelRules()`) wired across `Register`, `RegisterService`, `RepositoryRegisterAction`, `ChangePasswordDialog`, and `ResetPassword` (app + stubs).
+  - Enhanced `Input` and modular frontend `UsimInputComponent` (`components/input/index.js`, `ui-components.css`) with an inline SVG eye toggle (`revealable`, enabled by default on `type="password"`) and a real-time password rule checklist (`passwordPolicy()`) evaluating active rules on every keystroke alongside the `?` `help_text` tooltip.
+- **Refined `Register` UX & `.ui-button.link` Styling (`ui-components.css`, `register.layout.yaml` + stub)**:
+  - Added native `.ui-button.link` transparent text-link styling in `ui-components.css`.
+  - Placed `accept_terms` (*"I accept terms"* / *"Acepto los términos"*) and `btn_terms` (*"Read terms"* / *"Leer términos"*) side-by-side in one compact row, relocated `"Have an invitation code?"` to a discreet link below the form fields, and hid empty `lbl_register_result` by default to remove excess whitespace above the footer buttons.
+- **Non-Production OTP Debug Toast (`EmailVerificationCodeService`, `HandlesEmailVerification`)**:
+  - Included the generated OTP code (`(OTP: XXXXXX)`) with an extended `20000` ms toast duration whenever `! app()->isProduction()` to streamline local/staging debugging without leaking codes in production.
+- **Client-Agnostic `Input` JSON Contract & Config-Driven Username Pattern (`Input`, `PasswordPolicyValidator`, `UsimInputComponent`, `docs/usim_json_contract.md`)**:
+  - Updated `Input::verifyUsername()` to emit configured `minlength`, `maxlength`, and `pattern` (via `PasswordPolicyValidator::stripPhpRegexDelimiters()`) directly from `config('usim.identity.username')`, updated `UsimInputComponent` to evaluate `this.config.pattern` dynamically (zero hardcoded JS regex), and documented `verify`, `verification_mode`, `pattern`, `revealable`, and `password_rules` in Section 5.7 of [usim_json_contract.md](docs/usim_json_contract.md).
+
+### Changed (v4.3.0)
+- **Username Minimum Length (`UsernameConfig`, `config/usim.php`, `UsimInputComponent`)**:
+  - Updated the default minimum username length from `8` to `5` characters (`min_length: 5`), keeping password minimum length at `8` characters.
+- **Single Revealable Password Field Across Auth UIs (`Register`, `ChangePasswordDialog`, `ResetPassword` + stubs)**:
+  - Removed the redundant `Confirm password` UI input from `Register`, `ChangePasswordDialog`, and `ResetPassword` (paired with the new eye reveal toggle and live password policy checklist), while preserving full backend `password_confirmation` compatibility (explicitly supplied confirmation values are still validated; omitted UI submissions default confirmation to `$password` to satisfy backend `confirmed` rules).
+
 ### Added (v4.2.0)
 - **Inline Username Availability Verification & Atomic Temporary Reservations (`Input::verifyUsername()`, `HandlesUsernameVerification`, `UsernameAvailabilityServiceInterface`, `UsernameAvailabilityService`, `UsernameReservationRepositoryInterface`, `UsimUsernameReservation`, `UsernameReservationRecord`)**:
   - Extended `Input::verify(true)` on non-email inputs (plus explicit `Input::verifyUsername()`, `markUsernameVerified()`, `getVerifiedUsername()`, `isUsernameVerifiedFor()`) and modular frontend `UsimInputComponent` (`components/input/index.js`) to provide inline username availability verification mirroring email OTP UX (`Verificar` -> `✓ Disponible` + `Cambiar`), automatically gating `Button::requiresVerification(true)` alongside email OTP before form submission.

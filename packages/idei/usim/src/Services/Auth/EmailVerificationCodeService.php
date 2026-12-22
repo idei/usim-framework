@@ -51,11 +51,17 @@ class EmailVerificationCodeService implements EmailVerificationCodeServiceInterf
 
         $this->logLocalDebugCode($normalized, $code, $expiresMinutes);
 
-        return [
+        $response = [
             'ok' => true,
             'resend_available_at' => $resendAvailableAt,
             'expires_minutes' => $expiresMinutes,
         ];
+
+        if (! app()->isProduction()) {
+            $response['debug_code'] = $code;
+        }
+
+        return $response;
     }
 
     public function verify(string $email, string $code, string $scopeKey): array

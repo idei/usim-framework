@@ -67,7 +67,7 @@ grid:
                 label: .username.label
                 placeholder: .username.placeholder
                 type: text
-                visible: false
+                verify: true
                 autocomplete: username
                 width: full
 
@@ -82,58 +82,14 @@ grid:
                 span: 1
                 label: .actions.change_email
                 style: secondary
-                size: small
+                size: medium
                 action: toggle_change_email
-
-            - cnt_change_email:
-                span: 2
-                appearance: subtle
-                padding: m
-                visible: false
-                grid:
-                  cols: [1fr]
-                  gap: s
-                  children:
-                    - lbl_change_email_title:
-                        text: .change_email.title
-                        font_weight: bold
-                    - input_current_password:
-                        label: .change_email.current_password_label
-                        placeholder: .change_email.current_password_placeholder
-                        type: password
-                        autocomplete: current-password
-                        width: full
-                    - input_new_email:
-                        label: .change_email.new_email_label
-                        placeholder: .change_email.new_email_placeholder
-                        type: email
-                        verify: true
-                        autocomplete: email
-                        width: full
-                    - cnt_change_email_actions:
-                        appearance: plain
-                        padding: none
-                        grid:
-                          cols: [auto, auto]
-                          gap: s
-                          justify: end
-                          children:
-                            - btn_cancel_email_change:
-                                label: .change_email.cancel
-                                style: secondary
-                                size: small
-                                action: cancel_email_change
-                            - btn_confirm_email_change:
-                                label: .change_email.confirm
-                                style: primary
-                                size: small
-                                requires_verification: true
-                                action: confirm_email_change
 
             - btn_save_profile:
                 span: 2
                 label: .actions.save
                 style: primary
+                requires_verification: true
                 action: save_profile
                 width: full
 
@@ -143,52 +99,3 @@ grid:
                 style: secondary
                 action: toggle_change_password
                 width: full
-
-            - cnt_change_password:
-                span: 2
-                appearance: subtle
-                padding: m
-                visible: false
-                grid:
-                  cols: [1fr]
-                  gap: s
-                  children:
-                    - lbl_change_password_title:
-                        text: .change_password.title
-                        font_weight: bold
-                    - input_pwd_current:
-                        label: .change_password.current_password_label
-                        placeholder: .change_password.current_password_placeholder
-                        type: password
-                        autocomplete: current-password
-                        width: full
-                    - input_pwd_new:
-                        label: .change_password.new_password_label
-                        placeholder: .change_password.new_password_placeholder
-                        type: password
-                        autocomplete: new-password
-                        width: full
-                    - input_pwd_confirmation:
-                        label: .change_password.confirm_password_label
-                        placeholder: .change_password.confirm_password_placeholder
-                        type: password
-                        autocomplete: new-password
-                        width: full
-                    - cnt_change_password_actions:
-                        appearance: plain
-                        padding: none
-                        grid:
-                          cols: [auto, auto]
-                          gap: s
-                          justify: end
-                          children:
-                            - btn_cancel_password_change:
-                                label: .change_password.cancel
-                                style: secondary
-                                size: small
-                                action: cancel_password_change
-                            - btn_confirm_password_change:
-                                label: .change_password.confirm
-                                style: primary
-                                size: small
-                                action: confirm_password_change

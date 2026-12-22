@@ -28,40 +28,6 @@ grid:
                 variant: ghost
                 action: close_register_dialog
 
-    - btn_toggle_invitation:
-        label: .invitation.toggle
-        style: link
-        action: toggle_invitation
-        justify: start
-
-    - cnt_invitation_box:
-        appearance: subtle
-        padding: m
-        visible: false
-        grid:
-          cols: [1fr, auto]
-          gap: s
-          align: end
-          children:
-            - input_invitation_code:
-                span: 1
-                label: .invitation.label
-                placeholder: .invitation.placeholder
-                autocomplete: off
-                width: full
-            - btn_apply_invitation:
-                span: 1
-                label: .invitation.apply
-                style: secondary
-                size: small
-                action: apply_invitation
-            - lbl_invitation_status:
-                span: 2
-                text: ""
-                size: small
-                style: success
-                visible: false
-
     - cnt_identity_row:
         appearance: plain
         padding: none
@@ -114,26 +80,68 @@ grid:
         autocomplete: new-password
         width: full
 
-    - password_confirmation:
-        label: .confirm_password.label
-        placeholder: .confirm_password.placeholder
-        type: password
-        required: true
-        autocomplete: new-password
-        width: full
+    - cnt_terms_row:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          align: center
+          justify: start
+          children:
+            - accept_terms:
+                label: .accept_terms
+                required: true
+            - btn_terms:
+                label: .read_terms
+                style: link
+                size: small
+                action: open_terms_and_conditions
 
-    - accept_terms:
-        label: .accept_terms
-        required: true
+    - cnt_invitation_trigger_row:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto]
+          justify: start
+          children:
+            - btn_toggle_invitation:
+                label: .invitation.toggle
+                style: link
+                size: small
+                action: toggle_invitation
 
-    - btn_terms:
-        label: .read_terms
-        style: link
-        action: open_terms_and_conditions
-        justify: start
+    - cnt_invitation_box:
+        appearance: subtle
+        padding: m
+        visible: false
+        grid:
+          cols: [1fr, auto]
+          gap: s
+          align: end
+          children:
+            - input_invitation_code:
+                span: 1
+                label: .invitation.label
+                placeholder: .invitation.placeholder
+                autocomplete: off
+                width: full
+            - btn_apply_invitation:
+                span: 1
+                label: .invitation.apply
+                style: secondary
+                size: small
+                action: apply_invitation
+            - lbl_invitation_status:
+                span: 2
+                text: ""
+                size: small
+                style: success
+                visible: false
 
     - lbl_register_result:
         text: ""
+        visible: false
 
     - register_buttons:
         appearance: plain

@@ -52,12 +52,12 @@ function makeUserDriver(string $driver, string $tempDir): UserRepositoryInterfac
     return new InMemoryUserRepository;
 }
 
-it('normalizes and validates usernames according to strict lowercase underscore >= 8 chars policy', function () {
+it('normalizes and validates usernames according to strict lowercase underscore >= 5 chars policy', function () {
     $config = new UsernameConfig(
         enabled: true,
         required: true,
         allowLogin: true,
-        minLength: 8,
+        minLength: 5,
         maxLength: 30,
         pattern: '/^[a-z0-9][a-z0-9_]*$/',
     );
@@ -67,10 +67,11 @@ it('normalizes and validates usernames according to strict lowercase underscore 
         ->and(UsernameNormalizer::normalize(null))->toBeNull()
         ->and(UsernameNormalizer::formatHandle('maria_lopez_01'))->toBe('@maria_lopez_01')
         ->and(UsernameNormalizer::formatHandle('@maria_lopez_01'))->toBe('@maria_lopez_01')
+        ->and(UsernameNormalizer::validate('maria', $config))->toBeNull()
         ->and(UsernameNormalizer::validate('maria_lopez', $config))->toBeNull()
         ->and(UsernameNormalizer::validate('juan_1234', $config))->toBeNull()
         ->and(UsernameNormalizer::validate('', $config))->not->toBeNull()
-        ->and(UsernameNormalizer::validate('juan_12', $config))->not->toBeNull() // < 8 chars
+        ->and(UsernameNormalizer::validate('juan', $config))->not->toBeNull() // < 5 chars
         ->and(UsernameNormalizer::validate('_maria_lopez', $config))->not->toBeNull() // starts with _
         ->and(UsernameNormalizer::validate('maria lopez', $config))->not->toBeNull() // contains space
         ->and(UsernameNormalizer::validate(' maria_lopez', $config))->not->toBeNull() // leading space
@@ -92,7 +93,7 @@ it('prevents concurrent race conditions with atomic username reservations across
     try {
         config([
             'usim.identity.username.enabled' => true,
-            'usim.identity.username.min_length' => 8,
+            'usim.identity.username.min_length' => 5,
             'usim.identity.username.pattern' => '/^[a-z0-9][a-z0-9_]*$/',
             'usim.identity.username.reservation_ttl_minutes' => 15,
         ]);
@@ -264,4 +265,34 @@ it('resolves onboarding targets cleanly for lobby, direct, invitation, and teams
         'unit' => 'general',
         'roles' => ['member'],
     ]);
+});
+
+it('validates passwords and generates dynamic help text according to configurable PasswordPolicyConfig', function () {
+    // 1. Default policy: minimum 8 characters only
+    $defaultPolicy = new \Idei\Usim\Support\Config\PasswordPolicyConfig;
+    expect(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('1234567', $defaultPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('12345678', $defaultPolicy))->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::helpText($defaultPolicy))->toContain('8');
+
+    // 2. Customized strong policy: min 10, uppercase, lowercase, numbers, symbols, no spaces
+    $strongPolicy = new \Idei\Usim\Support\Config\PasswordPolicyConfig(
+        minLength: 10,
+        maxLength: 64,
+        requireUppercase: true,
+        requireLowercase: true,
+        requireNumbers: true,
+        requireSymbols: true,
+        allowSpaces: false,
+    );
+
+    expect(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('Short1!a', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('alllowercase1!', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('ALLUPPERCASE1!', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('NoNumbersHere!', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('NoSymbols1234', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('Has Space1!a', $strongPolicy))->not->toBeNull()
+        ->and(\Idei\Usim\Services\Auth\PasswordPolicyValidator::validate('StrongPass1!', $strongPolicy))->toBeNull();
+
+    $help = \Idei\Usim\Services\Auth\PasswordPolicyValidator::helpText($strongPolicy);
+    expect($help)->toContain('10');
 });

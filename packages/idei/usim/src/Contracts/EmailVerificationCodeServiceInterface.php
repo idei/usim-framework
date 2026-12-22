@@ -17,7 +17,8 @@ interface EmailVerificationCodeServiceInterface
      *     error?: string,
      *     resend_available_at?: int,
      *     retry_after?: int,
-     *     expires_minutes?: int
+     *     expires_minutes?: int,
+     *     debug_code?: string
      * }
      */
     public function send(string $email, string $scopeKey): array;

@@ -73,13 +73,18 @@ trait HandlesEmailVerification
 
         $input->markVerificationCodeSent($normalized, $resendAvailableAt);
 
-        $this->toast(
-            t('usim.component.input.verification.code_sent', [
-                'email' => $normalized,
-                'minutes' => $expiresMinutes,
-            ]),
-            'info'
-        );
+        $toastMessage = t('usim.component.input.verification.code_sent', [
+            'email' => $normalized,
+            'minutes' => $expiresMinutes,
+        ]);
+
+        $toastDuration = 4000;
+        if (! app()->isProduction() && isset($result['debug_code']) && $result['debug_code'] !== '') {
+            $toastMessage .= ' (OTP: '.$result['debug_code'].')';
+            $toastDuration = 20000;
+        }
+
+        $this->toast($toastMessage, 'info', duration: $toastDuration);
     }
 
     /**

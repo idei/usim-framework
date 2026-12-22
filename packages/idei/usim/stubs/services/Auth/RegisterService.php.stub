@@ -9,6 +9,7 @@ use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Services\Auth\PasswordPolicyValidator;
 use Idei\Usim\Services\Auth\RegistrationOnboardingResolver;
 use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\UsimConfig;
@@ -52,7 +53,7 @@ class RegisterService implements RegisterActionInterface
         ], [
             'name' => 'required|string|max:100',
             'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
+            'password' => PasswordPolicyValidator::laravelRules(confirmed: true),
         ]);
 
         /** @var array<string, list<string>> $errors */

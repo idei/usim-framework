@@ -43,6 +43,7 @@ trait HandlesUsernameVerification
             rawUsername: $rawUsername,
             ownerKey: $this->buildUsernameReservationOwnerKey($input),
             ignoreUserId: $this->usernameVerificationIgnoreUserId(),
+            allowReserved: $this->usernameVerificationAllowReserved(),
         );
 
         if (! $result['ok']) {
@@ -92,6 +93,11 @@ trait HandlesUsernameVerification
     protected function usernameVerificationIgnoreUserId(): int|string|null
     {
         return null;
+    }
+
+    protected function usernameVerificationAllowReserved(): bool
+    {
+        return false;
     }
 
     protected function isUsernameInputVerified(Input $input, string $username): bool

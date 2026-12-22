@@ -54,20 +54,26 @@ it('renders sent messages on the right with user profile image and broadcasts Us
         'usim.broadcasting.client.key' => 'reverb-demo-key',
     ]);
 
-    $user = User::factory()->create(['name' => 'Alice Tester']);
+    $user = User::factory()->create([
+        'name' => 'Alice Tester',
+        'username' => 'alice_tester',
+    ]);
     $user->forceFill(['profile_image' => 'alice-avatar.png'])->save();
     $this->actingAs($user);
 
     $ui = uiScenario($this, ChatDemo::class, ['reset' => true]);
 
+    expect(fn () => $ui->component('input_sender'))->toThrow(RuntimeException::class);
+
     $ui->click('btn_send', [
-        'input_sender' => 'Alice Tester',
         'input_message' => 'Hola desde Reverb!',
     ]);
 
     $html = (string) ($ui->component('lbl_chat_feed')->data()['html'] ?? '');
     expect($html)
         ->toContain('data-chat-align="right"')
+        ->toContain('@alice_tester')
+        ->not->toContain('Alice Tester')
         ->toContain('Hola desde Reverb!')
         ->toContain('<img ')
         ->toContain('alice-avatar.png');
@@ -106,10 +112,10 @@ it('renders received messages on the left with avatar, escapes HTML, and clears 
         'usim.broadcasting.client.key' => 'reverb-demo-key',
     ]);
 
-    $sender = User::factory()->create(['name' => 'Alice Remote']);
+    $sender = User::factory()->create(['name' => 'Alice Remote', 'username' => 'alice_remote']);
     $sender->forceFill(['profile_image' => 'remote-alice.jpg'])->save();
 
-    $receiver = User::factory()->create(['name' => 'Bob Receiver']);
+    $receiver = User::factory()->create(['name' => 'Bob Receiver', 'username' => 'bob_receiver']);
     $this->actingAs($receiver);
 
     $ui = uiScenario($this, ChatDemo::class, ['reset' => true]);
@@ -117,7 +123,7 @@ it('renders received messages on the left with avatar, escapes HTML, and clears 
     Cache::put(ChatDemo::CACHE_KEY, [
         [
             'id' => 'msg-remote-1',
-            'sender' => 'Alice Remote',
+            'sender' => '@alice_remote',
             'user_id' => (string) $sender->id,
             'avatar_url' => null,
             'text' => 'Mensaje remoto <b>seguro</b>',
@@ -125,7 +131,7 @@ it('renders received messages on the left with avatar, escapes HTML, and clears 
         ],
         [
             'id' => 'msg-own-1',
-            'sender' => 'Bob Receiver',
+            'sender' => '@bob_receiver',
             'user_id' => (string) $receiver->id,
             'avatar_url' => null,
             'text' => 'Respuesta propia',

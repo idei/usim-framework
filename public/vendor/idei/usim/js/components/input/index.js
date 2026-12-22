@@ -9,6 +9,159 @@ class UsimInputComponent extends UIComponent {
         this._lastSentEmail = '';
     }
 
+    isPasswordRevealable() {
+        return (this.config.input_type || 'text') === 'password' && this.config.revealable !== false;
+    }
+
+    hasPasswordPolicyRules() {
+        return Boolean(this.config.password_rules && typeof this.config.password_rules === 'object');
+    }
+
+    getPasswordEyeSvg(revealed) {
+        if (revealed) {
+            return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+        }
+        return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    }
+
+    attachPasswordToggle(inputWrapper, input) {
+        input.classList.add('ui-input-has-toggle');
+        inputWrapper.classList.add('ui-input-wrapper-has-toggle');
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'ui-input-password-toggle';
+        toggleBtn.setAttribute('aria-label', 'Show password');
+        toggleBtn.setAttribute('aria-pressed', 'false');
+        toggleBtn.dataset.usimInternal = 'true';
+        toggleBtn.innerHTML = this.getPasswordEyeSvg(false);
+
+        toggleBtn.addEventListener('click', () => {
+            const revealed = input.type === 'password';
+            input.type = revealed ? 'text' : 'password';
+            toggleBtn.setAttribute('aria-pressed', revealed ? 'true' : 'false');
+            toggleBtn.setAttribute('aria-label', revealed ? 'Hide password' : 'Show password');
+            toggleBtn.innerHTML = this.getPasswordEyeSvg(revealed);
+            input.focus();
+        });
+
+        inputWrapper.appendChild(toggleBtn);
+    }
+
+    evaluatePasswordRules(rawValue) {
+        const rules = this.config.password_rules;
+        if (!rules || typeof rules !== 'object') {
+            return [];
+        }
+
+        const value = String(rawValue || '');
+        const labels = rules.labels || {};
+        const items = [];
+        const minLen = Number(rules.min_length || 8);
+        const maxLen = Number(rules.max_length || 128);
+
+        items.push({
+            key: 'min_length',
+            label: labels.min_length || `At least ${minLen} characters`,
+            passed: value.length >= minLen,
+        });
+
+        if (value.length > maxLen) {
+            items.push({
+                key: 'max_length',
+                label: labels.max_length || `Max ${maxLen} characters`,
+                passed: false,
+            });
+        }
+
+        if (rules.require_uppercase) {
+            items.push({
+                key: 'uppercase',
+                label: labels.uppercase || 'At least one uppercase letter',
+                passed: /\p{Lu}/u.test(value),
+            });
+        }
+
+        if (rules.require_lowercase) {
+            items.push({
+                key: 'lowercase',
+                label: labels.lowercase || 'At least one lowercase letter',
+                passed: /\p{Ll}/u.test(value),
+            });
+        }
+
+        if (rules.require_numbers) {
+            items.push({
+                key: 'numbers',
+                label: labels.numbers || 'At least one number',
+                passed: /\d/.test(value),
+            });
+        }
+
+        if (rules.require_symbols) {
+            items.push({
+                key: 'symbols',
+                label: labels.symbols || 'At least one symbol',
+                passed: /[^\p{L}\p{N}\s]/u.test(value),
+            });
+        }
+
+        if (rules.allow_spaces === false) {
+            items.push({
+                key: 'no_spaces',
+                label: labels.no_spaces || 'No spaces',
+                passed: !/\s/.test(value),
+            });
+        }
+
+        if (typeof rules.pattern === 'string' && rules.pattern.trim() !== '') {
+            let patternPassed = true;
+            try {
+                patternPassed = new RegExp(rules.pattern, 'u').test(value);
+            } catch {
+                patternPassed = true;
+            }
+            items.push({
+                key: 'pattern',
+                label: labels.pattern || 'Required format',
+                passed: patternPassed,
+            });
+        }
+
+        return items;
+    }
+
+    renderPasswordChecklist(checklistEl, rawValue) {
+        if (!checklistEl || !this.hasPasswordPolicyRules()) {
+            return;
+        }
+
+        const value = String(rawValue || '');
+        const hasInput = value.length > 0;
+        const items = this.evaluatePasswordRules(value);
+        const allValid = items.length > 0 && items.every((item) => item.passed);
+
+        checklistEl.innerHTML = '';
+        for (const item of items) {
+            const chip = document.createElement('span');
+            chip.className = 'ui-input-password-rule';
+            if (item.passed) {
+                chip.classList.add('is-valid');
+            } else if (hasInput) {
+                chip.classList.add('is-invalid');
+            } else {
+                chip.classList.add('is-pending');
+            }
+            const marker = item.passed ? '✓' : (hasInput ? '✕' : '○');
+            chip.textContent = `${marker} ${item.label}`;
+            checklistEl.appendChild(chip);
+        }
+
+        if (this.element) {
+            this.element.dataset.usimPasswordValid = allValid ? 'true' : 'false';
+        }
+    }
+
     isEmailVerificationEnabled() {
         return (this.config.input_type || 'text') === 'email' && Boolean(this.config.verify);
     }
@@ -31,7 +184,7 @@ class UsimInputComponent extends UIComponent {
     getVerificationLabels() {
         const labels = this.config.verification_labels || {};
         const length = Number(this.config.verification_code_length || 6);
-        const minLen = Number(this.config.minlength || 8);
+        const minLen = Number(this.config.minlength || 5);
         return {
             verify_button: labels.verify_button || 'Verificar',
             resend_button: labels.resend_button || 'Reenviar',
@@ -118,6 +271,10 @@ class UsimInputComponent extends UIComponent {
         this.attachInputEvents(input);
         inputWrapper.appendChild(input);
 
+        if (this.isPasswordRevealable()) {
+            this.attachPasswordToggle(inputWrapper, input);
+        }
+
         if (this.config.error) {
             const errorIcon = document.createElement('span');
             errorIcon.className = 'ui-input-error-icon';
@@ -146,11 +303,26 @@ class UsimInputComponent extends UIComponent {
             group.appendChild(inputWrapper);
         }
 
+        let passwordChecklist = null;
+        if (this.hasPasswordPolicyRules()) {
+            passwordChecklist = document.createElement('div');
+            passwordChecklist.className = 'ui-input-password-checklist';
+            group.appendChild(passwordChecklist);
+
+            input.addEventListener('input', () => {
+                this.renderPasswordChecklist(passwordChecklist, input.value);
+            });
+        }
+
         this.element = group;
         const rendered = this.applyCommonAttributes(group);
 
         if (this.isVerificationEnabled()) {
             this.renderVerificationUI();
+        }
+
+        if (passwordChecklist) {
+            this.renderPasswordChecklist(passwordChecklist, input.value);
         }
 
         return rendered;
@@ -165,6 +337,19 @@ class UsimInputComponent extends UIComponent {
 
         if (input && newConfig.value !== undefined) {
             input.value = this.config.value ?? '';
+        }
+
+        if (this.hasPasswordPolicyRules() && input && (newConfig.password_rules !== undefined || newConfig.value !== undefined)) {
+            let checklistEl = this.element.querySelector('.ui-input-password-checklist');
+            if (!checklistEl) {
+                checklistEl = document.createElement('div');
+                checklistEl.className = 'ui-input-password-checklist';
+                this.element.appendChild(checklistEl);
+                input.addEventListener('input', () => {
+                    this.renderPasswordChecklist(checklistEl, input.value);
+                });
+            }
+            this.renderPasswordChecklist(checklistEl, input.value);
         }
 
         if (input && newConfig.disabled !== undefined) {
@@ -307,7 +492,7 @@ class UsimInputComponent extends UIComponent {
     getUsernameFormatError(rawValue) {
         const value = String(rawValue || '');
         const labels = this.getVerificationLabels();
-        const minLen = Number(this.config.minlength || 8);
+        const minLen = Number(this.config.minlength || 5);
         const maxLen = Number(this.config.maxlength || 30);
 
         if (value === '') {
@@ -316,14 +501,21 @@ class UsimInputComponent extends UIComponent {
         if (/\s/.test(value)) {
             return labels.no_spaces_error;
         }
-        if (value.startsWith('_')) {
-            return labels.no_leading_underscore_error;
-        }
-        if (!/^[a-z0-9_]+$/.test(value)) {
-            return labels.invalid_format_error;
-        }
         if (value.length < minLen || value.length > maxLen) {
             return labels.min_length_error;
+        }
+        if (typeof this.config.pattern === 'string' && this.config.pattern.trim() !== '') {
+            try {
+                const regex = new RegExp(this.config.pattern, 'u');
+                if (!regex.test(value)) {
+                    if (value.startsWith('_') && regex.test(`a${value.slice(1)}`)) {
+                        return labels.no_leading_underscore_error;
+                    }
+                    return labels.invalid_format_error;
+                }
+            } catch {
+                // If custom regex cannot be compiled in JS, delegate validation to backend.
+            }
         }
         return null;
     }

@@ -8,6 +8,7 @@ final readonly class IdentityConfig
 {
     public function __construct(
         public UsernameConfig $username = new UsernameConfig,
+        public PasswordPolicyConfig $password = new PasswordPolicyConfig,
     ) {}
 
     /**
@@ -19,6 +20,7 @@ final readonly class IdentityConfig
 
         return new self(
             username: UsernameConfig::fromArray($reader->array('username')),
+            password: PasswordPolicyConfig::fromArray($reader->array('password')),
         );
     }
 }

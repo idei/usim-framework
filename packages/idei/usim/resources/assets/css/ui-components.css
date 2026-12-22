@@ -298,6 +298,23 @@ body {
     color: var(--usim-button-text, var(--ui-text-inverse));
 }
 
+.ui-button.link {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    color: var(--usim-button-primary-bg, var(--usim-color-primary));
+    padding: 0 2px;
+    min-height: auto;
+    font-weight: 500;
+}
+
+.ui-button.link:hover:not(:disabled) {
+    background: transparent !important;
+    text-decoration: underline;
+    transform: none;
+    box-shadow: none;
+}
+
 .ui-button.success {
     background: var(--usim-button-success-bg, var(--usim-color-success));
     color: var(--usim-button-text, var(--ui-text-inverse));
@@ -916,6 +933,69 @@ body {
 .ui-input:disabled {
     background: var(--usim-form-control-disabled-bg, var(--ui-surface-muted));
     cursor: not-allowed;
+}
+
+.ui-input.ui-input-has-toggle {
+    padding-right: 38px;
+}
+
+.ui-input-password-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    padding: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-text-muted, #94a3b8);
+    cursor: pointer;
+    border-radius: 4px;
+    z-index: 11;
+    transition: color 0.15s ease;
+}
+
+.ui-input-password-toggle:hover {
+    color: var(--ui-text, #f8fafc);
+}
+
+.ui-input-wrapper-has-toggle .ui-input-error {
+    padding-right: 64px !important;
+}
+
+.ui-input-wrapper-has-toggle .ui-input-error-icon {
+    right: 34px;
+}
+
+.ui-input-password-checklist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.ui-input-password-rule {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: color 0.15s ease;
+}
+
+.ui-input-password-rule.is-pending {
+    color: var(--ui-text-muted, #94a3b8);
+}
+
+.ui-input-password-rule.is-valid {
+    color: var(--usim-color-success, #22c55e);
+    font-weight: 500;
+}
+
+.ui-input-password-rule.is-invalid {
+    color: var(--usim-color-danger, #ef4444);
 }
 
 /* Input Error State */

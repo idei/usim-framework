@@ -10,10 +10,6 @@ return [
         'status' => 'Conectando...',
     ],
     'fields' => [
-        'sender' => [
-            'label' => 'Remitente',
-            'placeholder' => 'Tu nombre',
-        ],
         'message' => [
             'label' => 'Mensaje',
             'placeholder' => 'Escribe un mensaje y pulsa Enter...',

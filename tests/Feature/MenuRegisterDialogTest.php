@@ -29,7 +29,6 @@ it('opens register modal from guest menu', function () {
         $ui->component('email')->expect('type')->toBe('input');
         $ui->component('email')->expect('verify')->toBeTrue();
         $ui->component('password')->expect('type')->toBe('input');
-        $ui->component('password_confirmation')->expect('type')->toBe('input');
         $ui->component('btn_submit_register')->expect('action')->toBe('submit_register');
         $ui->component('btn_submit_register')->expect('requires_verification')->toBeTrue();
         $ui->assertNoIssues();

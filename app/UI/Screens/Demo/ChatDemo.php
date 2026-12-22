@@ -13,8 +13,9 @@ use Idei\Usim\Enums\Style;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Screen;
-use Idei\Usim\Upload\UploadService;
+use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\UsimBroadcastClientConfig;
+use Idei\Usim\Upload\UploadService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -70,8 +71,6 @@ class ChatDemo extends Screen
 
     protected NewLabel $lbl_chat_feed;
 
-    protected Input $input_sender;
-
     protected Input $input_message;
 
     protected Button $btn_send;
@@ -81,8 +80,6 @@ class ChatDemo extends Screen
     protected Button $btn_clear;
 
     protected Timer $tmr_auto_refresh;
-
-    protected string $state_sender = '';
 
     /**
      * @return list<string>
@@ -94,11 +91,6 @@ class ChatDemo extends Screen
 
     protected function updateUI(): void
     {
-        if ($this->state_sender === '') {
-            $this->state_sender = $this->resolveDefaultSender();
-        }
-
-        $this->input_sender->value($this->state_sender);
         $this->syncViewData(force: true, source: 'init');
     }
 
@@ -110,26 +102,8 @@ class ChatDemo extends Screen
     /**
      * @param  array<string, mixed>  $params
      */
-    public function onSenderChanged(array $params = []): void
-    {
-        $rawSender = $params['input_sender'] ?? $params['value'] ?? '';
-        $sender = is_scalar($rawSender) ? trim((string) $rawSender) : '';
-
-        $this->state_sender = $sender !== '' ? mb_substr($sender, 0, 40) : $this->resolveDefaultSender();
-    }
-
-    /**
-     * @param  array<string, mixed>  $params
-     */
     public function onSendMessage(array $params = []): void
     {
-        $rawSender = $params['input_sender'] ?? null;
-        if (is_scalar($rawSender) && trim((string) $rawSender) !== '') {
-            $this->state_sender = mb_substr(trim((string) $rawSender), 0, 40);
-        } elseif ($this->state_sender === '') {
-            $this->state_sender = $this->resolveDefaultSender();
-        }
-
         $rawMessage = $params['input_message'] ?? $params['value'] ?? '';
         $text = is_scalar($rawMessage) ? trim((string) $rawMessage) : '';
 
@@ -147,7 +121,7 @@ class ChatDemo extends Screen
         $messages = $this->readMessages();
         $messages[] = [
             'id' => $messageId,
-            'sender' => $this->state_sender,
+            'sender' => $this->resolveCurrentSender(),
             'user_id' => is_int($userId) || is_string($userId) ? (string) $userId : null,
             'avatar_url' => $this->resolveUserAvatarUrl($user),
             'text' => $text,
@@ -193,10 +167,12 @@ class ChatDemo extends Screen
         $currentUserId = Auth::id();
         $currentUserIdStr = is_int($currentUserId) || is_string($currentUserId) ? (string) $currentUserId : null;
 
+        $currentSender = $this->resolveCurrentSender();
+
         $fingerprint = md5(json_encode([
             'messages' => $messages,
             'avatars' => $userAvatars,
-            'sender' => $this->state_sender,
+            'sender' => $currentSender,
             'user_id' => $currentUserIdStr,
             'broadcast_enabled' => $broadcastConfig['enabled'] ?? false,
             'channel_type' => $broadcastConfig['channel_type'] ?? 'private',
@@ -238,10 +214,11 @@ class ChatDemo extends Screen
                 .'</div></div>';
         }
 
+        $currentSender = $this->resolveCurrentSender();
         $rows = [];
         foreach ($messages as $message) {
             $isOwn = ($currentUserId !== null && $message['user_id'] === $currentUserId)
-                || ($currentUserId === null && $message['sender'] === $this->state_sender);
+                || ($currentUserId === null && $message['sender'] === $currentSender);
 
             $avatarUrl = null;
             if ($message['user_id'] !== null && isset($userAvatars[$message['user_id']])) {
@@ -331,7 +308,8 @@ class ChatDemo extends Screen
 
     private function extractInitials(string $name): string
     {
-        $parts = preg_split('/\s+/u', trim($name)) ?: [];
+        $cleaned = ltrim(trim($name), '@');
+        $parts = preg_split('/[\s_]+/u', $cleaned) ?: [];
         $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
 
         if ($parts === []) {
@@ -462,10 +440,18 @@ class ChatDemo extends Screen
             ->style(Style::SECONDARY);
     }
 
-    private function resolveDefaultSender(): string
+    private function resolveCurrentSender(): string
     {
         $user = Auth::user();
         if ($user !== null) {
+            $rawUsername = $user instanceof User
+                ? $user->getUsername()
+                : (isset($user->username) && is_string($user->username) ? $user->username : null);
+            $handle = UsernameNormalizer::formatHandle($rawUsername);
+            if ($handle !== null) {
+                return mb_substr($handle, 0, 40);
+            }
+
             $name = trim((string) ($user->name ?? ''));
             if ($name !== '') {
                 return mb_substr($name, 0, 40);

@@ -24,6 +24,7 @@ use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
+use Idei\Usim\Services\Auth\PasswordPolicyValidator;
 use Idei\Usim\Services\Auth\RegistrationOnboardingResolver;
 use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\FakeDataHelper;
@@ -57,8 +58,6 @@ class Register extends Screen
 
     protected Input $password;
 
-    protected Input $password_confirmation;
-
     protected Checkbox $accept_terms;
 
     protected Button $btn_terms;
@@ -87,6 +86,7 @@ class Register extends Screen
     protected function startingUI(): Container
     {
         $this->configureUsernameField();
+        $this->configurePasswordField();
 
         $fakeData = config('app.env') === 'local';
         if ($fakeData) {
@@ -97,7 +97,6 @@ class Register extends Screen
             }
             $this->email->value($userData['email']);
             $this->password->value($userData['password']);
-            $this->password_confirmation->value($userData['password_confirmation']);
         }
 
         $this->accept_terms->checked($fakeData);
@@ -117,9 +116,10 @@ class Register extends Screen
     protected function postLoadUI(): void
     {
         $this->configureUsernameField();
+        $this->configurePasswordField();
 
         if (isset($this->lbl_register_result)) {
-            $this->lbl_register_result->text('')->style('');
+            $this->lbl_register_result->text('')->style('')->visible(false);
         }
     }
 
@@ -162,12 +162,31 @@ class Register extends Screen
         }
 
         $this->username->error(null);
+        $this->password->error(null);
 
         $name = is_string($params['name'] ?? null) ? trim($params['name']) : '';
         $rawUsername = is_string($params['username'] ?? null) ? $params['username'] : null;
         $email = is_string($params['email'] ?? null) ? mb_strtolower(trim($params['email'])) : '';
         $password = is_string($params['password'] ?? null) ? $params['password'] : '';
-        $passwordConfirmation = is_string($params['password_confirmation'] ?? null) ? $params['password_confirmation'] : '';
+        $passwordConfirmation = array_key_exists('password_confirmation', $params) && is_string($params['password_confirmation'])
+            ? $params['password_confirmation']
+            : $password;
+
+        $passwordError = PasswordPolicyValidator::validate($password);
+        if ($passwordError !== null) {
+            $this->password->error($passwordError);
+            $this->toast($passwordError, type: 'error');
+
+            return;
+        }
+
+        if ($password !== $passwordConfirmation) {
+            $mismatchMessage = t('validation.confirmed', ['attribute' => $this->translateKeyOrFallback('screens.auth.register.password.label', 'password')]);
+            $this->password->error($mismatchMessage);
+            $this->toast($mismatchMessage, type: 'error');
+
+            return;
+        }
 
         $usernameConfig = UsimConfig::identity()->username;
         $normalizedUsername = null;
@@ -234,7 +253,7 @@ class Register extends Screen
             }
             $message = $this->flattenErrorsMessage($result->message, $result->errors);
             $this->toast($message, type: 'error');
-            $this->lbl_register_result->text($message)->style('error');
+            $this->lbl_register_result->text($message)->style('error')->visible(true);
 
             return;
         }
@@ -251,7 +270,7 @@ class Register extends Screen
         }
 
         $this->toast($result->message, type: 'success');
-        $this->lbl_register_result->text($result->message)->style('success');
+        $this->lbl_register_result->text($result->message)->style('success')->visible(true);
 
         if ($user instanceof User) {
             if ($result->token !== null) {
@@ -297,6 +316,12 @@ class Register extends Screen
         }
 
         $this->showInto(Home::class, force: true, updateBrowserUrl: true);
+    }
+
+    private function configurePasswordField(): void
+    {
+        $passwordConfig = UsimConfig::identity()->password;
+        $this->password->passwordPolicy($passwordConfig);
     }
 
     private function configureUsernameField(): void

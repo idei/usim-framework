@@ -37,8 +37,8 @@ return [
         'applied' => 'Invitación válida · Roles: :roles · Unidad: :unit',
         'invalid' => 'El código de invitación es inválido o ya expiró.',
     ],
-    'accept_terms' => 'Acepto los términos y condiciones',
-    'read_terms' => 'Leer términos y condiciones',
+    'accept_terms' => 'Acepto los términos',
+    'read_terms' => 'Leer términos',
     'actions' => [
         'submit' => 'Registrarse',
         'cancel' => 'Cancelar',

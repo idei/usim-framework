@@ -39,8 +39,8 @@ it('loads register screen with declarative layout and verifiable email input', f
         ->and($email['verify'])->toBeTrue()
         ->and($password)->not->toBeNull()
         ->and($password['type'])->toBe('input')
-        ->and($passwordConfirmation)->not->toBeNull()
-        ->and($passwordConfirmation['type'])->toBe('input')
+        ->and($password['password_rules'] ?? null)->toBeArray()
+        ->and($passwordConfirmation)->toBeNull()
         ->and($acceptTerms)->not->toBeNull()
         ->and($acceptTerms['type'])->toBe('checkbox')
         ->and($submitBtn)->not->toBeNull()
@@ -151,7 +151,6 @@ it('registers user successfully with verified email, establishes session and red
         'username' => $username,
         'email' => $email,
         'password' => 'password123',
-        'password_confirmation' => 'password123',
         'accept_terms' => true,
     ]);
 
@@ -163,6 +162,44 @@ it('registers user successfully with verified email, establishes session and red
         ->and($user->email_verified_at)->not->toBeNull()
         ->and(Auth::check())->toBeTrue()
         ->and(Auth::id())->toBe($user->id);
+});
+
+it('displays dynamic password policy help_text and enforces configured password format on Register', function () {
+    /** @var \Tests\TestCase $this */
+    config([
+        'usim.identity.password.min_length' => 10,
+        'usim.identity.password.require_uppercase' => true,
+        'usim.identity.password.require_numbers' => true,
+    ]);
+
+    $ui = uiScenario($this, Register::class, ['reset' => true]);
+
+    $passwordData = $ui->component('password')->data();
+    expect($passwordData['minlength'] ?? null)->toBe(10)
+        ->and((string) ($passwordData['help_text'] ?? ''))->toContain('10')
+        ->and($passwordData['password_rules']['min_length'] ?? null)->toBe(10)
+        ->and($passwordData['password_rules']['require_uppercase'] ?? false)->toBeTrue()
+        ->and($passwordData['password_rules']['require_numbers'] ?? false)->toBeTrue();
+
+    // Username input propagates configured pattern & length from config/usim.php into client-agnostic JSON
+    $usernameData = $ui->component('username')->data();
+    expect($usernameData['pattern'] ?? null)->toBe('^[a-z0-9][a-z0-9_]*$')
+        ->and($usernameData['minlength'] ?? null)->toBe(5);
+
+    // Empty result label stays hidden by default to avoid vertical gap before footer buttons
+    expect($ui->component('lbl_register_result')->data()['visible'] ?? true)->toBeFalse();
+
+    // Submitting a weak password fails format validation before registration
+    $weakRes = $ui->click('btn_submit_register', [
+        'name' => 'Weak Pass User',
+        'username' => 'weak_pass_01',
+        'email' => 'weak@example.com',
+        'password' => 'lowercaseonly',
+        'password_confirmation' => 'lowercaseonly',
+        'accept_terms' => true,
+    ]);
+    $weakRes->assertOk();
+    expect($weakRes->json('toast.type'))->toBe('error');
 });
 
 it('handles cancel by navigating to home when not a modal', function () {

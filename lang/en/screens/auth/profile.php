@@ -53,7 +53,7 @@ return [
     ],
     'username' => [
         'label' => 'Username',
-        'placeholder' => 'e.g. jdoe',
+        'placeholder' => 'e.g. john_smith',
     ],
     'name_label' => 'Full Name',
     'name_placeholder' => 'Your full name',

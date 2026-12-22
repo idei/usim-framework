@@ -114,7 +114,7 @@ php artisan usim:sync
 Cuando `identity.username.enabled = true`:
 
 - **Registro (`Register`) con verificación inline y reserva atómica**:
-  - Solicita `@username` con las reglas estrictas: **siempre en minúsculas**, **sin espacios**, **solo letras, números y guión bajo (`_`)**, **sin caracteres especiales**, **no puede comenzar con `_`** y **mínimo 8 caracteres** (rechaza también handles reservados del sistema como `root`, `admin`, `system`, `lobby`, `main`).
+  - Solicita `@username` con las reglas estrictas: **siempre en minúsculas**, **sin espacios**, **solo letras, números y guión bajo (`_`)**, **sin caracteres especiales**, **no puede comenzar con `_`** y **mínimo 5 caracteres** (rechaza también handles reservados del sistema como `root`, `admin`, `system`, `lobby`, `main`).
   - Al igual que el email OTP, incluye botón **Verificar** (`verify: true`): valida el formato, comprueba que no exista en `users` y **reserva atómicamente el nombre en `usim_username_reservations`** (`UNIQUE(username)` con TTL configurable de 15 min) para impedir que dos usuarios simultáneos tomen el mismo nombre.
   - El botón **Registrarse** (`requires_verification: true`) solo se habilita cuando **tanto el nombre de usuario como el email** están verificados. Si el usuario pulsa **Cambiar** o cancela el registro, la reserva se libera de inmediato; al completar el alta, se consume y persiste en `users`.
 - **Inicio de sesión (`Login`)**: si `allow_login = true`, el campo principal acepta **tanto correo electrónico como `@username`**.

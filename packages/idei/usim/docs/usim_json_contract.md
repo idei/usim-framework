@@ -405,6 +405,21 @@ Campos soportados en `item_card`:
 
 Ver especificación técnica completa en [CARD_GRID_AI_REFERENCE.md](CARD_GRID_AI_REFERENCE.md).
 
+## 5.7 Componente `input`: verificación inline, `revealable` y `password_rules`
+
+Además de los atributos estándar de campo (`input_type`, `label`, `placeholder`, `value`, `required`, `readonly`, `disabled`, `minlength`, `maxlength`, `pattern`, `help_text`, `error`), el componente `input` define un contrato declarativo agnóstico al cliente para verificación inline y políticas de contraseña:
+
+- **Verificación inline (`verify: true`)**:
+  - `verify` (`bool`): habilita la verificación inline del campo y bloquea botones hermanos con `requires_verification: true` hasta que `verification_state === "verified"`.
+  - `verification_mode` (`"email_otp"` | `"username"`):
+    - `"email_otp"`: flujo OTP en 2 pasos sobre `POST /api/ui-event` (`email_verification_requested` -> `verification_state: "code_sent"` con `verification_code_length` y `resend_available_at` -> `email_verification_submitted` -> `verification_state: "verified"`, y `email_verification_reset` para cambiar).
+    - `"username"`: verificación de disponibilidad + reserva atómica en 1 paso sobre `POST /api/ui-event` (`username_verification_requested` -> `verification_state: "verified"`, y `username_verification_reset` para liberar la reserva). El cliente valida el formato localmente usando únicamente `minlength`, `maxlength` y `pattern` (enviados por el backend desde `config('usim.identity.username')`), siendo el backend siempre la fuente de verdad.
+  - `verification_state` (`"idle"` | `"code_sent"` | `"verified"`), `verification_error` (`string|null`), `verification_labels` (`object` ya traducido por el backend).
+- **Visibilidad de contraseñas (`revealable`)**:
+  - `revealable` (`bool`, opcional): en campos `input_type: "password"`, el cliente muestra un control nativo para alternar ocultar/mostrar el texto salvo que `revealable === false`.
+- **Política de contraseña en vivo (`password_rules`)**:
+  - `password_rules` (`object`, opcional): `{ min_length, max_length, require_uppercase, require_lowercase, require_numbers, require_symbols, allow_spaces, pattern, labels }` emitido desde `config('usim.identity.password')`. Permite que cualquier cliente (Web, Android, iOS, Flutter) evalúe y muestre feedback en vivo a medida que el usuario escribe sin roundtrips HTTP por tecla, manteniendo la validación definitiva en backend (`PasswordPolicyValidator`).
+
 ## 6. Snapshot inicial vs delta
 
 USIM puede responder de dos formas:

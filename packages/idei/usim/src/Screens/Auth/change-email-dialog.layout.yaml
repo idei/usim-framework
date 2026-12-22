@@ -1,0 +1,64 @@
+name: change_email_dialog
+appearance: card
+width: "min(460px, 92vw)"
+max_width: 460
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - change_email_header:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          align: center
+          children:
+            - lbl_change_email_title:
+                text: "t:screens.auth.profile.change_email.title"
+                size: l
+                font_weight: bold
+            - btn_close_dialog:
+                label: "✕"
+                style: secondary
+                variant: ghost
+                action: cancel_email_change
+
+    - input_current_password:
+        label: "t:screens.auth.profile.change_email.current_password_label"
+        placeholder: "t:screens.auth.profile.change_email.current_password_placeholder"
+        type: password
+        required: true
+        autocomplete: current-password
+        width: full
+
+    - input_new_email:
+        label: "t:screens.auth.profile.change_email.new_email_label"
+        placeholder: "t:screens.auth.profile.change_email.new_email_placeholder"
+        type: email
+        verify: true
+        required: true
+        autocomplete: email
+        width: full
+
+    - cnt_change_email_actions:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [auto, auto]
+          gap: s
+          justify: space-between
+          children:
+            - btn_cancel_email_change:
+                label: "t:screens.auth.profile.change_email.cancel"
+                style: secondary
+                action: cancel_email_change
+            - btn_confirm_email_change:
+                label: "t:screens.auth.profile.change_email.confirm"
+                style: primary
+                requires_verification: true
+                action: confirm_email_change

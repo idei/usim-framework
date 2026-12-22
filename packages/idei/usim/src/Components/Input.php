@@ -434,7 +434,16 @@ class Input extends UIComponent
 
     private function applyUsernameVerificationConfig(): void
     {
-        $minLength = \Idei\Usim\Support\UsimConfig::identity()->username->minLength;
+        $usernameConfig = \Idei\Usim\Support\UsimConfig::identity()->username;
+        $minLength = $usernameConfig->minLength;
+        $clientPattern = \Idei\Usim\Services\Auth\PasswordPolicyValidator::stripPhpRegexDelimiters($usernameConfig->pattern);
+
+        $this->minlength($minLength);
+        $this->maxlength($usernameConfig->maxLength);
+        if ($clientPattern !== null) {
+            $this->pattern($clientPattern);
+        }
+
         $this->setConfig('verification_mode', 'username');
         $this->setConfig('verification_labels', [
             'verify_button' => t('usim.component.input.username_verification.verify_button'),
@@ -578,5 +587,28 @@ class Input extends UIComponent
     public function verificationError(?string $error): self
     {
         return $this->setConfig('verification_error', $error);
+    }
+
+    /**
+     * Enable or disable the show/hide eye toggle button on password inputs (enabled by default on type="password").
+     */
+    public function revealable(bool $revealable = true): self
+    {
+        return $this->setConfig('revealable', $revealable);
+    }
+
+    /**
+     * Attach the configured USIM password policy (`minlength`, `maxlength`, `help_text`,
+     * and live client-side validation rules) to this password input.
+     */
+    public function passwordPolicy(?\Idei\Usim\Support\Config\PasswordPolicyConfig $config = null): self
+    {
+        $policy = $config ?? \Idei\Usim\Support\UsimConfig::identity()->password;
+
+        return $this
+            ->minlength($policy->minLength)
+            ->maxlength($policy->maxLength)
+            ->helpText(\Idei\Usim\Services\Auth\PasswordPolicyValidator::helpText($policy))
+            ->setConfig('password_rules', \Idei\Usim\Services\Auth\PasswordPolicyValidator::clientRules($policy));
     }
 }

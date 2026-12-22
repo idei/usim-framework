@@ -37,8 +37,8 @@ return [
         'applied' => 'Valid invitation · Roles: :roles · Unit: :unit',
         'invalid' => 'The invitation code is invalid or has expired.',
     ],
-    'accept_terms' => 'I accept the terms and conditions',
-    'read_terms' => 'Read terms and conditions',
+    'accept_terms' => 'I accept terms',
+    'read_terms' => 'Read terms',
     'actions' => [
         'submit' => 'Register',
         'cancel' => 'Cancel',

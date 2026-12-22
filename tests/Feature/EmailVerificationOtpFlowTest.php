@@ -156,7 +156,7 @@ it('completes full admin invitation onboarding from UsersManager through Registe
     expect($reuseRes->json('toast.type'))->toBe('error');
 });
 
-it('changes email in Profile requiring current password + OTP to new email and sends security notice to old email', function () {
+it('changes email in Profile via dedicated ChangeEmailDialog modal requiring current password + OTP and sends security notice to old email', function () {
     /** @var TestCase $this */
     Mail::fake();
     $oldEmail = 'profile.old.' . uniqid() . '@example.com';
@@ -174,23 +174,28 @@ it('changes email in Profile requiring current password + OTP to new email and s
     $ui = uiScenario($this, Profile::class, ['reset' => true]);
     $ui->component('uploader_profile')->expect('minimized')->toBeTrue();
     $ui->component('input_email')->expect('value')->toBe($oldEmail);
+    $ui->component('input_username')->expect('verify')->toBeTrue();
+    $ui->component('input_username')->expect('verification_state')->toBe('verified');
+    $ui->component('btn_save_profile')->expect('requires_verification')->toBeTrue();
+    $ui->component('btn_toggle_change_email')->expect('size')->toBe('medium');
+
+    // Open ChangeEmailDialog modal from Profile
+    $openModalRes = $ui->click('btn_toggle_change_email', []);
+    $openModalRes->assertOk();
+    expect(hasModalComponents($openModalRes->json()))->toBeTrue();
     $ui->component('input_new_email')->expect('verify')->toBeTrue();
     $ui->component('btn_confirm_email_change')->expect('requires_verification')->toBeTrue();
 
-    // Initially hidden
-    expect($ui->component('cnt_change_email')->data()['visible'] ?? true)->toBeFalse();
-
-    // Open change email section
-    $ui->click('btn_toggle_change_email', [])->assertOk();
-    expect($ui->component('cnt_change_email')->data()['visible'] ?? true)->toBeTrue();
-
-    // Request OTP for new email
+    // Request OTP for new email (non-production toast includes OTP debug code for local/staging testing)
     $capturedCode = null;
-    $ui->action('input_new_email', 'email_verification_requested', ['email' => $newEmail])->assertOk();
+    $otpReqRes = $ui->action('input_new_email', 'email_verification_requested', ['email' => $newEmail]);
+    $otpReqRes->assertOk();
     Mail::assertSent(EmailVerificationCodeMail::class, function (EmailVerificationCodeMail $mail) use (&$capturedCode): bool {
         $capturedCode = $mail->code;
         return true;
     });
+    expect((string) $otpReqRes->json('toast.message'))->toContain('(OTP: '.$capturedCode.')')
+        ->and($otpReqRes->json('toast.duration'))->toBe(20000);
 
     // Confirm OTP
     $ui->action('input_new_email', 'email_verification_submitted', [
@@ -207,13 +212,14 @@ it('changes email in Profile requiring current password + OTP to new email and s
     expect($wrongPassRes->json('toast.type'))->toBe('error');
     expect($user->fresh()->email)->toBe($oldEmail);
 
-    // Correct current password + verified new email updates email and notifies old address
+    // Correct current password + verified new email updates email, closes modal, and notifies old address
     $okRes = $ui->click('btn_confirm_email_change', [
         'input_current_password' => 'MySecretPass123!',
         'input_new_email' => $newEmail,
     ]);
     $okRes->assertOk();
-    expect($okRes->json('toast.type'))->toBe('success');
+    expect($okRes->json('toast.type'))->toBe('success')
+        ->and($okRes->json('action'))->toBe('close_modal');
 
     $user->refresh();
     expect($user->email)->toBe($newEmail)
@@ -224,10 +230,9 @@ it('changes email in Profile requiring current password + OTP to new email and s
     });
 
     $ui->component('input_email')->expect('value')->toBe($newEmail);
-    $ui->component('cnt_change_email')->expect('visible')->toBeFalse();
 });
 
-it('changes password inline in Profile using current, new, and repeat password', function () {
+it('changes password in Profile via dedicated ChangePasswordDialog modal using current, new, and repeat password', function () {
     /** @var TestCase $this */
     $user = User::factory()->create([
         'name' => 'Password Owner',
@@ -239,11 +244,11 @@ it('changes password inline in Profile using current, new, and repeat password',
     $this->actingAs($user);
 
     $ui = uiScenario($this, Profile::class, ['reset' => true]);
-    expect($ui->component('cnt_change_password')->data()['visible'] ?? true)->toBeFalse();
 
-    // Open change password section
-    $ui->click('btn_change_password', [])->assertOk();
-    expect($ui->component('cnt_change_password')->data()['visible'] ?? true)->toBeTrue();
+    // Open ChangePasswordDialog modal from Profile
+    $openModalRes = $ui->click('btn_change_password', []);
+    $openModalRes->assertOk();
+    expect(hasModalComponents($openModalRes->json()))->toBeTrue();
 
     // Wrong current password
     $wrongCur = $ui->click('btn_confirm_password_change', [
@@ -263,19 +268,18 @@ it('changes password inline in Profile using current, new, and repeat password',
     $mismatch->assertOk();
     expect($mismatch->json('toast.type'))->toBe('error');
 
-    // Valid password change
+    // Valid password change (without needing a redundant confirm password field in UI) closes modal and updates hash
     $ok = $ui->click('btn_confirm_password_change', [
         'input_pwd_current' => 'OldSecret123!',
         'input_pwd_new' => 'NewSecret456!',
-        'input_pwd_confirmation' => 'NewSecret456!',
     ]);
     $ok->assertOk();
-    expect($ok->json('toast.type'))->toBe('success');
+    expect($ok->json('toast.type'))->toBe('success')
+        ->and($ok->json('action'))->toBe('close_modal');
 
     $user->refresh();
     expect(Hash::check('NewSecret456!', (string) $user->password))->toBeTrue()
         ->and(Hash::check('OldSecret123!', (string) $user->password))->toBeFalse();
-    expect($ui->component('cnt_change_password')->data()['visible'] ?? true)->toBeFalse();
 });
 
 it('closes Login modal and navigates cleanly to ForgotPassword via SPA', function () {

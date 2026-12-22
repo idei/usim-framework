@@ -17,8 +17,7 @@ grid:
     - lbl_subtitle:  { style: secondary, width: full }
     - lbl_status:    { style: info, width: full }
     - lbl_chat_feed: { width: full }
-    - input_sender:  { span: 4, type: text, width: full, on_change: sender_changed }
-    - input_message: { span: 6, type: text, width: full, on_enter: send_message }
+    - input_message: { span: 10, type: text, width: full, on_enter: send_message }
     - btn_send:      { span: 2, justify: end, align: end, icon: send, style: primary, action: send_message, width: full }
 
 refresh:
