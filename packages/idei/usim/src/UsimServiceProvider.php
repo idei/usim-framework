@@ -27,6 +27,7 @@ use Idei\Usim\Console\Commands\Support\Screen\ScreenScaffoldPlanner;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenSlotRegistry;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenStubRenderer;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimDesignCommand;
 use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimExtendScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimFieldScaffoldCommand;
@@ -62,6 +63,8 @@ use Idei\Usim\Contracts\UnitsServiceInterface;
 use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\Contracts\UsernameAvailabilityServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
+use Idei\Usim\Design\DesignHistoryManager;
+use Idei\Usim\Design\DesignSessionManager;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
@@ -491,6 +494,14 @@ class UsimServiceProvider extends ServiceProvider
             return new ExtendHistoryManager($app->make(Filesystem::class));
         });
 
+        $this->app->singleton(DesignHistoryManager::class, function ($app): DesignHistoryManager {
+            return new DesignHistoryManager($app->make(Filesystem::class));
+        });
+
+        $this->app->singleton(DesignSessionManager::class, function ($app): DesignSessionManager {
+            return new DesignSessionManager($app->make(Filesystem::class));
+        });
+
         $this->commands([
             DiscoverScreensCommand::class,
             InstallCommand::class,
@@ -501,6 +512,7 @@ class UsimServiceProvider extends ServiceProvider
             UsimCrudScaffoldCommand::class,
             UsimFieldScaffoldCommand::class,
             UsimExtendScaffoldCommand::class,
+            UsimDesignCommand::class,
             UsimJobsScaffoldCommand::class,
         ]);
     }
@@ -508,6 +520,9 @@ class UsimServiceProvider extends ServiceProvider
     public function boot(Dispatcher $events): void
     {
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
+        if ($this->app->environment(['local', 'testing'])) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/design.php');
+        }
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'usim');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'usim');
         $this->registerDriverMigrations();

@@ -1,0 +1,789 @@
+/* ==========================================================================
+   USIM Layout Studio (`php artisan usim:design`)
+   3-pane visual IDE using native USIM Dark / Muted Light theme tokens
+   ========================================================================== */
+
+html, body.usim-design-body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+}
+
+.usim-ds-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+}
+
+/* ── Topbar ──────────────────────────────────────────────────────────────── */
+.usim-ds-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    height: 48px;
+    flex: 0 0 auto;
+    background: var(--ui-surface);
+    border-bottom: 1px solid var(--ui-border);
+    z-index: 20;
+}
+
+.usim-ds-topbar-left,
+.usim-ds-topbar-center,
+.usim-ds-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.usim-ds-brand {
+    font-weight: 700;
+    font-size: 13.5px;
+    letter-spacing: 0.02em;
+    color: var(--ui-text-strong);
+    white-space: nowrap;
+}
+
+.usim-ds-select {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--usim-form-control-border, var(--ui-border));
+    background: var(--usim-form-control-bg, var(--ui-surface-muted));
+    color: var(--usim-form-control-text, var(--ui-text-strong));
+    font-size: 12.5px;
+    max-width: 260px;
+}
+
+.usim-ds-select.is-compact {
+    height: 26px;
+    font-size: 12px;
+    padding: 0 8px;
+}
+
+.usim-ds-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 31px;
+    padding: 0 11px;
+    border-radius: 6px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-strong);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.usim-ds-btn:hover:not(:disabled) {
+    background: var(--ui-surface-hover);
+    border-color: var(--ui-border-strong);
+}
+
+.usim-ds-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.usim-ds-btn.is-primary {
+    background: var(--usim-color-primary);
+    border-color: var(--usim-color-primary);
+    color: var(--usim-color-text-inverse);
+}
+
+.usim-ds-btn.is-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.usim-ds-btn.is-ghost {
+    background: transparent;
+    border-color: transparent;
+}
+
+.usim-ds-segmented {
+    display: inline-flex;
+    background: var(--ui-surface-muted);
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.usim-ds-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ui-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.usim-ds-seg-btn.is-active {
+    background: var(--usim-color-primary);
+    color: var(--usim-color-text-inverse);
+}
+
+.usim-ds-inline-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.usim-ds-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-muted);
+    border: 1px solid var(--ui-border);
+}
+
+.usim-ds-pill.is-dirty {
+    background: var(--usim-label-warning-bg);
+    color: var(--usim-label-warning-text);
+    border-color: var(--usim-label-warning-border);
+}
+
+.usim-ds-pill.is-warning {
+    background: var(--usim-label-info-bg);
+    color: var(--usim-label-info-text);
+    border-color: var(--usim-label-info-border);
+}
+
+/* ── Slots Bar ───────────────────────────────────────────────────────────── */
+.usim-ds-slots-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    height: 36px;
+    flex: 0 0 auto;
+    background: var(--ui-surface-muted);
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.usim-ds-slots-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+}
+
+.usim-ds-slot-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ui-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.usim-ds-slot-tab:hover {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-strong);
+}
+
+.usim-ds-slot-tab.is-active {
+    background: var(--ui-surface);
+    border-color: var(--ui-border);
+    color: var(--ui-text-strong);
+}
+
+.usim-ds-slot-remove {
+    border: none;
+    background: transparent;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0 2px;
+}
+
+.usim-ds-slot-remove:hover {
+    color: var(--usim-color-danger);
+}
+
+.usim-ds-slots-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.usim-ds-meta-info {
+    font-size: 11.5px;
+    color: var(--ui-text-muted);
+    white-space: nowrap;
+}
+
+/* ── 3-Pane Workspace ────────────────────────────────────────────────────── */
+.usim-ds-workspace {
+    display: grid;
+    grid-template-columns: 260px 1fr 310px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.usim-ds-left,
+.usim-ds-right {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--ui-surface);
+    overflow: hidden;
+}
+
+.usim-ds-left {
+    border-right: 1px solid var(--ui-border);
+}
+
+.usim-ds-right {
+    border-left: 1px solid var(--ui-border);
+}
+
+.usim-ds-pane-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--ui-border);
+    flex: 0 0 auto;
+}
+
+.usim-ds-pane-tab {
+    padding: 9px 10px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--ui-text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.usim-ds-pane-tab.is-active {
+    color: var(--ui-text-strong);
+    border-bottom-color: var(--usim-color-primary);
+}
+
+.usim-ds-pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ui-text-strong);
+    flex: 0 0 auto;
+}
+
+.usim-ds-pane-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+/* ── Palette ─────────────────────────────────────────────────────────────── */
+.usim-ds-palette-group {
+    margin-bottom: 14px;
+}
+
+.usim-ds-palette-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ui-text-muted);
+    margin: 0 0 6px 2px;
+}
+
+.usim-ds-palette-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 5px;
+}
+
+.usim-ds-palette-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-strong);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: grab;
+    user-select: none;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.usim-ds-palette-item:hover {
+    background: var(--ui-surface-hover);
+    border-color: var(--usim-color-primary);
+}
+
+.usim-ds-palette-item-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.usim-ds-palette-add {
+    border: none;
+    background: transparent;
+    color: var(--ui-text-muted);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0 4px;
+    border-radius: 4px;
+}
+
+.usim-ds-palette-add:hover {
+    background: var(--usim-color-primary);
+    color: var(--usim-color-text-inverse);
+}
+
+/* ── Outline Tree ────────────────────────────────────────────────────────── */
+.usim-ds-outline-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 5px;
+    font-size: 12px;
+    color: var(--ui-text);
+    cursor: pointer;
+    border: 1px solid transparent;
+    margin-bottom: 2px;
+}
+
+.usim-ds-outline-row:hover {
+    background: var(--ui-surface-hover);
+}
+
+.usim-ds-outline-row.is-selected {
+    background: color-mix(in srgb, var(--usim-color-primary) 16%, transparent);
+    border-color: color-mix(in srgb, var(--usim-color-primary) 45%, transparent);
+    color: var(--ui-text-strong);
+    font-weight: 600;
+}
+
+.usim-ds-outline-row.is-drop-before {
+    border-top: 2px solid var(--usim-color-primary);
+}
+
+.usim-ds-outline-row.is-drop-after {
+    border-bottom: 2px solid var(--usim-color-primary);
+}
+
+.usim-ds-outline-row.is-drop-inside {
+    outline: 2px dashed var(--usim-color-primary);
+    background: color-mix(in srgb, var(--usim-color-primary) 12%, transparent);
+}
+
+.usim-ds-outline-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usim-ds-outline-badge {
+    font-size: 10px;
+    color: var(--ui-text-muted);
+    flex-shrink: 0;
+}
+
+/* ── Center Stage & WYSIWYG Canvas ───────────────────────────────────────── */
+.usim-ds-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 18px;
+    background: var(--ui-bg);
+    position: relative;
+}
+
+.usim-ds-validation-bar {
+    width: 100%;
+    max-width: 1120px;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--usim-label-error-bg);
+    border: 1px solid var(--usim-label-error-border);
+    color: var(--usim-label-error-text);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.usim-ds-viewport-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1160px;
+    min-height: 460px;
+    transition: width 0.2s ease, max-width 0.2s ease;
+}
+
+.usim-ds-viewport-wrap[data-viewport="tablet"] {
+    max-width: 768px;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 10px;
+    padding: 10px;
+}
+
+.usim-ds-viewport-wrap[data-viewport="mobile"] {
+    max-width: 375px;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 14px;
+    padding: 8px;
+}
+
+.usim-ds-canvas-mount {
+    width: 100%;
+    min-height: 400px;
+    position: relative;
+}
+
+/* Interactive visual annotations directly over real USIM components */
+.usim-ds-canvas-mount [data-design-uid] {
+    position: relative;
+    transition: outline 0.1s ease, box-shadow 0.1s ease;
+    cursor: pointer;
+}
+
+.usim-ds-canvas-mount [data-design-uid]:hover {
+    outline: 1px dashed color-mix(in srgb, var(--usim-color-primary) 70%, transparent);
+    outline-offset: 2px;
+}
+
+.usim-ds-canvas-mount [data-design-uid].is-design-selected {
+    outline: 2px solid var(--usim-color-primary) !important;
+    outline-offset: 2px;
+}
+
+.usim-ds-canvas-mount [data-design-hidden="1"] {
+    opacity: 0.55;
+    outline: 1px dashed var(--usim-color-warning);
+}
+
+.usim-ds-canvas-mount [data-design-uid].is-drop-before {
+    box-shadow: inset 0 3px 0 0 var(--usim-color-primary) !important;
+}
+
+.usim-ds-canvas-mount [data-design-uid].is-drop-after {
+    box-shadow: inset 0 -3px 0 0 var(--usim-color-primary) !important;
+}
+
+.usim-ds-canvas-mount [data-design-uid].is-drop-inside {
+    outline: 2px dashed var(--usim-color-success) !important;
+    background: color-mix(in srgb, var(--usim-color-success) 10%, transparent) !important;
+}
+
+/* Prevent accidental form input focus/button navigation inside preview canvas */
+.usim-ds-canvas-mount input,
+.usim-ds-canvas-mount textarea,
+.usim-ds-canvas-mount select,
+.usim-ds-canvas-mount button {
+    pointer-events: none;
+}
+
+.usim-ds-selection-bar {
+    position: sticky;
+    bottom: 10px;
+    margin: 12px auto 0;
+    width: max-content;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--ui-surface);
+    border: 1px solid var(--usim-color-primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    z-index: 40;
+}
+
+.usim-ds-selection-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--usim-color-primary);
+    padding: 0 6px 0 2px;
+}
+
+.usim-ds-selection-bar button {
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-strong);
+    border-radius: 5px;
+    padding: 3px 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.usim-ds-selection-bar button:hover {
+    background: var(--ui-surface-hover);
+}
+
+.usim-ds-selection-bar button.is-danger:hover {
+    background: var(--usim-color-danger);
+    border-color: var(--usim-color-danger);
+    color: var(--usim-color-text-inverse);
+}
+
+/* ── Inspector ───────────────────────────────────────────────────────────── */
+.usim-ds-empty-hint {
+    padding: 20px 10px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--ui-text-muted);
+}
+
+.usim-ds-prop-section {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.usim-ds-prop-section-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ui-text-muted);
+    margin: 0 0 8px;
+}
+
+.usim-ds-prop-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.usim-ds-prop-row label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ui-text-strong);
+}
+
+.usim-ds-prop-row input[type="text"],
+.usim-ds-prop-row input[type="number"],
+.usim-ds-prop-row select {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--usim-form-control-border, var(--ui-border));
+    background: var(--usim-form-control-bg, var(--ui-surface-muted));
+    color: var(--usim-form-control-text, var(--ui-text-strong));
+    font-size: 12px;
+    box-sizing: border-box;
+}
+
+.usim-ds-prop-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--ui-text-strong);
+    cursor: pointer;
+    margin-bottom: 6px;
+}
+
+.usim-ds-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.usim-ds-preset-btn {
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer;
+}
+
+.usim-ds-preset-btn:hover {
+    border-color: var(--usim-color-primary);
+    color: var(--ui-text-strong);
+}
+
+/* ── Diff & Sync Modal ───────────────────────────────────────────────────── */
+.usim-ds-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--usim-modal-overlay-bg, rgba(0, 0, 0, 0.55));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 18px;
+}
+
+.usim-ds-modal-overlay[hidden] {
+    display: none;
+}
+
+.usim-ds-modal {
+    width: min(920px, 95vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 10px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+}
+
+.usim-ds-modal-header,
+.usim-ds-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ui-border);
+    flex-wrap: wrap;
+}
+
+.usim-ds-modal-footer {
+    border-bottom: none;
+    border-top: 1px solid var(--ui-border);
+}
+
+.usim-ds-modal-header h3 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ui-text-strong);
+}
+
+.usim-ds-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.usim-ds-sync-box {
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--ui-surface-muted);
+    border: 1px solid var(--ui-border);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.usim-ds-sync-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.usim-ds-modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.usim-ds-diff-view {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    overflow: auto;
+    background: var(--ui-bg);
+}
+
+.usim-ds-diff-line {
+    display: grid;
+    grid-template-columns: 42px 42px 18px 1fr;
+    padding: 1px 8px;
+    white-space: pre;
+}
+
+.usim-ds-diff-line.is-add {
+    background: rgba(31, 138, 82, 0.22);
+}
+
+.usim-ds-diff-line.is-remove {
+    background: rgba(201, 59, 50, 0.22);
+}
+
+.usim-ds-diff-num {
+    color: var(--ui-text-muted);
+    text-align: right;
+    padding-right: 8px;
+    user-select: none;
+}
+
+/* ── Toast ───────────────────────────────────────────────────────────────── */
+.usim-ds-toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--ui-surface);
+    border: 1px solid var(--usim-color-primary);
+    color: var(--ui-text-strong);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    z-index: 300;
+}
+
+.usim-ds-toast.is-error {
+    border-color: var(--usim-color-danger);
+    color: var(--usim-label-error-text);
+}
+
+.usim-ds-toast.is-success {
+    border-color: var(--usim-color-success);
+}

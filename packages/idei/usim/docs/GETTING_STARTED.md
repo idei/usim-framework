@@ -343,7 +343,7 @@ php artisan usim:screen Support/AiChat --jobs --i18n --test --discover
 php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test
 php artisan usim:jobs --undo
 
-# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+) y extensión 1:1 de User (`usim:extend`, v4.5.0+)
+# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+), extensión 1:1 de User (`usim:extend`, v4.5.0+) y diseñador visual (`usim:design`, v4.6.0+)
 php artisan usim:field list Catalog/ProductManager
 php artisan usim:field add Catalog/ProductManager "barcode:string?,weight:float?" --after=sku --migration
 php artisan usim:field add Catalog/ProductManager "featured:bool" --before=active --dry-run
@@ -353,6 +353,10 @@ php artisan usim:field --undo
 php artisan usim:extend user --fields="document_number:string,birth_date:date?,phone:tel?" --admin-crud --onboarding --test --discover
 php artisan usim:field add Account/PersonalData "nationality:string?" --after=birth_date --migration
 php artisan usim:extend --undo
+
+php artisan usim:design --list
+php artisan usim:design Auth/Login --no-open
+php artisan usim:design --undo
 
 # D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
 php artisan usim:screen --help
@@ -378,6 +382,8 @@ php artisan usim:sync
   - `php artisan usim:field list <Screen>` muestra los campos actuales detectados; `php artisan usim:field --undo` revierte atómicamente la última operación.
 - **Extender `User` con datos de negocio/personales sin ensuciar la tabla `users` (`usim:extend user`)**:
   - Cuando tu app necesita campos propios de negocio (documento, estado civil, sexo, teléfono, legajo), `php artisan usim:extend user --fields="..."` genera una tabla 1:1 desacoplada `user_profiles`, el modelo `UserProfile`, la relación `User::profile(): HasOne` (sin tocar `InteractsWithUsim`), DTO/Repo/Service y la pantalla de autoservicio `Account/PersonalData` (más `--admin-crud` y `--onboarding` opcionales), 100% compatible luego con `usim:field`.
+- **Diseñador visual local de layouts (`php artisan usim:design`, `v4.6.0+`)**:
+  - Abre **USIM Layout Studio** en desarrollo local (`APP_ENV=local`, protegido con token efímero CLI + verificación loopback, inexistente en producción) para editar cualquier `.layout.yaml` con **Paleta arrastrable + Outline + Canvas WYSIWYG real** (Desktop/Tablet/Móvil y Claro/Oscuro), **Inspector de propiedades**, **Diff YAML**, sincronización automática de propiedades PHP, stubs `onXxx()` de botones y reglas de validación en el `UIRequest` vinculado, más rollback LIFO (`php artisan usim:design --undo`). Ver `USIM_DESIGN_STUDIO_GUIDE.md`.
 
 ### Actualización automática y Tiempo Real (*Vendor-First*)
 

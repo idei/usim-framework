@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.6.0)
+- **USIM Layout Studio (`php artisan usim:design`) — Local Visual `.layout.yaml` Designer (Phase 1) (`Idei\Usim\Design\*`, `UsimDesignCommand`, `DesignStudioController`, `EnsureLocalDesignSession`, `routes/design.php`, `design.blade.php`, `design-studio.js`, `design-studio.css`)**:
+  - Added `php artisan usim:design [Screen] [--list] [--vendor] [--url=] [--port=] [--no-open] [--undo] [--dry-run] [--force]` to launch a local-only 3-pane visual IDE (`/_usim/design`) for editing declarative `.layout.yaml` screens (and inspecting built-in package screens read-only).
+  - Enforced a triple local-only security guard: `routes/design.php` is registered exclusively in `local`/`testing` (non-existent in `production`/`staging`), restricted to loopback/local requests, and authenticated with an ephemeral 4-hour CLI session token (`storage/framework/usim-design-session.json`, `HttpOnly; SameSite=Strict` cookie + `X-USIM-Design-Token` header).
+  - Built true WYSIWYG preview compilation (`DesignPreviewCompiler` + `LayoutOrchestrator` + real `UIRenderer` with `window.USIM_DISABLE_AUTO_BOOT`), structured grid drag-and-drop (*before / after / inside* across Canvas and Outline), 14-widget draggable Palette, multi-slot tabs (`main`, `top_bar`, `left_panel`, `right_panel`, `bottom_panel`, `status_bar`), Desktop/Tablet/Mobile viewport switcher, hidden-node inspector mode, Dark/Light theme toggle, in-memory Undo/Redo, and contextual Property Inspector.
+  - Added line-by-line YAML Diff & atomic save (`DesignSaveOrchestrator`, `DesignDiffGenerator`) with opt-in surgical synchronization (`DesignPhpSynchronizer` via `nikic/php-parser`) for new Screen PHP `protected` properties, `onXxx()` button action stubs, and linked `UIRequest` (`$map`, `rules()`, `attributes()`) validation entries, backed by LIFO disk rollback (`DesignHistoryManager` / `php artisan usim:design --undo`).
+  - Added human and AI documentation (`USIM_DESIGN_STUDIO_GUIDE.md`, `USIM_DESIGN_STUDIO_AI_REFERENCE.md`, updated `GETTING_STARTED.md` and `usim_context_prompt.md`) and unit/feature/JS tests (`LayoutAstNormalizerTest`, `DesignPhpSynchronizerTest`, `UsimDesignStudioTest`, `tests/js/design-studio.test.mjs`).
+
 ### Added (v4.5.0)
 - **Configurable Queued Transactional Mail Delivery (`UsimMailable::dispatchTo()`, `UsimConfig::mailQueue*()`, `ResetPasswordNotification`, `config/usim.php['mail']`, `compose.prod.yaml`)**:
   - Added `config('usim.mail')` (`queue`, `queue_name`, `connection` via `USIM_MAIL_QUEUE`, `USIM_MAIL_QUEUE_NAME`, `USIM_MAIL_QUEUE_CONNECTION`, defaulting to sync `false` for zero-worker local dev and backwards compatibility).

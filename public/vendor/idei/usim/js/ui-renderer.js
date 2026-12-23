@@ -4298,6 +4298,10 @@ window.closeModal = closeModal;
 
 // Load UI on page load
 document.addEventListener('DOMContentLoaded', async () => {
+    if (window.USIM_DISABLE_AUTO_BOOT === true) {
+        return;
+    }
+
     const initialResetState = Boolean(window.RESET_STATE);
 
     await loadScreenUI(null, initialResetState);  // Load main UI (layouts embed menu/sidebar/status bar natively)
