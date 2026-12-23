@@ -350,3 +350,37 @@ test('ItemList: falls back to named Unicode icon or plain text when manifest is 
     assert.ok(rocketIcon.classList.contains('ui-icon-text'));
     assert.equal(rocketIcon.textContent, '🚀');
 });
+
+test('ItemList: applies max_height and min_height only to scrollable body, never clipping outer wrapper', () => {
+    const dom = createDomEnvironment();
+
+    const listComp = dom.window.USIM_COMPONENTS.create('item_list', 705, {
+        name: 'lst_permissions',
+        title: 'Role permissions',
+        searchable: true,
+        max_height: '440px',
+        min_height: '120px',
+        items: [
+            { id: 1, label: 'First item' },
+            { id: 2, label: 'Last item' },
+        ],
+    });
+
+    const el = listComp.render();
+    const body = el.querySelector('.usim-item-list-body');
+
+    assert.equal(el.style.maxHeight, '', 'Outer wrapper must not inherit max_height over header/toolbar');
+    assert.equal(el.style.minHeight, '', 'Outer wrapper must not inherit min_height');
+    assert.equal(body.style.maxHeight, '440px');
+    assert.equal(body.style.minHeight, '120px');
+
+    // Incremental update must also keep height bounds exclusively on the scrollable body
+    listComp.update({
+        max_height: '320px',
+        items: [{ id: 1, label: 'Updated item' }],
+    });
+
+    assert.equal(el.style.maxHeight, '');
+    assert.equal(el.style.minHeight, '');
+    assert.equal(body.style.maxHeight, '320px');
+});

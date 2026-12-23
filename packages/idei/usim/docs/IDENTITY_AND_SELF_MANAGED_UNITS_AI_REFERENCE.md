@@ -75,7 +75,7 @@ All 10 USIM repository ports support `eloquent`, `file`, `memory`, and custom `c
    - `findByUsername(string $username): ?UserRecord`
    - `findByIdentifier(string $identifier): ?UserRecord` (resolves email OR normalized `@username`)
    - `usernameExists(string $username, int|string|null $ignoreId = null): bool`
-   - `searchDirectory(string $query, array $excludeIds = [], int $limit = 15): array` — returns `list<UserDirectoryEntry>` containing **ONLY** `id`, `name`, `username` (never email; excludes `root` users).
+   - `searchDirectory(string $query, int $limit = 10, array $excludeIds = []): array` — returns `list<UserDirectoryEntry>` containing **ONLY** `id`, `name`, `username` (never email; excludes `root` users). When `identity.username.enabled = true` (`v4.5.0+`), matches **strictly on `username`** (never `name` or `email`) across all 3 drivers (`eloquent`, `file`, `memory`).
    - `membersOfUnit(string $unitSlug, string $search = ''): array` — returns `list<UnitMemberRecord>` ordered chronologically by membership join timestamp (`created_at ASC, id ASC` in Eloquent; monotonic `unitJoinedAt` in File/Memory).
    - `InteractsWithUsim` merges `'username'` into `$fillable` automatically and exposes `getUsername(): ?string`.
 2. **`UnitRepositoryInterface`** (`UnitRecord::$name`, `$description`, `$icon`, `$createdBy`, `$isPredefined`):
@@ -131,8 +131,9 @@ Defensive package migrations (auto-loaded via `PackageMigrationPathResolver` whe
   - `UnitsManager::isFeatureEnabled()` checks `UsimConfig::unitsPolicy()->allowsAdminManagement()`.
   - `LanguagesManager`, `TranslateManager`, and `EditTranslationDialog` check `UsimConfig::i18nManagementEnabled()`.
   - `DevicesManager`, `AdminDevicePairingScreen`, `DevicePairingScreen`, and `KioskScreen` check `UsimConfig::devicesEnabled()`.
-- **`UsersManager` Read-Only Identity (`v4.4.0+`)**:
-  - `input_name`, `input_username`, `input_email`, and `img_profile_image` are read-only in `UsersManager`; `handleUpdateSave()` preserves user-owned identity fields and updates roles only. `txt_other_units` is hidden when `! UsimConfig::unitsPolicy()->enabled`, and `UserMasterDetailService::getRoleOptions()` only excludes `default_registering_role` when `unitsPolicy()->usesLobby()` is `true`.
+- **`UsersManager` Read-Only Identity & `root` Protection (`v4.4.0`–`v4.5.0`)**:
+  - `input_name`, `input_username`, `input_email`, and `img_profile_image` render in a single adaptive row (`cnt_identity_row`) and are strictly read-only in `UsersManager`; `handleUpdateSave()` preserves user-owned identity fields and updates roles only. `UserMasterDetailService::updateWithResult()` / `deleteWithResult()` block mutating or deleting `root` users, `txt_other_units` is hidden when `! UsimConfig::unitsPolicy()->enabled`, and `UserMasterDetailService::getRoleOptions()` only excludes `default_registering_role` when `unitsPolicy()->usesLobby()` is `true`.
+  - For extra personal/business fields on users, generate a decoupled 1:1 `user_profiles` stack via `php artisan usim:extend user --fields="..."` and evolve fields later with `php artisan usim:field add|remove Account/PersonalData ...`.
 - **Hybrid Unit Switcher**:
   - `SidebarMenu` mounts `sidebar_unit_menu` at the top of the Activity Bar.
   - `StatusBar` keeps `unit_menu` persistently visible with unit icon, name, user roles, and pending invitations badge.

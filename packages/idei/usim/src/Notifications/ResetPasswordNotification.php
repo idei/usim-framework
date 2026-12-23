@@ -3,6 +3,7 @@
 namespace Idei\Usim\Notifications;
 
 use Idei\Usim\Mail\UsimMailable;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -27,8 +28,18 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
     {
         $this->token = $token;
 
-        // Set queue name for email notifications
-        $this->onQueue('emails');
+        $activeLocale = app()->getLocale();
+        if (trim($activeLocale) !== '') {
+            $this->locale(trim($activeLocale));
+        }
+
+        $connection = UsimConfig::mailQueueConnection();
+        if ($connection !== null) {
+            $this->onConnection($connection);
+        }
+
+        $queueName = UsimConfig::mailQueueName() ?? 'emails';
+        $this->onQueue($queueName);
     }
 
     /**

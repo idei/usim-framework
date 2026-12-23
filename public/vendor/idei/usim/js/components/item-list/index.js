@@ -291,6 +291,7 @@ class UsimItemListComponent extends UIComponent {
         if (!this.element) return;
 
         this.applyCommonAttributes(this.element);
+        this._clearWrapperHeightBounds();
 
         if (changes.search_term !== undefined && changes.search_term !== null) {
             this._searchTerm = String(changes.search_term);
@@ -422,8 +423,15 @@ class UsimItemListComponent extends UIComponent {
         }
     }
 
+    _clearWrapperHeightBounds() {
+        if (!this.wrapperElement) return;
+        this.wrapperElement.style.maxHeight = '';
+        this.wrapperElement.style.minHeight = '';
+    }
+
     _applyBodyDimensions() {
         if (!this.bodyWrapperElement || !this.listElement) return;
+        this._clearWrapperHeightBounds();
         const normalizeSize = (val) => {
             if (val === null || val === undefined || val === '') return '';
             if (typeof val === 'number') return `${val}px`;

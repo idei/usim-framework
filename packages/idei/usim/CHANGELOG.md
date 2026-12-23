@@ -6,6 +6,36 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.5.0)
+- **Configurable Queued Transactional Mail Delivery (`UsimMailable::dispatchTo()`, `UsimConfig::mailQueue*()`, `ResetPasswordNotification`, `config/usim.php['mail']`, `compose.prod.yaml`)**:
+  - Added `config('usim.mail')` (`queue`, `queue_name`, `connection` via `USIM_MAIL_QUEUE`, `USIM_MAIL_QUEUE_NAME`, `USIM_MAIL_QUEUE_CONNECTION`, defaulting to sync `false` for zero-worker local dev and backwards compatibility).
+  - Added `UsimMailable::dispatchTo(string $email)` preserving the active user `locale` for background queue workers and routing `EmailVerificationCodeMail` (OTP) and `EmailChangedNoticeMail` via `Mail::queue()` when enabled, aligned `ResetPasswordNotification` with the same `queue_name`, `connection`, and active `locale`, and updated `compose.prod.yaml`'s `worker` service to listen on `--queue=emails,default`.
+- **Day-2 Field Evolution (`php artisan usim:field`) (`UsimFieldScaffoldCommand`, `Support/Fields/*`)**:
+  - Added `php artisan usim:field {list|add|remove} <Screen> [fields]` with `--after=<field>`, `--before=<field>`, `--migration`, `--no-i18n`, `--dry-run`, `--undo` (LIFO), `--force`, and `--discover`.
+  - Synchronizes Layout YAML (`LayoutYamlFieldPatcher`), Screen PHP (`ScreenPhpFieldPatcher` via `nikic/php-parser`), DTO (`DtoPhpFieldPatcher`), UIRequest (`RequestPhpFieldPatcher`), Eloquent Repository + Model (`ModelAndMigrationFieldPatcher`, generating additive migrations with `->after(...)` or opt-in drop migrations), and EN/ES language dictionaries (`LangFieldPatcher` via `PhpArrayFileExporter`) reusing `FieldSpecificationParser` and `CrudWidgetRegistry`.
+- **1:1 Entity Extension Scaffolding (`php artisan usim:extend`) (`UsimExtendScaffoldCommand`, `Support/Extend/*`)**:
+  - Added `php artisan usim:extend user --fields="..."` (`--admin-crud`, `--onboarding`, `--no-i18n`, `--test`, `--dry-run`, `--undo`, `--force`, `--discover`) scaffolding a clean decoupled 1:1 `user_profiles` migration, `App\Models\UserProfile`, surgical `User::profile(): HasOne` injection (preserving `InteractsWithUsim`), `UserProfileDTO`, repository, service, self-service `Account/PersonalData` Screen + YAML + EN/ES i18n, and optional `UserProfileOnboardingGuard` — fully compatible with Day-2 `usim:field` evolution.
+
+### Changed (v4.5.0)
+- **Compact Single-Row Identity & `root` Protection in `UsersManager` (`UsersManager`, `users-manager.layout.yaml`, `UserMasterDetailService`, `config/usim.php`)**:
+  - Grouped `Full name`, `Username`, `Email address`, and read-only `Profile image` into a single horizontal grid row (`cnt_identity_row`) that adapts dynamically between `'1fr 1fr 1fr auto'` and `'1fr 1fr auto'` when `identity.username.enabled` is toggled.
+  - Protected `root` users from role modification or deletion in `UserMasterDetailService::updateWithResult()` / `deleteWithResult()` and hid `Save changes` / `Delete` in `UsersManager` when viewing a `root` user.
+  - Added delegated `admin` role alongside `root` and `user` in the showcase app's `config/usim.php`.
+- **Strict Username-Only Directory Search (`EloquentUserRepository`, `ActorCollectionEvaluator`)**:
+  - Scoped `UserRepositoryInterface::searchDirectory()` strictly to `username` matches (accepting `handle` or `@handle`, never matching real `name` or `email`) across all 3 persistence drivers (`eloquent`, `file`, `memory`) whenever `identity.username.enabled = true`, preserving the `name`/`email` fallback only when username identity is disabled.
+- **Coherent Low-Glare Muted Slate Light Theme (`ui-theme-tokens.css`, `ui-components.css`, `item-list/index.css`, `carousel/index.css`, `uploader/index.css`, `welcome-usim.blade.php`)**:
+  - Replaced the flat/inverted gray light palette (`#b8b8b8` / `#cacaca` / repeated `#d9dadb` borders) and isolated pure-white flashes (`#ffffff` / `#f9fbff`) with a unified low-glare Muted Daylight Slate tonal ladder (`#c4cdd9` canvas → `#cdd5e0` subtle/muted → `#d6dde7` surfaces/cards → `#dce2eb`/`#dfe5ed` elevated/inputs) with crisp slate borders (`#a6b3c6` / `#8b9bb2`), WCAG-calibrated semantic accents, and aligned component tokens across forms, verification badges, password checklists, tables, menus, `ItemList`, `Carousel`, `Uploader`, and Workbench shell while preserving the exact Dark Mode palette.
+
+### Fixed (v4.5.0)
+- **Mobile Top Spacing & Centered Auth Cards (`ui-components.css`, `ui-renderer.js`)**:
+  - Removed the legacy `@media (max-width: 768px)` `#main { margin-top: 70px; padding: 15px; }` rule (scoped solely to `#top-menu-bar ~ #main` for legacy fixed headers) so `MainLayout`'s sticky top menu sits flush at the top of the viewport with zero unintended blank space above it.
+  - Restored symmetrical horizontal centering for `Login` and all centered auth/modal cards (`min(..., 92vw)`) on narrow mobile viewports by removing the 15px `#main` horizontal padding overflow, applying `!important` consistently to `margin-right` alongside `margin-left`, and clamping `.modal-container > .ui-container` to `max-width: 100%`.
+- **Responsive Mobile Master-Detail & `WorkbenchLayout` (`split/index.js`, `split/index.css`, `ui-components.css`, `item-list/index.css`)**:
+  - Added framework-level responsive compact modes to `UsimSplitComponent`: collapsible horizontal splits (`WorkbenchLayout` `left_panel` / `right_panel`) automatically adapt into a full-width single-pane overlay drawer on narrow viewports with an always-visible touch-friendly edge toggle tab (`‹`/`›`) and automatic drawer collapse when selecting a single-select `ItemList` row or primary creation action; non-collapsible horizontal splits stack vertically.
+  - Emitted `data-name` alongside `id` in `UIComponent::applyCommonAttributes()` (`ui-renderer.js`) and made `WorkbenchLayout` detail forms (`cnt_detail_form`), action bars (`cnt_form_actions`), and `top_bar` adapt cleanly on small screens (`<= 640px` / `<= 768px`) with 1-column form stacking, auto-fitting action buttons, wrapping headers, and a slimmer mobile Activity Bar (`44px`).
+- **`ItemList` Bottom-Item Scroll Clipping & Overflow (`item-list/index.js`, `item-list/index.css`)**:
+  - Stopped `applyCommonAttributes()`'s `max_height` / `min_height` from capping the outer `.usim-item-list-wrapper` (which previously clipped the last ~100px of `.usim-item-list-body` behind header + toolbar and caused overflow onto sibling action bars); height bounds now apply exclusively to `.usim-item-list-body` with a proper `min-height: 0` flex chain and `flex: 0 0 auto` rows, plus clean ellipsis truncation on long row badges and non-wrapping selection count pills.
+
 ### Added (v4.4.0)
 - **Centralized Screen Feature Gating (`Screen::isFeatureEnabled()`, `HandlesAuthorization::checkAccess()`, `Screen::shouldShowInMenu()`)**:
   - Added static `Screen::isFeatureEnabled(): bool` evaluated as step 0 inside `HandlesAuthorization::checkAccess()` (before `authorize()`, blocking direct URL, event, data, and navigation requests with `abort` code `404` even for `root`) and inside `Screen::shouldShowInMenu()` so disabled modules disappear automatically from all menus.

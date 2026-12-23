@@ -190,20 +190,25 @@ it('supports orthogonal username lookup, privacy-safe directory search, and chro
             ->and($repo->usernameExists('ana.garcia'))->toBeTrue()
             ->and($repo->usernameExists('ana.garcia', ignoreId: $ana->identifier()))->toBeFalse();
 
-        // 2. Privacy-safe directory search: never leaks emails, excludes root & excluded IDs
-        $matches = $repo->searchDirectory('a', excludeIds: [$ana->identifier()], limit: 10);
-        expect($matches)->not->toBeEmpty();
+        // 2. Privacy-safe directory search: scoped strictly to username when enabled, never leaks emails, excludes root & excluded IDs
+        $matches = $repo->searchDirectory('bruno', excludeIds: [$ana->identifier()], limit: 10);
+        expect($matches)->toHaveCount(1);
         foreach ($matches as $entry) {
             expect($entry)->toBeInstanceOf(UserDirectoryEntry::class)
+                ->and($entry->username)->toBe('bruno_d')
                 ->and($entry->username)->not->toBe('root')
                 ->and($entry->id)->not->toBe($ana->identifier());
             expect(property_exists($entry, 'email'))->toBeFalse();
         }
 
+        // Searching by real name or email must not match when username mode is enabled
+        expect($repo->searchDirectory('Diaz'))->toBe([])
+            ->and($repo->searchDirectory('ana.secret'))->toBe([]);
+
         // Verify root never appears even when searched directly
         expect($repo->searchDirectory('root'))->toBe([]);
-        expect($repo->searchDirectory('bruno'))->toHaveCount(1)
-            ->and($repo->searchDirectory('bruno')[0]->username)->toBe('bruno_d');
+        expect($repo->searchDirectory('@bruno_d'))->toHaveCount(1)
+            ->and($repo->searchDirectory('@bruno_d')[0]->username)->toBe('bruno_d');
 
         // 3. Chronological members of unit
         $members = $repo->membersOfUnit('mesa-entradas');

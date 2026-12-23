@@ -616,6 +616,21 @@ return [
 
     /*
      |--------------------------------------------------------------------------
+     | Transactional Mail Delivery (Sync vs Queue)
+     |--------------------------------------------------------------------------
+     | Controls whether USIM transactional mailables (OTP verification codes,
+     | email-changed security notices) are dispatched synchronously or queued.
+     | Set USIM_MAIL_QUEUE=true in production when a queue worker is running
+     | (e.g. `php artisan queue:work --queue=emails,default`).
+     */
+    'mail' => [
+        'queue' => (bool) env('USIM_MAIL_QUEUE', false),
+        'queue_name' => env('USIM_MAIL_QUEUE_NAME', 'emails'),
+        'connection' => env('USIM_MAIL_QUEUE_CONNECTION', null),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
      | Email Verification (OTP Code)
      |--------------------------------------------------------------------------
      | Configures inline email verification codes for Input components with

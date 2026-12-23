@@ -860,6 +860,7 @@ class UIComponent {
         }
         if (this.config.name) {
             element.id = this.config.name;
+            element.setAttribute('data-name', this.config.name);
         }
 
         // Visibility and layout display handling
@@ -886,7 +887,7 @@ class UIComponent {
         }
 
         if (this.config.grid_template_columns) {
-            element.style.setProperty('grid-template-columns', this.config.grid_template_columns, 'important');
+            element.style.setProperty('grid-template-columns', this.config.grid_template_columns);
         }
         if (this.config.grid_template_rows) {
             element.style.setProperty('grid-template-rows', this.config.grid_template_rows, 'important');
@@ -904,7 +905,7 @@ class UIComponent {
             element.style.setProperty('grid-auto-flow', this.config.grid_auto_flow, 'important');
         }
         if (this.config.grid_column) {
-            element.style.setProperty('grid-column', this.config.grid_column, 'important');
+            element.style.setProperty('grid-column', this.config.grid_column);
         }
         if (this.config.grid_row) {
             element.style.setProperty('grid-row', this.config.grid_row, 'important');
@@ -992,7 +993,7 @@ class UIComponent {
             element.style.setProperty('margin-left', this.config.margin_left, 'important');
         }
         if (this.config.margin_right !== undefined) {
-            element.style.marginRight = this.config.margin_right;
+            element.style.setProperty('margin-right', this.config.margin_right, 'important');
         }
         if (this.config.margin_top !== undefined) {
             element.style.marginTop = this.config.margin_top;

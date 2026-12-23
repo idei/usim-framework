@@ -301,3 +301,39 @@ it('closes Login modal and navigates cleanly to ForgotPassword via SPA', functio
     expect($navRes->json('action'))->toBe('close_modal')
         ->and($navRes->json('navigate.url'))->toBe(\App\UI\Screens\Auth\ForgotPassword::getRoutePath());
 });
+
+it('queues transactional USIM mailables with active locale, queue name, and connection when usim.mail.queue is enabled', function () {
+    Mail::fake();
+    app()->setLocale('es');
+    config([
+        'usim.mail.queue' => true,
+        'usim.mail.queue_name' => 'emails',
+        'usim.mail.connection' => 'database',
+    ]);
+
+    /** @var \Idei\Usim\Contracts\EmailVerificationCodeServiceInterface $otpService */
+    $otpService = app(\Idei\Usim\Contracts\EmailVerificationCodeServiceInterface::class);
+    $result = $otpService->send('queued.otp@example.com', 'test:register');
+    expect($result['ok'])->toBeTrue();
+
+    Mail::assertQueued(\Idei\Usim\Mail\EmailVerificationCodeMail::class, function (\Idei\Usim\Mail\EmailVerificationCodeMail $mail): bool {
+        return $mail->hasTo('queued.otp@example.com')
+            && $mail->queue === 'emails'
+            && $mail->connection === 'database'
+            && $mail->locale === 'es';
+    });
+    Mail::assertNotSent(\Idei\Usim\Mail\EmailVerificationCodeMail::class);
+
+    (new \Idei\Usim\Mail\EmailChangedNoticeMail('Julia', 'new@example.com'))->dispatchTo('old@example.com');
+    Mail::assertQueued(\Idei\Usim\Mail\EmailChangedNoticeMail::class, function (\Idei\Usim\Mail\EmailChangedNoticeMail $mail): bool {
+        return $mail->hasTo('old@example.com')
+            && $mail->queue === 'emails'
+            && $mail->connection === 'database'
+            && $mail->locale === 'es';
+    });
+
+    $resetNotif = new \Idei\Usim\Notifications\ResetPasswordNotification('tok123');
+    expect($resetNotif->queue)->toBe('emails')
+        ->and($resetNotif->connection)->toBe('database')
+        ->and($resetNotif->locale)->toBe('es');
+});

@@ -18,7 +18,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * Focused vendor-first modal Screen for changing the authenticated user's email
@@ -180,7 +179,7 @@ class ChangeEmailDialog extends Screen
     private function sendEmailChangedSecurityNotice(string $oldEmail, string $userName, string $newEmail): void
     {
         try {
-            Mail::to($oldEmail)->send(new EmailChangedNoticeMail($userName, $newEmail));
+            (new EmailChangedNoticeMail($userName, $newEmail))->dispatchTo($oldEmail);
         } catch (\Throwable $e) {
             Log::warning('Failed to send email changed security notice', [
                 'old_email' => $oldEmail,

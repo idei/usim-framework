@@ -6,7 +6,7 @@ return [
         'name' => 'Raíz',
     ],
     'admin' => [
-        'description' => 'Gestiona el sistema y los usuarios.',
+        'description' => 'Gestiona usuarios, roles y permisos de la aplicación.',
         'name' => 'Administrador',
     ],
     'registered' => [

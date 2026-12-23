@@ -66,7 +66,7 @@ Además, cada módulo opcional cuenta con su interruptor declarativo en `config/
 
 | Perfil de aplicación | `'units'` en `config/usim.php` | `devices_enabled` | `i18n.management_enabled` | `invitations.enabled` | Roles típicos |
 |---|---|---|---|---|---|
-| **1. App simple / SaaS abierto** *(sin unidades visibles)* | Omitido *(o `['enabled' => false]`)* | `false` | `false` | `false` | `root`, `user` |
+| **1. App simple / SaaS abierto** *(sin unidades visibles)* | Omitido *(o `['enabled' => false]`)* | `false` | `false` | `false` | `root`, `admin`, `user` |
 | **2. App multi-rol con invitaciones** *(sin unidades visibles)* | Omitido *(o `['enabled' => false]`)* | `false` | `false` | `true` | `root`, `editor`, `moderator`, `user` |
 | **3. Institucional con unidades fijas** *(solo config + lobby o directo)* | `enabled: true`, `predefined: true`, `allow_admin_management: false` | Opcional | Opcional | `true` | `root`, `admin`, `member`, `registered` |
 | **4. Colaborativa autogestionada RBAC** *(`MyUnitsManager`)* | `enabled: true`, `predefined: false`, `registration_mode: 'direct'`, `self_managed.enabled: true` | `false` | Opcional | Opcional | `root`, `admin`, `member` + roles propios por unidad |
@@ -74,9 +74,9 @@ Además, cada módulo opcional cuenta con su interruptor declarativo en `config/
 
 ### Recetas listas para copiar en `config/usim.php`
 
-#### Receta 1 — App simple / showcase abierta (single-unit implícita `main`, solo `root` y `user`)
+#### Receta 1 — App simple / showcase abierta (single-unit implícita `main`, roles `root`, `admin` y `user`)
 
-Ideal para portales públicos, SaaS B2C o demos donde todos los usuarios tienen el mismo nivel de acceso y el idioma `EN`/`ES` se elige en la barra sin pantallas de administración de traducciones:
+Ideal para portales públicos, SaaS B2C o demos donde `root` queda reservado a infraestructura, `admin` permite delegar la gestión de usuarios y roles desde la UI (sin poder modificar ni eliminar a `root`), y el idioma `EN`/`ES` se elige en la barra sin pantallas de administración de traducciones:
 
 ```php
 // Omitir la clave 'units' activa automáticamente el modo single-unit implícito (solo 'main').
@@ -102,8 +102,13 @@ Ideal para portales públicos, SaaS B2C o demos donde todos los usuarios tienen 
         'home_screen' => \Idei\Usim\Screens\Admin\UsersManager::class,
         'permissions' => ['admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles'],
     ],
-    'user' => [
+    'admin' => [
         'priority' => 2,
+        'home_screen' => \Idei\Usim\Screens\Admin\UsersManager::class,
+        'permissions' => ['admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles'],
+    ],
+    'user' => [
+        'priority' => 3,
         'home_screen' => \App\UI\Screens\Home::class,
         'permissions' => ['home.access'],
     ],
@@ -338,6 +343,17 @@ php artisan usim:screen Support/AiChat --jobs --i18n --test --discover
 php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test
 php artisan usim:jobs --undo
 
+# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+) y extensión 1:1 de User (`usim:extend`, v4.5.0+)
+php artisan usim:field list Catalog/ProductManager
+php artisan usim:field add Catalog/ProductManager "barcode:string?,weight:float?" --after=sku --migration
+php artisan usim:field add Catalog/ProductManager "featured:bool" --before=active --dry-run
+php artisan usim:field remove Catalog/ProductManager legacy_code --dry-run
+php artisan usim:field --undo
+
+php artisan usim:extend user --fields="document_number:string,birth_date:date?,phone:tel?" --admin-crud --onboarding --test --discover
+php artisan usim:field add Account/PersonalData "nationality:string?" --after=birth_date --migration
+php artisan usim:extend --undo
+
 # D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
 php artisan usim:screen --help
 php artisan usim:screen --show-command --dry-run
@@ -354,8 +370,18 @@ php artisan usim:discover
 php artisan usim:sync
 ```
 
+### Evolución Día 2 (`usim:field`) y Extensión de Usuarios (`usim:extend`, `v4.5.0+`)
+
+- **Agregar o quitar campos en módulos existentes sin olvidar ningún archivo (`usim:field`)**:
+  - `php artisan usim:field add <Screen> "<campos>" [--after=<campo>|--before=<campo>] [--migration] [--dry-run]` actualiza sincronizadamente `.layout.yaml`, `Screen.php`, `DTO`, `UIRequest`, `Repository`, `Model` (`$fillable`/`casts`), migración aditiva (`->after(...)`) y diccionarios `lang/{en,es}`.
+  - `php artisan usim:field remove <Screen> <campos> [--migration] [--dry-run]` limpia el campo en todo el stack y solo genera migración `dropColumn` si se solicita explícitamente `--migration`.
+  - `php artisan usim:field list <Screen>` muestra los campos actuales detectados; `php artisan usim:field --undo` revierte atómicamente la última operación.
+- **Extender `User` con datos de negocio/personales sin ensuciar la tabla `users` (`usim:extend user`)**:
+  - Cuando tu app necesita campos propios de negocio (documento, estado civil, sexo, teléfono, legajo), `php artisan usim:extend user --fields="..."` genera una tabla 1:1 desacoplada `user_profiles`, el modelo `UserProfile`, la relación `User::profile(): HasOne` (sin tocar `InteractsWithUsim`), DTO/Repo/Service y la pantalla de autoservicio `Account/PersonalData` (más `--admin-crud` y `--onboarding` opcionales), 100% compatible luego con `usim:field`.
+
 ### Actualización automática y Tiempo Real (*Vendor-First*)
 
+- **Correos transaccionales en cola (`v4.5.0+`)**: los códigos OTP (`EmailVerificationCodeMail`), alertas de cambio de email (`EmailChangedNoticeMail`) y enlaces de recuperación (`ResetPasswordNotification`) pueden enviarse en segundo plano activando `USIM_MAIL_QUEUE=true` y `USIM_MAIL_QUEUE_NAME=emails` en `.env` junto a un worker (`php artisan queue:work --queue=emails,default --tries=3`), preservando automáticamente el idioma activo del usuario.
 - **Sin infraestructura extra:** Los CRUDs generados con `usim:crud` sincronizan automáticamente otras pantallas abiertas en la misma pestaña (`UsimEvent('topic_changed')`) y en pestañas hermanas del navegador (`BroadcastChannel('usim:topics')`), revalidan al recuperar foco (`on_focus: true`) y protegen formularios en edición (`editing`) frente a refrescos automáticos.
 - **Tiempo real multiusuario opcional (Laravel Reverb):** Si deseas push instantáneo entre usuarios distintos, instala `laravel/reverb` (si no viene ya en tu plantilla `usim-project`) y activa `USIM_BROADCASTING_ENABLED=true` + `BROADCAST_CONNECTION=reverb` en `.env`. `UsimServiceProvider` registra automáticamente `/broadcasting/auth` y autoriza `usim.topics.{topic}` sin requerir archivos extra en `routes/` ni `config/`. Consulta [LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md).
 

@@ -186,14 +186,15 @@ class EloquentUserRepository implements UserRepositoryInterface
         }
 
         $builder->where(static function (Builder $nested) use ($table, $rawTerm, $handleTerm, $hasUsernameCol, $usernameEnabled): void {
-            if ($hasUsernameCol) {
+            if ($usernameEnabled && $hasUsernameCol) {
                 $nested->where("{$table}.username", 'like', "%{$handleTerm}%");
+
+                return;
             }
+
             if (! str_starts_with($rawTerm, '@')) {
-                $nested->orWhere("{$table}.name", 'like', "%{$handleTerm}%");
-                if (! $usernameEnabled) {
-                    $nested->orWhere("{$table}.email", 'like', "%{$handleTerm}%");
-                }
+                $nested->where("{$table}.name", 'like', "%{$handleTerm}%")
+                    ->orWhere("{$table}.email", 'like', "%{$handleTerm}%");
             }
         });
 

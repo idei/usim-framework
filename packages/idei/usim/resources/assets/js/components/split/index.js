@@ -72,6 +72,10 @@ class UsimSplitComponent extends UIComponent {
         this.observer = null;
         this.resizeObserver = null;
         this._lastObservedSize = null;
+        this._serverCollapsedPanel = config?.collapsed_panel ?? null;
+        this._localCompactCollapsed = false;
+        this._compactMode = null;
+        this._boundWindowResize = null;
     }
 
     render() {
@@ -113,6 +117,7 @@ class UsimSplitComponent extends UIComponent {
         registerSplitInstance(this);
         this._observeAndRouteChildContainers(root);
         this._observeResize(root);
+        this._bindWindowResize();
 
         this.element = this.applyCommonAttributes(root);
         this._applyConfig();
@@ -131,6 +136,11 @@ class UsimSplitComponent extends UIComponent {
         if (this.resizeObserver) {
             this.resizeObserver.disconnect();
             this.resizeObserver = null;
+        }
+
+        if (this._boundWindowResize && typeof window !== 'undefined') {
+            window.removeEventListener('resize', this._boundWindowResize);
+            this._boundWindowResize = null;
         }
 
         super.destroy();
@@ -155,10 +165,17 @@ class UsimSplitComponent extends UIComponent {
     update(newConfig) {
         const oldSplitSize = this.config?.split_size;
         const oldSplitSizeTarget = this.config?.split_size_target;
+        const hasServerCollapsedUpdate = newConfig && Object.prototype.hasOwnProperty.call(newConfig, 'collapsed_panel');
+
         this.config = {
             ...this.config,
             ...newConfig,
         };
+
+        if (hasServerCollapsedUpdate) {
+            this._serverCollapsedPanel = newConfig.collapsed_panel ?? null;
+            this._localCompactCollapsed = false;
+        }
 
         if (!this.element) {
             return;
@@ -240,7 +257,7 @@ class UsimSplitComponent extends UIComponent {
 
     _bindSplitBehavior() {
         this.dividerEl.addEventListener('pointerdown', (event) => {
-            if (this.config.draggable === false) {
+            if (this.config.draggable === false || this._compactMode !== null) {
                 return;
             }
 
@@ -256,6 +273,62 @@ class UsimSplitComponent extends UIComponent {
             event.preventDefault();
             this._toggleCollapsed();
         });
+
+        this.firstPaneEl.addEventListener('click', (event) => {
+            if (this._compactMode !== 'drawer') {
+                return;
+            }
+
+            if (this._normalizeCollapseTarget(this.config.collapse_target) !== 'first') {
+                return;
+            }
+
+            if (this._isServerCollapsed() || this._localCompactCollapsed) {
+                return;
+            }
+
+            const target = event.target;
+            if (!target || typeof target.closest !== 'function') {
+                return;
+            }
+
+            if (target.closest('input, textarea, select, .usim-item-list-search-box, .usim-item-list-row-checkbox, .usim-item-list-action-btn')) {
+                return;
+            }
+
+            const listRow = target.closest('.usim-item-list-row');
+            if (listRow && !listRow.closest('[aria-multiselectable="true"]')) {
+                this._localCompactCollapsed = true;
+                this._applySplitSizeFromConfig();
+                this._updateCollapseButtonIcon();
+                this._syncDividerVisibility();
+                return;
+            }
+
+            if (target.closest('.ui-button.primary')) {
+                this._localCompactCollapsed = true;
+                this._applySplitSizeFromConfig();
+                this._updateCollapseButtonIcon();
+                this._syncDividerVisibility();
+            }
+        });
+    }
+
+    _bindWindowResize() {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+            return;
+        }
+
+        this._boundWindowResize = () => {
+            if (!this.element || this.dragState) {
+                return;
+            }
+            this._applySplitSizeFromConfig();
+            this._updateCollapseButtonIcon();
+            this._syncDividerVisibility();
+        };
+
+        window.addEventListener('resize', this._boundWindowResize, { passive: true });
     }
 
     _observeAndRouteChildContainers(root) {
@@ -291,6 +364,8 @@ class UsimSplitComponent extends UIComponent {
 
                 this._lastObservedSize = currentSize;
                 this._applySplitSizeFromConfig();
+                this._updateCollapseButtonIcon();
+                this._syncDividerVisibility();
             }
         });
 
@@ -378,6 +453,14 @@ class UsimSplitComponent extends UIComponent {
     }
 
     _toggleCollapsed() {
+        if (this._compactMode === 'drawer' && !this._isServerCollapsed()) {
+            this._localCompactCollapsed = !this._localCompactCollapsed;
+            this._applySplitSizeFromConfig();
+            this._updateCollapseButtonIcon();
+            this._syncDividerVisibility();
+            return;
+        }
+
         const current = this.config.collapsed_panel ?? null;
         if (current === 'first' || current === 'second') {
             this.config.collapsed_panel = null;
@@ -404,7 +487,97 @@ class UsimSplitComponent extends UIComponent {
         this._syncDividerVisibility();
     }
 
+    _resolveCompactMode(orientation) {
+        if (orientation !== 'horizontal') {
+            return null;
+        }
+
+        const rect = this.element?.getBoundingClientRect ? this.element.getBoundingClientRect() : null;
+        const containerWidth = rect && Number.isFinite(rect.width) ? rect.width : 0;
+        const viewportWidth = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
+
+        if (containerWidth <= 0) {
+            if (viewportWidth > 0 && viewportWidth <= 768) {
+                return this.config.collapsible === true ? 'drawer' : 'stacked';
+            }
+            return null;
+        }
+
+        const minFirstPx = this._sizeToPx(this.config.min_first_size || '120px', containerWidth);
+        const minSecondPx = this._sizeToPx(this.config.min_second_size || '120px', containerWidth);
+        const dividerPx = this._sizeToPx(this.config.splitter_size || '8px', containerWidth);
+        const requiredMinPx = minFirstPx + minSecondPx + dividerPx;
+        const isNarrow = containerWidth < requiredMinPx || (viewportWidth > 0 && viewportWidth <= 768 && containerWidth <= 680);
+
+        if (!isNarrow) {
+            return null;
+        }
+
+        return this.config.collapsible === true ? 'drawer' : 'stacked';
+    }
+
+    _isServerCollapsed() {
+        return this._serverCollapsedPanel === 'first' || this._serverCollapsedPanel === 'second';
+    }
+
+    _getEffectiveCollapsedPanel() {
+        if (this._compactMode === 'drawer') {
+            if (this._isServerCollapsed()) {
+                return this._serverCollapsedPanel;
+            }
+            if (this._localCompactCollapsed) {
+                return this._normalizeCollapseTarget(this.config.collapse_target);
+            }
+            return null;
+        }
+
+        return this.config.collapsed_panel ?? null;
+    }
+
+    _clearCompactClasses() {
+        this.element.classList.remove(
+            'ui-split--compact-drawer',
+            'ui-split--compact-stacked',
+            'ui-split--drawer-first',
+            'ui-split--drawer-second',
+            'ui-split--drawer-open',
+            'ui-split--drawer-closed'
+        );
+        this.firstPaneEl.classList.remove('ui-split-pane--drawer', 'ui-split-pane--content');
+        this.secondPaneEl.classList.remove('ui-split-pane--drawer', 'ui-split-pane--content');
+    }
+
+    _clearInlinePaneSizing() {
+        for (const pane of [this.firstPaneEl, this.secondPaneEl]) {
+            pane.style.flex = '';
+            pane.style.minWidth = '';
+            pane.style.minHeight = '';
+            pane.style.display = '';
+        }
+    }
+
     _applySplitSizeFromConfig() {
+        const orientation = this._normalizeOrientation(this.config.split_orientation);
+        const previousCompactMode = this._compactMode;
+        const nextCompactMode = this._resolveCompactMode(orientation);
+        this._compactMode = nextCompactMode;
+
+        if (previousCompactMode === 'drawer' && nextCompactMode !== 'drawer') {
+            this._localCompactCollapsed = false;
+        }
+
+        this._clearCompactClasses();
+
+        if (nextCompactMode === 'drawer') {
+            this._applyCompactDrawerLayout();
+            return;
+        }
+
+        if (nextCompactMode === 'stacked') {
+            this._applyCompactStackedLayout();
+            return;
+        }
+
         const collapsedPanel = this.config.collapsed_panel;
         const collapseSize = this._normalizeCssSize(this.config.collapse_size || '0px');
 
@@ -425,6 +598,35 @@ class UsimSplitComponent extends UIComponent {
 
         const preferredSize = this.lastExpandedSize || this.config.split_size || '50%';
         this._applySize(preferredSize);
+    }
+
+    _applyCompactDrawerLayout() {
+        const target = this._normalizeCollapseTarget(this.config.collapse_target);
+        const effectiveCollapsed = this._getEffectiveCollapsedPanel();
+        const isDrawerClosed = effectiveCollapsed === target || effectiveCollapsed === 'first' || effectiveCollapsed === 'second';
+
+        this._clearInlinePaneSizing();
+        this.element.classList.add(
+            'ui-split--compact-drawer',
+            `ui-split--drawer-${target}`,
+            isDrawerClosed ? 'ui-split--drawer-closed' : 'ui-split--drawer-open'
+        );
+
+        const drawerPane = target === 'second' ? this.secondPaneEl : this.firstPaneEl;
+        const contentPane = target === 'second' ? this.firstPaneEl : this.secondPaneEl;
+
+        drawerPane.classList.add('ui-split-pane--drawer');
+        drawerPane.classList.toggle('is-collapsed', isDrawerClosed);
+
+        contentPane.classList.add('ui-split-pane--content');
+        contentPane.classList.remove('is-collapsed');
+    }
+
+    _applyCompactStackedLayout() {
+        this._clearInlinePaneSizing();
+        this.element.classList.add('ui-split--compact-stacked');
+        this.firstPaneEl.classList.remove('is-collapsed');
+        this.secondPaneEl.classList.remove('is-collapsed');
     }
 
     _applyCollapsedLayout(panel, collapseSize) {
@@ -526,12 +728,19 @@ class UsimSplitComponent extends UIComponent {
             return;
         }
         const hideWhenCollapsed = this.config.hide_divider_when_collapsed === true;
+        if (this._compactMode === 'drawer') {
+            // In mobile drawer mode, hide toggle only when the SERVER collapsed the slot (unused panel).
+            // When locally collapsed by the user / item selection, keep the edge toggle visible so they can reopen the list.
+            this.dividerEl.classList.toggle('is-hidden', hideWhenCollapsed && this._isServerCollapsed());
+            return;
+        }
+
         const isCollapsed = this.config.collapsed_panel === 'first' || this.config.collapsed_panel === 'second';
         this.dividerEl.classList.toggle('is-hidden', hideWhenCollapsed && isCollapsed);
     }
 
     _updateCollapseButtonIcon() {
-        const collapsedPanel = this.config.collapsed_panel;
+        const collapsedPanel = this._getEffectiveCollapsedPanel();
         const isCollapsed = collapsedPanel === 'first' || collapsedPanel === 'second';
         const label = isCollapsed ? 'Expand panel' : 'Collapse panel';
 

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Mail;
 
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Mail;
 
 /**
  * Vendor-first base Mailable shared across built-in USIM mail notifications.
@@ -19,6 +21,36 @@ abstract class UsimMailable extends Mailable
 {
     use Queueable;
     use SerializesModels;
+
+    /**
+     * Dispatch this mailable synchronously or via queue according to `config('usim.mail')`,
+     * preserving the current active locale for background queue workers.
+     */
+    public function dispatchTo(string $email): void
+    {
+        $activeLocale = app()->getLocale();
+        if (trim($activeLocale) !== '') {
+            $this->locale(trim($activeLocale));
+        }
+
+        if (UsimConfig::mailQueueEnabled()) {
+            $connection = UsimConfig::mailQueueConnection();
+            if ($connection !== null) {
+                $this->onConnection($connection);
+            }
+
+            $queueName = UsimConfig::mailQueueName();
+            if ($queueName !== null) {
+                $this->onQueue($queueName);
+            }
+
+            Mail::to($email)->queue($this);
+
+            return;
+        }
+
+        Mail::to($email)->send($this);
+    }
 
     /**
      * Resolve a vendor-first Blade email template honoring optional app overrides.

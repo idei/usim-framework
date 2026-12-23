@@ -166,15 +166,18 @@ final class ActorCollectionEvaluator
                 continue;
             }
 
-            $usernameMatch = $user->username !== null
-                && str_contains(mb_strtolower($user->username), $handleTerm);
-            $nameMatch = ! str_starts_with($rawTerm, '@')
-                && str_contains(mb_strtolower($user->name), $handleTerm);
-            $emailFallbackMatch = ! $usernameEnabled
-                && ! str_starts_with($rawTerm, '@')
-                && str_contains(mb_strtolower($user->email), $handleTerm);
+            if ($usernameEnabled) {
+                $matched = $user->username !== null
+                    && str_contains(mb_strtolower($user->username), $handleTerm);
+            } else {
+                $nameMatch = ! str_starts_with($rawTerm, '@')
+                    && str_contains(mb_strtolower($user->name), $handleTerm);
+                $emailFallbackMatch = ! str_starts_with($rawTerm, '@')
+                    && str_contains(mb_strtolower($user->email), $handleTerm);
+                $matched = $nameMatch || $emailFallbackMatch;
+            }
 
-            if ($usernameMatch || $nameMatch || $emailFallbackMatch) {
+            if ($matched) {
                 $entries[] = UserDirectoryEntry::fromUserRecord($user);
             }
         }

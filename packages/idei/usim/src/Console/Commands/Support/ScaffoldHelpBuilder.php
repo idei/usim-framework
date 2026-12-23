@@ -106,4 +106,48 @@ HELP;
     php artisan usim:jobs --undo --force
 HELP;
     }
+
+    public static function forField(): string
+    {
+        return <<<'HELP'
+<comment>Examples:</comment>
+  <info>Inspect currently detected fields across DTO, Screen, and Layout YAML:</info>
+    php artisan usim:field list Catalog/ProductManager
+
+  <info>Add new fields immediately after or before an existing field (with migration + i18n):</info>
+    php artisan usim:field add Catalog/ProductManager "barcode:string?,weight:float?" --after=sku --migration
+    php artisan usim:field add Account/PersonalData "phone:tel?" --before=birth_date --migration
+
+  <info>Preview changes safely without touching disk:</info>
+    php artisan usim:field add Catalog/ProductManager "featured:bool" --dry-run
+
+  <info>Remove a field across YAML, Screen, DTO, UIRequest, Repository, Model & EN/ES lang:</info>
+    php artisan usim:field remove Catalog/ProductManager legacy_code --dry-run
+    php artisan usim:field remove Catalog/ProductManager legacy_code --migration
+
+  <info>Revert the last usim:field invocation atomically (LIFO):</info>
+    php artisan usim:field --undo
+HELP;
+    }
+
+    public static function forExtend(): string
+    {
+        return <<<'HELP'
+<comment>Examples:</comment>
+  <info>Extend User with a decoupled 1:1 UserProfile table, model, DTO, service & Account/PersonalData screen:</info>
+    php artisan usim:extend user --fields="document_number:string,birth_date:date?,phone:tel?" --discover
+
+  <info>Include admin Master-Detail CRUD, onboarding guard & Pest test:</info>
+    php artisan usim:extend user --fields="document_number:string,marital_status:string?" --admin-crud --onboarding --test
+
+  <info>Preview without writing to disk:</info>
+    php artisan usim:extend user --fields="document_number:string,phone:tel?" --dry-run
+
+  <info>Evolve fields later on Day 2:</info>
+    php artisan usim:field add Account/PersonalData "nationality:string?" --after=birth_date --migration
+
+  <info>Revert the last usim:extend invocation atomically (LIFO):</info>
+    php artisan usim:extend --undo
+HELP;
+    }
 }

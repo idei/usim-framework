@@ -166,6 +166,34 @@ final class UsimConfig
         return (bool) config('usim.invitations.enabled', true);
     }
 
+    /**
+     * Whether USIM transactional mailables (OTP codes, security notices) should be queued.
+     */
+    public static function mailQueueEnabled(): bool
+    {
+        return (bool) config('usim.mail.queue', false);
+    }
+
+    /**
+     * Optional queue name for queued USIM transactional mailables & notifications (defaults to 'emails').
+     */
+    public static function mailQueueName(): ?string
+    {
+        $raw = config('usim.mail.queue_name', 'emails');
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+    }
+
+    /**
+     * Optional queue connection override for queued USIM transactional mailables & notifications.
+     */
+    public static function mailQueueConnection(): ?string
+    {
+        $raw = config('usim.mail.connection');
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
+    }
+
     private static function parseUnitsPolicy(mixed $raw): UnitsPolicyConfig
     {
         if ($raw === false || $raw === null) {

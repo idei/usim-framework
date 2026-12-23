@@ -12,6 +12,8 @@ use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\Support\DeclarativeScreenGenerator;
 use Idei\Usim\Console\Commands\Support\Jobs\JobsHistoryManager;
+use Idei\Usim\Console\Commands\Support\Extend\ExtendHistoryManager;
+use Idei\Usim\Console\Commands\Support\Fields\FieldsHistoryManager;
 use Idei\Usim\Console\Commands\Support\Jobs\ScreenJobsPatcher;
 use Idei\Usim\Console\Commands\Support\ScaffoldCommandLineBuilder;
 use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
@@ -26,6 +28,8 @@ use Idei\Usim\Console\Commands\Support\Screen\ScreenSlotRegistry;
 use Idei\Usim\Console\Commands\Support\Screen\ScreenStubRenderer;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimExtendScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimFieldScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimJobsScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimRequestScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimScreenScaffoldCommand;
@@ -479,6 +483,14 @@ class UsimServiceProvider extends ServiceProvider
 
         $this->registerScreenScaffoldingServices();
 
+        $this->app->singleton(FieldsHistoryManager::class, function ($app): FieldsHistoryManager {
+            return new FieldsHistoryManager($app->make(Filesystem::class));
+        });
+
+        $this->app->singleton(ExtendHistoryManager::class, function ($app): ExtendHistoryManager {
+            return new ExtendHistoryManager($app->make(Filesystem::class));
+        });
+
         $this->commands([
             DiscoverScreensCommand::class,
             InstallCommand::class,
@@ -487,6 +499,8 @@ class UsimServiceProvider extends ServiceProvider
             UsimRequestScaffoldCommand::class,
             UsimDtoScaffoldCommand::class,
             UsimCrudScaffoldCommand::class,
+            UsimFieldScaffoldCommand::class,
+            UsimExtendScaffoldCommand::class,
             UsimJobsScaffoldCommand::class,
         ]);
     }

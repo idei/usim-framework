@@ -171,6 +171,10 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             return DetailMutationResult::notFound(t('screens.admin.users_manager.messages.not_found'));
         }
 
+        if ($existing->isRoot()) {
+            return DetailMutationResult::failed('Root user roles cannot be modified from UsersManager.');
+        }
+
         $targetUnitSlug = $this->resolveUpdateTargetUnitSlug($existing, $dto);
         $errors = $this->validateUpdate($existing, $dto, $targetUnitSlug);
         if ($errors !== []) {
@@ -223,6 +227,10 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $existing = $this->users->find($id);
         if ($existing === null) {
             return DetailMutationResult::notFound(t('screens.admin.users_manager.messages.not_found'));
+        }
+
+        if ($existing->isRoot()) {
+            return DetailMutationResult::failed('Root users cannot be deleted.');
         }
 
         if ($this->isAuthenticatedUser($existing)) {

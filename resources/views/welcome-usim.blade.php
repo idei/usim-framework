@@ -36,18 +36,18 @@
         .wf[data-theme="light"],
         html[data-theme="light"] .wf,
         body[data-theme="light"] .wf {
-            --bg: #f0f2f7;
-            --bg2: #e4e8f0;
-            --bg3: #d8dde8;
-            --surface: #ffffff;
-            --border: #c8cfe0;
-            --text: #0f1520;
-            --muted: #5a6580;
+            --bg: #c4cdd9;
+            --bg2: #cdd5e0;
+            --bg3: #c1cbd8;
+            --surface: #d6dde7;
+            --border: #a6b3c6;
+            --text: #16202f;
+            --muted: #47586f;
             --code-bg: #1c2333;
-            --shadow: 0 8px 40px rgba(0, 0, 0, 0.12);
+            --shadow: 0 8px 30px rgba(15, 23, 36, 0.13);
             /* Badges/pills: color más oscuro para contraste sobre fondo claro */
-            --accent-label: #005a48;
-            --green-label: #145e35;
+            --accent-label: #004d3d;
+            --green-label: #11522d;
         }
 
         /* ─── Reset & Base (scoped to .wf so it never leaks into Workbench/shell components) ─── */
@@ -379,12 +379,12 @@
         }
 
         /* ─── HERO ─── */
-        .hero {
+        .wf section.hero {
             position: relative;
             min-height: auto;
             display: flex;
             align-items: flex-start;
-            padding: 1rem 2rem 2rem;
+            padding: 1.5rem 2rem 2.5rem;
             overflow: hidden;
         }
 
@@ -499,8 +499,8 @@
         .wf[data-theme="light"] .feature-card,
         html[data-theme="light"] .wf .feature-card,
         body[data-theme="light"] .wf .feature-card {
-            background: #ffffff;
-            border-color: #d8dde8;
+            background: #d6dde7;
+            border-color: #a6b3c6;
         }
 
         .wf[data-theme="light"] .feature-card h3,
@@ -1356,9 +1356,13 @@
 
         /* ─── RESPONSIVE ─── */
         @media (max-width: 900px) {
+            .wf section.hero {
+                padding: 1rem 1.25rem 2rem;
+            }
+
             .hero-inner {
                 grid-template-columns: 1fr;
-                gap: 3rem;
+                gap: 1.25rem;
             }
 
             .community-layout {
@@ -1453,12 +1457,12 @@
         }
 
         @media (max-width: 580px) {
-            section {
-                padding: 4rem 1.25rem;
+            .wf section {
+                padding: 3.5rem 1.25rem;
             }
 
-            .hero {
-                padding: 1.5rem 1.25rem 2.5rem;
+            .wf section.hero {
+                padding: 0.75rem 1.25rem 2rem;
             }
 
             .code-header {

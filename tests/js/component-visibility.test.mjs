@@ -51,6 +51,7 @@ test('Container: renders with display: none !important on initial render when vi
 
     assert.equal(el.style.getPropertyValue('display'), 'none');
     assert.equal(el.style.getPropertyPriority('display'), 'important');
+    assert.equal(el.getAttribute('data-name'), 'edit_panel');
 });
 
 test('Container: layout grid with visible: false renders with display: none !important and not display: grid', () => {
@@ -67,6 +68,7 @@ test('Container: layout grid with visible: false renders with display: none !imp
 
     assert.equal(el.style.getPropertyValue('display'), 'none');
     assert.equal(el.style.getPropertyPriority('display'), 'important');
+    assert.equal(el.getAttribute('data-name'), 'grid_panel');
 });
 
 test('Container: visible: true renders normally (or grid when layout is grid)', () => {

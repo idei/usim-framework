@@ -34,7 +34,7 @@ it('configures separate permissions for root and admin roles in package blueprin
         ->toContain('admin.users_manager.access')
         ->not->toContain('admin.roles_manager.access');
 
-    expect(array_keys(config('usim.roles', [])))->toBe(['root', 'user']);
+    expect(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'user']);
 });
 
 it('uses separated i18n namespaces for users, devices, and roles managers', function () {

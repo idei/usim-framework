@@ -40,6 +40,8 @@ class UsersManager extends MasterDetailScreen
 
     protected Textarea $txt_pending_invitations;
 
+    protected Container $cnt_identity_row;
+
     protected Container $cnt_profile_image;
 
     protected Image $img_profile_image;
@@ -127,13 +129,16 @@ class UsersManager extends MasterDetailScreen
         $this->state_editing_lobby_user = $dto->isInLobby;
         $this->state_last_invitation_code = '';
 
+        $usernameConfig = UsimConfig::identity()->username;
+        $this->cnt_identity_row
+            ->visible(true)
+            ->gridTemplateColumns($usernameConfig->enabled ? '1fr 1fr 1fr auto' : '1fr 1fr auto');
         $this->cnt_profile_image->visible(true);
         $this->img_profile_image->src($dto->profileImage ?? '')->alt($dto->name);
 
         $this->input_name->visible(true)->readonly(true)->required(false)->value($dto->name);
         $this->input_email->visible(true)->readonly(true)->value($dto->email);
 
-        $usernameConfig = UsimConfig::identity()->username;
         $this->input_username
             ->visible($usernameConfig->enabled)
             ->readonly(true)
@@ -173,6 +178,7 @@ class UsersManager extends MasterDetailScreen
         $this->state_editing_lobby_user = false;
         $this->state_last_invitation_code = '';
 
+        $this->cnt_identity_row->visible(false);
         $this->cnt_profile_image->visible(false);
 
         $this->input_name->visible(false)->required(false)->value('');
@@ -218,7 +224,9 @@ class UsersManager extends MasterDetailScreen
         if ($this->state_detail_mode === 'editing' && $this->state_selected_id !== null) {
             $authId = Auth::id();
             $isSelf = $authId !== null && (string) $authId === (string) $this->state_selected_id;
-            $this->btn_delete->visible(! $isSelf);
+            $isRootTarget = $dto instanceof UserDetailDTO && in_array('root', $dto->roles, true);
+            $this->btn_delete->visible(! $isSelf && ! $isRootTarget);
+            $this->btn_save->visible(! $isRootTarget);
         }
 
         if ($this->state_detail_mode === 'empty') {

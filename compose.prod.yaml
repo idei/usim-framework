@@ -37,7 +37,7 @@ services:
 
   worker:
     <<: *app-common
-    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "--queue=emails,default", "--sleep=3", "--tries=3", "--max-time=3600"]
     healthcheck:
       disable: true
 

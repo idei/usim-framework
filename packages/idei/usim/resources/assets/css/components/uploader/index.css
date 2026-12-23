@@ -347,8 +347,8 @@
     width: 20px;
     height: 20px;
     padding: 0;
-    border: none;
-    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--ui-border, #c5d0df);
+    background: color-mix(in srgb, var(--ui-surface, #edf1f7) 90%, transparent);
     cursor: pointer;
     border-radius: 50%;
     transition: all 0.2s;
@@ -359,13 +359,14 @@
     font-size: 1rem;
     font-weight: 700;
     line-height: 1;
-    color: var(--color-text-secondary, #6b7280);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    color: var(--ui-text-muted, #52647c);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 
 .ui-uploader-remove:hover {
-    background: var(--color-danger, #ef4444);
-    color: white;
+    background: var(--usim-color-danger, #c93b32);
+    border-color: var(--usim-color-danger, #c93b32);
+    color: var(--usim-color-text-inverse, #f6f8fc);
     transform: scale(1.15);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
@@ -373,10 +374,10 @@
 /* Error Message */
 .ui-uploader-error {
     padding: 0.75rem 1rem;
-    background: var(--color-danger-bg, #fef2f2);
-    border: 1px solid var(--color-danger, #ef4444);
+    background: var(--usim-label-error-bg, rgba(201, 59, 50, 0.13));
+    border: 1px solid var(--usim-label-error-border, rgba(201, 59, 50, 0.34));
     border-radius: 0.375rem;
-    color: var(--color-danger, #ef4444);
+    color: var(--usim-label-error-text, #8f251e);
     font-size: 0.875rem;
     margin-top: 0.5rem;
     animation: slideIn 0.3s ease;

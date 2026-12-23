@@ -9,7 +9,6 @@ use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * Cache-backed implementation of EmailVerificationCodeServiceInterface.
@@ -234,7 +233,7 @@ class EmailVerificationCodeService implements EmailVerificationCodeServiceInterf
     private function deliverCodeMail(string $normalizedEmail, string $code, int $expiresMinutes): bool
     {
         try {
-            Mail::to($normalizedEmail)->send(new EmailVerificationCodeMail($code, $expiresMinutes));
+            (new EmailVerificationCodeMail($code, $expiresMinutes))->dispatchTo($normalizedEmail);
 
             return true;
         } catch (\Throwable $e) {

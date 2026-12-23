@@ -1,19 +1,19 @@
 /* Theme tokens scoped for carousel */
 :root {
-    --usim-carousel-shell-bg: linear-gradient(180deg, #f6f9ff 0%, #edf3fb 100%);
-    --usim-carousel-shell-shadow: 0 14px 30px rgba(15, 23, 36, 0.14);
-    --usim-carousel-frame-bg: radial-gradient(circle at 20% 10%, #eef4ff 0%, #dfe9f8 70%);
-    --usim-carousel-audio-bg: linear-gradient(145deg, #ffffff, #eef4ff);
-    --usim-carousel-audio-border: rgba(52, 152, 219, 0.2);
-    --usim-carousel-audio-text: var(--usim-color-text-strong, #2c3e50);
-    --usim-carousel-muted-text: var(--usim-color-text-muted, #6c757d);
-    --usim-carousel-empty-bg: rgba(52, 152, 219, 0.08);
-    --usim-carousel-empty-border: rgba(52, 152, 219, 0.28);
-    --usim-carousel-control-text: var(--usim-color-text-inverse, #ffffff);
-    --usim-carousel-control-bg: rgba(30, 41, 59, 0.5);
-    --usim-carousel-control-bg-hover: rgba(30, 41, 59, 0.75);
-    --usim-carousel-dot: rgba(30, 41, 59, 0.25);
-    --usim-carousel-dot-active: var(--usim-color-primary, #3498db);
+    --usim-carousel-shell-bg: linear-gradient(180deg, #cfd7e2 0%, #c4cdd9 100%);
+    --usim-carousel-shell-shadow: 0 12px 26px rgba(15, 23, 36, 0.14);
+    --usim-carousel-frame-bg: radial-gradient(circle at 20% 10%, #ccd5e1 0%, #bec8d7 70%);
+    --usim-carousel-audio-bg: linear-gradient(145deg, #d6dde7, #cad3e0);
+    --usim-carousel-audio-border: var(--usim-color-border, #a6b3c6);
+    --usim-carousel-audio-text: var(--usim-color-text-strong, #16202f);
+    --usim-carousel-muted-text: var(--usim-color-text-muted, #47586f);
+    --usim-carousel-empty-bg: rgba(31, 102, 178, 0.09);
+    --usim-carousel-empty-border: rgba(31, 102, 178, 0.30);
+    --usim-carousel-control-text: var(--usim-color-text-inverse, #eef2f7);
+    --usim-carousel-control-bg: rgba(22, 32, 47, 0.58);
+    --usim-carousel-control-bg-hover: rgba(22, 32, 47, 0.82);
+    --usim-carousel-dot: rgba(22, 32, 47, 0.28);
+    --usim-carousel-dot-active: var(--usim-color-primary, #1f66b2);
 }
 
 html[data-theme="dark"],

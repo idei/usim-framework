@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-it('configures the laboratory showcase app in implicit single-unit mode with only root and user roles', function () {
+it('configures the laboratory showcase app in implicit single-unit mode with root, admin, and user roles', function () {
     expect(config('permission.teams'))->toBeTrue()
         ->and(UsimConfig::unitsPolicy()->enabled)->toBeFalse()
         ->and(UsimConfig::unitsPolicy()->allowsAdminManagement())->toBeFalse()
@@ -42,7 +42,7 @@ it('configures the laboratory showcase app in implicit single-unit mode with onl
         ->and(UsimConfig::devicesEnabled())->toBeFalse()
         ->and(UsimConfig::i18nManagementEnabled())->toBeFalse()
         ->and(UsimConfig::invitationsEnabled())->toBeFalse()
-        ->and(array_keys(config('usim.roles', [])))->toBe(['root', 'user'])
+        ->and(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'user'])
         ->and(config('usim.default_registering_role'))->toBe('user')
         ->and(array_keys(config('usim.users', [])))->toBe(['root'])
         ->and(config('usim.users.root.username'))->not->toBeEmpty();
@@ -128,8 +128,8 @@ it('syncs only the implicit main unit, onboards directly to main with user role,
     app(RoleAndPermissionSyncService::class)->sync();
     app(LangSyncService::class)->sync();
 
-    // Role sync must only create configured roles (root, user)
-    expect(Role::query()->pluck('name')->sort()->values()->all())->toBe(['root', 'user']);
+    // Role sync must only create configured roles (root, admin, user)
+    expect(Role::query()->pluck('name')->sort()->values()->all())->toBe(['admin', 'root', 'user']);
 
     // Unit sync creates only the implicit system main unit (write translations to temp dir so repo lang/ is untouched)
     $tempLang = sys_get_temp_dir().'/usim_feature_gating_lang_'.uniqid();
@@ -200,4 +200,45 @@ it('hides + Invite in UsersManager, hides invitation toggle in Register, and blo
     $usersUi = uiScenario($this, UsersManager::class, ['reset' => true]);
     $usersUi->component('btn_new')->expect('visible')->toBeFalse();
     $usersUi->component('btn_empty_create')->expect('visible')->toBeFalse();
+});
+
+it('allows promoting a user to admin while protecting root from modification or deletion in UsersManager', function () {
+    /** @var TestCase $this */
+    app(RoleAndPermissionSyncService::class)->sync();
+    $root = $this->createRootUser();
+    $member = $this->createDefaultUser();
+    $this->actingAs($root);
+
+    $usersUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+
+    // Selecting a standard user exposes Admin and User assignable roles (never root)
+    $usersUi->action('lst_items', 'item_selected', ['selected' => [$member->id]])->assertOk();
+    $roleValues = array_column($usersUi->component('chk_roles')->data()['options'] ?? [], 'value');
+    expect($roleValues)->toContain('admin')
+        ->toContain('user')
+        ->not->toContain('root');
+
+    // Promoting standard user to admin succeeds
+    $usersUi->action('btn_save', 'save_detail', ['chk_roles' => ['admin', 'user']])->assertOk();
+    $mainUnit = UsimUnit::where('slug', 'main')->firstOrFail();
+    setPermissionsTeamId($mainUnit->id);
+    expect($member->fresh()->hasRole('admin'))->toBeTrue()
+        ->and($member->fresh()->hasRole('user'))->toBeTrue();
+    setPermissionsTeamId(null);
+
+    // Switching to the newly promoted admin: selecting Root hides Save/Delete and backend rejects mutation
+    $this->actingAs($member->fresh());
+    $adminUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $adminUi->action('lst_items', 'item_selected', ['selected' => [$root->id]])->assertOk();
+    expect($adminUi->component('btn_delete')->data()['visible'] ?? true)->toBeFalse()
+        ->and($adminUi->component('btn_save')->data()['visible'] ?? true)->toBeFalse();
+
+    $service = app(\Idei\Usim\Services\Admin\UserMasterDetailService::class);
+    expect($service->deleteWithResult($root->id)->isSuccess())->toBeFalse()
+        ->and($service->updateWithResult($root->id, new \Idei\Usim\DTOs\Admin\UserDetailDTO(
+            id: $root->id,
+            name: $root->name,
+            email: $root->email,
+            roles: ['user'],
+        ))->isSuccess())->toBeFalse();
 });

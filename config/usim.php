@@ -246,12 +246,25 @@ return [
                 'manage.roles',
             ],
         ],
+        'admin' => [
+            'default_translations' => [
+                'en' => ['display_name' => 'Administrator', 'description' => 'Manages application users, roles, and permissions.'],
+                'es' => ['display_name' => 'Administrador', 'description' => 'Gestiona usuarios, roles y permisos de la aplicación.'],
+            ],
+            'priority' => 2,
+            'home_screen' => UsersManager::class,
+            'permissions' => [
+                'admin.users_manager.access',
+                'admin.roles_manager.access',
+                'manage.roles',
+            ],
+        ],
         'user' => [
             'default_translations' => [
                 'en' => ['display_name' => 'User', 'description' => 'Standard authenticated user with access to application features.'],
                 'es' => ['display_name' => 'Usuario', 'description' => 'Usuario autenticado estándar con acceso a las funciones de la aplicación.'],
             ],
-            'priority' => 2,
+            'priority' => 3,
             'home_screen' => Home::class,
             'permissions' => [
                 'home.access',
@@ -473,6 +486,21 @@ return [
             'cluster' => env('USIM_BROADCASTING_CLUSTER', env('PUSHER_APP_CLUSTER', 'mt1')),
             'auth_endpoint' => env('USIM_BROADCASTING_AUTH_ENDPOINT', '/broadcasting/auth'),
         ],
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
+     | Transactional Mail Delivery (Sync vs Queue)
+     |--------------------------------------------------------------------------
+     | Controls whether USIM transactional mailables (OTP verification codes,
+     | email-changed security notices) are dispatched synchronously or queued.
+     | Set USIM_MAIL_QUEUE=true in production when a queue worker is running
+     | (e.g. `php artisan queue:work --queue=emails,default`).
+     */
+    'mail' => [
+        'queue' => (bool) env('USIM_MAIL_QUEUE', false),
+        'queue_name' => env('USIM_MAIL_QUEUE_NAME', 'emails'),
+        'connection' => env('USIM_MAIL_QUEUE_CONNECTION', null),
     ],
 
     /*

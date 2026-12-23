@@ -43,18 +43,26 @@ grid:
           gap: m
           default_span: 3
           children:
-            - input_name:                  { span: 1, readonly: true, autocomplete: off, width: full }
-            - input_email:                 { span: 1, type: email, readonly: true, autocomplete: off, width: full }
-            - cnt_profile_image:
-                span: 1
+            - cnt_identity_row:
+                span: 3
                 appearance: plain
                 grid:
-                  cols: [1fr]
-                  gap: xs
+                  cols: [1fr, 1fr, 1fr, auto]
+                  gap: m
+                  align: start
                   children:
-                    - lbl_profile_image: { text: .fields.profile_image.label, size: small, font_weight: semibold }
-                    - img_profile_image: { storage: uploads/images, width: 56px, height: 56px, border_radius: 8px, object_fit: cover, border: true }
-            - input_username:              { span: 3, readonly: true, autocomplete: off, width: full, visible: false }
+                    - input_name:        { span: 1, readonly: true, autocomplete: off, width: full }
+                    - input_username:    { span: 1, readonly: true, autocomplete: off, width: full, visible: false }
+                    - input_email:       { span: 1, type: email, readonly: true, autocomplete: off, width: full }
+                    - cnt_profile_image:
+                        span: 1
+                        appearance: plain
+                        grid:
+                          cols: [auto]
+                          gap: xs
+                          children:
+                            - lbl_profile_image: { text: .fields.profile_image.label, size: small, font_weight: semibold }
+                            - img_profile_image: { storage: uploads/images, width: 56px, height: 56px, border_radius: 8px, object_fit: cover, border: true }
             - input_invitation_label:      { span: 3, autocomplete: off, width: full, visible: false }
             - cnt_roles_box:
                 span: 1
