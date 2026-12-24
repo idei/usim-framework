@@ -18,6 +18,13 @@ class UsimDesignCommand extends Command
 {
     protected $signature = 'usim:design
                             {screen? : Screen name, slug, or FQCN to open directly}
+                            {--new : Scaffold a new declarative screen via usim:screen and open it immediately}
+                            {--type=basic : Template preset for --new (basic, workspace, modal, kiosk)}
+                            {--visibility=public : Visibility for --new (public, authenticated, guest)}
+                            {--layout= : Page layout override for --new (default, workbench, main, none, or FQCN)}
+                            {--slots= : Workbench slots for --new (top_bar,left_panel,right_panel,bottom_panel,status_bar,all,none)}
+                            {--request : Also scaffold a matching UIRequest when using --new}
+                            {--i18n : Generate EN/ES lang files when using --new}
                             {--list : List all declarative .layout.yaml screens}
                             {--vendor : Include built-in package screens in --list (read-only)}
                             {--url= : Base URL override (defaults to APP_URL)}
@@ -25,8 +32,8 @@ class UsimDesignCommand extends Command
                             {--no-open : Print the signed Studio URL without opening the browser}
                             {--no-serve : Do not auto-start a temporary local server if the target port is not listening}
                             {--undo : Roll back the most recent layout design save (LIFO)}
-                            {--dry-run : Preview --undo without modifying files}
-                            {--force : Force --undo even if files were edited externally}';
+                            {--dry-run : Preview --undo or --new without modifying files}
+                            {--force : Force --undo or overwrite existing files with --new}';
 
     protected $description = 'Open USIM Layout Studio locally to visually edit declarative .layout.yaml screens.';
 
@@ -58,6 +65,62 @@ class UsimDesignCommand extends Command
 
         $screenArg = $this->argument('screen');
         $resolvedScreenId = '';
+
+        if ((bool) $this->option('new')) {
+            $newName = is_string($screenArg) ? trim($screenArg) : '';
+            if ($newName === '' && $this->input->isInteractive()) {
+                $asked = $this->ask('Screen name (e.g. Orders/OrderSummary)');
+                $newName = is_string($asked) ? trim($asked) : '';
+            }
+            if ($newName === '') {
+                $this->error('A screen name is required when using --new.');
+
+                return self::FAILURE;
+            }
+
+            $typeOpt = $this->option('type');
+            $visibilityOpt = $this->option('visibility');
+            $layoutOpt = $this->option('layout');
+            $slotsOpt = $this->option('slots');
+
+            /** @var array<string, mixed> $scaffoldArgs */
+            $scaffoldArgs = [
+                'name' => $newName,
+                '--yaml' => true,
+                '--discover' => true,
+                '--type' => is_string($typeOpt) && trim($typeOpt) !== '' ? trim($typeOpt) : 'basic',
+                '--visibility' => is_string($visibilityOpt) && trim($visibilityOpt) !== '' ? trim($visibilityOpt) : 'public',
+            ];
+            if (is_string($layoutOpt) && trim($layoutOpt) !== '') {
+                $scaffoldArgs['--layout'] = trim($layoutOpt);
+            }
+            if (is_string($slotsOpt) && trim($slotsOpt) !== '') {
+                $scaffoldArgs['--slots'] = trim($slotsOpt);
+            }
+            if ((bool) $this->option('request')) {
+                $scaffoldArgs['--request'] = true;
+            }
+            if ((bool) $this->option('i18n')) {
+                $scaffoldArgs['--i18n'] = true;
+            }
+            if ((bool) $this->option('force')) {
+                $scaffoldArgs['--force'] = true;
+            }
+            if ((bool) $this->option('dry-run')) {
+                $scaffoldArgs['--dry-run'] = true;
+            }
+
+            $exitCode = $this->call('usim:screen', $scaffoldArgs);
+            if ($exitCode !== self::SUCCESS) {
+                return self::FAILURE;
+            }
+
+            if ((bool) $this->option('dry-run')) {
+                return self::SUCCESS;
+            }
+
+            $screenArg = $newName;
+        }
 
         if (is_string($screenArg) && trim($screenArg) !== '') {
             $resolved = $catalog->resolveScreen(trim($screenArg), includeVendor: true);

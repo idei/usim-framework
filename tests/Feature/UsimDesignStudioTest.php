@@ -460,3 +460,93 @@ test('DesignAssetCatalog and /api/assets/images discover public and storage imag
 
     app(DesignSessionManager::class)->revoke();
 });
+
+test('usim:design --new supports --dry-run and scaffolds a declarative screen cleanly', function (): void {
+    $fs = new Filesystem;
+    $historyPath = base_path('.usim-screen-history.json');
+    $cachePath = base_path('bootstrap/cache/usim_screens.php');
+    $historyBackup = $fs->exists($historyPath) ? $fs->get($historyPath) : null;
+    $cacheBackup = $fs->exists($cachePath) ? $fs->get($cachePath) : null;
+
+    $screenDir = app_path('UI/Screens/TempDesignNew');
+    $langEnDir = lang_path('en/screens/temp_design_new');
+    $langEsDir = lang_path('es/screens/temp_design_new');
+
+    try {
+        $this->artisan('usim:design TempDesignNew/SampleCard --new --dry-run --no-open --no-serve')
+            ->assertSuccessful();
+
+        expect($fs->exists($screenDir.'/SampleCard.php'))->toBeFalse()
+            ->and($fs->exists($screenDir.'/sample-card.layout.yaml'))->toBeFalse();
+
+        $this->artisan('usim:design TempDesignNew/SampleCard --new --i18n --no-open --no-serve')
+            ->assertSuccessful()
+            ->expectsOutputToContain('Target screen: TempDesignNew/SampleCard');
+
+        expect($fs->exists($screenDir.'/SampleCard.php'))->toBeTrue()
+            ->and($fs->exists($screenDir.'/sample-card.layout.yaml'))->toBeTrue()
+            ->and($fs->exists($langEnDir.'/sample_card.php'))->toBeTrue()
+            ->and($fs->exists($langEsDir.'/sample_card.php'))->toBeTrue();
+    } finally {
+        $fs->deleteDirectory($screenDir);
+        $fs->deleteDirectory($langEnDir);
+        $fs->deleteDirectory($langEsDir);
+        if ($historyBackup === null) {
+            $fs->delete($historyPath);
+        } else {
+            $fs->put($historyPath, $historyBackup);
+        }
+        if ($cacheBackup === null) {
+            $fs->delete($cachePath);
+        } else {
+            $fs->put($cachePath, $cacheBackup);
+        }
+        app(DesignSessionManager::class)->revoke();
+    }
+});
+
+test('POST /_usim/design/api/screens validates names and scaffolds a new declarative screen', function (): void {
+    config(['usim.design.overlay' => true]);
+
+    $this->postJson('/_usim/design/api/screens', ['name' => '../Bad'])->assertStatus(422);
+    $this->postJson('/_usim/design/api/screens', ['name' => '123Bad'])->assertStatus(422);
+
+    $fs = new Filesystem;
+    $historyPath = base_path('.usim-screen-history.json');
+    $cachePath = base_path('bootstrap/cache/usim_screens.php');
+    $historyBackup = $fs->exists($historyPath) ? $fs->get($historyPath) : null;
+    $cacheBackup = $fs->exists($cachePath) ? $fs->get($cachePath) : null;
+
+    $screenDir = app_path('UI/Screens/TempDesignApi');
+    $langEnDir = lang_path('en/screens/temp_design_api');
+    $langEsDir = lang_path('es/screens/temp_design_api');
+
+    try {
+        $resp = $this->postJson('/_usim/design/api/screens', [
+            'name' => 'TempDesignApi/ApiCard',
+            'type' => 'basic',
+            'visibility' => 'public',
+            'i18n' => true,
+        ])->assertStatus(201);
+
+        expect($resp->json('created'))->toBeTrue()
+            ->and($resp->json('screen.id'))->toBe('TempDesignApi/ApiCard')
+            ->and($resp->json('screen.slug'))->toBe('/temp-design-api/api-card')
+            ->and($fs->exists($screenDir.'/ApiCard.php'))->toBeTrue()
+            ->and($fs->exists($screenDir.'/api-card.layout.yaml'))->toBeTrue();
+    } finally {
+        $fs->deleteDirectory($screenDir);
+        $fs->deleteDirectory($langEnDir);
+        $fs->deleteDirectory($langEsDir);
+        if ($historyBackup === null) {
+            $fs->delete($historyPath);
+        } else {
+            $fs->put($historyPath, $historyBackup);
+        }
+        if ($cacheBackup === null) {
+            $fs->delete($cachePath);
+        } else {
+            $fs->put($cachePath, $cacheBackup);
+        }
+    }
+});

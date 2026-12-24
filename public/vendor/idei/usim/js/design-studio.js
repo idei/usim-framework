@@ -490,6 +490,16 @@
             syncRequest: document.getElementById('ds-sync-request'),
             syncRequestWrap: document.getElementById('ds-sync-request-wrap'),
             modalSaveBtn: document.getElementById('ds-modal-save-btn'),
+            newScreenBtn: document.getElementById('ds-new-screen-btn'),
+            newScreenModal: document.getElementById('ds-new-screen-modal'),
+            newScreenClose: document.getElementById('ds-new-screen-close'),
+            newScreenCancel: document.getElementById('ds-new-screen-cancel'),
+            newScreenSubmit: document.getElementById('ds-new-screen-submit'),
+            newScreenName: document.getElementById('ds-new-screen-name'),
+            newScreenType: document.getElementById('ds-new-screen-type'),
+            newScreenVisibility: document.getElementById('ds-new-screen-visibility'),
+            newScreenRequest: document.getElementById('ds-new-screen-request'),
+            newScreenI18n: document.getElementById('ds-new-screen-i18n'),
             toast: document.getElementById('ds-toast'),
         };
 
@@ -2221,6 +2231,58 @@
     el.diffClose?.addEventListener('click', () => { if (el.diffModal) el.diffModal.hidden = true; }, { signal });
     el.diffCancel?.addEventListener('click', () => { if (el.diffModal) el.diffModal.hidden = true; }, { signal });
     el.modalSaveBtn?.addEventListener('click', () => performSave(), { signal });
+
+    async function performCreateScreen() {
+        const name = (el.newScreenName?.value || '').trim();
+        if (!name) {
+            showToast('Please enter a screen name (e.g. Orders/OrderSummary).', 'error');
+            el.newScreenName?.focus();
+            return;
+        }
+        if (el.newScreenSubmit) el.newScreenSubmit.disabled = true;
+        try {
+            const data = await apiFetch('/screens', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name,
+                    type: el.newScreenType?.value || 'basic',
+                    visibility: el.newScreenVisibility?.value || 'public',
+                    request: Boolean(el.newScreenRequest?.checked),
+                    i18n: el.newScreenI18n ? Boolean(el.newScreenI18n.checked) : true,
+                }),
+            });
+            if (el.newScreenModal) el.newScreenModal.hidden = true;
+            if (el.newScreenName) el.newScreenName.value = '';
+            showToast(`Created ${data.screen?.id || name}.`, 'success');
+
+            if (typeof boot.onScreenCreated === 'function') {
+                boot.onScreenCreated(data);
+            } else if (data.screen?.id) {
+                await loadScreensList();
+                if (el.screenSelect) el.screenSelect.value = data.screen.id;
+                await loadDocument(data.screen.id);
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            if (el.newScreenSubmit) el.newScreenSubmit.disabled = false;
+        }
+    }
+
+    el.newScreenBtn?.addEventListener('click', () => {
+        if (!el.newScreenModal) return;
+        el.newScreenModal.hidden = false;
+        el.newScreenName?.focus();
+    }, { signal });
+    el.newScreenClose?.addEventListener('click', () => { if (el.newScreenModal) el.newScreenModal.hidden = true; }, { signal });
+    el.newScreenCancel?.addEventListener('click', () => { if (el.newScreenModal) el.newScreenModal.hidden = true; }, { signal });
+    el.newScreenSubmit?.addEventListener('click', () => performCreateScreen(), { signal });
+    el.newScreenName?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            performCreateScreen();
+        }
+    }, { signal });
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'F2' && state.selectedUid && state.currentScreen?.editable) {

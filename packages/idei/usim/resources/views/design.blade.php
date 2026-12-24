@@ -33,6 +33,7 @@
             <div class="usim-ds-topbar-left">
                 <span class="usim-ds-brand">⚡ USIM Studio</span>
                 <select id="ds-screen-select" class="usim-ds-select" aria-label="Select screen"></select>
+                <button type="button" id="ds-new-screen-btn" class="usim-ds-btn" title="Create a new declarative screen">+ New</button>
                 <label class="usim-ds-inline-check" title="Show built-in vendor screens in read-only mode">
                     <input type="checkbox" id="ds-include-vendor">
                     <span>Vendor</span>
@@ -149,6 +150,52 @@
                 <div class="usim-ds-modal-actions">
                     <button type="button" id="ds-diff-cancel" class="usim-ds-btn">Close</button>
                     <button type="button" id="ds-modal-save-btn" class="usim-ds-btn is-primary">💾 Confirm &amp; Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ds-new-screen-modal" class="usim-ds-modal-overlay" hidden>
+        <div class="usim-ds-modal is-compact">
+            <div class="usim-ds-modal-header">
+                <h3>New Declarative Screen</h3>
+                <button type="button" id="ds-new-screen-close" class="usim-ds-btn is-ghost">✕</button>
+            </div>
+            <div class="usim-ds-modal-body">
+                <div class="usim-ds-prop-row">
+                    <label for="ds-new-screen-name">Screen Name</label>
+                    <input type="text" id="ds-new-screen-name" placeholder="Orders/OrderSummary">
+                </div>
+                <div class="usim-ds-prop-row">
+                    <label for="ds-new-screen-type">Preset</label>
+                    <select id="ds-new-screen-type">
+                        <option value="basic">basic</option>
+                        <option value="workspace">workspace</option>
+                        <option value="modal">modal</option>
+                        <option value="kiosk">kiosk</option>
+                    </select>
+                </div>
+                <div class="usim-ds-prop-row">
+                    <label for="ds-new-screen-visibility">Visibility</label>
+                    <select id="ds-new-screen-visibility">
+                        <option value="public">public</option>
+                        <option value="authenticated">authenticated</option>
+                        <option value="guest">guest</option>
+                    </select>
+                </div>
+                <label class="usim-ds-prop-check">
+                    <input type="checkbox" id="ds-new-screen-request">
+                    <span>Scaffold matching <code>UIRequest</code></span>
+                </label>
+                <label class="usim-ds-prop-check">
+                    <input type="checkbox" id="ds-new-screen-i18n" checked>
+                    <span>Generate EN/ES lang files (<code>--i18n</code>)</span>
+                </label>
+            </div>
+            <div class="usim-ds-modal-footer">
+                <div class="usim-ds-modal-actions">
+                    <button type="button" id="ds-new-screen-cancel" class="usim-ds-btn">Cancel</button>
+                    <button type="button" id="ds-new-screen-submit" class="usim-ds-btn is-primary">✨ Create Screen</button>
                 </div>
             </div>
         </div>

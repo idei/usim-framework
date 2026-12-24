@@ -246,6 +246,7 @@
             <div class="usim-dov-toolbar">
                 <select class="usim-dov-target" id="usim-dov-target-select" aria-label="Target screen">${optionsHtml}</select>
                 <div class="usim-dov-toolbar-row">
+                    <button type="button" id="ds-new-screen-btn" class="usim-ds-btn" title="Create a new declarative screen">+ New</button>
                     <select id="ds-locale-select" class="usim-ds-select is-compact" title="Preview language" aria-label="Preview language" hidden></select>
                     <button type="button" id="ds-undo-btn" class="usim-ds-btn" title="Undo edit (Ctrl+Z)" disabled>↩</button>
                     <button type="button" id="ds-redo-btn" class="usim-ds-btn" title="Redo edit (Ctrl+Y)" disabled>↪</button>
@@ -327,12 +328,62 @@
             </div>
         `;
 
+        const newScreenModal = document.createElement('div');
+        newScreenModal.id = 'ds-new-screen-modal';
+        newScreenModal.className = 'usim-ds-modal-overlay usim-dov-modal-overlay';
+        newScreenModal.hidden = true;
+        newScreenModal.innerHTML = `
+            <div class="usim-ds-modal is-compact">
+                <div class="usim-ds-modal-header">
+                    <h3>New Declarative Screen</h3>
+                    <button type="button" id="ds-new-screen-close" class="usim-ds-btn is-ghost">✕</button>
+                </div>
+                <div class="usim-ds-modal-body">
+                    <div class="usim-ds-prop-row">
+                        <label for="ds-new-screen-name">Screen Name</label>
+                        <input type="text" id="ds-new-screen-name" placeholder="Orders/OrderSummary">
+                    </div>
+                    <div class="usim-ds-prop-row">
+                        <label for="ds-new-screen-type">Preset</label>
+                        <select id="ds-new-screen-type">
+                            <option value="basic">basic</option>
+                            <option value="workspace">workspace</option>
+                            <option value="modal">modal</option>
+                            <option value="kiosk">kiosk</option>
+                        </select>
+                    </div>
+                    <div class="usim-ds-prop-row">
+                        <label for="ds-new-screen-visibility">Visibility</label>
+                        <select id="ds-new-screen-visibility">
+                            <option value="public">public</option>
+                            <option value="authenticated">authenticated</option>
+                            <option value="guest">guest</option>
+                        </select>
+                    </div>
+                    <label class="usim-ds-prop-check">
+                        <input type="checkbox" id="ds-new-screen-request">
+                        <span>Scaffold matching <code>UIRequest</code></span>
+                    </label>
+                    <label class="usim-ds-prop-check">
+                        <input type="checkbox" id="ds-new-screen-i18n" checked>
+                        <span>Generate EN/ES lang files (<code>--i18n</code>)</span>
+                    </label>
+                </div>
+                <div class="usim-ds-modal-footer">
+                    <div class="usim-ds-modal-actions">
+                        <button type="button" id="ds-new-screen-cancel" class="usim-ds-btn">Cancel</button>
+                        <button type="button" id="ds-new-screen-submit" class="usim-ds-btn is-primary">✨ Create Screen</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
         const toast = document.createElement('div');
         toast.id = 'ds-toast';
         toast.className = 'usim-ds-toast usim-dov-toast';
         toast.hidden = true;
 
-        return { drawer, modal, toast };
+        return { drawer, modal, newScreenModal, toast };
     }
 
     function enter(candidates, target) {
@@ -347,8 +398,8 @@
         canvasMount.className = 'usim-ds-canvas-mount usim-dov-canvas';
         rootEl.appendChild(canvasMount);
 
-        const { drawer, modal, toast } = buildDrawerMarkup(candidates, target);
-        document.body.append(drawer, modal, toast);
+        const { drawer, modal, newScreenModal, toast } = buildDrawerMarkup(candidates, target);
+        document.body.append(drawer, modal, newScreenModal, toast);
         wireResizers(drawer);
         document.body.classList.add('usim-dov-active');
         toggleBtn.classList.add('is-active');
@@ -369,6 +420,11 @@
             onSaved: () => {
                 savedOnce = true;
             },
+            onScreenCreated: (data) => {
+                const slug = data?.screen?.slug || '/';
+                exit(true);
+                globalScope.location.href = `${slug}?usim_design=1`;
+            },
             onExit: () => exit(),
         });
 
@@ -378,6 +434,7 @@
             canvasMount,
             drawer,
             modal,
+            newScreenModal,
             toast,
             controller,
             candidates,
@@ -409,6 +466,7 @@
         session.controller.destroy();
         session.drawer.remove();
         session.modal.remove();
+        session.newScreenModal?.remove();
         session.toast.remove();
         session.canvasMount.remove();
 
@@ -453,4 +511,28 @@
             toggleOverlay();
         }
     });
+
+    // Auto-enter overlay when navigated from `+ New` screen creation (`?usim_design=1`)
+    try {
+        const params = new URLSearchParams(globalScope.location.search);
+        if (params.get('usim_design') === '1') {
+            let attempts = 0;
+            const timer = globalScope.setInterval(() => {
+                attempts++;
+                const ready = document.querySelector('[data-usim-screen]');
+                if (ready || attempts >= 25) {
+                    globalScope.clearInterval(timer);
+                    params.delete('usim_design');
+                    const query = params.toString();
+                    const cleanUrl = `${globalScope.location.pathname}${query ? `?${query}` : ''}${globalScope.location.hash}`;
+                    globalScope.history?.replaceState?.(null, '', cleanUrl);
+                    if (ready && !activeSession) {
+                        toggleOverlay();
+                    }
+                }
+            }, 120);
+        }
+    } catch (_err) {
+        // ignore URL/history errors
+    }
 })(window);

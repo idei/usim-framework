@@ -809,6 +809,10 @@ html.usim-design-html, body.usim-design-body {
     overflow: hidden;
 }
 
+.usim-ds-modal.is-compact {
+    width: min(460px, 94vw);
+}
+
 .usim-ds-modal-header,
 .usim-ds-modal-footer {
     display: flex;

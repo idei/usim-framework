@@ -5,9 +5,10 @@
 
 ## CLI Signatures
 ```bash
-php artisan usim:design [screen] [--list] [--vendor] [--url=] [--port=] [--no-open] [--no-serve] [--undo] [--dry-run] [--force]
+php artisan usim:design [screen] [--new] [--type=basic] [--visibility=public] [--layout=] [--slots=] [--request] [--i18n] [--list] [--vendor] [--url=] [--port=] [--no-open] [--no-serve] [--undo] [--dry-run] [--force]
 ```
 - Automatically probes local HTTP `host:port` targets and reuses any active server (e.g. Octane / `./usim.sh`); if nothing is listening and `--no-serve` is not set (outside `testing`), spawns a temporary `php artisan serve` process until `Ctrl+C`.
+- `--new`: delegates to `usim:screen --yaml --discover` (forwarding `--type`, `--visibility`, `--layout`, `--slots`, `--request`, `--i18n`, `--force`, `--dry-run`) and immediately opens the scaffolded screen in Studio.
 - `--list` (`--vendor`): lists app `.layout.yaml` screens (and optionally read-only built-in package screens) with linked `UIRequest`.
 - `--undo` (`--dry-run`, `--force`): LIFO rollback backed by `DesignHistoryManager` (`.usim-design-history.json`) + `ScaffoldUndoRunner`.
 
@@ -36,6 +37,7 @@ php artisan usim:design [screen] [--list] [--vendor] [--url=] [--port=] [--no-op
 ## HTTP API (`/_usim/design`)
 - `GET /_usim/design` → `usim::design` Blade shell (`window.USIM_DISABLE_AUTO_BOOT = true` prevents `ui-renderer.js` auto-fetching `/api/ui/*`).
 - `GET /_usim/design/api/screens?include_vendor=0|1`
+- `POST /_usim/design/api/screens` (`name`, `type`, `visibility`, `layout`, `slots`, `request`, `i18n`, `force`) → scaffolds via `usim:screen --yaml --discover` and returns `201 { created, screen, url, worker_reload }`.
 - `GET /_usim/design/api/document?screen=<id>&slot=main&show_hidden=1&isolate_ids=0|1` → includes `i18n: { prefix, locales, active_locale, translatable_props, entries }`.
 - `GET /_usim/design/api/assets/images?storage=<optional-dir>` → `{ images: [{ value, preview_url, label, source }] }`.
 - `POST /_usim/design/api/preview` (`screen`, `ast`, `slot`, `show_hidden`, `isolate_ids`, `locale`, `translations`) → `preview_ui`, `yaml`, `diff`, `validation_errors`, `sync_plan`, `translation_changes`, `translation_warnings`.

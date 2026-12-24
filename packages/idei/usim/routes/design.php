@@ -13,6 +13,7 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
     ->group(function (): void {
         Route::get('/', [DesignStudioController::class, 'show'])->name('show');
         Route::get('/api/screens', [DesignStudioController::class, 'screens'])->name('api.screens');
+        Route::post('/api/screens', [DesignStudioController::class, 'createScreen'])->name('api.screens.create');
         Route::get('/api/document', [DesignStudioController::class, 'document'])->name('api.document');
         Route::get('/api/assets/images', [DesignStudioController::class, 'images'])->name('api.assets.images');
         Route::post('/api/preview', [DesignStudioController::class, 'preview'])->name('api.preview');

@@ -47,6 +47,11 @@ php artisan usim:design login --no-open
 php artisan usim:design login --no-open --no-serve
 php artisan usim:design Catalog/ProductManager --port=8000
 
+# Crear una screen declarativa nueva vía usim:screen y abrirla inmediatamente
+php artisan usim:design Orders/OrderSummary --new
+php artisan usim:design Orders/OrderSummary --new --type=workspace --visibility=authenticated --request --i18n
+php artisan usim:design Orders/OrderSummary --new --dry-run
+
 # Revertir el último guardado realizado desde el Studio (pila LIFO)
 php artisan usim:design --undo
 php artisan usim:design --undo --dry-run

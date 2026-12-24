@@ -68,6 +68,88 @@ final class DesignStudioController
         ]);
     }
 
+    public function createScreen(Request $request): JsonResponse
+    {
+        $rawName = $request->input('name');
+        if (! is_string($rawName) || trim($rawName) === '') {
+            return response()->json(['error' => 'Missing required `name` parameter.'], 422);
+        }
+
+        $normalizedName = trim(str_replace('\\', '/', trim($rawName)), '/');
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_]*(\/[A-Za-z][A-Za-z0-9_]*)*$/', $normalizedName) !== 1) {
+            return response()->json([
+                'error' => "Invalid screen name '{$normalizedName}'. Use StudlyCase segments separated by '/' (e.g. Orders/OrderSummary).",
+            ], 422);
+        }
+
+        $allowedTypes = ['basic', 'workspace', 'modal', 'kiosk'];
+        $rawType = $request->input('type', 'basic');
+        $type = is_string($rawType) && trim($rawType) !== '' ? strtolower(trim($rawType)) : 'basic';
+        if (! in_array($type, $allowedTypes, true)) {
+            return response()->json(['error' => 'Invalid `type` parameter. Must be one of: '.implode(', ', $allowedTypes).'.'], 422);
+        }
+
+        $allowedVisibilities = ['public', 'authenticated', 'guest'];
+        $rawVisibility = $request->input('visibility', 'public');
+        $visibility = is_string($rawVisibility) && trim($rawVisibility) !== '' ? strtolower(trim($rawVisibility)) : 'public';
+        if (! in_array($visibility, $allowedVisibilities, true)) {
+            return response()->json(['error' => 'Invalid `visibility` parameter. Must be one of: '.implode(', ', $allowedVisibilities).'.'], 422);
+        }
+
+        /** @var array<string, mixed> $args */
+        $args = [
+            'name' => $normalizedName,
+            '--yaml' => true,
+            '--discover' => true,
+            '--type' => $type,
+            '--visibility' => $visibility,
+        ];
+
+        $layout = $request->input('layout');
+        if (is_string($layout) && trim($layout) !== '') {
+            $args['--layout'] = trim($layout);
+        }
+
+        $slots = $request->input('slots');
+        if (is_string($slots) && trim($slots) !== '') {
+            $args['--slots'] = trim($slots);
+        }
+
+        if (filter_var($request->input('request', false), FILTER_VALIDATE_BOOLEAN)) {
+            $args['--request'] = true;
+        }
+        if (filter_var($request->input('i18n', true), FILTER_VALIDATE_BOOLEAN)) {
+            $args['--i18n'] = true;
+        }
+        if (filter_var($request->input('force', false), FILTER_VALIDATE_BOOLEAN)) {
+            $args['--force'] = true;
+        }
+
+        $exitCode = Artisan::call('usim:screen', $args);
+        $output = trim(Artisan::output());
+        if ($exitCode !== 0) {
+            return response()->json([
+                'error' => $output !== '' ? $output : 'Failed to scaffold new screen.',
+            ], 422);
+        }
+
+        $screen = $this->catalog->resolveScreen($normalizedName, includeVendor: false);
+        if ($screen === null) {
+            return response()->json([
+                'error' => "Screen '{$normalizedName}' was scaffolded but could not be resolved.",
+            ], 500);
+        }
+
+        $workerReload = $this->requestWorkerReloadIfNeeded([$screen['screen_path']]);
+
+        return response()->json([
+            'created' => true,
+            'screen' => $screen,
+            'url' => url($screen['slug']),
+            'worker_reload' => $workerReload,
+        ], 201);
+    }
+
     public function document(Request $request): JsonResponse
     {
         $screenId = $request->query('screen');
