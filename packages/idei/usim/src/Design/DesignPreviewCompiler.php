@@ -38,6 +38,7 @@ final class DesignPreviewCompiler
         ?string $callingContext = null,
         ?string $baseDir = null,
         bool $showHidden = true,
+        bool $isolateIds = false,
     ): array {
         $targetNode = $this->resolveSlotContainerNode($ast, $slot);
         if ($targetNode === null) {
@@ -81,7 +82,47 @@ final class DesignPreviewCompiler
 
         $nodeIndex = $this->indexNodesByName($targetNode);
 
-        return $this->annotateWithDesignMetadata($json, $nodeIndex, $showHidden);
+        $annotated = $this->annotateWithDesignMetadata($json, $nodeIndex, $showHidden);
+
+        return $isolateIds ? $this->remapIds($annotated) : $annotated;
+    }
+
+    /**
+     * Remap numeric component IDs into an isolated range so in-app overlay previews
+     * never collide with the live Screen's deterministic `data-component-id` values.
+     *
+     * @param  array<int|string, array<string, mixed>>  $json
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function remapIds(array $json): array
+    {
+        /** @var array<string, int> $idMap */
+        $idMap = [];
+        $counter = 0;
+
+        foreach (array_keys($json) as $key) {
+            if (is_int($key) || ctype_digit($key)) {
+                $idMap[(string) $key] = 900000000 + $counter;
+                $counter++;
+            }
+        }
+
+        $remapped = [];
+        foreach ($json as $key => $config) {
+            $keyStr = (string) $key;
+            $newKey = $idMap[$keyStr] ?? $key;
+
+            if (array_key_exists('parent', $config) && (is_int($config['parent']) || is_string($config['parent']))) {
+                $parentStr = (string) $config['parent'];
+                if (isset($idMap[$parentStr])) {
+                    $config['parent'] = $idMap[$parentStr];
+                }
+            }
+
+            $remapped[$newKey] = $config;
+        }
+
+        return $remapped;
     }
 
     /**
@@ -258,6 +299,19 @@ final class DesignPreviewCompiler
             if ($isHidden && $showHidden) {
                 $config['visible'] = true;
                 $dataAttrs['design-hidden'] = '1';
+            }
+
+            if (($config['requires_verification'] ?? false) === true) {
+                $config['requires_verification'] = false;
+                $dataAttrs['design-gated'] = 'verification';
+            }
+            if (array_key_exists('enabled', $config) && $config['enabled'] === false) {
+                $config['enabled'] = true;
+                $dataAttrs['design-disabled'] = '1';
+            }
+            if (($config['disabled'] ?? false) === true) {
+                $config['disabled'] = false;
+                $dataAttrs['design-disabled'] = '1';
             }
 
             $config['data_attributes'] = $dataAttrs;

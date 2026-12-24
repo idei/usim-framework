@@ -36,6 +36,7 @@ use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Contracts\UIStateRepositoryInterface;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\DesignOverlayConfig;
 use Idei\Usim\UI;
 use RuntimeException;
 
@@ -237,12 +238,18 @@ final class ScreenSnapshotManager
         $currentClassSlug = strtolower(str_replace('\\', '_', $screen::class))
             .($screen->modalLayerIndex > 0 ? "_{$screen->modalLayerIndex}" : '');
 
-        return UI::container($currentClassSlug, $contextKey)
+        $container = UI::container($currentClassSlug, $contextKey)
             ->parent($screen->parent)
             ->modalLayerIndex($screen->modalLayerIndex)
             ->layout(LayoutType::VERTICAL)
             ->justifyContent('center')
             ->alignItems('center');
+
+        if (DesignOverlayConfig::enabled()) {
+            $container->dataAttributes(['usim-screen' => $screen::class]);
+        }
+
+        return $container;
     }
 
     /**

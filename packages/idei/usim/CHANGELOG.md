@@ -6,6 +6,16 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.7.0)
+- **In-App Design Overlay & Direct Code Navigation (`DesignOverlayConfig`, `DesignCodeLocator`, `DesignEditorLinker`, `design-overlay.js`, `design-overlay.css`, `POST /_usim/design/api/code-target`)**:
+  - Injected a local-only docked designer overlay (`⚡ Design` floating button / `Alt+Shift+D`) directly into `app.blade.php` whenever `DesignOverlayConfig::enabled()` (auto-enabled in `APP_ENV=local`, never in `production`/`staging`), reusing `Idei\Usim\Design\*` and a refactored mountable `window.UsimDesignStudio.mount()` controller with `AbortController` teardown.
+  - Emitted `data-usim-screen="<FQCN>"` on Screen root containers in `ScreenSnapshotManager::buildRootContainer()` when overlay is enabled, prioritized visible modals over `#main`, and added `isolate_ids` (`900000000+` remapping) in `DesignPreviewCompiler` so live screens and previews never collide on `data-component-id`.
+  - Added full visual CRUD over the live app shell (Palette/Outline/Inspector drawer, drag-and-drop, Undo/Redo, Diff & Save, LIFO Rollback) with capture-phase event interception so preview clicks never trigger live `/api/ui-event` actions.
+  - Added `DesignCodeLocator`, `DesignPhpSynchronizer::ensureHandler()`, `DesignEditorLinker` (URL presets for `vscode`, `vscode-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `sublime`, custom template, path map, and `cli` mode), and `POST /_usim/design/api/code-target` powering double-click, context menu, and Inspector *Code* jumps to `onXxx()` handlers (auto-creating stubs if missing), Screen PHP properties, linked `UIRequest` rules, and `.layout.yaml` lines.
+  - Added safe orphaned PHP property detection/cleanup and best-effort `octane:reload` scheduling when PHP files change under RoadRunner/Octane.
+  - Added automatic VS Code remote-CLI detection (`USIM_EDITOR_OPEN_MODE=auto`, `DesignEditorLinker::detectRemoteCli()`) probing live `/tmp/vscode-ipc-*.sock` sockets so code jumps open directly in the connected devcontainer / Remote-SSH / WSL window instead of a broken host path, with clipboard fallback if unreachable.
+  - Added direct `lang/` translation editing in the Studio & Overlay (`DesignTranslationCatalog`, `DesignLangPatcher`, `POST /_usim/design/api/translations/{lookup,suggest-key}`): per-locale Inspector fields with missing/shared-usage badges and *Make local copy*, inline canvas editing (`F2` / *Edit text*), preview locale switcher, *Convert to translation* for literal strings, placeholder/plural warnings, draft-preview substitution without DB side-effects, and atomic LIFO-reversible saves to `lang/{locale}/` files.
+
 ### Added (v4.6.0)
 - **USIM Layout Studio (`php artisan usim:design`) — Local Visual `.layout.yaml` Designer (Phase 1) (`Idei\Usim\Design\*`, `UsimDesignCommand`, `DesignStudioController`, `EnsureLocalDesignSession`, `routes/design.php`, `design.blade.php`, `design-studio.js`, `design-studio.css`)**:
   - Added `php artisan usim:design [Screen] [--list] [--vendor] [--url=] [--port=] [--no-open] [--undo] [--dry-run] [--force]` to launch a local-only 3-pane visual IDE (`/_usim/design`) for editing declarative `.layout.yaml` screens (and inspecting built-in package screens read-only).

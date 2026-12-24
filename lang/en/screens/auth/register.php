@@ -3,7 +3,7 @@
 return [
     'menu_title' => 'Register',
     'icon' => '📝',
-    'title' => 'Create Account',
+    'title' => 'Register',
     'description' => 'Fill in your details to register',
     'name' => [
         'label' => 'Name',

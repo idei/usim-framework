@@ -733,6 +733,7 @@ main() {
     php artisan octane:start \
         --server=roadrunner \
         --host=127.0.0.1 \
+        --watch \
         --port="$SERVER_PORT"
 }
 

@@ -291,20 +291,59 @@ final class DesignPhpSynchronizer
         if ($handlersToAdd !== []) {
             $methodBlocks = [];
             foreach ($handlersToAdd as $handler) {
-                $methodBlocks[] = implode($newline, [
-                    '    /**',
-                    '     * @param  array<string, mixed>  $params',
-                    '     */',
-                    "    public function {$handler['method']}(array \$params = []): void",
-                    '    {',
-                    "        // TODO: Handle '{$handler['action']}' action triggered by \${$handler['button']}",
-                    '    }',
-                ]);
+                $methodBlocks[] = $this->buildHandlerStub(
+                    method: $handler['method'],
+                    action: $handler['action'],
+                    button: $handler['button'],
+                    newline: $newline,
+                );
             }
             $patched = $this->insertBeforeClassClose($patched, $methodBlocks, $newline);
         }
 
         return $patched !== $source ? $patched : null;
+    }
+
+    /**
+     * Ensure a single button action handler stub (`on<StudlyAction>()`) exists in the Screen PHP class.
+     * Returns the patched PHP source if the method was created, or `null` if it already exists / file missing.
+     */
+    public function ensureHandler(string $screenPhpPath, string $action, string $buttonName): ?string
+    {
+        $trimmedAction = trim($action);
+        if ($trimmedAction === '' || ! $this->filesystem->exists($screenPhpPath)) {
+            return null;
+        }
+
+        $method = 'on'.Str::studly($trimmedAction);
+        $screenInfo = $this->parsePhpClass($screenPhpPath);
+        $existingMethods = array_map('strtolower', $screenInfo['methods']);
+        if (in_array(strtolower($method), $existingMethods, true)) {
+            return null;
+        }
+
+        $source = $this->filesystem->get($screenPhpPath);
+        $newline = str_contains($source, "\r\n") ? "\r\n" : "\n";
+        $stub = $this->buildHandlerStub($method, $trimmedAction, $buttonName, $newline);
+        $patched = $this->insertBeforeClassClose($source, [$stub], $newline);
+
+        return $patched !== $source ? $patched : null;
+    }
+
+    /**
+     * @param  non-empty-string  $newline
+     */
+    private function buildHandlerStub(string $method, string $action, string $button, string $newline): string
+    {
+        return implode($newline, [
+            '    /**',
+            '     * @param  array<string, mixed>  $params',
+            '     */',
+            "    public function {$method}(array \$params = []): void",
+            '    {',
+            "        // TODO: Handle '{$action}' action triggered by \${$button}",
+            '    }',
+        ]);
     }
 
     /**

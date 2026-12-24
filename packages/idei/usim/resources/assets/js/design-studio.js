@@ -307,98 +307,206 @@
 
     globalScope.UsimDesignAst = UsimDesignAst;
 
-    // ─── Interactive Studio Controller (browser only) ────────────────────────
-    if (typeof document === 'undefined' || !globalScope.USIM_DESIGN_BOOT) {
-        return;
+    // ─── Disabled Control Neutralizer (preview only) ─────────────────────────
+    function neutralizeDisabledControls(root) {
+        if (!root || typeof root.querySelectorAll !== 'function') return 0;
+        let count = 0;
+        root.querySelectorAll('button[disabled], input[disabled], select[disabled], textarea[disabled], fieldset[disabled]').forEach((node) => {
+            node.removeAttribute('disabled');
+            node.setAttribute('aria-disabled', 'true');
+            node.setAttribute('data-design-disabled', '1');
+            count++;
+        });
+        return count;
     }
 
-    const boot = globalScope.USIM_DESIGN_BOOT;
+    // ─── Translation Key Resolver (pure helper) ──────────────────────────────
+    function resolveTranslationKey(value, prefix) {
+        if (typeof value !== 'string') return null;
+        const trimmed = value.trim();
+        if (trimmed === '') return null;
 
-    const state = {
-        screens: [],
-        currentScreen: null,
-        ast: null,
-        originalYaml: '',
-        draftYaml: '',
-        diff: null,
-        syncPlan: null,
-        validationErrors: [],
-        palette: [],
-        activeSlot: 'main',
-        selectedUid: null,
-        showHidden: true,
-        viewport: 'desktop',
-        dirty: false,
-        hasDiskUndo: false,
-        undoStack: [],
-        redoStack: [],
-        dragPayload: null,
-        previewTimer: null,
-        imageAssetsCache: {},
-    };
-
-    let activeComboboxMenu = null;
-    document.addEventListener('click', (e) => {
-        if (!activeComboboxMenu) return;
-        const container = e.target.closest('.usim-ds-combobox');
-        if (!container || !container.contains(activeComboboxMenu)) {
-            activeComboboxMenu.hidden = true;
-            activeComboboxMenu = null;
+        if (trimmed.startsWith('t:')) {
+            const raw = trimmed.slice(2).trim();
+            if (raw === '') return null;
+            const resolved = raw.startsWith('.')
+                ? (prefix ? `${prefix}${raw}` : raw)
+                : raw;
+            return resolved.includes('.') ? resolved : null;
         }
-    });
 
-    async function fetchImageAssets(storageDir = '', forceRefresh = false) {
-        const normalizedStorage = String(storageDir || '').trim();
-        const cacheKey = normalizedStorage || '__public__';
-        if (!forceRefresh && Array.isArray(state.imageAssetsCache[cacheKey])) {
-            return state.imageAssetsCache[cacheKey];
+        if (/^\.[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(trimmed)) {
+            if (!prefix) return null;
+            const resolved = `${prefix}${trimmed}`;
+            return resolved.includes('.') ? resolved : null;
         }
-        const query = normalizedStorage ? `?storage=${encodeURIComponent(normalizedStorage)}` : '';
-        const data = await apiFetch(`/assets/images${query}`);
-        const images = Array.isArray(data.images) ? data.images : [];
-        state.imageAssetsCache[cacheKey] = images;
-        return images;
+
+        return null;
     }
 
-    const el = {
-        screenSelect: document.getElementById('ds-screen-select'),
-        includeVendor: document.getElementById('ds-include-vendor'),
-        readonlyBadge: document.getElementById('ds-readonly-badge'),
-        dirtyBadge: document.getElementById('ds-dirty-badge'),
-        viewportGroup: document.getElementById('ds-viewport-group'),
-        viewportWrap: document.getElementById('ds-viewport-wrap'),
-        showHidden: document.getElementById('ds-show-hidden'),
-        themeToggle: document.getElementById('ds-theme-toggle'),
-        undoBtn: document.getElementById('ds-undo-btn'),
-        redoBtn: document.getElementById('ds-redo-btn'),
-        diskUndoBtn: document.getElementById('ds-disk-undo-btn'),
-        diffBtn: document.getElementById('ds-diff-btn'),
-        saveBtn: document.getElementById('ds-save-btn'),
-        slotsTabs: document.getElementById('ds-slots-tabs'),
-        addSlotSelect: document.getElementById('ds-add-slot-select'),
-        metaInfo: document.getElementById('ds-meta-info'),
-        palettePanel: document.getElementById('ds-palette-panel'),
-        outlinePanel: document.getElementById('ds-outline-panel'),
-        canvasMount: document.getElementById('design-canvas-mount'),
-        selectionBar: document.getElementById('ds-selection-bar'),
-        selectionTag: document.getElementById('ds-selection-tag'),
-        validationBar: document.getElementById('ds-validation-bar'),
-        inspectorType: document.getElementById('ds-inspector-type'),
-        inspectorBody: document.getElementById('ds-inspector-body'),
-        diffModal: document.getElementById('ds-diff-modal'),
-        diffClose: document.getElementById('ds-diff-close'),
-        diffCancel: document.getElementById('ds-diff-cancel'),
-        diffLines: document.getElementById('ds-diff-lines'),
-        syncSummary: document.getElementById('ds-sync-summary'),
-        syncProps: document.getElementById('ds-sync-props'),
-        syncHandlers: document.getElementById('ds-sync-handlers'),
-        syncRemoveOrphans: document.getElementById('ds-sync-remove-orphans'),
-        syncRemoveOrphansWrap: document.getElementById('ds-sync-remove-orphans-wrap'),
-        syncRequest: document.getElementById('ds-sync-request'),
-        syncRequestWrap: document.getElementById('ds-sync-request-wrap'),
-        modalSaveBtn: document.getElementById('ds-modal-save-btn'),
-        toast: document.getElementById('ds-toast'),
+    const PRIMARY_TEXT_PROP_BY_TYPE = {
+        button: 'label',
+        new_label: 'text',
+        label: 'text',
+        input: 'label',
+        textarea: 'label',
+        select: 'label',
+        checkbox: 'label',
+        rich_text: 'label',
+        uploader: 'label',
+        item_list: 'title',
+        table: 'title',
+        card_grid: 'title',
     };
+
+    // ─── Mountable Studio Controller (browser only) ──────────────────────────
+    function mountStudio(boot) {
+        const abortController = new AbortController();
+        const { signal } = abortController;
+        const isOverlay = boot.mode === 'overlay';
+        const isolateIds = Boolean(boot.isolateIds);
+
+        const state = {
+            screens: [],
+            currentScreen: null,
+            ast: null,
+            originalYaml: '',
+            draftYaml: '',
+            diff: null,
+            syncPlan: null,
+            validationErrors: [],
+            palette: [],
+            activeSlot: 'main',
+            selectedUid: null,
+            showHidden: true,
+            viewport: 'desktop',
+            dirty: false,
+            hasDiskUndo: false,
+            undoStack: [],
+            redoStack: [],
+            dragPayload: null,
+            previewTimer: null,
+            previewRenderer: null,
+            imageAssetsCache: {},
+            i18n: {
+                prefix: null,
+                locales: [],
+                previewLocale: 'en',
+                translatableProps: [],
+                entries: {},
+            },
+            translationDrafts: {},
+            copiedLocales: {},
+            translationChanges: [],
+            translationWarnings: [],
+        };
+
+        let activeComboboxMenu = null;
+        let contextMenuEl = null;
+        let inlineEditorEl = null;
+        const pendingLookups = new Set();
+
+        function closeInlineEditor() {
+            if (inlineEditorEl) {
+                inlineEditorEl.remove();
+                inlineEditorEl = null;
+            }
+        }
+
+        function hideContextMenu() {
+            if (contextMenuEl) {
+                contextMenuEl.remove();
+                contextMenuEl = null;
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            if (activeComboboxMenu) {
+                const container = e.target.closest?.('.usim-ds-combobox');
+                if (!container || !container.contains(activeComboboxMenu)) {
+                    activeComboboxMenu.hidden = true;
+                    activeComboboxMenu = null;
+                }
+            }
+            if (contextMenuEl && !contextMenuEl.contains(e.target)) {
+                hideContextMenu();
+            }
+        }, { signal });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && contextMenuEl) {
+                hideContextMenu();
+            }
+        }, { signal });
+
+        async function fetchImageAssets(storageDir = '', forceRefresh = false) {
+            const normalizedStorage = String(storageDir || '').trim();
+            const cacheKey = normalizedStorage || '__public__';
+            if (!forceRefresh && Array.isArray(state.imageAssetsCache[cacheKey])) {
+                return state.imageAssetsCache[cacheKey];
+            }
+            const query = normalizedStorage ? `?storage=${encodeURIComponent(normalizedStorage)}` : '';
+            const data = await apiFetch(`/assets/images${query}`);
+            const images = Array.isArray(data.images) ? data.images : [];
+            state.imageAssetsCache[cacheKey] = images;
+            return images;
+        }
+
+        const el = {
+            screenSelect: document.getElementById('ds-screen-select'),
+            includeVendor: document.getElementById('ds-include-vendor'),
+            readonlyBadge: document.getElementById('ds-readonly-badge'),
+            dirtyBadge: document.getElementById('ds-dirty-badge'),
+            viewportGroup: document.getElementById('ds-viewport-group'),
+            viewportWrap: document.getElementById('ds-viewport-wrap'),
+            showHidden: document.getElementById('ds-show-hidden'),
+            localeSelect: document.getElementById('ds-locale-select'),
+            themeToggle: document.getElementById('ds-theme-toggle'),
+            undoBtn: document.getElementById('ds-undo-btn'),
+            redoBtn: document.getElementById('ds-redo-btn'),
+            diskUndoBtn: document.getElementById('ds-disk-undo-btn'),
+            diffBtn: document.getElementById('ds-diff-btn'),
+            saveBtn: document.getElementById('ds-save-btn'),
+            slotsTabs: document.getElementById('ds-slots-tabs'),
+            addSlotSelect: document.getElementById('ds-add-slot-select'),
+            metaInfo: document.getElementById('ds-meta-info'),
+            palettePanel: document.getElementById('ds-palette-panel'),
+            outlinePanel: document.getElementById('ds-outline-panel'),
+            canvasMount: boot.canvasMount || document.getElementById('design-canvas-mount'),
+            selectionBar: document.getElementById('ds-selection-bar'),
+            selectionTag: document.getElementById('ds-selection-tag'),
+            validationBar: document.getElementById('ds-validation-bar'),
+            inspectorType: document.getElementById('ds-inspector-type'),
+            inspectorBody: document.getElementById('ds-inspector-body'),
+            diffModal: document.getElementById('ds-diff-modal'),
+            diffClose: document.getElementById('ds-diff-close'),
+            diffCancel: document.getElementById('ds-diff-cancel'),
+            diffLines: document.getElementById('ds-diff-lines'),
+            syncSummary: document.getElementById('ds-sync-summary'),
+            syncProps: document.getElementById('ds-sync-props'),
+            syncHandlers: document.getElementById('ds-sync-handlers'),
+            syncRemoveOrphans: document.getElementById('ds-sync-remove-orphans'),
+            syncRemoveOrphansWrap: document.getElementById('ds-sync-remove-orphans-wrap'),
+            syncRequest: document.getElementById('ds-sync-request'),
+            syncRequestWrap: document.getElementById('ds-sync-request-wrap'),
+            modalSaveBtn: document.getElementById('ds-modal-save-btn'),
+            toast: document.getElementById('ds-toast'),
+        };
+
+        let disabledObserver = null;
+        if (el.canvasMount && typeof MutationObserver !== 'undefined') {
+            disabledObserver = new MutationObserver((mutations) => {
+                mutations.forEach((m) => {
+                    const t = m.target;
+                    if (t && t.nodeType === 1 && t.hasAttribute('disabled') && el.canvasMount.contains(t)) {
+                        t.removeAttribute('disabled');
+                        t.setAttribute('aria-disabled', 'true');
+                        t.setAttribute('data-design-disabled', '1');
+                    }
+                });
+            });
+            disabledObserver.observe(el.canvasMount, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+        }
 
     let toastTimer = null;
     function showToast(message, type = 'info') {
@@ -415,7 +523,7 @@
     async function apiFetch(endpoint, options = {}) {
         const headers = {
             Accept: 'application/json',
-            'X-USIM-Design-Token': boot.token,
+            ...(boot.token ? { 'X-USIM-Design-Token': boot.token } : {}),
             ...(options.body ? { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': boot.csrfToken } : {}),
             ...(options.headers || {}),
         };
@@ -430,27 +538,108 @@
         return data;
     }
 
+    function takeSnapshot() {
+        return {
+            ast: deepClone(state.ast),
+            drafts: deepClone(state.translationDrafts),
+            copiedLocales: deepClone(state.copiedLocales),
+        };
+    }
+
+    function restoreSnapshot(snap) {
+        if (!snap) return;
+        if (snap.ast) {
+            state.ast = snap.ast;
+            state.translationDrafts = snap.drafts || {};
+            state.copiedLocales = snap.copiedLocales || {};
+        } else {
+            state.ast = snap;
+        }
+    }
+
     function pushUndoSnapshot() {
         if (!state.ast) return;
-        state.undoStack.push(deepClone(state.ast));
+        state.undoStack.push(takeSnapshot());
         if (state.undoStack.length > 60) state.undoStack.shift();
         state.redoStack = [];
         state.dirty = true;
         syncToolbarButtons();
     }
 
+    function getEffectiveLocaleText(rawVal, locale) {
+        const fullKey = resolveTranslationKey(rawVal, state.i18n.prefix);
+        if (!fullKey) return rawVal === undefined || rawVal === null ? '' : String(rawVal);
+        const targetLocale = locale || state.i18n.previewLocale;
+        const draftVal = state.translationDrafts[fullKey]?.[targetLocale];
+        if (draftVal !== undefined) return draftVal;
+        const entryVal = state.i18n.entries[fullKey]?.values?.[targetLocale];
+        return entryVal !== undefined && entryVal !== null ? String(entryVal) : '';
+    }
+
+    function setTranslationDraft(fullKey, locale, value) {
+        if (!state.translationDrafts[fullKey]) {
+            state.translationDrafts[fullKey] = {};
+        }
+        state.translationDrafts[fullKey][locale] = value;
+        if (Array.isArray(state.copiedLocales[fullKey])) {
+            state.copiedLocales[fullKey] = state.copiedLocales[fullKey].filter((loc) => loc !== locale);
+        }
+    }
+
+    async function ensureTranslationEntry(rawOrFullKey) {
+        const fullKey = resolveTranslationKey(rawOrFullKey, state.i18n.prefix) || rawOrFullKey;
+        if (!fullKey || !fullKey.includes('.') || state.i18n.entries[fullKey] || pendingLookups.has(fullKey) || !state.currentScreen) {
+            return;
+        }
+        pendingLookups.add(fullKey);
+        try {
+            const data = await apiFetch('/translations/lookup', {
+                method: 'POST',
+                body: JSON.stringify({ screen: state.currentScreen.id, keys: [fullKey] }),
+            });
+            if (data.entries && typeof data.entries === 'object') {
+                Object.assign(state.i18n.entries, data.entries);
+                renderInspector();
+            }
+        } catch (_err) {
+            // ignore transient lookup failures
+        } finally {
+            pendingLookups.delete(fullKey);
+        }
+    }
+
+    function renderLocaleSelect() {
+        if (!el.localeSelect) return;
+        el.localeSelect.innerHTML = '';
+        const locales = state.i18n.locales || [];
+        if (locales.length === 0) {
+            el.localeSelect.hidden = true;
+            return;
+        }
+        el.localeSelect.hidden = false;
+        locales.forEach((loc) => {
+            const opt = document.createElement('option');
+            opt.value = loc.code;
+            opt.textContent = loc.code.toUpperCase();
+            opt.title = loc.name || loc.code;
+            el.localeSelect.appendChild(opt);
+        });
+        el.localeSelect.value = state.i18n.previewLocale || locales[0].code;
+    }
+
     function syncToolbarButtons() {
         const editable = Boolean(state.currentScreen?.editable);
-        el.undoBtn.disabled = state.undoStack.length === 0;
-        el.redoBtn.disabled = state.redoStack.length === 0;
-        el.diskUndoBtn.disabled = !state.hasDiskUndo;
-        el.saveBtn.disabled = !editable || !state.dirty || state.validationErrors.length > 0;
-        el.modalSaveBtn.disabled = !editable || state.validationErrors.length > 0;
-        el.dirtyBadge.hidden = !state.dirty;
-        el.readonlyBadge.hidden = editable || !state.currentScreen;
+        if (el.undoBtn) el.undoBtn.disabled = state.undoStack.length === 0;
+        if (el.redoBtn) el.redoBtn.disabled = state.redoStack.length === 0;
+        if (el.diskUndoBtn) el.diskUndoBtn.disabled = !state.hasDiskUndo;
+        if (el.saveBtn) el.saveBtn.disabled = !editable || !state.dirty || state.validationErrors.length > 0;
+        if (el.modalSaveBtn) el.modalSaveBtn.disabled = !editable || state.validationErrors.length > 0;
+        if (el.dirtyBadge) el.dirtyBadge.hidden = !state.dirty;
+        if (el.readonlyBadge) el.readonlyBadge.hidden = editable || !state.currentScreen;
     }
 
     function renderValidationBar() {
+        if (!el.validationBar) return;
         if (state.validationErrors.length === 0) {
             el.validationBar.hidden = true;
             el.validationBar.textContent = '';
@@ -461,7 +650,8 @@
     }
 
     async function loadScreensList() {
-        const includeVendor = el.includeVendor.checked ? '1' : '0';
+        if (!el.screenSelect) return;
+        const includeVendor = el.includeVendor?.checked ? '1' : '0';
         const data = await apiFetch(`/screens?include_vendor=${includeVendor}`);
         state.screens = data.screens || [];
         state.hasDiskUndo = Boolean(data.has_undo);
@@ -490,7 +680,8 @@
 
     async function loadDocument(screenId) {
         if (!screenId) return;
-        const data = await apiFetch(`/document?screen=${encodeURIComponent(screenId)}&slot=main&show_hidden=${state.showHidden ? '1' : '0'}`);
+        const isolateQuery = isolateIds ? '&isolate_ids=1' : '';
+        const data = await apiFetch(`/document?screen=${encodeURIComponent(screenId)}&slot=main&show_hidden=${state.showHidden ? '1' : '0'}${isolateQuery}`);
         state.currentScreen = data.screen;
         state.ast = data.ast;
         state.palette = data.palette || [];
@@ -504,11 +695,28 @@
         state.redoStack = [];
         state.dirty = false;
         state.validationErrors = [];
+        const i18nData = data.i18n || {};
+        state.i18n = {
+            prefix: i18nData.prefix || null,
+            locales: Array.isArray(i18nData.locales) ? i18nData.locales : [],
+            previewLocale: i18nData.active_locale || (i18nData.locales?.[0]?.code) || 'en',
+            translatableProps: Array.isArray(i18nData.translatable_props) ? i18nData.translatable_props : [],
+            entries: i18nData.entries && typeof i18nData.entries === 'object' ? i18nData.entries : {},
+        };
+        state.translationDrafts = {};
+        state.copiedLocales = {};
+        state.translationChanges = [];
+        state.translationWarnings = [];
+        renderLocaleSelect();
 
-        el.metaInfo.textContent = state.currentScreen.request_class
-            ? `UIRequest: ${state.currentScreen.request_class.split('\\').pop()}`
-            : 'No linked UIRequest';
-        el.syncRequestWrap.style.display = state.currentScreen.request_path ? '' : 'none';
+        if (el.metaInfo) {
+            el.metaInfo.textContent = state.currentScreen.request_class
+                ? `UIRequest: ${state.currentScreen.request_class.split('\\').pop()}`
+                : 'No linked UIRequest';
+        }
+        if (el.syncRequestWrap) {
+            el.syncRequestWrap.style.display = state.currentScreen.request_path ? '' : 'none';
+        }
 
         renderPalette();
         renderSlotTabs();
@@ -527,19 +735,27 @@
     async function refreshPreviewNow() {
         if (!state.currentScreen || !state.ast) return;
         try {
+            const payload = {
+                screen: state.currentScreen.id,
+                ast: state.ast,
+                slot: state.activeSlot,
+                show_hidden: state.showHidden,
+                locale: state.i18n.previewLocale,
+                translations: state.translationDrafts,
+            };
+            if (isolateIds) {
+                payload.isolate_ids = true;
+            }
             const data = await apiFetch('/preview', {
                 method: 'POST',
-                body: JSON.stringify({
-                    screen: state.currentScreen.id,
-                    ast: state.ast,
-                    slot: state.activeSlot,
-                    show_hidden: state.showHidden,
-                }),
+                body: JSON.stringify(payload),
             });
             state.draftYaml = data.yaml || '';
             state.diff = data.diff || null;
             state.syncPlan = data.sync_plan || null;
             state.validationErrors = data.validation_errors || [];
+            state.translationChanges = Array.isArray(data.translation_changes) ? data.translation_changes : [];
+            state.translationWarnings = Array.isArray(data.translation_warnings) ? data.translation_warnings : [];
 
             renderCanvasPreview(data.preview_ui || {});
             renderValidationBar();
@@ -550,6 +766,15 @@
     }
 
     function renderCanvasPreview(previewUi) {
+        if (!el.canvasMount) return;
+        if (state.previewRenderer && typeof state.previewRenderer.destroy === 'function') {
+            try {
+                state.previewRenderer.destroy();
+            } catch (_err) {
+                // ignore teardown errors
+            }
+            state.previewRenderer = null;
+        }
         el.canvasMount.innerHTML = '';
         if (!previewUi || Object.keys(previewUi).length === 0) {
             el.canvasMount.innerHTML = '<div class="usim-ds-empty-hint">Empty slot — drag components from the Palette here.</div>';
@@ -557,8 +782,9 @@
             return;
         }
         try {
-            const renderer = new window.UIRenderer(previewUi);
-            renderer.render();
+            state.previewRenderer = new window.UIRenderer(previewUi);
+            state.previewRenderer.render();
+            neutralizeDisabledControls(el.canvasMount);
         } catch (err) {
             el.canvasMount.innerHTML = `<div class="usim-ds-empty-hint">Preview error: ${err.message}</div>`;
         }
@@ -567,17 +793,12 @@
     }
 
     function wireCanvasInteractions() {
+        if (!el.canvasMount) return;
         const nodes = el.canvasMount.querySelectorAll('[data-design-uid]');
         nodes.forEach((domNode) => {
             const uid = domNode.getAttribute('data-design-uid');
             const isRoot = domNode.getAttribute('data-design-root') === '1';
             domNode.setAttribute('draggable', isRoot ? 'false' : 'true');
-
-            domNode.addEventListener('click', (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                selectNode(uid);
-            });
 
             if (!isRoot) {
                 domNode.addEventListener('dragstart', (event) => {
@@ -610,6 +831,241 @@
                 applyDrop(uid, pos);
             });
         });
+    }
+
+    function toStudlyAction(action) {
+        return String(action || '')
+            .split(/[_\-\s]+/)
+            .filter(Boolean)
+            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+            .join('');
+    }
+
+    function getCodeActionsForNode(node) {
+        if (!node) return [];
+        const actions = [];
+        const paletteEntry = state.palette.find((p) => p.type === node.type);
+        const buttonAction = typeof node.props?.action === 'string' ? node.props.action.trim() : '';
+
+        if (node.type === 'button' && buttonAction !== '') {
+            actions.push({
+                label: `→ on${toStudlyAction(buttonAction)}()`,
+                target: 'handler',
+                component: node.name,
+                action: buttonAction,
+            });
+        }
+        if (!node.is_container && !node.is_root) {
+            actions.push({
+                label: `→ $${node.name} (Screen property)`,
+                target: 'property',
+                component: node.name,
+            });
+        }
+        if (state.currentScreen?.request_path && paletteEntry?.is_input) {
+            actions.push({
+                label: '→ UIRequest rule',
+                target: 'request_rule',
+                component: node.name,
+            });
+        }
+        if (node.is_root) {
+            actions.push({
+                label: '→ Screen class',
+                target: 'screen',
+                component: node.name,
+            });
+        }
+        actions.push({
+            label: '→ YAML line',
+            target: 'yaml',
+            component: node.name,
+        });
+        return actions;
+    }
+
+    async function openCodeTarget({ target, component, action }) {
+        if (!state.currentScreen) return;
+        try {
+            const payload = {
+                screen: state.currentScreen.id,
+                target,
+                component: component || '',
+                create_if_missing: true,
+            };
+            if (action) payload.action = action;
+            const data = await apiFetch('/code-target', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+
+            if (data.opened_via === 'none') {
+                const targetPath = `${data.relative_file}:${data.line}`;
+                navigator.clipboard?.writeText(targetPath).catch(() => {});
+                showToast(`Couldn't reach the editor automatically — path copied: ${targetPath}`, 'error');
+                if (data.created) {
+                    await refreshPreviewNow();
+                }
+                return;
+            }
+
+            const shouldOpenUrl = data.open_url !== undefined ? data.open_url === true : data.opened_via === 'url';
+            if (shouldOpenUrl && data.editor_url) {
+                const link = document.createElement('a');
+                link.href = data.editor_url;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            }
+
+            let msg = `Opened ${data.relative_file}:${data.line}`;
+            if (data.opened_via === 'cli') {
+                msg += ' via VS Code CLI';
+            }
+            if (data.created) {
+                const handlerLabel = action ? `on${toStudlyAction(action)}()` : 'handler';
+                msg += ` · created ${handlerLabel}`;
+            }
+            if (data.worker_reload === 'requested') {
+                msg += ' (reloading Octane workers)';
+            }
+            showToast(msg, 'success');
+
+            if (data.created) {
+                await refreshPreviewNow();
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    function openCodeForNode(uid, mode = 'auto') {
+        const root = getSlotRootNode(state.ast, state.activeSlot);
+        const info = uid ? findNodeAndParent(root, uid) : null;
+        if (!info) return;
+        const node = info.node;
+        const buttonAction = typeof node.props?.action === 'string' ? node.props.action.trim() : '';
+
+        if (mode === 'auto') {
+            if (node.type === 'button' && buttonAction !== '') {
+                openCodeTarget({ target: 'handler', component: node.name, action: buttonAction });
+            } else if (node.is_container) {
+                openCodeTarget({ target: 'yaml', component: node.name });
+            } else {
+                openCodeTarget({ target: 'property', component: node.name });
+            }
+            return;
+        }
+        openCodeTarget({ target: mode, component: node.name, action: buttonAction });
+    }
+
+    function openInlineTextEditor(uid) {
+        closeInlineEditor();
+        if (!state.currentScreen?.editable || !el.canvasMount) return;
+        const root = getSlotRootNode(state.ast, state.activeSlot);
+        const info = uid ? findNodeAndParent(root, uid) : null;
+        if (!info) return;
+        const node = info.node;
+        const primaryProp = PRIMARY_TEXT_PROP_BY_TYPE[node.type];
+        if (!primaryProp) return;
+
+        const domNode = el.canvasMount.querySelector(`[data-design-uid="${node._uid}"]`);
+        if (!domNode) return;
+
+        const rect = domNode.getBoundingClientRect();
+        const rawVal = node.props?.[primaryProp] ?? '';
+        const fullKey = resolveTranslationKey(rawVal, state.i18n.prefix);
+        const initialValue = fullKey
+            ? getEffectiveLocaleText(rawVal, state.i18n.previewLocale)
+            : (rawVal === undefined || rawVal === null ? '' : String(rawVal));
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'usim-ds-inline-editor';
+        input.value = initialValue;
+        input.title = fullKey
+            ? `Editing ${fullKey} [${state.i18n.previewLocale}] · Enter to apply, Esc to cancel`
+            : `Editing ${node.name}.${primaryProp} · Enter to apply, Esc to cancel`;
+        input.style.left = `${Math.max(8, Math.min(window.innerWidth - 180, rect.left))}px`;
+        input.style.top = `${Math.max(8, Math.min(window.innerHeight - 40, rect.top))}px`;
+        input.style.width = `${Math.max(160, rect.width)}px`;
+
+        let settled = false;
+        const commit = (shouldSave) => {
+            if (settled) return;
+            settled = true;
+            const nextVal = input.value;
+            closeInlineEditor();
+            if (!shouldSave || nextVal === initialValue) return;
+
+            pushUndoSnapshot();
+            if (fullKey) {
+                setTranslationDraft(fullKey, state.i18n.previewLocale, nextVal);
+            } else {
+                updateNodeProp(state.ast, state.activeSlot, node._uid, primaryProp, nextVal);
+            }
+            renderInspector();
+            schedulePreviewRefresh();
+        };
+
+        input.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                commit(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                commit(false);
+            }
+        });
+        input.addEventListener('blur', () => commit(true));
+
+        document.body.appendChild(input);
+        inlineEditorEl = input;
+        input.focus();
+        input.select();
+    }
+
+    function showContextMenu(node, clientX, clientY) {
+        hideContextMenu();
+        const actions = getCodeActionsForNode(node);
+        const menuItems = [];
+        if (state.currentScreen?.editable && PRIMARY_TEXT_PROP_BY_TYPE[node.type]) {
+            menuItems.push({
+                label: '✎ Edit text',
+                run: () => openInlineTextEditor(node._uid),
+            });
+        }
+        actions.forEach((act) => {
+            menuItems.push({
+                label: act.label,
+                run: () => openCodeTarget(act),
+            });
+        });
+        if (menuItems.length === 0) return;
+
+        const menu = document.createElement('div');
+        menu.className = 'usim-ds-context-menu';
+        menuItems.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'usim-ds-context-item';
+            btn.textContent = item.label;
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                hideContextMenu();
+                item.run();
+            });
+            menu.appendChild(btn);
+        });
+
+        document.body.appendChild(menu);
+        const maxLeft = Math.max(8, window.innerWidth - menu.offsetWidth - 8);
+        const maxTop = Math.max(8, window.innerHeight - menu.offsetHeight - 8);
+        menu.style.left = `${Math.min(clientX, maxLeft)}px`;
+        menu.style.top = `${Math.min(clientY, maxTop)}px`;
+        contextMenuEl = menu;
     }
 
     function computeDropPosition(domNode, event) {
@@ -667,12 +1123,13 @@
     }
 
     function updateSelectionHighlight() {
+        if (!el.canvasMount) return;
         el.canvasMount.querySelectorAll('.is-design-selected').forEach((n) => n.classList.remove('is-design-selected'));
         const root = getSlotRootNode(state.ast, state.activeSlot);
         const info = state.selectedUid ? findNodeAndParent(root, state.selectedUid) : null;
 
         if (!info) {
-            el.selectionBar.hidden = true;
+            if (el.selectionBar) el.selectionBar.hidden = true;
             return;
         }
 
@@ -681,17 +1138,19 @@
             domNode.classList.add('is-design-selected');
         }
 
+        if (!el.selectionBar) return;
         if (info.node.is_root || !state.currentScreen?.editable) {
             el.selectionBar.hidden = true;
             return;
         }
 
         const spanText = info.node.props?.span ? ` · span ${info.node.props.span}` : '';
-        el.selectionTag.textContent = `${info.node.name}${spanText}`;
+        if (el.selectionTag) el.selectionTag.textContent = `${info.node.name}${spanText}`;
         el.selectionBar.hidden = false;
     }
 
     function renderSlotTabs() {
+        if (!el.slotsTabs) return;
         el.slotsTabs.innerHTML = '';
         const slotNames = ['main', ...Object.keys(state.ast?.slots || {})];
         slotNames.forEach((slotName) => {
@@ -874,6 +1333,26 @@
         const editable = Boolean(state.currentScreen?.editable);
         el.inspectorType.textContent = node.type;
 
+        // 0. Code Navigation (non-root)
+        if (!node.is_root) {
+            const codeActions = getCodeActionsForNode(node);
+            if (codeActions.length > 0) {
+                const secCode = createSection('Code');
+                const btnWrap = document.createElement('div');
+                btnWrap.className = 'usim-ds-presets';
+                codeActions.forEach((act) => {
+                    const cBtn = document.createElement('button');
+                    cBtn.type = 'button';
+                    cBtn.className = 'usim-ds-preset-btn';
+                    cBtn.textContent = act.label;
+                    cBtn.addEventListener('click', () => openCodeTarget(act));
+                    btnWrap.appendChild(cBtn);
+                });
+                secCode.appendChild(btnWrap);
+                el.inspectorBody.appendChild(secCode);
+            }
+        }
+
         // 1. Identity
         const secId = createSection('Identity');
         secId.appendChild(createTextField('Component Name', node.name, !editable, (val) => {
@@ -1006,6 +1485,8 @@
                         updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, val === '' ? undefined : Number(val));
                         schedulePreviewRefresh();
                     }));
+                } else if (field.control === 'text' && state.i18n.translatableProps.includes(field.key)) {
+                    secWidget.appendChild(createTranslatableField(field, node, editable));
                 } else {
                     secWidget.appendChild(createTextField(field.label, currentVal ?? '', !editable, (val) => {
                         pushUndoSnapshot();
@@ -1044,6 +1525,176 @@
         input.addEventListener('change', () => onChange(input.value));
         row.append(label, input);
         return row;
+    }
+
+    function createTranslatableField(field, node, editable) {
+        const wrap = document.createElement('div');
+        wrap.className = 'usim-ds-i18n-field';
+
+        const rawVal = node.props?.[field.key] ?? '';
+        const rawStr = rawVal === undefined || rawVal === null ? '' : String(rawVal);
+
+        wrap.appendChild(createTextField(field.label, rawStr, !editable, (val) => {
+            pushUndoSnapshot();
+            updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, val);
+            renderInspector();
+            schedulePreviewRefresh();
+        }));
+
+        const fullKey = resolveTranslationKey(rawStr, state.i18n.prefix);
+
+        if (fullKey) {
+            const entry = state.i18n.entries[fullKey] || null;
+            if (!entry) {
+                ensureTranslationEntry(fullKey);
+            }
+
+            const keyRow = document.createElement('div');
+            keyRow.className = 'usim-ds-i18n-key';
+            const keySpan = document.createElement('span');
+            keySpan.className = 'usim-ds-i18n-key-text';
+            keySpan.textContent = fullKey;
+            keySpan.title = fullKey;
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'usim-ds-preset-btn';
+            copyBtn.textContent = '⧉';
+            copyBtn.title = 'Copy translation key';
+            copyBtn.addEventListener('click', () => {
+                navigator.clipboard?.writeText(fullKey).catch(() => {});
+                showToast(`Copied ${fullKey}`, 'info');
+            });
+            keyRow.append(keySpan, copyBtn);
+            wrap.appendChild(keyRow);
+
+            const usageCount = entry?.usage?.count || 0;
+            if (usageCount > 1) {
+                const usageRow = document.createElement('div');
+                usageRow.className = 'usim-ds-i18n-usage';
+                const badge = document.createElement('span');
+                badge.className = 'usim-ds-i18n-badge';
+                badge.textContent = `used in ${usageCount} places`;
+                badge.title = (entry.usage.files || []).join('\n');
+                usageRow.appendChild(badge);
+
+                if (editable) {
+                    const localBtn = document.createElement('button');
+                    localBtn.type = 'button';
+                    localBtn.className = 'usim-ds-preset-btn';
+                    localBtn.textContent = 'Make local copy';
+                    localBtn.addEventListener('click', async () => {
+                        try {
+                            const currentText = getEffectiveLocaleText(rawStr, state.i18n.previewLocale);
+                            const resp = await apiFetch('/translations/suggest-key', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                    screen: state.currentScreen.id,
+                                    component: node.name,
+                                    prop: field.key,
+                                    text: currentText,
+                                }),
+                            });
+                            pushUndoSnapshot();
+                            updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, resp.relative);
+                            state.i18n.entries[resp.full_key] = resp.entry;
+                            state.i18n.locales.forEach((loc) => {
+                                const val = getEffectiveLocaleText(rawStr, loc.code);
+                                setTranslationDraft(resp.full_key, loc.code, val);
+                            });
+                            renderInspector();
+                            schedulePreviewRefresh();
+                            showToast(`Created local key ${resp.relative}`, 'success');
+                        } catch (err) {
+                            showToast(err.message, 'error');
+                        }
+                    });
+                    usageRow.appendChild(localBtn);
+                }
+                wrap.appendChild(usageRow);
+            }
+
+            const copiedForKey = Array.isArray(state.copiedLocales[fullKey]) ? state.copiedLocales[fullKey] : [];
+            (state.i18n.locales || []).forEach((loc) => {
+                const lRow = document.createElement('div');
+                lRow.className = 'usim-ds-i18n-locale-row';
+
+                const lLabel = document.createElement('span');
+                lLabel.className = 'usim-ds-i18n-locale-code';
+                lLabel.textContent = loc.code;
+                lLabel.title = loc.name || loc.code;
+
+                const lInput = document.createElement('input');
+                lInput.type = 'text';
+                const draftVal = state.translationDrafts[fullKey]?.[loc.code];
+                const diskVal = entry?.values?.[loc.code];
+                const effectiveVal = draftVal !== undefined ? draftVal : (diskVal ?? '');
+                lInput.value = effectiveVal;
+                lInput.disabled = !editable;
+                if (effectiveVal === '') {
+                    lInput.classList.add('is-missing');
+                    lInput.placeholder = '⚠ missing';
+                }
+                lInput.addEventListener('change', () => {
+                    pushUndoSnapshot();
+                    setTranslationDraft(fullKey, loc.code, lInput.value);
+                    lInput.classList.toggle('is-missing', lInput.value === '');
+                    lInput.placeholder = lInput.value === '' ? '⚠ missing' : '';
+                    schedulePreviewRefresh();
+                });
+
+                lRow.append(lLabel, lInput);
+
+                if (copiedForKey.includes(loc.code)) {
+                    const cBadge = document.createElement('span');
+                    cBadge.className = 'usim-ds-i18n-badge is-copied';
+                    cBadge.textContent = 'copied';
+                    lRow.appendChild(cBadge);
+                }
+
+                wrap.appendChild(lRow);
+            });
+        } else if (editable && rawStr.trim() !== '' && state.i18n.prefix) {
+            const actRow = document.createElement('div');
+            actRow.className = 'usim-ds-i18n-usage';
+            const convertBtn = document.createElement('button');
+            convertBtn.type = 'button';
+            convertBtn.className = 'usim-ds-preset-btn';
+            convertBtn.textContent = 'Convert to translation';
+            convertBtn.addEventListener('click', async () => {
+                try {
+                    const resp = await apiFetch('/translations/suggest-key', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            screen: state.currentScreen.id,
+                            component: node.name,
+                            prop: field.key,
+                            text: rawStr,
+                        }),
+                    });
+                    pushUndoSnapshot();
+                    updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, resp.relative);
+                    state.i18n.entries[resp.full_key] = resp.entry;
+                    const copied = [];
+                    state.i18n.locales.forEach((loc) => {
+                        setTranslationDraft(resp.full_key, loc.code, rawStr);
+                        if (loc.code !== state.i18n.previewLocale) {
+                            copied.push(loc.code);
+                        }
+                    });
+                    state.copiedLocales[resp.full_key] = copied;
+                    renderInspector();
+                    schedulePreviewRefresh();
+                    showToast(`Converted to ${resp.relative}`, 'success');
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+            });
+            actRow.appendChild(convertBtn);
+            wrap.appendChild(actRow);
+        }
+
+        return wrap;
     }
 
     function createNumberField(labelText, value, disabled, onChange) {
@@ -1267,9 +1918,36 @@
         if (plan.missing_request_fields.length > 0) {
             summaryParts.push(`<strong>UIRequest validation rules (+${plan.missing_request_fields.length}):</strong> ${plan.missing_request_fields.map((f) => `<code>${f.field_key}</code>`).join(', ')}`);
         }
+        const tChanges = state.translationChanges || [];
+        const tWarnings = state.translationWarnings || [];
+        if (tChanges.length > 0) {
+            summaryParts.push(`<strong>Translations (${tChanges.length}):</strong>`);
+        }
         el.syncSummary.innerHTML = summaryParts.length > 0
             ? summaryParts.join('<br>')
-            : 'Layout-only YAML update (no new Screen PHP properties, handlers, or UIRequest fields needed).';
+            : 'Layout-only YAML update (no new Screen PHP properties, handlers, UIRequest fields, or translations needed).';
+
+        if (tChanges.length > 0) {
+            const list = document.createElement('ul');
+            list.className = 'usim-ds-i18n-diff-list';
+            tChanges.forEach((ch) => {
+                const li = document.createElement('li');
+                const oldText = ch.old === null || ch.old === undefined ? '∅' : `"${ch.old}"`;
+                li.textContent = `${ch.file} · ${ch.key} [${ch.locale}]: ${oldText} → "${ch.new}"`;
+                list.appendChild(li);
+            });
+            el.syncSummary.appendChild(list);
+        }
+
+        if (tWarnings.length > 0) {
+            const warn = document.createElement('div');
+            warn.className = 'usim-ds-sync-warning';
+            const title = document.createElement('strong');
+            title.textContent = 'Translation warnings: ';
+            warn.appendChild(title);
+            warn.appendChild(document.createTextNode(tWarnings.join(' • ')));
+            el.syncSummary.appendChild(warn);
+        }
 
         if (referenced.length > 0) {
             const warning = document.createElement('div');
@@ -1315,15 +1993,46 @@
                     sync_php_handlers: el.syncHandlers.checked,
                     sync_remove_orphaned_properties: el.syncRemoveOrphans ? el.syncRemoveOrphans.checked : true,
                     sync_ui_request: el.syncRequest.checked,
+                    translations: state.translationDrafts,
                 }),
             });
+            Object.entries(state.translationDrafts).forEach(([fullKey, locMap]) => {
+                if (!state.i18n.entries[fullKey]) {
+                    state.i18n.entries[fullKey] = {
+                        full_key: fullKey,
+                        relative: null,
+                        values: {},
+                        files: {},
+                        missing: [],
+                        usage: { count: 0, files: [] },
+                    };
+                }
+                Object.entries(locMap).forEach(([loc, val]) => {
+                    state.i18n.entries[fullKey].values[loc] = val;
+                });
+                state.i18n.entries[fullKey].missing = state.i18n.locales
+                    .map((l) => l.code)
+                    .filter((code) => !state.i18n.entries[fullKey].values[code]);
+            });
+            state.translationDrafts = {};
+            state.copiedLocales = {};
+            state.translationChanges = [];
+            state.translationWarnings = [];
             state.dirty = false;
             state.originalYaml = data.yaml || state.draftYaml;
             state.hasDiskUndo = Boolean(data.has_undo);
             el.diffModal.hidden = true;
             syncToolbarButtons();
+            renderInspector();
             const count = (data.updated_files || []).length;
-            showToast(count > 0 ? `Saved ${count} file(s) successfully (${data.history_id}).` : 'No file changes to save.', 'success');
+            let message = count > 0 ? `Saved ${count} file(s) successfully (${data.history_id}).` : 'No file changes to save.';
+            if (data.worker_reload === 'requested') {
+                message += ' (reloading Octane workers)';
+            }
+            showToast(message, 'success');
+            if (typeof boot.onSaved === 'function') {
+                boot.onSaved(data);
+            }
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -1343,38 +2052,43 @@
     }
 
     // ─── Event Wiring ────────────────────────────────────────────────────────
-    el.screenSelect.addEventListener('change', () => loadDocument(el.screenSelect.value));
-    el.includeVendor.addEventListener('change', () => loadScreensList());
-    el.showHidden.addEventListener('change', () => {
+    el.screenSelect?.addEventListener('change', () => loadDocument(el.screenSelect.value), { signal });
+    el.includeVendor?.addEventListener('change', () => loadScreensList(), { signal });
+    el.showHidden?.addEventListener('change', () => {
         state.showHidden = el.showHidden.checked;
         refreshPreviewNow();
-    });
+    }, { signal });
+    el.localeSelect?.addEventListener('change', () => {
+        state.i18n.previewLocale = el.localeSelect.value;
+        renderInspector();
+        refreshPreviewNow();
+    }, { signal });
 
-    el.viewportGroup.addEventListener('click', (e) => {
+    el.viewportGroup?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-viewport]');
         if (!btn) return;
         state.viewport = btn.getAttribute('data-viewport');
-        el.viewportWrap.setAttribute('data-viewport', state.viewport);
+        el.viewportWrap?.setAttribute('data-viewport', state.viewport);
         el.viewportGroup.querySelectorAll('.usim-ds-seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
-    });
+    }, { signal });
 
-    el.themeToggle.addEventListener('click', () => {
+    el.themeToggle?.addEventListener('click', () => {
         const html = document.documentElement;
         const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
         html.setAttribute('data-theme', next);
         el.themeToggle.textContent = next === 'light' ? '☀️' : '🌙';
-    });
+    }, { signal });
 
     document.querySelectorAll('[data-left-tab]').forEach((tabBtn) => {
         tabBtn.addEventListener('click', () => {
             const tab = tabBtn.getAttribute('data-left-tab');
             document.querySelectorAll('[data-left-tab]').forEach((b) => b.classList.toggle('is-active', b === tabBtn));
-            el.palettePanel.hidden = tab !== 'palette';
-            el.outlinePanel.hidden = tab !== 'outline';
-        });
+            if (el.palettePanel) el.palettePanel.hidden = tab !== 'palette';
+            if (el.outlinePanel) el.outlinePanel.hidden = tab !== 'outline';
+        }, { signal });
     });
 
-    el.addSlotSelect.addEventListener('change', () => {
+    el.addSlotSelect?.addEventListener('change', () => {
         const slotName = el.addSlotSelect.value;
         el.addSlotSelect.value = '';
         if (!slotName || !state.currentScreen?.editable) return;
@@ -1390,9 +2104,61 @@
         renderOutline();
         renderInspector();
         refreshPreviewNow();
-    });
+    }, { signal });
 
-    el.selectionBar.addEventListener('click', (e) => {
+    // Delegated capture-phase interactions on the preview canvas (prevents live UI actions)
+    if (el.canvasMount) {
+        const findDesignUid = (target) => {
+            if (!target || typeof target.closest !== 'function') return null;
+            const match = target.closest('[data-design-uid]');
+            if (!match || !el.canvasMount.contains(match)) return null;
+            return match.getAttribute('data-design-uid');
+        };
+
+        el.canvasMount.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const uid = findDesignUid(e.target);
+            if (uid) selectNode(uid);
+        }, { capture: true, signal });
+
+        el.canvasMount.addEventListener('dblclick', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const uid = findDesignUid(e.target);
+            if (uid) {
+                selectNode(uid);
+                openCodeForNode(uid, 'auto');
+            }
+        }, { capture: true, signal });
+
+        el.canvasMount.addEventListener('contextmenu', (e) => {
+            const uid = findDesignUid(e.target);
+            if (!uid) return;
+            e.preventDefault();
+            e.stopPropagation();
+            selectNode(uid);
+            const root = getSlotRootNode(state.ast, state.activeSlot);
+            const info = findNodeAndParent(root, uid);
+            if (info) {
+                showContextMenu(info.node, e.clientX, e.clientY);
+            }
+        }, { capture: true, signal });
+
+        ['submit', 'input', 'change', 'keyup', 'paste'].forEach((evtName) => {
+            el.canvasMount.addEventListener(evtName, (e) => {
+                if (evtName === 'submit') e.preventDefault();
+                e.stopPropagation();
+            }, { capture: true, signal });
+        });
+
+        el.canvasMount.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') e.preventDefault();
+            e.stopPropagation();
+        }, { capture: true, signal });
+    }
+
+    el.selectionBar?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-sel-act]');
         if (!btn || !state.selectedUid || !state.currentScreen?.editable) return;
         const act = btn.getAttribute('data-sel-act');
@@ -1423,54 +2189,98 @@
         renderOutline();
         renderInspector();
         schedulePreviewRefresh();
-    });
+    }, { signal });
 
-    el.undoBtn.addEventListener('click', () => {
+    el.undoBtn?.addEventListener('click', () => {
         if (state.undoStack.length === 0) return;
-        state.redoStack.push(deepClone(state.ast));
-        state.ast = state.undoStack.pop();
+        state.redoStack.push(takeSnapshot());
+        restoreSnapshot(state.undoStack.pop());
         state.dirty = true;
         renderSlotTabs();
         renderOutline();
         renderInspector();
         schedulePreviewRefresh();
         syncToolbarButtons();
-    });
+    }, { signal });
 
-    el.redoBtn.addEventListener('click', () => {
+    el.redoBtn?.addEventListener('click', () => {
         if (state.redoStack.length === 0) return;
-        state.undoStack.push(deepClone(state.ast));
-        state.ast = state.redoStack.pop();
+        state.undoStack.push(takeSnapshot());
+        restoreSnapshot(state.redoStack.pop());
         state.dirty = true;
         renderSlotTabs();
         renderOutline();
         renderInspector();
         schedulePreviewRefresh();
         syncToolbarButtons();
-    });
+    }, { signal });
 
-    el.diskUndoBtn.addEventListener('click', () => performDiskUndo());
-    el.diffBtn.addEventListener('click', () => openDiffModal());
-    el.saveBtn.addEventListener('click', () => openDiffModal());
-    el.diffClose.addEventListener('click', () => { el.diffModal.hidden = true; });
-    el.diffCancel.addEventListener('click', () => { el.diffModal.hidden = true; });
-    el.modalSaveBtn.addEventListener('click', () => performSave());
+    el.diskUndoBtn?.addEventListener('click', () => performDiskUndo(), { signal });
+    el.diffBtn?.addEventListener('click', () => openDiffModal(), { signal });
+    el.saveBtn?.addEventListener('click', () => openDiffModal(), { signal });
+    el.diffClose?.addEventListener('click', () => { if (el.diffModal) el.diffModal.hidden = true; }, { signal });
+    el.diffCancel?.addEventListener('click', () => { if (el.diffModal) el.diffModal.hidden = true; }, { signal });
+    el.modalSaveBtn?.addEventListener('click', () => performSave(), { signal });
 
     document.addEventListener('keydown', (e) => {
+        if (e.key === 'F2' && state.selectedUid && state.currentScreen?.editable) {
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            e.preventDefault();
+            openInlineTextEditor(state.selectedUid);
+            return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
             if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
             e.preventDefault();
-            el.undoBtn.click();
+            el.undoBtn?.click();
         } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
             if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
             e.preventDefault();
-            el.redoBtn.click();
+            el.redoBtn?.click();
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
             e.preventDefault();
-            if (!el.saveBtn.disabled) openDiffModal();
+            if (el.saveBtn && !el.saveBtn.disabled) openDiffModal();
         }
-    });
+    }, { signal });
+
+    function destroy() {
+        abortController.abort();
+        disabledObserver?.disconnect();
+        closeInlineEditor();
+        clearTimeout(state.previewTimer);
+        clearTimeout(toastTimer);
+        if (state.previewRenderer && typeof state.previewRenderer.destroy === 'function') {
+            try {
+                state.previewRenderer.destroy();
+            } catch (_err) {
+                // ignore teardown errors
+            }
+            state.previewRenderer = null;
+        }
+        hideContextMenu();
+        if (el.selectionBar) el.selectionBar.hidden = true;
+    }
 
     // Boot Studio
-    loadScreensList().catch((err) => showToast(err.message, 'error'));
+    if (isOverlay) {
+        if (boot.initialScreen) {
+            loadDocument(boot.initialScreen).catch((err) => showToast(err.message, 'error'));
+        }
+    } else {
+        loadScreensList().catch((err) => showToast(err.message, 'error'));
+    }
+
+    return {
+        destroy,
+        isDirty: () => state.dirty,
+        loadDocument,
+    };
+}
+
+globalScope.UsimDesignStudio = { mount: mountStudio, neutralizeDisabledControls, resolveTranslationKey };
+
+if (typeof document !== 'undefined' && globalScope.USIM_DESIGN_BOOT && !globalScope.USIM_DESIGN_BOOT.manual) {
+    mountStudio(globalScope.USIM_DESIGN_BOOT);
+}
 })(window);

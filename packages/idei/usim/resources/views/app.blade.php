@@ -50,6 +50,15 @@
         href="{{ asset('vendor/idei/usim/css/components/card-grid/index.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/components/card-grid/index.css') }}">
     <link rel="stylesheet"
         href="{{ asset('vendor/idei/usim/css/components/nav-tree/index.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/components/nav-tree/index.css') }}">
+    @php
+        $usimDesignOverlay = \Idei\Usim\Support\DesignOverlayConfig::enabled();
+    @endphp
+    @if ($usimDesignOverlay)
+        <link rel="stylesheet"
+            href="{{ asset('vendor/idei/usim/css/design-studio.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/design-studio.css') }}">
+        <link rel="stylesheet"
+            href="{{ asset('vendor/idei/usim/css/design-overlay.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/design-overlay.css') }}">
+    @endif
 </head>
 
 <body>
@@ -189,6 +198,19 @@
     <script
         src="{{ asset('vendor/idei/usim/js/components/nav-tree/index.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/components/nav-tree/index.js') }}">
     </script>
+    @if ($usimDesignOverlay)
+        <script>
+            window.USIM_DESIGN_OVERLAY = {
+                apiBase: @json(url('/_usim/design/api')),
+            };
+        </script>
+        <script
+            src="{{ asset('vendor/idei/usim/js/design-studio.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/design-studio.js') }}">
+        </script>
+        <script
+            src="{{ asset('vendor/idei/usim/js/design-overlay.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/design-overlay.js') }}">
+        </script>
+    @endif
 </body>
 
 </html>

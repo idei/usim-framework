@@ -19,6 +19,7 @@ final class DesignSaveOrchestrator
         private readonly LayoutAstNormalizer $normalizer = new LayoutAstNormalizer,
         private readonly DesignPhpSynchronizer $phpSynchronizer = new DesignPhpSynchronizer,
         private readonly DesignHistoryManager $history = new DesignHistoryManager,
+        private readonly ?DesignLangPatcher $langPatcher = null,
     ) {}
 
     /**
@@ -62,6 +63,7 @@ final class DesignSaveOrchestrator
      *     editable: bool
      * }  $screenMeta
      * @param  array<string, mixed>  $ast
+     * @param  array<string, mixed>  $translations
      * @return array{
      *     yaml: string,
      *     history_id: string,
@@ -75,6 +77,7 @@ final class DesignSaveOrchestrator
         bool $syncPhpHandlers = true,
         bool $syncUiRequest = true,
         bool $syncRemoveOrphanedProperties = true,
+        array $translations = [],
     ): array {
         if (! $screenMeta['editable']) {
             throw new InvalidArgumentException('Vendor/package screens are read-only in USIM Layout Studio.');
@@ -125,6 +128,12 @@ final class DesignSaveOrchestrator
         if ($patchedRequest !== null && $requestPath !== null) {
             $writes[$requestPath] = $patchedRequest;
         }
+        if ($translations !== []) {
+            $patcher = $this->langPatcher ?? new DesignLangPatcher(new DesignTranslationCatalog($this->filesystem), $this->filesystem);
+            foreach ($patcher->buildWrites($translations, $screenMeta['screen_class']) as $langFile => $langContent) {
+                $writes[$langFile] = $langContent;
+            }
+        }
 
         if ($writes === []) {
             return [
@@ -137,6 +146,7 @@ final class DesignSaveOrchestrator
         $fileRecords = [];
         foreach ($writes as $path => $content) {
             $snap = $this->history->captureSnapshot($path);
+            $this->filesystem->ensureDirectoryExists(dirname($path));
             $this->filesystem->put($path, $content);
             $fileRecords[] = $this->history->buildFileRecord(
                 label: basename($path),

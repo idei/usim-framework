@@ -132,3 +132,129 @@ test('UsimDesignAst: updates props, grid columns, renames safely, and manages sl
     assert.equal(Ast.removeSlot(ast, 'top_bar'), true);
     assert.equal(Ast.getSlotRootNode(ast, 'top_bar'), null);
 });
+
+test('design-studio.js exposes UsimDesignStudio.mount without auto-booting when USIM_DESIGN_BOOT is absent', () => {
+    const dom = new JSDOM('<!DOCTYPE html><html><head></head><body></body></html>', {
+        runScripts: 'dangerously',
+        url: 'http://localhost/',
+    });
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+    const script = dom.window.document.createElement('script');
+    script.textContent = studioCode;
+    dom.window.document.head.appendChild(script);
+
+    assert.equal(typeof dom.window.UsimDesignStudio?.mount, 'function');
+    assert.equal(dom.window.document.getElementById('usim-dov-toggle'), null);
+});
+
+test('design-overlay.js injects toggle button only when window.USIM_DESIGN_OVERLAY is present', () => {
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+    const overlayCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-overlay.js'),
+        'utf8'
+    );
+
+    const runInDom = (withConfig) => {
+        const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><main id="main"></main></body></html>', {
+            runScripts: 'dangerously',
+            url: 'http://localhost/',
+        });
+        if (withConfig) {
+            dom.window.USIM_DESIGN_OVERLAY = { apiBase: '/_usim/design/api' };
+        }
+        [studioCode, overlayCode].forEach((code) => {
+            const script = dom.window.document.createElement('script');
+            script.textContent = code;
+            dom.window.document.body.appendChild(script);
+        });
+        return dom.window.document;
+    };
+
+    assert.equal(runInDom(false).getElementById('usim-dov-toggle'), null);
+    assert.ok(runInDom(true).getElementById('usim-dov-toggle'));
+});
+
+test('design-studio.css keeps pointer-events enabled on button design nodes', () => {
+    const css = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/css/design-studio.css'),
+        'utf8'
+    );
+
+    assert.ok(css.includes('.usim-ds-canvas-mount button:not([data-design-uid])'));
+    assert.equal(/\.usim-ds-canvas-mount button\s*[,{]/.test(css), false);
+});
+
+test('neutralizeDisabledControls removes disabled attribute in preview and marks aria/data flags', () => {
+    const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><div id="m"><button disabled>A</button><input disabled></div></body></html>', {
+        runScripts: 'dangerously',
+        url: 'http://localhost/',
+    });
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+    const script = dom.window.document.createElement('script');
+    script.textContent = studioCode;
+    dom.window.document.head.appendChild(script);
+
+    const mount = dom.window.document.getElementById('m');
+    const count = dom.window.UsimDesignStudio.neutralizeDisabledControls(mount);
+
+    assert.equal(count, 2);
+    assert.equal(mount.querySelectorAll('[disabled]').length, 0);
+    assert.equal(mount.querySelectorAll('[data-design-disabled="1"]').length, 2);
+    assert.equal(mount.querySelectorAll('[aria-disabled="true"]').length, 2);
+});
+
+test('design overlay defines resizable drawer width and palette/outline height handles', () => {
+    const css = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/css/design-overlay.css'),
+        'utf8'
+    );
+    const js = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-overlay.js'),
+        'utf8'
+    );
+
+    assert.ok(css.includes('var(--usim-dov-width'));
+    assert.ok(css.includes('var(--usim-dov-top-height'));
+    assert.ok(js.includes('usim-dov-resize-x'));
+    assert.ok(js.includes('usim-dov-resize-y'));
+});
+
+test('design-studio.js guards against async re-disabling via MutationObserver', () => {
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+
+    assert.ok(studioCode.includes('MutationObserver'));
+    assert.ok(studioCode.includes("attributeFilter: ['disabled']"));
+});
+
+test('resolveTranslationKey expands relative keys, t: prefixes, and ignores literals', () => {
+    const dom = new JSDOM('<!DOCTYPE html><html><head></head><body></body></html>', {
+        runScripts: 'dangerously',
+        url: 'http://localhost/',
+    });
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+    const script = dom.window.document.createElement('script');
+    script.textContent = studioCode;
+    dom.window.document.head.appendChild(script);
+
+    const resolve = dom.window.UsimDesignStudio.resolveTranslationKey;
+    assert.equal(resolve('.email.label', 'screens.auth.login'), 'screens.auth.login.email.label');
+    assert.equal(resolve('t:common.save', 'screens.auth.login'), 'common.save');
+    assert.equal(resolve('t:.email.label', 'screens.auth.login'), 'screens.auth.login.email.label');
+    assert.equal(resolve('Hello', 'screens.auth.login'), null);
+    assert.equal(resolve('', 'screens.auth.login'), null);
+});

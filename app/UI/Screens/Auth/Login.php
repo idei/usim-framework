@@ -20,6 +20,7 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Validation\ValidationException;
+use Idei\Usim\Components\Image;
 
 class Login extends Screen
 {
@@ -42,6 +43,8 @@ class Login extends Screen
     protected string $state_email = '';
 
     protected string $store_token = '';
+
+    protected Image $img_1;
 
     public function __construct(
         protected LoginActionInterface $loginAction

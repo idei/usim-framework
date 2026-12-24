@@ -24,7 +24,7 @@ final class ElementPropertyApplier
      *
      * @var list<string>
      */
-    private const TRANSLATABLE_TEXT_PROPERTIES = [
+    public const TRANSLATABLE_TEXT_PROPERTIES = [
         'text',
         'label',
         'placeholder',

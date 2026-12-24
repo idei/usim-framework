@@ -3,20 +3,20 @@ appearance: card
 width: "min(400px, 92vw)"
 max_width: 400
 center_horizontal: true
-padding: l
-
+padding: s
 grid:
   cols: [1fr]
   gap: m
   default_span: 1
-
   children:
-    - lbl_title:
-        text: .title
-        size: xl
-        font_weight: bold
-        text_align: center
-
+    - img_1:
+        width: 128px
+        height: 128px
+        rounded: 8px
+        object_fit: cover
+        justify: center
+        src: /images/Idei-circular.png
+    - lbl_title: { text: .title, size: xl, font_weight: bold, text_align: center }
     - login_email:
         label: .email.label
         placeholder: .email.placeholder
@@ -24,7 +24,6 @@ grid:
         required: true
         autocomplete: email
         width: full
-
     - login_password:
         label: .password.label
         placeholder: .password.placeholder
@@ -32,29 +31,15 @@ grid:
         required: true
         autocomplete: current-password
         width: full
-
-    - lbl_login_result:
-        text: ""
-
+    - lbl_login_result: {}
     - cnt_login_buttons:
         appearance: plain
         padding: none
         grid:
           cols: [auto, auto]
-          gap: s
+          gap: xl
           justify: space-between
           children:
-            - btn_cancel_login:
-                label: .actions.cancel
-                style: secondary
-                action: close_login_dialog
-            - btn_submit_login:
-                label: .actions.submit
-                style: primary
-                action: submit_login
-
-    - btn_forgot_password:
-        label: .actions.forgot_password
-        style: link
-        action: navigate_forgot_password
-        width: full
+            - btn_cancel_login: { label: .actions.cancel, style: secondary, action: close_login_dialog }
+            - btn_submit_login: { label: .actions.submit, style: primary, action: submit_login }
+    - btn_forgot_password: { label: .actions.forgot_password, style: link, action: navigate_forgot_password, width: full }

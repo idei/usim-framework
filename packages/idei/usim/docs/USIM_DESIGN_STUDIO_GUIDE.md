@@ -1,10 +1,33 @@
-# USIM Layout Studio (`php artisan usim:design`) — Guía de Uso (`v4.6.0+`)
+# USIM Layout Studio & In-App Design Overlay — Guía de Uso (`v4.6.0+`)
 
 **USIM Layout Studio** es el diseñador visual local integrado en `idei/usim` para editar de forma interactiva cualquier pantalla declarativa basada en `.layout.yaml` (pantallas simples, modales, formularios, CRUDs Master-Detail y extensiones `usim:extend`), utilizando el **mismo motor CSS/JS real de USIM** (`ui-renderer.js`, `ui-theme-tokens.css` y componentes modulares) para garantizar una vista previa WYSIWYG fiel sin requerir builds de Vite/NPM.
 
 ---
 
-## 1. Uso desde consola (CLI)
+## 0. Modo Diseño In-App (recomendado)
+
+En `APP_ENV=local` no hace falta ejecutar ningún comando ni abrir otra pestaña: cualquier pantalla declarativa de la app real (incluidos modales abiertos) puede editarse **en vivo sobre la propia aplicación**:
+
+- **Activación**: haz clic en el botón flotante **`⚡ Design`** (esquina inferior izquierda) o presiona **`Alt+Shift+D`**.
+- **CRUD visual completo**: el panel lateral derecho acopla *Palette*, *Outline*, *Inspector*, barra de selección (`↑`, `↓`, `−span`, `+span`, `⧉`, `🗑`), *Undo/Redo* (`Ctrl+Z`/`Ctrl+Y`), *Diff & Save* (`Ctrl+S`) y rollback en disco, manteniendo alrededor el shell real de tu app (menú, tema, idioma).
+- **Saltos directos al código en el editor**:
+  - **Doble clic** en cualquier componente: botón con `action` → crea el stub `onXxx()` si falta y salta al método en la Screen PHP; contenedor → salta a su línea en `.layout.yaml`; resto → salta a la propiedad `$nombre` en PHP.
+  - **Clic derecho** (menú contextual) o sección **`Code`** del Inspector: elige ir a `onXxx()`, `$propiedad`, regla en `UIRequest` o línea en `.layout.yaml`.
+- **Recarga automática en Octane**: cuando un guardado o stub `onXxx()` modifica un archivo `.php` bajo RoadRunner/Octane, el controlador programa `octane:reload` al finalizar la petición.
+- **Variables de entorno opcionales**:
+  - `USIM_DESIGN_OVERLAY`: `true`/`false` para forzar activación/desactivación (por defecto automático en `APP_ENV=local`; nunca activo en producción/staging).
+  - `USIM_EDITOR`: preset del protocolo URI del editor (`vscode`, `vscode-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `sublime`).
+  - `USIM_EDITOR_URL_TEMPLATE`: plantilla custom con placeholders `{file}`, `{file_encoded}`, `{line}` y `{column}`.
+  - `USIM_EDITOR_PATH_MAP`: mapeo de rutas para devcontainers/Docker, p. ej. `"/workspaces/app=/home/user/app"`.
+  - `USIM_EDITOR_OPEN_MODE`: `auto` (por defecto), `url` o `cli`. En modo `auto`, dentro de devcontainers / Remote-SSH / WSL detecta automáticamente el binario `remote-cli/code` de VS Code y un socket IPC vivo en `/tmp/vscode-ipc-*.sock` para abrir el archivo en la ventana conectada sin configuración; fuera de una sesión remota usa el deep link (`vscode://...`). Si ninguno logra abrir el editor, copia `ruta:línea` al portapapeles.
+  - `USIM_EDITOR_CLI`: comando usado en modo `cli` (por defecto `code --goto {path}:{line}:{column}`).
+  - `USIM_EDITOR_REMOTE_CLI`: ruta explícita opcional al binario `remote-cli/code` si la autodetección no aplica en tu entorno.
+
+> El modo standalone **`php artisan usim:design`** (`/_usim/design`) sigue disponible tal cual para inspeccionar screens aisladas o ejecutar `--list` / `--undo`.
+
+---
+
+## 1. Uso desde consola (CLI — modo standalone)
 
 No necesitas tener el servidor levantado previamente: `php artisan usim:design` detecta si el puerto objetivo (`--port=`, `--url=` o `APP_URL`) ya está escuchando. Si está activo (por ejemplo `./usim.sh` / Octane), lo reutiliza y finaliza al abrir el navegador; si no hay servidor escuchando en un host local, levanta automáticamente un `php artisan serve` temporal hasta que presiones `Ctrl+C`. Usa `--no-serve` si quieres desactivar el arranque automático.
 
@@ -86,7 +109,21 @@ Al pulsar **Diff YAML** o **Save** (`Ctrl+S`), el Studio abre un modal de confir
 
 ---
 
-## 5. Cuándo usar `usim:design` vs `usim:field`
+## 5. Textos e i18n (edición directa de archivos `lang/`)
+
+Cuando una propiedad traducible (`label`, `text`, `placeholder`, `help_text`, `title`, `alt`, `caption`, `tooltip`, etc.) usa una clave relativa (`.email.label`) o explícita (`t:common.save`):
+
+- **Editor por idioma en el Inspector**: muestra la clave resuelta (copiable con `⧉`), un campo por cada idioma activo (`en`, `es`…), indicador `⚠ missing` si falta en alguno y advertencia `used in N places` con botón **Make local copy** si la clave se comparte entre pantallas.
+- **Edición inline en el canvas**: presiona **`F2`** sobre el componente seleccionado (o **✎ Edit text** en el menú contextual) para editar directamente su texto en el idioma activo del preview. El **doble clic** sigue reservado para saltar al código.
+- **Selector de idioma del preview**: alterna entre idiomas activos desde la barra superior (standalone) o la barra de herramientas del drawer (overlay) para comprobar desbordes y traducciones en contexto.
+- **Convertir literal en clave**: si escribes texto plano en una propiedad traducible, el Inspector ofrece **Convert to translation** (genera una clave relativa `.campo.prop`, copia el texto como borrador a todos los idiomas y marca los demás como `copied`).
+- **Validación y guardado atómico**: los borradores se ven al instante en el preview sin tocar disco. El modal **Diff & Save** lista cada cambio en `lang/{locale}/...` y advierte si difieren placeholders (`:name`) o segmentos plurales (`|`). Al confirmar, los archivos `lang/` se actualizan junto con el YAML y PHP dentro de la misma pila de rollback LIFO (`--undo`).
+
+> **Nota**: las pantallas con `i18n: auto` implícito (sin clave explícita en el YAML) no se listan como clave; usa **Convert to translation** si deseas fijar una clave editable desde el Studio.
+
+---
+
+## 6. Cuándo usar `usim:design` vs `usim:field`
 
 - Usa **`php artisan usim:design`** para reorganizar layouts, agrupar campos en filas/contenedores, cambiar `cols`/`span`/`appearance`/`padding`, editar slots (`top_bar`, `left_panel`, `right_panel`), probar responsive y añadir botones/labels/inputs rápidos sincronizados con Screen PHP y `UIRequest`.
 - Usa **`php artisan usim:field add|remove`** cuando quieras agregar o eliminar un campo persistido completo a lo largo de **todo el stack de dominio** (DTO + Repository + Eloquent Model `$fillable`/`casts` + migración `->after(...)` + diccionarios i18n EN/ES).

@@ -666,4 +666,23 @@ return [
      | Por defecto: false (backward compatible)
      */
     'headless_mode' => env('USIM_HEADLESS_MODE', false),
+
+    /*
+     |--------------------------------------------------------------------------
+     | USIM Layout Studio / In-App Design Overlay (local-only)
+     |--------------------------------------------------------------------------
+     | Controls the local visual designer overlay injected into USIM screens
+     | when APP_ENV=local (toggle with the floating button or Alt+Shift+D) and
+     | how code-jump links open your IDE.
+     */
+    'design' => [
+        // null = auto (enabled only when APP_ENV=local). true/false to force (still restricted to local/testing).
+        'overlay' => env('USIM_DESIGN_OVERLAY') === null ? null : filter_var(env('USIM_DESIGN_OVERLAY'), FILTER_VALIDATE_BOOLEAN),
+        'editor' => env('USIM_EDITOR', 'vscode'),
+        'editor_url_template' => env('USIM_EDITOR_URL_TEMPLATE'),
+        'editor_path_map' => env('USIM_EDITOR_PATH_MAP'),   // "/container/path=/host/path,/a=/b"
+        'editor_open_mode' => env('USIM_EDITOR_OPEN_MODE', 'auto'), // auto|url|cli
+        'editor_cli' => env('USIM_EDITOR_CLI', 'code --goto {path}:{line}:{column}'),
+        'editor_remote_cli' => env('USIM_EDITOR_REMOTE_CLI'),
+    ],
 ];

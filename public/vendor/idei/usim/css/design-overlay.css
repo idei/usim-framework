@@ -1,0 +1,229 @@
+/* ==========================================================================
+   USIM In-App Design Overlay
+   Docked right-side designer drawer layered over the live USIM application.
+   All selectors are prefixed with `usim-dov-` or scoped inside `.usim-dov-drawer`.
+   ========================================================================== */
+
+#usim-dov-toggle {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 2147483000;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--ui-border-strong, #3b4658);
+    background: var(--ui-surface, #161b22);
+    color: var(--ui-text-strong, #f0f6fc);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    opacity: 0.9;
+    transition: opacity 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+}
+
+#usim-dov-toggle:hover {
+    opacity: 1;
+    border-color: var(--usim-color-primary, #3b82f6);
+    transform: translateY(-1px);
+}
+
+#usim-dov-toggle.is-active {
+    background: var(--usim-color-primary, #3b82f6);
+    border-color: var(--usim-color-primary, #3b82f6);
+    color: #fff;
+    opacity: 1;
+}
+
+body.usim-dov-active {
+    padding-right: var(--usim-dov-width, 380px);
+}
+
+.usim-dov-canvas.usim-ds-canvas-mount {
+    min-height: 0;
+    width: 100%;
+}
+
+.usim-dov-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--usim-dov-width, 380px);
+    max-width: 96vw;
+    z-index: 2147483001;
+    display: flex;
+    flex-direction: column;
+    background: var(--ui-surface, #161b22);
+    color: var(--ui-text, #d1d5db);
+    border-left: 1px solid var(--ui-border-strong, #3b4658);
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.35);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+}
+
+.usim-dov-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ui-border, #2b3441);
+    background: var(--ui-surface-muted, #1f2630);
+    flex: 0 0 auto;
+}
+
+.usim-dov-header-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ui-text-strong, #f0f6fc);
+}
+
+.usim-dov-target {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--ui-border, #2b3441);
+    background: var(--ui-bg, #0d1117);
+    color: var(--ui-text-strong, #f0f6fc);
+    font-size: 12px;
+}
+
+.usim-dov-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ui-border, #2b3441);
+    flex: 0 0 auto;
+}
+
+.usim-dov-toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.usim-dov-toolbar-row .usim-ds-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11.5px;
+}
+
+.usim-dov-drawer .usim-ds-selection-bar {
+    position: static;
+    transform: none;
+    margin: 0 10px 6px;
+    width: auto;
+    border-radius: 6px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    flex: 0 0 auto;
+}
+
+.usim-dov-drawer .usim-ds-selection-bar[hidden] {
+    display: none;
+}
+
+.usim-dov-drawer .usim-ds-validation-bar {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+}
+
+.usim-dov-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.usim-dov-top-pane {
+    flex: 0 0 var(--usim-dov-top-height, 40%);
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.usim-dov-resize-x {
+    position: absolute;
+    top: 0;
+    left: -3px;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    z-index: 2;
+    background: transparent;
+}
+
+.usim-dov-resize-y {
+    flex: 0 0 6px;
+    cursor: row-resize;
+    background: var(--ui-border, #2b3441);
+}
+
+.usim-dov-resize-x:hover,
+.usim-dov-resize-x.is-dragging,
+.usim-dov-resize-y:hover,
+.usim-dov-resize-y.is-dragging {
+    background: var(--usim-color-primary, #3b82f6);
+}
+
+body.usim-dov-resizing {
+    user-select: none;
+}
+
+body.usim-dov-resizing.is-col {
+    cursor: col-resize;
+}
+
+body.usim-dov-resizing.is-row {
+    cursor: row-resize;
+}
+
+.usim-dov-top-pane .usim-ds-pane-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 8px 10px;
+}
+
+.usim-dov-bottom-pane {
+    flex: 1 1 60%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.usim-dov-bottom-pane .usim-ds-pane-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px;
+}
+
+/* Keep Diff & Sync modal and toast above the docked drawer */
+body.usim-dov-active .usim-ds-modal-overlay,
+.usim-dov-modal-overlay {
+    z-index: 2147483002;
+}
+
+.usim-dov-toast {
+    z-index: 2147483005;
+    left: 16px;
+    right: auto;
+    bottom: 60px;
+}

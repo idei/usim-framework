@@ -18,4 +18,7 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
         Route::post('/api/preview', [DesignStudioController::class, 'preview'])->name('api.preview');
         Route::post('/api/save', [DesignStudioController::class, 'save'])->name('api.save');
         Route::post('/api/undo', [DesignStudioController::class, 'undo'])->name('api.undo');
+        Route::post('/api/code-target', [DesignStudioController::class, 'codeTarget'])->name('api.code-target');
+        Route::post('/api/translations/lookup', [DesignStudioController::class, 'translationsLookup'])->name('api.translations.lookup');
+        Route::post('/api/translations/suggest-key', [DesignStudioController::class, 'translationsSuggestKey'])->name('api.translations.suggest-key');
     });

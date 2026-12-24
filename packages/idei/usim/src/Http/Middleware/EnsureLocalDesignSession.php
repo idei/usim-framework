@@ -6,14 +6,17 @@ namespace Idei\Usim\Http\Middleware;
 
 use Closure;
 use Idei\Usim\Design\DesignSessionManager;
+use Idei\Usim\Support\DesignOverlayConfig;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Triple local-only security guard for USIM Layout Studio routes:
+ * Local-only security guard for USIM Layout Studio and In-App Design Overlay routes:
  * 1. Application environment must be `local` or `testing`.
  * 2. Request must originate from loopback/private local interface.
- * 3. Request must carry a valid ephemeral CLI token from `php artisan usim:design`.
+ * 3. Request must carry a valid ephemeral CLI token from `php artisan usim:design`,
+ *    unless the In-App Design Overlay is enabled (`DesignOverlayConfig::enabled()`),
+ *    in which case state-changing POSTs remain protected by `web` CSRF middleware.
  */
 final class EnsureLocalDesignSession
 {
@@ -32,7 +35,7 @@ final class EnsureLocalDesignSession
         }
 
         $token = $this->sessions->extractTokenFromRequest($request);
-        if (! $this->sessions->isValidToken($token)) {
+        if (! $this->sessions->isValidToken($token) && ! DesignOverlayConfig::enabled()) {
             if ($request->expectsJson() || str_contains($request->path(), '/api/')) {
                 return response()->json([
                     'error' => 'Invalid or expired USIM Layout Studio session token. Run `php artisan usim:design` to start a new session.',

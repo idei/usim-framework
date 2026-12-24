@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" class="usim-design-html">
 
 <head>
     <meta charset="UTF-8">
@@ -51,6 +51,7 @@
                     <input type="checkbox" id="ds-show-hidden" checked>
                     <span>Hidden</span>
                 </label>
+                <select id="ds-locale-select" class="usim-ds-select is-compact" title="Preview language" aria-label="Preview language" hidden></select>
                 <button type="button" id="ds-theme-toggle" class="usim-ds-btn is-ghost" title="Toggle Dark/Light theme">🌙</button>
             </div>
 
