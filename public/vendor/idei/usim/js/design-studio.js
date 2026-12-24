@@ -334,7 +334,31 @@
         redoStack: [],
         dragPayload: null,
         previewTimer: null,
+        imageAssetsCache: {},
     };
+
+    let activeComboboxMenu = null;
+    document.addEventListener('click', (e) => {
+        if (!activeComboboxMenu) return;
+        const container = e.target.closest('.usim-ds-combobox');
+        if (!container || !container.contains(activeComboboxMenu)) {
+            activeComboboxMenu.hidden = true;
+            activeComboboxMenu = null;
+        }
+    });
+
+    async function fetchImageAssets(storageDir = '', forceRefresh = false) {
+        const normalizedStorage = String(storageDir || '').trim();
+        const cacheKey = normalizedStorage || '__public__';
+        if (!forceRefresh && Array.isArray(state.imageAssetsCache[cacheKey])) {
+            return state.imageAssetsCache[cacheKey];
+        }
+        const query = normalizedStorage ? `?storage=${encodeURIComponent(normalizedStorage)}` : '';
+        const data = await apiFetch(`/assets/images${query}`);
+        const images = Array.isArray(data.images) ? data.images : [];
+        state.imageAssetsCache[cacheKey] = images;
+        return images;
+    }
 
     const el = {
         screenSelect: document.getElementById('ds-screen-select'),
@@ -368,6 +392,8 @@
         syncSummary: document.getElementById('ds-sync-summary'),
         syncProps: document.getElementById('ds-sync-props'),
         syncHandlers: document.getElementById('ds-sync-handlers'),
+        syncRemoveOrphans: document.getElementById('ds-sync-remove-orphans'),
+        syncRemoveOrphansWrap: document.getElementById('ds-sync-remove-orphans-wrap'),
         syncRequest: document.getElementById('ds-sync-request'),
         syncRequestWrap: document.getElementById('ds-sync-request-wrap'),
         modalSaveBtn: document.getElementById('ds-modal-save-btn'),
@@ -956,7 +982,13 @@
             const secWidget = createSection(`${paletteEntry.label} Properties`);
             paletteEntry.inspector.forEach((field) => {
                 const currentVal = node.props?.[field.key];
-                if (field.control === 'boolean') {
+                if (field.control === 'image_src') {
+                    secWidget.appendChild(createImageSrcField(field.label, currentVal ?? '', node.props?.storage ?? '', !editable, (val) => {
+                        pushUndoSnapshot();
+                        updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, val);
+                        schedulePreviewRefresh();
+                    }));
+                } else if (field.control === 'boolean') {
                     secWidget.appendChild(createBoolField(field.label, Boolean(currentVal), !editable, (checked) => {
                         pushUndoSnapshot();
                         updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, checked ? true : undefined);
@@ -978,6 +1010,9 @@
                     secWidget.appendChild(createTextField(field.label, currentVal ?? '', !editable, (val) => {
                         pushUndoSnapshot();
                         updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, val);
+                        if (node.type === 'image' && field.key === 'storage') {
+                            renderInspector();
+                        }
                         schedulePreviewRefresh();
                     }));
                 }
@@ -1058,14 +1093,173 @@
         return label;
     }
 
+    function createImageSrcField(labelText, value, storageDir, disabled, onChange) {
+        const row = document.createElement('div');
+        row.className = 'usim-ds-prop-row usim-ds-combobox';
+
+        const label = document.createElement('label');
+        label.textContent = labelText;
+
+        const inputWrap = document.createElement('div');
+        inputWrap.className = 'usim-ds-combobox-input-wrap';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = value === undefined || value === null ? '' : String(value);
+        input.placeholder = '/images/... or https://...';
+        input.disabled = disabled;
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'usim-ds-combobox-toggle';
+        toggleBtn.title = 'Browse project images';
+        toggleBtn.textContent = '▾';
+        toggleBtn.disabled = disabled;
+
+        const menu = document.createElement('div');
+        menu.className = 'usim-ds-combobox-menu';
+        menu.hidden = true;
+
+        let loadedItems = null;
+
+        function closeMenu() {
+            menu.hidden = true;
+            if (activeComboboxMenu === menu) {
+                activeComboboxMenu = null;
+            }
+        }
+
+        function renderMenuItems(items, filterText) {
+            menu.innerHTML = '';
+            const query = String(filterText || '').trim().toLowerCase();
+            const filtered = query === ''
+                ? items
+                : items.filter((item) => (
+                    String(item.label || '').toLowerCase().includes(query)
+                    || String(item.value || '').toLowerCase().includes(query)
+                ));
+
+            if (filtered.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'usim-ds-combobox-empty';
+                empty.textContent = 'No matching local images — you can also type any URL.';
+                menu.appendChild(empty);
+                return;
+            }
+
+            filtered.forEach((item) => {
+                const opt = document.createElement('button');
+                opt.type = 'button';
+                opt.className = 'usim-ds-combobox-item';
+                if (input.value === item.value) {
+                    opt.classList.add('is-selected');
+                }
+
+                const thumb = document.createElement('img');
+                thumb.className = 'usim-ds-combobox-thumb';
+                thumb.src = item.preview_url || item.value;
+                thumb.alt = '';
+                thumb.loading = 'lazy';
+
+                const text = document.createElement('span');
+                text.className = 'usim-ds-combobox-label';
+                text.textContent = item.label || item.value;
+                text.title = item.value;
+
+                const badge = document.createElement('span');
+                badge.className = `usim-ds-combobox-badge is-${item.source || 'public'}`;
+                badge.textContent = item.source === 'storage' ? 'storage' : 'public';
+
+                opt.append(thumb, text, badge);
+
+                const selectItem = (e) => {
+                    e.preventDefault();
+                    input.value = item.value;
+                    closeMenu();
+                    onChange(item.value);
+                };
+                opt.addEventListener('mousedown', selectItem);
+                opt.addEventListener('click', (e) => e.preventDefault());
+
+                menu.appendChild(opt);
+            });
+        }
+
+        async function openMenu(forceRefresh = false) {
+            if (disabled) return;
+            if (activeComboboxMenu && activeComboboxMenu !== menu) {
+                activeComboboxMenu.hidden = true;
+            }
+            activeComboboxMenu = menu;
+            menu.hidden = false;
+
+            const cacheKey = String(storageDir || '').trim() || '__public__';
+            if (forceRefresh || !Array.isArray(state.imageAssetsCache[cacheKey])) {
+                menu.innerHTML = '<div class="usim-ds-combobox-empty">Loading images…</div>';
+            }
+
+            try {
+                loadedItems = await fetchImageAssets(storageDir, forceRefresh);
+                if (!menu.hidden) {
+                    renderMenuItems(loadedItems, input.value);
+                }
+            } catch (err) {
+                if (!menu.hidden) {
+                    menu.innerHTML = '';
+                    const empty = document.createElement('div');
+                    empty.className = 'usim-ds-combobox-empty';
+                    empty.textContent = err.message || 'Could not load image list.';
+                    menu.appendChild(empty);
+                }
+            }
+        }
+
+        input.addEventListener('focus', () => openMenu(false));
+        input.addEventListener('input', () => {
+            if (!menu.hidden && Array.isArray(loadedItems)) {
+                renderMenuItems(loadedItems, input.value);
+            }
+        });
+        input.addEventListener('change', () => onChange(input.value));
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeMenu();
+            }
+        });
+
+        toggleBtn.addEventListener('click', () => {
+            if (menu.hidden) {
+                input.focus();
+                openMenu(true);
+            } else {
+                closeMenu();
+            }
+        });
+
+        inputWrap.append(input, toggleBtn);
+        row.append(label, inputWrap, menu);
+        return row;
+    }
+
     async function openDiffModal() {
         await refreshPreviewNow();
         el.diffLines.innerHTML = '';
 
-        const plan = state.syncPlan || { missing_properties: [], missing_handlers: [], missing_request_fields: [] };
+        const plan = state.syncPlan || {
+            missing_properties: [],
+            removable_properties: [],
+            referenced_orphan_properties: [],
+            missing_handlers: [],
+            missing_request_fields: [],
+        };
+        const removable = plan.removable_properties || [];
+        const referenced = plan.referenced_orphan_properties || [];
         const summaryParts = [];
         if (plan.missing_properties.length > 0) {
             summaryParts.push(`<strong>Screen PHP properties (+${plan.missing_properties.length}):</strong> ${plan.missing_properties.map((p) => `<code>$${p.name}</code>`).join(', ')}`);
+        }
+        if (removable.length > 0) {
+            summaryParts.push(`<strong>Orphaned Screen PHP properties (−${removable.length}):</strong> ${removable.map((p) => `<code>$${p.name}</code>`).join(', ')}`);
         }
         if (plan.missing_handlers.length > 0) {
             summaryParts.push(`<strong>Button handler stubs (+${plan.missing_handlers.length}):</strong> ${plan.missing_handlers.map((h) => `<code>${h.method}()</code>`).join(', ')}`);
@@ -1076,6 +1270,21 @@
         el.syncSummary.innerHTML = summaryParts.length > 0
             ? summaryParts.join('<br>')
             : 'Layout-only YAML update (no new Screen PHP properties, handlers, or UIRequest fields needed).';
+
+        if (referenced.length > 0) {
+            const warning = document.createElement('div');
+            warning.className = 'usim-ds-sync-warning';
+            const details = referenced.map((p) => {
+                const methods = (p.methods || []).map((m) => `<code>${m}()</code>`).join(', ');
+                return `<code>$${p.name}</code> (referenced in ${methods})`;
+            }).join(', ');
+            warning.innerHTML = `<strong>Warning — referenced orphaned properties kept:</strong> ${details}. Update those methods or make the property nullable to avoid runtime errors.`;
+            el.syncSummary.appendChild(warning);
+        }
+
+        if (el.syncRemoveOrphansWrap) {
+            el.syncRemoveOrphansWrap.style.display = removable.length > 0 ? '' : 'none';
+        }
 
         const lines = state.diff?.lines || [];
         if (lines.length === 0) {
@@ -1104,6 +1313,7 @@
                     ast: state.ast,
                     sync_php_properties: el.syncProps.checked,
                     sync_php_handlers: el.syncHandlers.checked,
+                    sync_remove_orphaned_properties: el.syncRemoveOrphans ? el.syncRemoveOrphans.checked : true,
                     sync_ui_request: el.syncRequest.checked,
                 }),
             });

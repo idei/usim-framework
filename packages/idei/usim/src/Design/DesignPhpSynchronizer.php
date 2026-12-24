@@ -12,16 +12,24 @@ use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Support\LayoutLoader\ComponentSlotResolver;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\NullsafePropertyFetch;
+use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\NullableType;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Use_;
+use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 
 /**
- * Surgically synchronizes newly added layout components into:
- * 1. The Screen PHP class (`use` imports, `protected` typed properties, and button `onXxx()` handler stubs).
+ * Surgically synchronizes layout components into:
+ * 1. The Screen PHP class (`use` imports, `protected` typed properties, safe orphan cleanup/warnings, and button `onXxx()` handler stubs).
  * 2. The linked `UIRequest` class (if present: `$map`, `rules()`, and `attributes()` for new form input fields).
  */
 final class DesignPhpSynchronizer
@@ -36,8 +44,11 @@ final class DesignPhpSynchronizer
      * Compute pending Screen PHP and UIRequest sync operations without writing to disk.
      *
      * @param  array<string, mixed>  $ast
+     * @param  array<string, mixed>|null  $previousAst
      * @return array{
      *     missing_properties: list<array{name: string, class: class-string<UIElement>, basename: string}>,
+     *     removable_properties: list<array{name: string, class: string, basename: string, nullable: bool, was_in_previous_yaml: bool}>,
+     *     referenced_orphan_properties: list<array{name: string, class: string, basename: string, methods: list<string>, nullable: bool}>,
      *     missing_handlers: list<array{action: string, method: string, button: string}>,
      *     missing_request_fields: list<array{component: string, field_key: string, rule: string, label: string}>
      * }
@@ -46,6 +57,7 @@ final class DesignPhpSynchronizer
         array $ast,
         string $screenPhpPath,
         ?string $requestPhpPath = null,
+        ?array $previousAst = null,
     ): array {
         $normalizer = new LayoutAstNormalizer($this->slotResolver);
         $nodes = $normalizer->flattenNodes($ast);
@@ -54,7 +66,27 @@ final class DesignPhpSynchronizer
         $existingProps = $screenInfo['properties'];
         $existingMethods = array_map('strtolower', $screenInfo['methods']);
 
+        $currentAstNames = [];
+        $hasExternalIncludes = false;
+        foreach ($nodes as $node) {
+            $currentAstNames[] = $node['name'];
+            if (! $hasExternalIncludes && $this->nodeHasExternalInclude($node['props'])) {
+                $hasExternalIncludes = true;
+            }
+        }
+        $currentAstNames = array_values(array_unique($currentAstNames));
+
+        $previousAstNames = [];
+        if ($previousAst !== null) {
+            foreach ($normalizer->flattenNodes($previousAst) as $prevNode) {
+                $previousAstNames[] = $prevNode['name'];
+            }
+            $previousAstNames = array_values(array_unique($previousAstNames));
+        }
+
         $missingProps = [];
+        $removableProps = [];
+        $referencedOrphans = [];
         $missingHandlers = [];
         $missingRequestFields = [];
 
@@ -114,8 +146,57 @@ final class DesignPhpSynchronizer
             }
         }
 
+        foreach ($screenInfo['property_details'] as $detail) {
+            if (! $detail['is_ui_element'] || $detail['is_static']) {
+                continue;
+            }
+
+            $propName = $detail['name'];
+            $snakeName = Str::snake($propName);
+            if (in_array($propName, $currentAstNames, true) || in_array($snakeName, $currentAstNames, true)) {
+                continue;
+            }
+
+            $wasInPreviousYaml = $previousAst !== null
+                && (in_array($propName, $previousAstNames, true) || in_array($snakeName, $previousAstNames, true));
+
+            $references = $screenInfo['property_references'][$propName] ?? [];
+            $isAssignedInPhp = isset($screenInfo['assigned_properties'][$propName]);
+            if ($isAssignedInPhp && ! $wasInPreviousYaml) {
+                continue;
+            }
+
+            $isCandidate = $wasInPreviousYaml || (! $detail['nullable'] && ! $hasExternalIncludes);
+            if (! $isCandidate) {
+                continue;
+            }
+
+            $classFqcn = $detail['class'] ?? '';
+            $basename = $detail['basename'] ?? class_basename($classFqcn);
+
+            if ($references === [] && $detail['single_declaration']) {
+                $removableProps[] = [
+                    'name' => $propName,
+                    'class' => $classFqcn,
+                    'basename' => $basename,
+                    'nullable' => $detail['nullable'],
+                    'was_in_previous_yaml' => $wasInPreviousYaml,
+                ];
+            } elseif ($references !== []) {
+                $referencedOrphans[] = [
+                    'name' => $propName,
+                    'class' => $classFqcn,
+                    'basename' => $basename,
+                    'methods' => $references,
+                    'nullable' => $detail['nullable'],
+                ];
+            }
+        }
+
         return [
             'missing_properties' => $missingProps,
+            'removable_properties' => $removableProps,
+            'referenced_orphan_properties' => $referencedOrphans,
             'missing_handlers' => $missingHandlers,
             'missing_request_fields' => $missingRequestFields,
         ];
@@ -125,22 +206,26 @@ final class DesignPhpSynchronizer
      * Build patched Screen PHP source (or `null` if no changes needed).
      *
      * @param  array<string, mixed>  $ast
+     * @param  array<string, mixed>|null  $previousAst
      */
     public function buildPatchedScreenPhp(
         array $ast,
         string $screenPhpPath,
         bool $syncProperties = true,
         bool $syncHandlers = true,
+        ?array $previousAst = null,
+        bool $removeOrphanedProperties = true,
     ): ?string {
         if (! $this->filesystem->exists($screenPhpPath)) {
             return null;
         }
 
-        $plan = $this->analyze($ast, $screenPhpPath, null);
+        $plan = $this->analyze($ast, $screenPhpPath, null, $previousAst);
         $propsToAdd = $syncProperties ? $plan['missing_properties'] : [];
+        $propsToRemove = $removeOrphanedProperties ? $plan['removable_properties'] : [];
         $handlersToAdd = $syncHandlers ? $plan['missing_handlers'] : [];
 
-        if ($propsToAdd === [] && $handlersToAdd === []) {
+        if ($propsToAdd === [] && $propsToRemove === [] && $handlersToAdd === []) {
             return null;
         }
 
@@ -149,10 +234,39 @@ final class DesignPhpSynchronizer
         $screenInfo = $this->parsePhpClass($screenPhpPath);
         $patched = $source;
 
+        $removedClasses = [];
+        if ($propsToRemove !== []) {
+            $detailsByName = [];
+            foreach ($screenInfo['property_details'] as $detail) {
+                $detailsByName[$detail['name']] = $detail;
+            }
+
+            $ranges = [];
+            foreach ($propsToRemove as $prop) {
+                $detail = $detailsByName[$prop['name']] ?? null;
+                if ($detail === null || ! $detail['single_declaration']) {
+                    continue;
+                }
+                $ranges[] = [
+                    'start_line' => $detail['start_line'],
+                    'end_line' => $detail['end_line'],
+                ];
+                if ($prop['class'] !== '') {
+                    $removedClasses[] = $prop['class'];
+                }
+            }
+
+            if ($ranges !== []) {
+                $patched = $this->removeLineRanges($patched, $ranges, $newline);
+            }
+        }
+
+        $addedClasses = [];
         if ($propsToAdd !== []) {
             $neededImports = [];
             $propLines = [];
             foreach ($propsToAdd as $prop) {
+                $addedClasses[] = $prop['class'];
                 if (! in_array($prop['class'], $screenInfo['imports'], true)) {
                     $neededImports[] = $prop['class'];
                 }
@@ -165,6 +279,13 @@ final class DesignPhpSynchronizer
             }
 
             $patched = $this->insertProperties($patched, $propLines, $newline);
+        }
+
+        if ($removedClasses !== []) {
+            $classesToCheck = array_values(array_diff(array_unique($removedClasses), array_unique($addedClasses)));
+            if ($classesToCheck !== []) {
+                $patched = $this->removeUnusedImports($patched, $classesToCheck, $newline);
+            }
         }
 
         if ($handlersToAdd !== []) {
@@ -332,44 +453,151 @@ final class DesignPhpSynchronizer
     }
 
     /**
-     * @return array{imports: list<string>, properties: list<string>, methods: list<string>}
+     * @param  array<string, mixed>  $props
+     */
+    private function nodeHasExternalInclude(array $props): bool
+    {
+        foreach (['include', 'layout_file', 'file'] as $key) {
+            $value = $props[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{
+     *     imports: list<string>,
+     *     properties: list<string>,
+     *     methods: list<string>,
+     *     property_details: list<array{
+     *         name: string,
+     *         class: ?string,
+     *         basename: ?string,
+     *         nullable: bool,
+     *         is_static: bool,
+     *         is_ui_element: bool,
+     *         single_declaration: bool,
+     *         start_line: int,
+     *         end_line: int
+     *     }>,
+     *     property_references: array<string, list<string>>,
+     *     assigned_properties: array<string, true>
+     * }
      */
     private function parsePhpClass(string $phpPath): array
     {
+        $empty = [
+            'imports' => [],
+            'properties' => [],
+            'methods' => [],
+            'property_details' => [],
+            'property_references' => [],
+            'assigned_properties' => [],
+        ];
+
         if (! $this->filesystem->exists($phpPath)) {
-            return ['imports' => [], 'properties' => [], 'methods' => []];
+            return $empty;
         }
 
         try {
             $parser = (new ParserFactory)->createForNewestSupportedVersion();
             $stmts = $parser->parse($this->filesystem->get($phpPath));
         } catch (\Throwable) {
-            return ['imports' => [], 'properties' => [], 'methods' => []];
+            return $empty;
         }
 
         if ($stmts === null) {
-            return ['imports' => [], 'properties' => [], 'methods' => []];
+            return $empty;
         }
 
         $imports = [];
+        $importMap = [];
         $properties = [];
         $methods = [];
+        $propertyDetails = [];
+        /** @var array<string, list<string>> $propertyReferences */
+        $propertyReferences = [];
+        /** @var array<string, true> $assignedProperties */
+        $assignedProperties = [];
+        $nodeFinder = new NodeFinder;
 
         foreach ($stmts as $stmt) {
+            $currentNamespace = $stmt instanceof Namespace_ && $stmt->name !== null ? $stmt->name->toString() : null;
             $nodes = $stmt instanceof Namespace_ ? $stmt->stmts : [$stmt];
             foreach ($nodes as $node) {
                 if ($node instanceof Use_) {
                     foreach ($node->uses as $use) {
-                        $imports[] = $use->name->toString();
+                        $fqcn = $use->name->toString();
+                        $imports[] = $fqcn;
+                        $importMap[$use->getAlias()->toString()] = $fqcn;
                     }
                 } elseif ($node instanceof Class_) {
                     foreach ($node->stmts as $member) {
                         if ($member instanceof Property) {
+                            $resolvedType = $this->resolvePropertyType($member->type, $importMap, $currentNamespace);
+                            $isSingle = count($member->props) === 1;
+                            $docComment = $member->getDocComment();
+                            $startLine = $docComment !== null ? $docComment->getStartLine() : $member->getStartLine();
+                            $endLine = $member->getEndLine();
+
                             foreach ($member->props as $prop) {
-                                $properties[] = $prop->name->toString();
+                                $propName = $prop->name->toString();
+                                $properties[] = $propName;
+                                $propertyDetails[] = [
+                                    'name' => $propName,
+                                    'class' => $resolvedType['fqcn'],
+                                    'basename' => $resolvedType['basename'],
+                                    'nullable' => $resolvedType['nullable'],
+                                    'is_static' => $member->isStatic(),
+                                    'is_ui_element' => $this->isUiElementClass($resolvedType['fqcn']),
+                                    'single_declaration' => $isSingle,
+                                    'start_line' => $startLine,
+                                    'end_line' => $endLine,
+                                ];
                             }
                         } elseif ($member instanceof ClassMethod) {
-                            $methods[] = $member->name->toString();
+                            $methodName = $member->name->toString();
+                            $methods[] = $methodName;
+
+                            if ($member->stmts === null) {
+                                continue;
+                            }
+
+                            $fetches = $nodeFinder->find($member->stmts, static function ($n): bool {
+                                if (! ($n instanceof PropertyFetch || $n instanceof NullsafePropertyFetch)) {
+                                    return false;
+                                }
+
+                                return $n->var instanceof Variable
+                                    && $n->var->name === 'this'
+                                    && $n->name instanceof Identifier;
+                            });
+                            foreach ($fetches as $fetch) {
+                                if ($fetch instanceof PropertyFetch || $fetch instanceof NullsafePropertyFetch) {
+                                    if ($fetch->name instanceof Identifier) {
+                                        $refName = $fetch->name->toString();
+                                        if (! isset($propertyReferences[$refName])) {
+                                            $propertyReferences[$refName] = [];
+                                        }
+                                        if (! in_array($methodName, $propertyReferences[$refName], true)) {
+                                            $propertyReferences[$refName][] = $methodName;
+                                        }
+                                    }
+                                }
+                            }
+
+                            $assigns = $nodeFinder->findInstanceOf($member->stmts, Assign::class);
+                            foreach ($assigns as $assign) {
+                                if ($assign->var instanceof PropertyFetch
+                                    && $assign->var->var instanceof Variable
+                                    && $assign->var->var->name === 'this'
+                                    && $assign->var->name instanceof Identifier) {
+                                    $assignedProperties[$assign->var->name->toString()] = true;
+                                }
+                            }
                         }
                     }
                 }
@@ -380,7 +608,126 @@ final class DesignPhpSynchronizer
             'imports' => $imports,
             'properties' => $properties,
             'methods' => $methods,
+            'property_details' => $propertyDetails,
+            'property_references' => $propertyReferences,
+            'assigned_properties' => $assignedProperties,
         ];
+    }
+
+    /**
+     * @param  array<string, string>  $importMap
+     * @return array{fqcn: ?string, basename: ?string, nullable: bool}
+     */
+    private function resolvePropertyType(mixed $typeNode, array $importMap, ?string $currentNamespace): array
+    {
+        $nullable = false;
+        if ($typeNode instanceof NullableType) {
+            $nullable = true;
+            $typeNode = $typeNode->type;
+        }
+
+        if (! $typeNode instanceof Name) {
+            return ['fqcn' => null, 'basename' => null, 'nullable' => $nullable];
+        }
+
+        if ($typeNode->isFullyQualified()) {
+            $fqcn = ltrim($typeNode->toString(), '\\');
+        } else {
+            $parts = $typeNode->getParts();
+            $first = $parts[0] ?? '';
+            if ($first !== '' && isset($importMap[$first])) {
+                $rest = array_slice($parts, 1);
+                $fqcn = $rest === [] ? $importMap[$first] : $importMap[$first].'\\'.implode('\\', $rest);
+            } elseif ($currentNamespace !== null && $currentNamespace !== '') {
+                $fqcn = $currentNamespace.'\\'.$typeNode->toString();
+            } else {
+                $fqcn = $typeNode->toString();
+            }
+        }
+
+        return [
+            'fqcn' => $fqcn,
+            'basename' => class_basename($fqcn),
+            'nullable' => $nullable,
+        ];
+    }
+
+    private function isUiElementClass(?string $fqcn): bool
+    {
+        if ($fqcn === null || $fqcn === '') {
+            return false;
+        }
+
+        if (str_starts_with($fqcn, 'Idei\\Usim\\Components\\') || $fqcn === UIElement::class) {
+            return true;
+        }
+
+        return class_exists($fqcn) && is_subclass_of($fqcn, UIElement::class);
+    }
+
+    /**
+     * @param  list<array{start_line: int, end_line: int}>  $ranges
+     * @param  non-empty-string  $newline
+     */
+    private function removeLineRanges(string $source, array $ranges, string $newline): string
+    {
+        $lines = explode($newline, $source);
+        usort($ranges, static fn (array $a, array $b): int => $b['start_line'] <=> $a['start_line']);
+
+        foreach ($ranges as $range) {
+            $startIdx = max(0, $range['start_line'] - 1);
+            $endIdx = min(count($lines) - 1, $range['end_line'] - 1);
+            if ($startIdx > $endIdx) {
+                continue;
+            }
+
+            array_splice($lines, $startIdx, $endIdx - $startIdx + 1);
+
+            // Collapse newly created consecutive blank lines around the splice point
+            while ($startIdx > 0 && $startIdx < count($lines)
+                && trim($lines[$startIdx - 1]) === ''
+                && trim($lines[$startIdx]) === '') {
+                array_splice($lines, $startIdx, 1);
+            }
+        }
+
+        return implode($newline, $lines);
+    }
+
+    /**
+     * @param  list<string>  $classes
+     * @param  non-empty-string  $newline
+     */
+    private function removeUnusedImports(string $source, array $classes, string $newline): string
+    {
+        $lines = explode($newline, $source);
+        $bodyLines = array_values(array_filter(
+            $lines,
+            static fn (string $line): bool => preg_match('/^use\s+[^;]+;/', trim($line)) !== 1,
+        ));
+        $bodyWithoutUses = implode($newline, $bodyLines);
+
+        $toRemove = [];
+        foreach ($classes as $fqcn) {
+            $shortName = class_basename($fqcn);
+            if ($shortName === '') {
+                continue;
+            }
+            if (preg_match('/\b'.preg_quote($shortName, '/').'\b/', $bodyWithoutUses) !== 1) {
+                $toRemove[] = "use {$fqcn};";
+            }
+        }
+
+        if ($toRemove === []) {
+            return $source;
+        }
+
+        $filtered = array_values(array_filter(
+            $lines,
+            static fn (string $line): bool => ! in_array(trim($line), $toRemove, true),
+        ));
+
+        return implode($newline, $filtered);
     }
 
     /**

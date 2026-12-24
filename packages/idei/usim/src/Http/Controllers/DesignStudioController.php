@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Http\Controllers;
 
+use Idei\Usim\Design\DesignAssetCatalog;
 use Idei\Usim\Design\DesignComponentPalette;
 use Idei\Usim\Design\DesignDiffGenerator;
 use Idei\Usim\Design\DesignHistoryManager;
@@ -35,6 +36,7 @@ final class DesignStudioController
         private readonly DesignDiffGenerator $diffGenerator,
         private readonly DesignSaveOrchestrator $saveOrchestrator,
         private readonly DesignHistoryManager $history,
+        private readonly DesignAssetCatalog $assets,
     ) {}
 
     public function show(Request $request): View
@@ -84,7 +86,7 @@ final class DesignStudioController
             baseDir: dirname($screen['layout_path']),
             showHidden: $showHidden,
         );
-        $syncPlan = $this->phpSynchronizer->analyze($ast, $screen['screen_path'], $screen['request_path']);
+        $syncPlan = $this->phpSynchronizer->analyze($ast, $screen['screen_path'], $screen['request_path'], $ast);
 
         return response()->json([
             'screen' => $screen,
@@ -129,9 +131,15 @@ final class DesignStudioController
             );
             $draftYaml = $this->normalizer->serializeAstToYaml($typedAst);
             $originalYaml = $this->filesystem->get($screen['layout_path']);
+            $previousAst = null;
+            try {
+                $previousAst = $this->normalizer->parseYamlToAst($originalYaml);
+            } catch (\Throwable) {
+                $previousAst = null;
+            }
             $diff = $this->diffGenerator->diff($originalYaml, $draftYaml);
             $validationErrors = $this->saveOrchestrator->validateAst($typedAst);
-            $syncPlan = $this->phpSynchronizer->analyze($typedAst, $screen['screen_path'], $screen['request_path']);
+            $syncPlan = $this->phpSynchronizer->analyze($typedAst, $screen['screen_path'], $screen['request_path'], $previousAst);
         } catch (\Throwable $e) {
             return response()->json([
                 'error' => 'Preview compilation failed: '.$e->getMessage(),
@@ -165,6 +173,7 @@ final class DesignStudioController
         $syncProps = filter_var($request->input('sync_php_properties', true), FILTER_VALIDATE_BOOLEAN);
         $syncHandlers = filter_var($request->input('sync_php_handlers', true), FILTER_VALIDATE_BOOLEAN);
         $syncRequest = filter_var($request->input('sync_ui_request', true), FILTER_VALIDATE_BOOLEAN);
+        $syncRemoveOrphans = filter_var($request->input('sync_remove_orphaned_properties', true), FILTER_VALIDATE_BOOLEAN);
 
         try {
             $result = $this->saveOrchestrator->save(
@@ -173,6 +182,7 @@ final class DesignStudioController
                 syncPhpProperties: $syncProps,
                 syncPhpHandlers: $syncHandlers,
                 syncUiRequest: $syncRequest,
+                syncRemoveOrphanedProperties: $syncRemoveOrphans,
             );
         } catch (InvalidArgumentException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
@@ -184,6 +194,16 @@ final class DesignStudioController
             'updated_files' => $result['updated_files'],
             'yaml' => $result['yaml'],
             'has_undo' => $this->history->peek() !== null,
+        ]);
+    }
+
+    public function images(Request $request): JsonResponse
+    {
+        $storage = $request->query('storage');
+        $storageDir = is_string($storage) && trim($storage) !== '' ? trim($storage) : null;
+
+        return response()->json([
+            'images' => $this->assets->listImages($storageDir),
         ]);
     }
 

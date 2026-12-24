@@ -14,6 +14,7 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
         Route::get('/', [DesignStudioController::class, 'show'])->name('show');
         Route::get('/api/screens', [DesignStudioController::class, 'screens'])->name('api.screens');
         Route::get('/api/document', [DesignStudioController::class, 'document'])->name('api.document');
+        Route::get('/api/assets/images', [DesignStudioController::class, 'images'])->name('api.assets.images');
         Route::post('/api/preview', [DesignStudioController::class, 'preview'])->name('api.preview');
         Route::post('/api/save', [DesignStudioController::class, 'save'])->name('api.save');
         Route::post('/api/undo', [DesignStudioController::class, 'undo'])->name('api.undo');

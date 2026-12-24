@@ -136,6 +136,10 @@
                         <input type="checkbox" id="ds-sync-handlers" checked>
                         <span>Sync button <code>onXxx()</code> stubs</span>
                     </label>
+                    <label class="usim-ds-inline-check" id="ds-sync-remove-orphans-wrap">
+                        <input type="checkbox" id="ds-sync-remove-orphans" checked>
+                        <span>Remove unused orphaned PHP properties</span>
+                    </label>
                     <label class="usim-ds-inline-check" id="ds-sync-request-wrap">
                         <input type="checkbox" id="ds-sync-request" checked>
                         <span>Sync linked <code>UIRequest</code> rules</span>

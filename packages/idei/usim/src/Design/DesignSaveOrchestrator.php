@@ -74,6 +74,7 @@ final class DesignSaveOrchestrator
         bool $syncPhpProperties = true,
         bool $syncPhpHandlers = true,
         bool $syncUiRequest = true,
+        bool $syncRemoveOrphanedProperties = true,
     ): array {
         if (! $screenMeta['editable']) {
             throw new InvalidArgumentException('Vendor/package screens are read-only in USIM Layout Studio.');
@@ -88,9 +89,26 @@ final class DesignSaveOrchestrator
         $screenPath = $screenMeta['screen_path'];
         $requestPath = $screenMeta['request_path'];
 
+        $currentYaml = $this->filesystem->exists($yamlPath) ? $this->filesystem->get($yamlPath) : '';
+        $previousAst = null;
+        if ($currentYaml !== '') {
+            try {
+                $previousAst = $this->normalizer->parseYamlToAst($currentYaml);
+            } catch (\Throwable) {
+                $previousAst = null;
+            }
+        }
+
         $newYaml = $this->normalizer->serializeAstToYaml($ast);
-        $patchedScreen = ($syncPhpProperties || $syncPhpHandlers)
-            ? $this->phpSynchronizer->buildPatchedScreenPhp($ast, $screenPath, $syncPhpProperties, $syncPhpHandlers)
+        $patchedScreen = ($syncPhpProperties || $syncPhpHandlers || $syncRemoveOrphanedProperties)
+            ? $this->phpSynchronizer->buildPatchedScreenPhp(
+                ast: $ast,
+                screenPhpPath: $screenPath,
+                syncProperties: $syncPhpProperties,
+                syncHandlers: $syncPhpHandlers,
+                previousAst: $previousAst,
+                removeOrphanedProperties: $syncRemoveOrphanedProperties,
+            )
             : null;
         $patchedRequest = $syncUiRequest
             ? $this->phpSynchronizer->buildPatchedRequestPhp($ast, $screenPath, $requestPath)
@@ -98,7 +116,6 @@ final class DesignSaveOrchestrator
 
         /** @var array<string, string> $writes */
         $writes = [];
-        $currentYaml = $this->filesystem->exists($yamlPath) ? $this->filesystem->get($yamlPath) : '';
         if ($newYaml !== $currentYaml) {
             $writes[$yamlPath] = $newYaml;
         }

@@ -118,3 +118,127 @@ YAML;
         $fs->deleteDirectory($tmpDir);
     }
 });
+
+test('DesignPhpSynchronizer removes unused orphaned UIElement properties and warns about referenced ones', function (): void {
+    $fs = new Filesystem;
+    $tmpDir = storage_path('framework/testing/design-sync-orphans-'.uniqid());
+    $fs->ensureDirectoryExists($tmpDir);
+
+    $screenPath = $tmpDir.'/OrphanScreen.php';
+
+    $fs->put($screenPath, <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace App\UI\Screens\Demo;
+
+use Idei\Usim\Components\Container;
+use Idei\Usim\Components\Image;
+use Idei\Usim\Components\Input;
+use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Enums\Visibility;
+use Idei\Usim\Screen;
+
+class OrphanScreen extends Screen
+{
+    public static Visibility $visibility = Visibility::PUBLIC;
+
+    protected string $state_note = '';
+
+    protected NewLabel $lbl_old_title;
+
+    protected Image $img_unused_logo;
+
+    protected NewLabel $lbl_status;
+
+    protected Input $input_name;
+
+    protected Container $dynamic_box;
+
+    protected function startingUI(): Container
+    {
+        $this->dynamic_box = new Container('dynamic_box');
+        $this->lbl_status->text('Ready');
+
+        return $this->layoutContainer();
+    }
+}
+PHP);
+
+    $previousYaml = <<<'YAML'
+name: orphan_wrapper
+appearance: card
+grid:
+  cols: [1fr]
+  gap: m
+  children:
+    - lbl_old_title: { text: "Old" }
+    - img_unused_logo: { src: "/images/logo.png" }
+    - lbl_status: { text: "Status" }
+    - input_name: { label: "Name" }
+YAML;
+
+    $nextYaml = <<<'YAML'
+name: orphan_wrapper
+appearance: card
+grid:
+  cols: [1fr]
+  gap: m
+  children:
+    - lbl_new_title: { text: "New" }
+    - input_name: { label: "Name" }
+YAML;
+
+    try {
+        $normalizer = new LayoutAstNormalizer;
+        $sync = new DesignPhpSynchronizer($fs);
+        $previousAst = $normalizer->parseYamlToAst($previousYaml);
+        $nextAst = $normalizer->parseYamlToAst($nextYaml);
+
+        $plan = $sync->analyze($nextAst, $screenPath, null, $previousAst);
+
+        $removableNames = array_column($plan['removable_properties'], 'name');
+        expect($removableNames)->toBe(['lbl_old_title', 'img_unused_logo']);
+
+        $referenced = $plan['referenced_orphan_properties'];
+        expect($referenced)->toHaveCount(1)
+            ->and($referenced[0]['name'])->toBe('lbl_status')
+            ->and($referenced[0]['methods'])->toBe(['startingUI']);
+
+        // When removeOrphanedProperties is false, orphaned properties are preserved
+        $patchedKeep = $sync->buildPatchedScreenPhp(
+            ast: $nextAst,
+            screenPhpPath: $screenPath,
+            syncProperties: true,
+            syncHandlers: true,
+            previousAst: $previousAst,
+            removeOrphanedProperties: false,
+        );
+        expect($patchedKeep)->not->toBeNull()
+            ->and($patchedKeep)->toContain('protected NewLabel $lbl_old_title;')
+            ->and($patchedKeep)->toContain('protected Image $img_unused_logo;')
+            ->and($patchedKeep)->toContain('protected NewLabel $lbl_new_title;');
+
+        // Default removes unused orphans + truly unused imports (Image), keeps NewLabel (still used by lbl_new_title & lbl_status)
+        $patched = $sync->buildPatchedScreenPhp(
+            ast: $nextAst,
+            screenPhpPath: $screenPath,
+            syncProperties: true,
+            syncHandlers: true,
+            previousAst: $previousAst,
+            removeOrphanedProperties: true,
+        );
+        expect($patched)->not->toBeNull()
+            ->and($patched)->not->toContain('protected NewLabel $lbl_old_title;')
+            ->and($patched)->not->toContain('protected Image $img_unused_logo;')
+            ->and($patched)->not->toContain('use Idei\Usim\Components\Image;')
+            ->and($patched)->toContain('use Idei\Usim\Components\NewLabel;')
+            ->and($patched)->toContain('protected NewLabel $lbl_new_title;')
+            ->and($patched)->toContain('protected NewLabel $lbl_status;')
+            ->and($patched)->toContain('protected Container $dynamic_box;')
+            ->and($patched)->toContain('protected string $state_note = \'\';');
+    } finally {
+        $fs->deleteDirectory($tmpDir);
+    }
+});

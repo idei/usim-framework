@@ -6,7 +6,7 @@
 
 ## 1. Uso desde consola (CLI)
 
-Con tu servidor local levantado (`php artisan serve` u Octane en `APP_URL`):
+No necesitas tener el servidor levantado previamente: `php artisan usim:design` detecta si el puerto objetivo (`--port=`, `--url=` o `APP_URL`) ya está escuchando. Si está activo (por ejemplo `./usim.sh` / Octane), lo reutiliza y finaliza al abrir el navegador; si no hay servidor escuchando en un host local, levanta automáticamente un `php artisan serve` temporal hasta que presiones `Ctrl+C`. Usa `--no-serve` si quieres desactivar el arranque automático.
 
 ```bash
 # Listar todas las screens declarativas (.layout.yaml) del proyecto
@@ -21,6 +21,7 @@ php artisan usim:design
 # Abrir directamente una screen por nombre corto, ruta relativa, slug o FQCN
 php artisan usim:design Auth/Login
 php artisan usim:design login --no-open
+php artisan usim:design login --no-open --no-serve
 php artisan usim:design Catalog/ProductManager --port=8000
 
 # Revertir el último guardado realizado desde el Studio (pila LIFO)
@@ -67,7 +68,7 @@ Como USIM Layout Studio escribe archivos `.layout.yaml` y sincroniza clases PHP 
 - **Identity**: `name` (validado como identificador PHP único) y `visible`.
 - **Grid & Placement**: `span`, `width`, `align`, `justify`.
 - **Container Grid** (en contenedores): presets rápidos de columnas (`[1fr]`, `[1fr, 1fr]`, `[1fr, 1fr, 1fr]`, `[1fr, auto]`, `[2fr, 1fr]`, `[auto, auto]`), editor libre de `cols`, `gap`, `default_span`, `align`, `justify`.
-- **Widget Properties**: propiedades contextuales propias de cada componente (`label`, `placeholder`, `type`, `required`, `readonly`, `style`, `variant`, `size`, `icon`, `action`, `text`, `searchable`, `selection_mode`, `max_height`, etc.).
+- **Widget Properties**: propiedades contextuales propias de cada componente (`label`, `placeholder`, `type`, `required`, `readonly`, `style`, `variant`, `size`, `icon`, `action`, `text`, `searchable`, `selection_mode`, `max_height`, etc.). Para componentes `Image`, `Image Src / URL` es un combobox editable con miniaturas que lista automáticamente las imágenes de `public/images/` (y del `Storage Directory` configurado en `usim.upload_disk`), permitiendo también escribir URLs externas.
 
 ---
 
@@ -78,6 +79,7 @@ Al pulsar **Diff YAML** o **Save** (`Ctrl+S`), el Studio abre un modal de confir
 1. **Diff línea por línea** entre el `.layout.yaml` actual en disco y el nuevo YAML canónico.
 2. **Resumen de sincronización de código PHP** (con checkboxes activables/desactivables):
    - **Screen PHP properties**: inyecta imports `use Idei\Usim\Components\...;` y propiedades tipadas `protected <Tipo> $<nombre>;` para los componentes nuevos (usando `nikic/php-parser`, sin alterar lógica existente).
+   - **Limpieza segura de propiedades huérfanas**: detecta propiedades `UIElement` eliminadas/renombradas en el layout. Si no están referenciadas en métodos PHP, ofrece eliminarlas junto con su `use` si queda sin uso (`sync_remove_orphaned_properties`); si siguen referenciadas en algún método, las conserva y muestra una advertencia con los métodos afectados para actualizarlos o hacer la propiedad nullable.
    - **Button `onXxx()` stubs**: genera automáticamente `public function on<Accion>(array $params = []): void` para botones nuevos cuyo `action` aún no tenga handler en la Screen.
    - **Linked `UIRequest` rules**: si la Screen tiene un `UIRequest` asociado (detectado vía `FieldTargetContextResolver`), agrega automáticamente las entradas de `$map`, `rules()` (infiriendo `required`/`nullable` y `email`/`numeric`/`date`/`url`/`boolean`/`string`) y `attributes()` para nuevos campos de entrada editables.
 3. **Rollback LIFO garantizado**: cada guardado registra un snapshot completo en `.usim-design-history.json`, reversible en un clic desde **⟲ Rollback** o con `php artisan usim:design --undo`.
