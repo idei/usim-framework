@@ -23,6 +23,60 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
 {
     private const DEFAULT_USER_FIELDS = 'document_number:string?,birth_date:date?,phone:tel?';
 
+    /**
+     * Returns structured descriptors for supported `usim:extend` targets.
+     * Additional future/on-demand targets may be registered under `config('usim.extend.targets')`.
+     *
+     * @return list<array{
+     *     id: string,
+     *     label: string,
+     *     description: string,
+     *     default_fields: string,
+     *     supports_admin_crud: bool,
+     *     supports_onboarding: bool,
+     *     available: bool
+     * }>
+     */
+    public static function supportedTargets(): array
+    {
+        $targets = [
+            'user' => [
+                'id' => 'user',
+                'label' => 'User Profile (1:1)',
+                'description' => 'Decoupled user_profiles table, model, DTO, repo, service & Account/PersonalData screen.',
+                'default_fields' => self::DEFAULT_USER_FIELDS,
+                'supports_admin_crud' => true,
+                'supports_onboarding' => true,
+                'available' => true,
+            ],
+        ];
+
+        $configured = function_exists('config') ? config('usim.extend.targets', []) : [];
+        if (is_array($configured)) {
+            foreach ($configured as $key => $entry) {
+                $id = is_string($key) && trim($key) !== ''
+                    ? strtolower(trim($key))
+                    : (is_array($entry) && is_string($entry['id'] ?? null) ? strtolower(trim($entry['id'])) : '');
+                if ($id === '' || ! is_array($entry)) {
+                    continue;
+                }
+                $targets[$id] = [
+                    'id' => $id,
+                    'label' => is_string($entry['label'] ?? null) && trim($entry['label']) !== ''
+                        ? trim($entry['label'])
+                        : ucfirst($id),
+                    'description' => is_string($entry['description'] ?? null) ? trim($entry['description']) : '',
+                    'default_fields' => is_string($entry['default_fields'] ?? null) ? trim($entry['default_fields']) : '',
+                    'supports_admin_crud' => (bool) ($entry['supports_admin_crud'] ?? false),
+                    'supports_onboarding' => (bool) ($entry['supports_onboarding'] ?? false),
+                    'available' => (bool) ($entry['available'] ?? true),
+                ];
+            }
+        }
+
+        return array_values($targets);
+    }
+
     protected $signature = 'usim:extend
         {target? : Framework entity to extend (supported: user)}
         {--fields= : Comma-separated field spec (e.g. "document_number:string,birth_date:date?,phone:tel?")}

@@ -1,0 +1,118 @@
+# USIM Architecture Map (`/design`) — AI Technical Reference (`v4.7.0+`)
+
+## Overview
+`GET /design` serves an interactive, **local-only** 2D architecture map of the entire USIM application: **Screens**, **UIRequests**, **DTOs**, **Services**, **Repositories**, **ServiceProviders** (including `config/usim.php` persistence bindings wired to active concrete vendor repositories), and multi-backend **Data Stores** (default DB, secondary/legacy DBs, File/JSON, Session, and ephemeral In-Memory).
+
+Customizations persist in root **`usim-map.yaml`** (git-versionable).
+
+## Security Model
+1. **Strict environment registration**: `packages/idei/usim/routes/design.php` is loaded by `UsimServiceProvider` **only** when `$this->app->environment(['local', 'testing'])`. Routes do not exist (`404`) in `production`/`staging`.
+2. **Loopback & token guard**: `EnsureLocalDesignSession` protects `GET /design` and `/_usim/design/api/map*` (allowing loopback requests automatically when `DesignOverlayConfig::enabled()`).
+3. **Catch-all exclusion**: `routes/web.php` excludes `design` from the `ui.catchall` regex so `GET /design` always resolves to `DesignMapController@show`.
+4. **Path traversal guard**: `DesignMapController::openCode()` validates `realpath()` starts inside `base_path()` (`403` otherwise).
+5. **Read-only vendor nodes**: Vendor classes (`Idei\Usim\*`) always have `meta.read_only = true` and vendor screens force `meta.editable = false`. Double-click never opens Screen Designer on vendor screens.
+
+## Backend Architecture (`Idei\Usim\Design\Map\*`)
+- **`DesignMapScanner`**:
+  - Scans `app/` and (when `appDir === null` or explicit 4th constructor arg `$vendorDir` is passed) `vendor/idei/usim/src/` (`packages/idei/usim/src/`) subdirs `Screens`, `DTOs`, `Services`, `Persistence`, `Models`, `Http/Requests`, plus `UsimServiceProvider.php` using `nikic/php-parser`.
+  - Emits per-node metadata: `origin` (`'app' | 'vendor'`), `folder` (relative subdir below layer root, `''` if root), `group_id` (`"group:{origin}:{type}:{folder}"` or `null`), `is_testing` (`true` when any folder segment matches `testing`), `meta.read_only`, and override cross-links (`meta.vendor_counterpart` / `meta.overridden_by`) when an `app` class shares `(type, folder, short_name)` with a `vendor` class.
+  - Emits `extends` edges (including `app` → `vendor` inheritance), constructor dependencies, UIRequest validation links, DTO usage, navigation targets (`showInto`, `openModal`, `closeModalAndNavigate`), ServiceProvider bindings (`bind`, `bindIf`, `singleton`, `scoped`, `alias`), and Data Store edges.
+  - Only `origin === 'app'` classes and active `config('usim.repositories')` bindings flip `hasDefaultDb` / `hasFileStore` / `hasSessionStore` / `hasMemoryStore` flags (unused vendor repository implementations never emit phantom Data Stores).
+  - Wires virtual node `provider:usim_repositories` directly to the active concrete vendor repository classes via `USIM_REPO_MAP` (`languages`, `translations`, `units`, `permissions`, `roles`, `users`, `invitations`, `unit_invitations`, `username_reservations`, `devices`, `jobs`).
+  - Secondary/legacy DB connections not present in `config('database.connections')` are emitted as separate nodes with `meta.offline = true`.
+  - Summary includes all layer counts plus `vendor`, `testing`, and `edges`.
+- **`DesignMapStore`**:
+  - Loads, normalizes, merges, and persists root `usim-map.yaml` (keys sorted on save: `groups`, `nodes`, `edge_labels`).
+  - Persists `version`, `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `manual_edges`, and `manual_stores`.
+- **`DesignMapScaffolder`**:
+  - Handles `kind`: `screen`, `crud`, `extend`, `dto`, `request`, `service`, `repository`.
+  - Delegates `screen`, `crud`, `extend`, `dto`, and `request` to Artisan (`usim:screen`, `usim:crud`, `usim:extend`, `usim:dto`, `usim:request`).
+  - Writes standalone PSR-4 `service` and `repository` (+ interface) directly for `eloquent` (with optional legacy DB `$connection`), `file`, `session`, and `memory`.
+  - `availableExtendTargets()` delegates to `UsimExtendScaffoldCommand::supportedTargets()`, which combines built-in `'user'` with any extra targets configured in `config('usim.extend.targets', [])`.
+- **`DesignMapController`**:
+  - `GET /design` → `show()` renders `usim::design-map` with `apiBase`, `studioUrl`, `csrfToken`, and `extendTargets`.
+  - `GET /_usim/design/api/map` → `graph()` returns merged `{ nodes, edges, viewport, view, groups, summary, map_file, has_saved_map }`.
+  - `POST /_usim/design/api/map/layout` → `saveLayout()` writes `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `manual_edges`, `manual_stores` to `usim-map.yaml`.
+  - `POST /_usim/design/api/map/open-code` → `openCode()` accepts `{ file, method?, property?, line? }`, resolves location via `DesignCodeLocator`, opens via `DesignEditorLinker::open()` (`auto` remote-CLI / deep-link / clipboard fallback).
+  - `POST /_usim/design/api/map/scaffold` → `scaffold()` accepts `{ kind, params }`, schedules best-effort `octane:reload` when `LARAVEL_OCTANE` is active, and returns refreshed `graph`.
+
+## `usim-map.yaml` Schema Example
+```yaml
+version: 1
+viewport:
+  x: 40
+  y: 40
+  zoom: 0.85
+view:
+  vendor_mode: referenced   # hidden | referenced | all
+  group_by_folder: true
+  show_testing: false
+  spotlight: true
+groups:
+  'group:app:screen:Auth':
+    collapsed: true
+    x: 60
+    y: 80
+  'group:app:service:Auth':
+    collapsed: false
+nodes:
+  'screen:App\UI\Screens\Auth\Login':
+    x: 80
+    y: 120
+edge_labels:
+  'auto:screen:App\UI\Screens\Auth\Login-->service:App\Services\Auth\LoginService:calls': authenticates
+manual_edges:
+  - id: 'manual:1798190000000'
+    from: 'service:App\Services\Auth\LoginService'
+    to: 'datastore:manual:legacy_erp_1798190000000'
+    label: 'syncs identity'
+    kind: manual
+manual_stores:
+  - id: 'datastore:manual:legacy_erp_1798190000000'
+    label: 'Legacy ERP DB'
+    subtitle: 'legacy_erp'
+    store_kind: database
+    connection: legacy_erp
+    offline: true
+    ephemeral: false
+    x: 1940
+    y: 480
+```
+
+## Frontend Graph Engine (`window.UsimDesignMapGraph`)
+Located in `packages/idei/usim/resources/assets/js/design-map.js` (published to `public/vendor/idei/usim/js/design-map.js`) and styled by `design-map.css` (published to `public/vendor/idei/usim/css/design-map.css`):
+- `computeEdgePath(fromNode, toNode)` — Bezier paths honoring custom card `width`/`height` (for collapsed packages).
+- `filterGraph(nodes, edges, activeLayers, searchTerm, options = {})` — enforces `vendorMode` (`'hidden' | 'referenced' | 'all'`, where `'referenced'` excludes `type === 'datastore'` as a reference trigger) and `showTesting`.
+- `buildDisplayGraph(nodes, edges, options = {})` — groups nodes with non-empty `folder` + `group_id` into 1-level UML packages; auto-collapses folders with `>= autoCollapseMin` (`2`) members by default; suppresses internal edges and bundles cross-boundary edges with count labels (`calls (3)`) and `underlyingEdges`.
+- `computeFocusSet(selectedNodeId, selectedGroupId, displayNodes, displayEdges, groups)` — 1-hop Spotlight highlighting for nodes, expanded packages, and collapsed packages.
+- `applyAutoLayout(nodes, options = {})` — preserves 1-arg legacy column layout; with `{ groupByFolder: true }`, arranges columns cleanly by package (2-column mini-grid for expanded groups with `>= 4` members).
+- **Semantic Zoom (LOD)** classes applied to `#dm-world`: `is-lod-low` (`zoom < 0.58`, hides subtitles and edge labels), `is-lod-far` (`zoom < 0.35`, hides headers/tabs/counts).
+
+## AI Guardrails & Extensibility
+- **Registering future on-demand `usim:extend` targets** (e.g., `notifications`, `quests`, `activities`) in `config/usim.php`:
+  ```php
+  'extend' => [
+      'targets' => [
+          'notifications' => [
+              'label' => 'User Notifications',
+              'description' => 'Per-user notification inbox, DTO, repo, service & screen.',
+              'default_fields' => 'title:string,body:text,read_at:datetime?',
+              'supports_admin_crud' => true,
+              'supports_onboarding' => false,
+              'available' => true,
+          ],
+          'activities' => [
+              'label' => 'Activity Log',
+              'description' => 'Per-user activity stream and timeline screen.',
+              'default_fields' => 'event:string,context:text?',
+              'supports_admin_crud' => false,
+              'supports_onboarding' => false,
+              'available' => true,
+          ],
+      ],
+  ],
+  ```
+- **Asset sync rule**: whenever editing `packages/idei/usim/resources/assets/{js,css}/design-map.*`, always copy to `public/vendor/idei/usim/{js,css}/` and verify empty `diff -q`.
+- **Octane / RoadRunner**: PHP changes under `src/Design/Map/` or `DesignMapController` require restarting `./usim.sh` (or `octane:reload`); `scaffold` automatically requests `octane:reload` on terminating.
+- **No DB writes during scan**: `DesignMapScanner` uses `Schema::getTableListing()` inside a `try/catch` only when `appDir === null` and never mutates the database or calls `t()`.
+- **Testing**: pass a temp `$vendorDir` as the 4th argument of `new DesignMapScanner($fs, $tmpApp, null, $tmpVendor)` for isolated unit tests; back up and restore `base_path('usim-map.yaml')` in feature tests.

@@ -1,4 +1,4 @@
-# USIM Layout Studio & In-App Design Overlay — Guía de Uso (`v4.6.0+`)
+# USIM Layout Studio & In-App Design Overlay — Guía de Uso (`v4.6.0`–`v4.7.0+`)
 
 **USIM Layout Studio** es el diseñador visual local integrado en `idei/usim` para editar de forma interactiva cualquier pantalla declarativa basada en `.layout.yaml` (pantallas simples, modales, formularios, CRUDs Master-Detail y extensiones `usim:extend`), utilizando el **mismo motor CSS/JS real de USIM** (`ui-renderer.js`, `ui-theme-tokens.css` y componentes modulares) para garantizar una vista previa WYSIWYG fiel sin requerir builds de Vite/NPM.
 
@@ -23,7 +23,7 @@ En `APP_ENV=local` no hace falta ejecutar ningún comando ni abrir otra pestaña
   - `USIM_EDITOR_CLI`: comando usado en modo `cli` (por defecto `code --goto {path}:{line}:{column}`).
   - `USIM_EDITOR_REMOTE_CLI`: ruta explícita opcional al binario `remote-cli/code` si la autodetección no aplica en tu entorno.
 
-> El modo standalone **`php artisan usim:design`** (`/_usim/design`) sigue disponible tal cual para inspeccionar screens aisladas o ejecutar `--list` / `--undo`.
+> El modo standalone **`php artisan usim:design`** (`/_usim/design`) sigue disponible tal cual para inspeccionar screens aisladas o ejecutar `--list` / `--undo`. Para el **mapa arquitectónico completo 2D** de la app (Screens, DTOs, Services, Repositories, ServiceProviders y Data Stores), visita **`/design`** — consulta [USIM_ARCHITECTURE_MAP_GUIDE.md](USIM_ARCHITECTURE_MAP_GUIDE.md).
 
 ---
 

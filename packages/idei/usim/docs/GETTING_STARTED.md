@@ -343,7 +343,7 @@ php artisan usim:screen Support/AiChat --jobs --i18n --test --discover
 php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test
 php artisan usim:jobs --undo
 
-# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+), extensión 1:1 de User (`usim:extend`, v4.5.0+) y diseñador visual (`usim:design`, v4.6.0+)
+# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+), extensión 1:1 (`usim:extend`, v4.5.0+), Diseñador Visual In-App (`usim:design`, v4.6.0–v4.7.0+) y Architecture Map (`/design`, v4.7.0+)
 php artisan usim:field list Catalog/ProductManager
 php artisan usim:field add Catalog/ProductManager "barcode:string?,weight:float?" --after=sku --migration
 php artisan usim:field add Catalog/ProductManager "featured:bool" --before=active --dry-run
@@ -356,7 +356,12 @@ php artisan usim:extend --undo
 
 php artisan usim:design --list
 php artisan usim:design Auth/Login --no-open
+php artisan usim:design Orders/OrderSummary --new --type=workspace --visibility=authenticated --request --i18n
+php artisan usim:design login --no-open --no-serve
 php artisan usim:design --undo
+# En la app real (APP_ENV=local):
+#   - Pulsa `⚡ Design` (o `Alt+Shift+D`) para editar cualquier Screen en vivo (In-App Overlay)
+#   - Abre `http://localhost:8000/design` para el USIM Architecture Map completo (guardado en `usim-map.yaml`)
 
 # D) Explorar ejemplos (--help), asistente interactivo con comando reproducible (--show-command) o deshacer (--undo)
 php artisan usim:screen --help
@@ -382,8 +387,15 @@ php artisan usim:sync
   - `php artisan usim:field list <Screen>` muestra los campos actuales detectados; `php artisan usim:field --undo` revierte atómicamente la última operación.
 - **Extender `User` con datos de negocio/personales sin ensuciar la tabla `users` (`usim:extend user`)**:
   - Cuando tu app necesita campos propios de negocio (documento, estado civil, sexo, teléfono, legajo), `php artisan usim:extend user --fields="..."` genera una tabla 1:1 desacoplada `user_profiles`, el modelo `UserProfile`, la relación `User::profile(): HasOne` (sin tocar `InteractsWithUsim`), DTO/Repo/Service y la pantalla de autoservicio `Account/PersonalData` (más `--admin-crud` y `--onboarding` opcionales), 100% compatible luego con `usim:field`.
-- **Diseñador visual local de layouts (`php artisan usim:design`, `v4.6.0+`)**:
-  - Abre **USIM Layout Studio** en desarrollo local (`APP_ENV=local`, protegido con token efímero CLI + verificación loopback, inexistente en producción) para editar cualquier `.layout.yaml` con **Paleta arrastrable + Outline + Canvas WYSIWYG real** (Desktop/Tablet/Móvil y Claro/Oscuro), **Inspector de propiedades**, **Diff YAML**, sincronización automática de propiedades PHP, stubs `onXxx()` de botones y reglas de validación en el `UIRequest` vinculado, más rollback LIFO (`php artisan usim:design --undo`). Ver `USIM_DESIGN_STUDIO_GUIDE.md`.
+- **Diseñador visual local de layouts (`php artisan usim:design` + In-App Overlay, `v4.6.0`–`v4.7.0+`)**:
+  - **Modo In-App Overlay (recomendado en `APP_ENV=local`)**: haz clic en el botón flotante **`⚡ Design`** o pulsa **`Alt+Shift+D`** sobre cualquier pantalla real (incluidos modales abiertos) para editar su `.layout.yaml` en un drawer lateral redimensionable con **Paleta arrastrable, Outline, Inspector, Undo/Redo, Diff & Save** y **rollback LIFO** (`php artisan usim:design --undo`).
+  - **Saltos directos al código y edición de textos `lang/`**: haz **doble clic** en un botón/campo para saltar al handler `onXxx()` (creándolo si falta), propiedad PHP o línea `.layout.yaml` en VS Code (con autodetección automática de CLI remota en devcontainers / Remote-SSH / WSL vía `USIM_EDITOR_OPEN_MODE=auto`); presiona **`F2`** (o usa el Inspector) para editar claves `lang/{locale}/` en vivo sin tocar la BD.
+  - **Crear pantallas nuevas desde el diseñador**: ejecuta `php artisan usim:design Orders/OrderSummary --new` (reutiliza `--type`, `--visibility`, `--request`, `--i18n`, `--dry-run`) o usa el botón **`+ New`** dentro del Studio/Overlay.
+  - **Modo standalone**: `php artisan usim:design [Screen]` arranca automáticamente un `php artisan serve` temporal si el puerto local no está escuchando (usa `--no-serve` para desactivarlo). Ver [USIM_DESIGN_STUDIO_GUIDE.md](USIM_DESIGN_STUDIO_GUIDE.md).
+- **USIM Architecture Map (`GET /design`, `v4.7.0+`)**:
+  - Abre **`http://localhost:8000/design`** (solo `local`/`testing`) para explorar el mapa 2D navegable y zoomeable de **Screens, UIRequests, DTOs, Services, ServiceProviders** (con `config/usim.php` conectado a sus repositorios concretos activos), **Repositories** y **Data Stores** (DB principal, DBs secundarias/legacy `offline`, File/JSON, Session y Memory `ephemeral`).
+  - **Limpio desde el primer clic**: selector **Vendor** (`Hidden` / **`Referenced`** por defecto / `All`), carpetas agrupadas como **paquetes UML** (auto-colapsadas si tienen `> 1` nodo, con *edge bundling*), filtro **`Testing`** oculto por defecto, modo **Spotlight (`🔦 Focus`)** y **zoom semántico (LOD)**.
+  - **Persistencia y acciones**: guarda posiciones 2D, preferencias `view`, estado `groups`, etiquetas y aristas/stores manuales en **`usim-map.yaml`** en la raíz; **doble clic en una Screen** abre el Designer integrado, **doble clic en un Service/método** salta a VS Code; la paleta incluye **`🧬 Extend Feature`** (extensible vía `config('usim.extend.targets')`). Ver [USIM_ARCHITECTURE_MAP_GUIDE.md](USIM_ARCHITECTURE_MAP_GUIDE.md).
 
 ### Actualización automática y Tiempo Real (*Vendor-First*)
 
@@ -402,4 +414,6 @@ php artisan usim:sync
 - **[SCREEN_SCAFFOLDING_GUIDELINES.md](guidelines/SCREEN_SCAFFOLDING_GUIDELINES.md)** — Guía práctica de `usim:screen` y `usim:crud`: layout-first por defecto, `--help`, `--show-command`, `--dry-run`, `--undo` y stubs vendor-first.
 - **[DECLARATIVE_LAYOUTS_AND_I18N.md](DECLARATIVE_LAYOUTS_AND_I18N.md)** — Sintaxis `.layout.yaml`, CSS Grid, proyección de `slots:` e internacionalización en dos niveles.
 - **[NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md](guidelines/NAVIGATION_AUTO_DISCOVERY_GUIDELINES.md)** — Cómo organizar carpetas, íconos y permisos en el menú lateral y superior.
+- **[USIM_DESIGN_STUDIO_GUIDE.md](USIM_DESIGN_STUDIO_GUIDE.md)** — Diseñador visual WYSIWYG (`php artisan usim:design`, `--new`), In-App Overlay (`⚡ Design` / `Alt+Shift+D`), saltos directos a VS Code y edición inline de `lang/`.
+- **[USIM_ARCHITECTURE_MAP_GUIDE.md](USIM_ARCHITECTURE_MAP_GUIDE.md)** — Mapa arquitectónico 2D (`/design`), paquetes UML por carpeta, selector `Vendor` (`Hidden`/`Referenced`/`All`), Spotlight, `usim-map.yaml` y extensión `usim:extend`.
 - **[SCREEN_TESTING_GUIDE.md](SCREEN_TESTING_GUIDE.md)** — Cómo escribir tests rápidos de UI en Pest con `uiScenario()`.

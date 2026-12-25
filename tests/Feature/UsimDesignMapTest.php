@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use Idei\Usim\Design\DesignSessionManager;
+use Illuminate\Filesystem\Filesystem;
+
+test('/design architecture map blocks unauthenticated requests when overlay is disabled and opens when enabled', function (): void {
+    app(DesignSessionManager::class)->revoke();
+    config(['usim.design.overlay' => null]);
+
+    $this->get('/design')->assertStatus(403);
+    $this->getJson('/_usim/design/api/map')->assertStatus(403);
+
+    config(['usim.design.overlay' => true]);
+
+    $this->get('/design')
+        ->assertOk()
+        ->assertSee('USIM Architecture Map')
+        ->assertSee('design-map.js', false);
+
+    $resp = $this->getJson('/_usim/design/api/map')->assertOk();
+    $nodes = collect($resp->json('nodes'));
+    $nodeIds = $nodes->pluck('id')->all();
+
+    expect($nodeIds)->toContain(
+        'screen:App\\UI\\Screens\\Auth\\Login',
+        'service:App\\Services\\Auth\\LoginService',
+        'provider:App\\Providers\\AppServiceProvider',
+        'provider:usim_repositories',
+        'datastore:db:default',
+    );
+
+    expect($nodes->contains(fn ($n) => ($n['origin'] ?? '') === 'vendor'))->toBeTrue()
+        ->and($resp->json('view.vendor_mode'))->toBe('referenced')
+        ->and($resp->json('view.group_by_folder'))->toBeTrue()
+        ->and($resp->json('view.show_testing'))->toBeFalse()
+        ->and($resp->json('view.spotlight'))->toBeTrue();
+});
+
+test('/_usim/design/api/map/open-code locates real service methods and blocks paths outside base_path', function (): void {
+    config([
+        'usim.design.overlay' => true,
+        'usim.design.editor_open_mode' => 'url',
+        'usim.design.editor' => 'vscode',
+    ]);
+
+    $servicePath = app_path('Services/Auth/LoginService.php');
+    $resp = $this->postJson('/_usim/design/api/map/open-code', [
+        'file' => $servicePath,
+        'method' => 'login',
+    ])->assertOk();
+
+    expect($resp->json('relative_file'))->toBe('app/Services/Auth/LoginService.php')
+        ->and($resp->json('line'))->toBeGreaterThan(1)
+        ->and($resp->json('open_url'))->toBeTrue()
+        ->and($resp->json('editor_url'))->toStartWith('vscode://file/');
+
+    $this->postJson('/_usim/design/api/map/open-code', [
+        'file' => '/etc/passwd',
+    ])->assertStatus(403);
+});
+
+test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', function (): void {
+    config(['usim.design.overlay' => true]);
+    $fs = new Filesystem;
+    $mapPath = base_path('usim-map.yaml');
+    $backup = $fs->exists($mapPath) ? $fs->get($mapPath) : null;
+
+    try {
+        $this->postJson('/_usim/design/api/map/layout', [
+            'viewport' => ['x' => 55, 'y' => 25, 'zoom' => 1.1],
+            'view' => [
+                'vendor_mode' => 'all',
+                'group_by_folder' => true,
+                'show_testing' => false,
+                'spotlight' => true,
+            ],
+            'groups' => [
+                'group:app:screen:Auth' => ['collapsed' => true, 'x' => 80, 'y' => 120],
+            ],
+            'nodes' => [
+                'screen:App\\UI\\Screens\\Auth\\Login' => ['x' => 222, 'y' => 333],
+            ],
+            'edge_labels' => [],
+            'manual_edges' => [],
+            'manual_stores' => [],
+        ])->assertOk()
+            ->assertJson(['saved' => true, 'map_file' => 'usim-map.yaml']);
+
+        expect($fs->exists($mapPath))->toBeTrue();
+
+        $graphResp = $this->getJson('/_usim/design/api/map')->assertOk();
+        $loginNode = collect($graphResp->json('nodes'))->firstWhere('id', 'screen:App\\UI\\Screens\\Auth\\Login');
+
+        expect($loginNode['x'])->toBe(222)->and($loginNode['y'])->toBe(333)
+            ->and($graphResp->json('viewport.zoom'))->toBe(1.1)
+            ->and($graphResp->json('view.vendor_mode'))->toBe('all')
+            ->and($graphResp->json('groups')['group:app:screen:Auth']['collapsed'])->toBeTrue();
+    } finally {
+        if ($backup === null) {
+            $fs->delete($mapPath);
+        } else {
+            $fs->put($mapPath, $backup);
+        }
+    }
+});

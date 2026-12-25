@@ -1,4 +1,4 @@
-# USIM Layout Studio (`usim:design`) — AI Technical Reference (`v4.6.0+`)
+# USIM Layout Studio & In-App Overlay (`usim:design`) — AI Technical Reference (`v4.6.0`–`v4.7.0+`)
 
 ## Overview
 `php artisan usim:design` launches a **local-only visual IDE** (`/_usim/design`) for declarative `.layout.yaml` USIM screens. It uses USIM's authentic server-side `LayoutOrchestrator` + frontend `UIRenderer` for true WYSIWYG rendering without any Vite/NPM build requirement.
@@ -50,3 +50,17 @@ php artisan usim:design [screen] [--new] [--type=basic] [--visibility=public] [-
 ## Frontend Engine
 - `packages/idei/usim/resources/assets/js/design-studio.js` exposes pure AST helper `window.UsimDesignAst` (`createNodeFromPalette`, `insertNode`, `moveNode`, `reorderNodeByOffset`, `duplicateNode`, `removeNode`, `updateNodeProp`, `updateNodeGrid`, `renameNode`, `addSlot`, `removeSlot`) tested by `tests/js/design-studio.test.mjs`, and mountable controller `window.UsimDesignStudio.mount(boot)` (auto-booted on `/_usim/design` unless `window.USIM_DESIGN_BOOT.manual` is set). Supports `AbortController` teardown, delegated capture-phase canvas interaction (blocking live actions), double-click/context-menu/Inspector code jumps, and overlay mode (`mode: 'overlay'`, `isolateIds: true`).
 - `packages/idei/usim/resources/assets/js/design-overlay.js` + `design-overlay.css` (injected by `app.blade.php` strictly when `DesignOverlayConfig::enabled()`) add the floating `⚡ Design` button (`Alt+Shift+D`), detect live `[data-usim-screen]` roots (prioritizing visible modals), swap child nodes into a saved `DocumentFragment` during editing, and dock the designer drawer on the right.
+
+## Quick Examples for AI Assistants
+- **Scaffold a new declarative screen and open it in Studio**:
+  ```bash
+  php artisan usim:design Orders/OrderSummary --new --type=workspace --visibility=authenticated --request --i18n --no-open --no-serve
+  ```
+- **Recommended local `.env` overrides for devcontainers / Remote-SSH**:
+  ```env
+  USIM_DESIGN_OVERLAY=true
+  USIM_EDITOR=vscode
+  USIM_EDITOR_OPEN_MODE=auto
+  ```
+- **i18n Guardrail**: NEVER call `t()` or `UsimTranslator::get()` to inspect translation keys inside design tools (it triggers `registerMissingKey` DB inserts); always read/write `lang/` PHP arrays via `DesignTranslationCatalog` and `DesignLangPatcher`.
+- **Architecture Map companion**: for the full-app 2D graph at `/design` (`usim-map.yaml`, UML packages, vendor visibility modes, and extensible `usim:extend`), see `USIM_ARCHITECTURE_MAP_AI_REFERENCE.md`.

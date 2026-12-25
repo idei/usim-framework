@@ -23,7 +23,7 @@ if (config('app.env') === 'local') {
 // Now also handles the root path '/' defaulting to 'landing'
 // Must be the LAST route definition to not intercept other specific routes
 Route::get('/{screen?}', UsimScreenController::class)
-    ->where('screen', '^(?!api|docs|terms|vendor|storage|css|js|images|telescope|_debugbar).*$')
+    ->where('screen', '^(?!api|docs|terms|vendor|storage|css|js|images|telescope|_debugbar|design).*$')
     ->name('ui.catchall');
 
 // Terms of Service Route
