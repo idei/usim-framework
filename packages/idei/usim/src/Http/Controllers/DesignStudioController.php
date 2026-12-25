@@ -150,6 +150,60 @@ final class DesignStudioController
         ], 201);
     }
 
+    public function extendScreen(Request $request): JsonResponse
+    {
+        $rawScreen = $request->input('screen');
+        if (! is_string($rawScreen) || trim($rawScreen) === '') {
+            return response()->json(['error' => 'Missing required `screen` parameter.'], 422);
+        }
+
+        $vendorMeta = $this->catalog->resolveScreen(trim($rawScreen), includeVendor: true);
+        if ($vendorMeta === null) {
+            return response()->json(['error' => "Screen '{$rawScreen}' was not found."], 404);
+        }
+
+        if ($vendorMeta['editable'] || $vendorMeta['source'] !== 'vendor') {
+            return response()->json(['error' => "Screen '{$vendorMeta['id']}' is already editable in your application."], 422);
+        }
+
+        $relativeId = str_starts_with($vendorMeta['id'], 'vendor/')
+            ? substr($vendorMeta['id'], 7)
+            : $vendorMeta['id'];
+
+        /** @var array<string, mixed> $args */
+        $args = [
+            'target' => 'screen:'.$relativeId,
+            '--discover' => true,
+        ];
+        if (filter_var($request->input('with_service', false), FILTER_VALIDATE_BOOLEAN)) {
+            $args['--with-service'] = true;
+        }
+
+        $exitCode = Artisan::call('usim:extend', $args);
+        $output = trim(Artisan::output());
+        if ($exitCode !== 0) {
+            return response()->json([
+                'error' => $output !== '' ? $output : 'Failed to extend vendor screen.',
+            ], 422);
+        }
+
+        $appScreen = $this->catalog->resolveScreen($relativeId, includeVendor: false);
+        if ($appScreen === null) {
+            return response()->json([
+                'error' => "Vendor screen '{$relativeId}' was extended but could not be resolved as an app screen.",
+            ], 500);
+        }
+
+        $workerReload = $this->requestWorkerReloadIfNeeded([$appScreen['screen_path']]);
+
+        return response()->json([
+            'extended' => true,
+            'screen' => $appScreen,
+            'output' => $output,
+            'worker_reload' => $workerReload,
+        ], 201);
+    }
+
     public function document(Request $request): JsonResponse
     {
         $screenId = $request->query('screen');

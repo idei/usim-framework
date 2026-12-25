@@ -1546,7 +1546,9 @@ const SPECIAL_UI_KEYS = new Set([
     'change_theme',
     'change_language',
     'navigate',
-    'broadcast_topics'
+    'broadcast_topics',
+    'clear_auth',
+    'logout'
 ]);
 
 function buildModalSubtreePayload(uiUpdate) {
@@ -2094,10 +2096,10 @@ class UIRenderer {
 
                     const merged = Object.assign({}, existingObj, incomingObj);
 
-                    if (isLogout && (incomingObj.store_token === '' || incomingObj.store_token === null)) {
+                    if (isLogout && !incomingObj.store_token) {
                         delete merged.store_token;
                     }
-                    if (isLogout && (incomingObj.store_token_crypt === '' || incomingObj.store_token_crypt === null)) {
+                    if (isLogout && !incomingObj.store_token_crypt) {
                         delete merged.store_token_crypt;
                     }
 
@@ -2243,8 +2245,15 @@ class UIRenderer {
         const code = data.status_code || data.code || 'ERROR';
         const message = data.message || 'La operación ha sido abortada.';
 
+        while (modalOverlayStack.length > 0) {
+            closeModal();
+        }
+
         // Try to find main container
         const mainContainer = document.getElementById('main');
+        if (!mainContainer) {
+            return;
+        }
         mainContainer.innerHTML = `
                 <div class="ui-error-screen">
                     <div class="ui-error-icon">⛔</div>

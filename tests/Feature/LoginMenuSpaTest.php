@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use App\UI\Screens\Menu;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\UsersManager;

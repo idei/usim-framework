@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;

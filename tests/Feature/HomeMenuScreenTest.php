@@ -3,7 +3,7 @@
 // @usim: feature="core", type="test"
 
 use App\Models\User;
-use App\UI\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Profile;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Models\UsimUnit;

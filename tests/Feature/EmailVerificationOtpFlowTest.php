@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Profile;
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Mail\EmailChangedNoticeMail;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Idei\Usim\Models\UsimUnit;
@@ -291,7 +291,7 @@ it('closes Login modal and navigates cleanly to ForgotPassword via SPA', functio
 
     $ui = uiScenario($this, \App\UI\Screens\Menu::class, ['parent' => 'menu']);
     $ui->action('user_menu', 'showScreen', [
-        'screen' => \App\UI\Screens\Auth\Login::class,
+        'screen' => \Idei\Usim\Screens\Auth\Login::class,
         'modal' => true,
     ])->assertOk();
 
@@ -299,7 +299,7 @@ it('closes Login modal and navigates cleanly to ForgotPassword via SPA', functio
     $navRes->assertOk();
 
     expect($navRes->json('action'))->toBe('close_modal')
-        ->and($navRes->json('navigate.url'))->toBe(\App\UI\Screens\Auth\ForgotPassword::getRoutePath());
+        ->and($navRes->json('navigate.url'))->toBe(\Idei\Usim\Screens\Auth\ForgotPassword::getRoutePath());
 });
 
 it('queues transactional USIM mailables with active locale, queue name, and connection when usim.mail.queue is enabled', function () {

@@ -574,6 +574,28 @@ final class DesignPhpSynchronizer
                         $importMap[$use->getAlias()->toString()] = $fqcn;
                     }
                 } elseif ($node instanceof Class_) {
+                    if ($node->extends !== null) {
+                        $parentRaw = $node->extends->toString();
+                        $parentFqcn = $node->extends->isFullyQualified()
+                            ? ltrim($parentRaw, '\\')
+                            : ($importMap[$parentRaw] ?? (($currentNamespace !== null && $currentNamespace !== '') ? $currentNamespace.'\\'.$parentRaw : $parentRaw));
+                        if (class_exists($parentFqcn)) {
+                            $reflection = new \ReflectionClass($parentFqcn);
+                            foreach ($reflection->getProperties() as $refProp) {
+                                $propName = $refProp->getName();
+                                if (! in_array($propName, $properties, true)) {
+                                    $properties[] = $propName;
+                                }
+                            }
+                            foreach ($reflection->getMethods() as $refMethod) {
+                                $methodName = $refMethod->getName();
+                                if (! in_array($methodName, $methods, true)) {
+                                    $methods[] = $methodName;
+                                }
+                            }
+                        }
+                    }
+
                     foreach ($node->stmts as $member) {
                         if ($member instanceof Property) {
                             $resolvedType = $this->resolvePropertyType($member->type, $importMap, $currentNamespace);

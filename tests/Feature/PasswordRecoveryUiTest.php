@@ -2,8 +2,8 @@
 // @usim: feature="auth", type="test"
 
 use App\Models\User;
-use App\UI\Screens\Auth\ForgotPassword;
-use App\UI\Screens\Auth\ResetPassword;
+use Idei\Usim\Screens\Auth\ForgotPassword;
+use Idei\Usim\Screens\Auth\ResetPassword;
 use Idei\Usim\Notifications\ResetPasswordNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -236,7 +236,7 @@ it('never redirects back to reset-password after login even if url.intended cont
         'url.intended' => '/auth/reset-password?email=intended.guard%40example.com&token=stale-token',
     ]);
 
-    $ui = uiScenario($this, \App\UI\Screens\Auth\Login::class, ['reset' => true]);
+    $ui = uiScenario($this, \Idei\Usim\Screens\Auth\Login::class, ['reset' => true]);
     $res = $ui->click('btn_submit_login', [
         'login_email' => 'intended.guard@example.com',
         'login_password' => 'new-secret-123',

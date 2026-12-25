@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Contracts\UserInvitationServiceInterface;
 use Idei\Usim\Models\UsimUnit;

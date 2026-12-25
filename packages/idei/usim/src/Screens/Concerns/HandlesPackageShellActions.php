@@ -3,6 +3,7 @@
 namespace Idei\Usim\Screens\Concerns;
 
 use Idei\Usim\Components\MenuDropdown;
+use Idei\Usim\Contracts\AuthSessionServiceInterface;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
@@ -17,6 +18,7 @@ use Idei\Usim\Screen;
 use Idei\Usim\Screens\Units\MyUnitsManager;
 use Idei\Usim\Screens\Units\UnitInvitationsDialog;
 use Idei\Usim\Services\Units\UnitSwitchCoordinator;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\Upload\UploadService;
@@ -156,12 +158,21 @@ trait HandlesPackageShellActions
     }
 
     /**
-     * Resolve an app screen class under the configured `screens_namespace` (e.g. `Auth\Login`, `Home`).
+     * Resolve a screen class across cascading roots (app overrides first, vendor package second).
      *
      * @return class-string<Screen>|null
      */
     protected function resolveAppScreenClass(string $relativeName): ?string
     {
+        $slug = collect(explode('\\', str_replace('/', '\\', trim($relativeName, '\\/'))))
+            ->map(static fn (string $segment): string => Str::kebab($segment))
+            ->implode('/');
+
+        $resolved = ScreenRootRegistry::resolveScreenClass($slug);
+        if ($resolved !== null) {
+            return $resolved;
+        }
+
         /** @var UsimConfig $usimConfig */
         $usimConfig = app(UsimConfig::class);
         $candidate = rtrim($usimConfig->screensNamespace, '\\').'\\'.ltrim($relativeName, '\\');
@@ -468,6 +479,13 @@ trait HandlesPackageShellActions
      */
     protected function resolveHomeScreenForUnit(Authenticatable $user, string $unitSlug): ?string
     {
+        if (app()->bound(AuthSessionServiceInterface::class)) {
+            $resolved = app(AuthSessionServiceInterface::class)->resolveHomeScreen($user, $unitSlug);
+            if (class_exists($resolved) && is_subclass_of($resolved, Screen::class)) {
+                return $resolved;
+            }
+        }
+
         if (class_exists('App\\Services\\Auth\\AuthSessionService')) {
             /** @var object $authSession */
             $authSession = app('App\\Services\\Auth\\AuthSessionService');
@@ -484,12 +502,19 @@ trait HandlesPackageShellActions
     }
 
     /**
-     * Perform logout via AuthSessionService if available, falling back to Auth::logout().
+     * Perform logout via AuthSessionServiceInterface if available, falling back to Auth::logout().
      *
      * @return class-string<Screen>|null
      */
     protected function performShellLogout(): ?string
     {
+        if (app()->bound(AuthSessionServiceInterface::class)) {
+            $home = app(AuthSessionServiceInterface::class)->logout();
+            if (class_exists($home) && is_subclass_of($home, Screen::class)) {
+                return $home;
+            }
+        }
+
         if (class_exists('App\\Services\\Auth\\AuthSessionService')) {
             /** @var object $authSession */
             $authSession = app('App\\Services\\Auth\\AuthSessionService');

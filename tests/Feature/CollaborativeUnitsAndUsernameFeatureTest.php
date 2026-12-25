@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use App\Models\User;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\Profile;
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Register;
 use App\UI\Screens\Home;
 use Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator;
 use Idei\Usim\Models\UsimUnit;

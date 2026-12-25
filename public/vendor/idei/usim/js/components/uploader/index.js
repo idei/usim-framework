@@ -18,8 +18,12 @@ class UploaderComponent extends UIComponent {
         this.overlay = null;
         this.overlayTitleEl = null;
         this.overlayBody = null;
+        this.overlayConfirmBtn = null;
+        this.overlayCancelBtn = null;
         this.isOverlayOpen = false;
         this._currentPreviewObjectUrl = null;
+        this._overlaySnapshot = null;
+        this._activeUploads = 0;
         this._boundEscHandler = null;
 
         // Calcular dimensiones del dropzone según aspect_ratio y size_level
@@ -174,14 +178,18 @@ class UploaderComponent extends UIComponent {
         title.textContent = this.config.label || '';
         this.overlayTitleEl = title;
 
+        const cancelLabel = this.config.cancel_label || 'Cancel';
+        const confirmLabel = this.config.confirm_label || 'Confirm';
+
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'ui-uploader-overlay-close';
-        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.setAttribute('aria-label', cancelLabel);
+        closeBtn.title = cancelLabel;
         closeBtn.textContent = '×';
         closeBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            this.closeOverlay();
+            this.cancelOverlay();
         });
 
         header.appendChild(title);
@@ -194,13 +202,40 @@ class UploaderComponent extends UIComponent {
         }
         this.overlayBody = body;
 
+        const footer = document.createElement('div');
+        footer.className = 'ui-uploader-overlay-footer';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'ui-uploader-overlay-cancel';
+        cancelBtn.textContent = cancelLabel;
+        cancelBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.cancelOverlay();
+        });
+        this.overlayCancelBtn = cancelBtn;
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'ui-uploader-overlay-confirm';
+        confirmBtn.textContent = confirmLabel;
+        confirmBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.confirmOverlay();
+        });
+        this.overlayConfirmBtn = confirmBtn;
+
+        footer.appendChild(cancelBtn);
+        footer.appendChild(confirmBtn);
+
         dialog.appendChild(header);
         dialog.appendChild(body);
+        dialog.appendChild(footer);
         overlay.appendChild(dialog);
 
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) {
-                this.closeOverlay();
+                this.cancelOverlay();
             }
         });
 
@@ -214,18 +249,36 @@ class UploaderComponent extends UIComponent {
         }
 
         const overlay = this.ensureOverlay();
+        const cancelLabel = this.config.cancel_label || 'Cancel';
+        const confirmLabel = this.config.confirm_label || 'Confirm';
         if (this.overlayTitleEl) {
             this.overlayTitleEl.textContent = this.config.label || '';
+        }
+        if (this.overlayCancelBtn) {
+            this.overlayCancelBtn.textContent = cancelLabel;
+        }
+        if (this.overlayConfirmBtn) {
+            this.overlayConfirmBtn.textContent = confirmLabel;
         }
         if (this.dropzone && this.overlayBody && !this.overlayBody.contains(this.dropzone)) {
             this.overlayBody.appendChild(this.dropzone);
         }
+
+        this._overlaySnapshot = {
+            uploadedFiles: this.uploadedFiles.map((f) => ({ ...f })),
+            existingFile: this.config.existing_file ?? null,
+            previewUrl: this._currentPreviewObjectUrl,
+            addedTempIds: [],
+            deferredDeletes: [],
+            preExistingTempIds: new Set(this.uploadedFiles.map((f) => f.temp_id).filter(Boolean)),
+        };
 
         if (!overlay.isConnected) {
             document.body.appendChild(overlay);
         }
         overlay.classList.add('is-open');
         this.isOverlayOpen = true;
+        this._syncOverlayButtons();
 
         if (this.minimizedTrigger) {
             this.minimizedTrigger.setAttribute('aria-expanded', 'true');
@@ -237,10 +290,145 @@ class UploaderComponent extends UIComponent {
                 if (document.querySelector('.crop-modal-overlay, .image-crop-overlay')) {
                     return;
                 }
-                this.closeOverlay();
+                this.cancelOverlay();
             }
         };
         document.addEventListener('keydown', this._boundEscHandler);
+    }
+
+    _syncOverlayButtons() {
+        if (this.overlayConfirmBtn) {
+            this.overlayConfirmBtn.disabled = this._activeUploads > 0;
+        }
+    }
+
+    confirmOverlay() {
+        if (this._activeUploads > 0) {
+            return;
+        }
+
+        const snapshot = this._overlaySnapshot;
+        this._overlaySnapshot = null;
+
+        if (snapshot) {
+            const uniqueDeletes = Array.from(new Set(snapshot.deferredDeletes));
+            uniqueDeletes.forEach((oldId) => {
+                this.deleteTemporaryBestEffort(oldId);
+            });
+
+            if (snapshot.previewUrl && snapshot.previewUrl !== this._currentPreviewObjectUrl) {
+                if (typeof URL?.revokeObjectURL === 'function') {
+                    URL.revokeObjectURL(snapshot.previewUrl);
+                }
+            }
+        }
+
+        this.updateHiddenInput();
+        this.syncMinimizedTrigger();
+        this.closeOverlay();
+    }
+
+    cancelOverlay() {
+        const snapshot = this._overlaySnapshot;
+        this._overlaySnapshot = null;
+
+        if (snapshot) {
+            const idsToDelete = Array.from(new Set(snapshot.addedTempIds.filter(Boolean)));
+            idsToDelete.forEach((newId) => {
+                if (this.uploadedFiles.some((f) => f.temp_id === newId)) {
+                    this.deleteTemporaryBestEffort(newId);
+                }
+            });
+
+            if (this._currentPreviewObjectUrl && this._currentPreviewObjectUrl !== snapshot.previewUrl) {
+                if (typeof URL?.revokeObjectURL === 'function') {
+                    URL.revokeObjectURL(this._currentPreviewObjectUrl);
+                }
+            }
+
+            this.uploadedFiles = snapshot.uploadedFiles.map((f) => ({ ...f }));
+            this.config.existing_file = snapshot.existingFile;
+            this._currentPreviewObjectUrl = snapshot.previewUrl;
+
+            this._restoreDropzoneVisualsFromState();
+            this.updateHiddenInput();
+            this.syncMinimizedTrigger();
+        }
+
+        this.closeOverlay();
+    }
+
+    _restoreDropzoneVisualsFromState() {
+        const fileList = this._getFileListElement();
+        if (!fileList) {
+            return;
+        }
+
+        fileList.innerHTML = '';
+        const dropzoneContent = this._getDropzoneContentElement();
+
+        if (this.uploadedFiles.length > 0) {
+            this.uploadedFiles.forEach((fileData) => {
+                const item = this._createRestoredFileItem(fileData);
+                fileList.appendChild(item);
+            });
+            if (this.isSingleImageMode && dropzoneContent) {
+                dropzoneContent.style.display = 'none';
+            }
+        } else if (this.config.existing_file) {
+            this.showExistingFile(this.config.existing_file, fileList);
+        } else if (dropzoneContent) {
+            dropzoneContent.style.display = '';
+        }
+    }
+
+    _createRestoredFileItem(fileData) {
+        const item = document.createElement('div');
+        item.className = 'ui-uploader-file-item ui-uploader-file-success';
+        item.setAttribute('data-temp-id', fileData.temp_id || '');
+        if (this.isSingleImageMode) {
+            item.classList.add('ui-uploader-single-image');
+        }
+
+        const preview = document.createElement('div');
+        preview.className = 'ui-uploader-preview';
+        const previewSrc = fileData._localPreviewUrl || fileData.preview_url || fileData.url || (this.isSingleImageMode ? this._currentPreviewObjectUrl : null);
+
+        if (previewSrc) {
+            const img = document.createElement('img');
+            img.src = previewSrc;
+            img.alt = fileData.original_filename || fileData.filename || 'Uploaded file';
+            preview.appendChild(img);
+        } else {
+            const emoji = this.getDocumentEmoji(fileData.original_filename || fileData.filename || '');
+            preview.innerHTML = `<span class="preview-emoji">${emoji}</span>`;
+        }
+        item.appendChild(preview);
+
+        if (!this.isSingleImageMode) {
+            const info = document.createElement('div');
+            info.className = 'ui-uploader-file-info';
+            info.innerHTML = `
+                <span class="ui-uploader-filename">${fileData.original_filename || fileData.filename || ''}</span>
+                <span class="ui-uploader-filesize">${this.formatFileSize(fileData.size || 0)}</span>
+            `;
+            item.appendChild(info);
+        }
+
+        if (fileData.temp_id) {
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'ui-uploader-remove';
+            removeBtn.innerHTML = '×';
+            removeBtn.title = 'Eliminar archivo';
+            removeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.removeFile(fileData.temp_id, item);
+            });
+            item.appendChild(removeBtn);
+        }
+
+        return item;
     }
 
     closeOverlay() {
@@ -249,6 +437,7 @@ class UploaderComponent extends UIComponent {
         }
 
         this.isOverlayOpen = false;
+        this._overlaySnapshot = null;
         if (this.overlay) {
             this.overlay.classList.remove('is-open');
             if (this.overlay.isConnected) {
@@ -266,8 +455,18 @@ class UploaderComponent extends UIComponent {
         }
     }
 
-    _setUploadedPreviewFromFile(file) {
-        this._revokeUploadedPreviewUrl();
+    _setUploadedPreviewFromFile(file, preserveSnapshotUrl = false) {
+        if (!preserveSnapshotUrl) {
+            this._revokeUploadedPreviewUrl();
+        } else if (this._currentPreviewObjectUrl && (!this._overlaySnapshot || this._currentPreviewObjectUrl !== this._overlaySnapshot.previewUrl)) {
+            if (typeof URL?.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this._currentPreviewObjectUrl);
+            }
+            this._currentPreviewObjectUrl = null;
+        } else {
+            this._currentPreviewObjectUrl = null;
+        }
+
         if (file && typeof file.type === 'string' && file.type.startsWith('image/') && typeof URL?.createObjectURL === 'function') {
             this._currentPreviewObjectUrl = URL.createObjectURL(file);
         }
@@ -349,6 +548,8 @@ class UploaderComponent extends UIComponent {
         this.overlay = null;
         this.overlayBody = null;
         this.overlayTitleEl = null;
+        this.overlayConfirmBtn = null;
+        this.overlayCancelBtn = null;
     }
 
     createDropZone() {
@@ -462,9 +663,14 @@ class UploaderComponent extends UIComponent {
         // En modo archivo único (max_files === 1), seleccionar un nuevo archivo reemplaza el pendiente anterior
         if (this.config.max_files === 1 && filesArray.length === 1 && this.uploadedFiles.length > 0) {
             const previousTempIds = this.uploadedFiles.map(f => f.temp_id).filter(Boolean);
-            this.clearFiles();
+            const preserveSnapshotUrl = Boolean(this.isOverlayOpen && this._overlaySnapshot);
+            this.clearFiles({ preserveSnapshotUrl });
             previousTempIds.forEach((oldId) => {
-                this.deleteTemporaryBestEffort(oldId);
+                if (this.isOverlayOpen && this._overlaySnapshot && this._overlaySnapshot.preExistingTempIds.has(oldId)) {
+                    this._overlaySnapshot.deferredDeletes.push(oldId);
+                } else {
+                    this.deleteTemporaryBestEffort(oldId);
+                }
             });
         }
 
@@ -614,6 +820,9 @@ class UploaderComponent extends UIComponent {
             }
         }
 
+        this._activeUploads++;
+        this._syncOverlayButtons();
+
         try {
             const headers = {
                 'Accept': 'application/json',
@@ -650,8 +859,16 @@ class UploaderComponent extends UIComponent {
                 this.updateFileItem(fileItem, result.data, 'success');
 
                 // Agregar a lista de archivos subidos
-                this.uploadedFiles.push(result.data);
-                this._setUploadedPreviewFromFile(file);
+                const preserveSnapshotUrl = Boolean(this.isOverlayOpen && this._overlaySnapshot);
+                this._setUploadedPreviewFromFile(file, preserveSnapshotUrl);
+                const uploadedEntry = {
+                    ...result.data,
+                    _localPreviewUrl: this._currentPreviewObjectUrl || result.data?.preview_url || result.data?.url || null,
+                };
+                this.uploadedFiles.push(uploadedEntry);
+                if (this.isOverlayOpen && this._overlaySnapshot && result.data?.temp_id) {
+                    this._overlaySnapshot.addedTempIds.push(result.data.temp_id);
+                }
                 this.updateHiddenInput();
                 this.syncMinimizedTrigger();
             } else {
@@ -662,6 +879,9 @@ class UploaderComponent extends UIComponent {
             console.error('Upload error:', error);
             this.updateFileItem(fileItem, { original_filename: file.name }, 'error');
             this.showError('Error de conexión');
+        } finally {
+            this._activeUploads = Math.max(0, this._activeUploads - 1);
+            this._syncOverlayButtons();
         }
     }
 
@@ -823,6 +1043,31 @@ class UploaderComponent extends UIComponent {
     }
 
     async removeFile(tempId, itemElement) {
+        if (this.isOverlayOpen && this._overlaySnapshot && this._overlaySnapshot.preExistingTempIds.has(tempId)) {
+            this._overlaySnapshot.deferredDeletes.push(tempId);
+            itemElement.remove();
+            this.uploadedFiles = this.uploadedFiles.filter(f => f.temp_id !== tempId);
+            if (this.uploadedFiles.length === 0) {
+                if (this._currentPreviewObjectUrl && this._currentPreviewObjectUrl !== this._overlaySnapshot.previewUrl) {
+                    if (typeof URL?.revokeObjectURL === 'function') {
+                        URL.revokeObjectURL(this._currentPreviewObjectUrl);
+                    }
+                }
+                this._currentPreviewObjectUrl = null;
+            }
+            this.updateHiddenInput();
+            this.syncMinimizedTrigger();
+
+            if (this.isSingleImageMode && this.uploadedFiles.length === 0) {
+                const dropzoneContent = this._getDropzoneContentElement();
+                if (dropzoneContent) {
+                    dropzoneContent.style.display = '';
+                }
+            }
+
+            return;
+        }
+
         try {
             const csrfHeaders = this.getCsrfHeaders();
             const usimStorage = typeof window.getUsimStorageHeaderValue === 'function'
@@ -952,6 +1197,13 @@ class UploaderComponent extends UIComponent {
             this.syncMinimizedTrigger();
         }
 
+        if (changes.cancel_label !== undefined && this.overlayCancelBtn) {
+            this.overlayCancelBtn.textContent = changes.cancel_label || 'Cancel';
+        }
+        if (changes.confirm_label !== undefined && this.overlayConfirmBtn) {
+            this.overlayConfirmBtn.textContent = changes.confirm_label || 'Confirm';
+        }
+
         if (changes.existing_file !== undefined) {
             this.setExistingFile(changes.existing_file);
         } else if (changes.reset_version !== undefined) {
@@ -966,10 +1218,15 @@ class UploaderComponent extends UIComponent {
         }
     }
 
-    clearFiles() {
+    clearFiles(options = {}) {
+        const preserveSnapshotUrl = Boolean(options?.preserveSnapshotUrl);
         // Limpiar array de archivos
         this.uploadedFiles = [];
-        this._revokeUploadedPreviewUrl();
+        if (preserveSnapshotUrl && this._overlaySnapshot && this._currentPreviewObjectUrl === this._overlaySnapshot.previewUrl) {
+            this._currentPreviewObjectUrl = null;
+        } else {
+            this._revokeUploadedPreviewUrl();
+        }
 
         // Actualizar input hidden
         this.updateHiddenInput();

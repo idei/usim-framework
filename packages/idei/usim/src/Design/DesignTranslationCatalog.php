@@ -243,6 +243,10 @@ final class DesignTranslationCatalog
                 }
             }
 
+            if ($val === null || $val === '') {
+                $val = $this->lookupVendorValue($fullKey, $locale) ?? $val;
+            }
+
             $values[$locale] = $val;
             if ($val === null || $val === '') {
                 $missing[] = $locale;
@@ -255,6 +259,31 @@ final class DesignTranslationCatalog
             'files' => $files,
             'missing' => $missing,
         ];
+    }
+
+    private function lookupVendorValue(string $fullKey, string $locale): ?string
+    {
+        $segments = array_values(array_filter(explode('.', trim($fullKey)), static fn (string $s): bool => $s !== ''));
+        if (count($segments) < 2) {
+            return null;
+        }
+
+        $vendorLocaleDir = dirname(__DIR__, 2).'/lang/'.$locale;
+        for ($i = count($segments) - 1; $i >= 1; $i--) {
+            $relFile = implode('/', array_slice($segments, 0, $i)).'.php';
+            $candidate = "{$vendorLocaleDir}/{$relFile}";
+            if (! $this->filesystem->exists($candidate)) {
+                continue;
+            }
+            $data = PhpArrayFileExporter::load($candidate);
+            $inner = implode('.', array_slice($segments, $i));
+            $raw = Arr::get($data, $inner);
+            if (is_string($raw)) {
+                return $raw;
+            }
+        }
+
+        return null;
     }
 
     /**

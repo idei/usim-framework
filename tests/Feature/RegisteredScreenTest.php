@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use App\Services\Auth\AuthSessionService;
+use Idei\Usim\Services\Auth\AuthSessionService;
 use App\UI\Screens\Registered;
 use Idei\Usim\Models\UsimUnit;
 use Spatie\Permission\Models\Permission;
@@ -86,7 +86,7 @@ it('handles onGoToProfile action and opens profile modal', function () {
 
     $payload = $response->json();
     expect(hasModalComponents($payload))->toBeTrue();
-    expect(modalPayloadHasNamedComponent($payload, 'app_ui_screens_auth_profile'))->toBeTrue();
+    expect(modalPayloadHasNamedComponent($payload, 'idei_usim_screens_auth_profile'))->toBeTrue();
     expect(findComponentByName($payload, 'profile_wrapper'))->not->toBeNull();
 });
 

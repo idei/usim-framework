@@ -5,7 +5,7 @@
 namespace Tests\Traits;
 
 use App\Models\User;
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screen;
 use Illuminate\Support\Facades\Hash;

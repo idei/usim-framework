@@ -19,32 +19,34 @@ test('USIM Layout Studio blocks requests without a valid ephemeral local token',
 test('usim:design --list and --no-open issue a valid local token and Studio endpoints work end-to-end', function (): void {
     $this->artisan('usim:design --list')
         ->assertSuccessful()
-        ->expectsOutputToContain('Auth/Login');
+        ->expectsOutputToContain('Demo/FormDemo');
 
-    $this->artisan('usim:design Auth/Login --no-open')
+    $this->artisan('usim:design Demo/FormDemo --no-open')
         ->assertSuccessful()
         ->expectsOutputToContain('/_usim/design?token=');
 
     $token = app(DesignSessionManager::class)->createToken();
 
-    $this->get("/_usim/design?token={$token}&screen=Auth/Login")
+    $this->get("/_usim/design?token={$token}&screen=Demo/FormDemo")
         ->assertOk()
         ->assertSee('USIM Layout Studio')
         ->assertCookie(DesignSessionManager::COOKIE_NAME);
 
     $screensResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
-        ->getJson('/_usim/design/api/screens')
+        ->getJson('/_usim/design/api/screens?include_vendor=1')
         ->assertOk();
 
     $ids = array_column($screensResp->json('screens'), 'id');
-    expect($ids)->toContain('Auth/Login');
+    expect($ids)->toContain('Demo/FormDemo', 'vendor/Auth/Login', 'vendor/Auth/Register');
 
     $docResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
-        ->getJson('/_usim/design/api/document?screen=Auth/Login')
+        ->getJson('/_usim/design/api/document?screen=vendor/Auth/Login')
         ->assertOk();
 
     $ast = $docResp->json('ast');
     expect($ast['name'])->toBe('login_wrapper')
+        ->and($docResp->json('screen.editable'))->toBeFalse()
+        ->and($docResp->json('screen.source'))->toBe('vendor')
         ->and($docResp->json('palette'))->not->toBeEmpty()
         ->and($docResp->json('preview_ui'))->not->toBeEmpty();
 
@@ -62,7 +64,7 @@ test('usim:design --list and --no-open issue a valid local token and Studio endp
 
     $previewResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
         ->postJson('/_usim/design/api/preview', [
-            'screen' => 'Auth/Login',
+            'screen' => 'vendor/Auth/Login',
             'ast' => $ast,
             'slot' => 'main',
             'show_hidden' => true,
@@ -343,7 +345,7 @@ test('UsimDesignCommand::parseLocalServerTarget parses local HTTP URLs with expl
 });
 
 test('usim:design supports --no-serve and auto-starts temporary server only when port is not listening', function (): void {
-    $this->artisan('usim:design Auth/Login --no-open --no-serve')
+    $this->artisan('usim:design Demo/FormDemo --no-open --no-serve')
         ->assertSuccessful()
         ->expectsOutputToContain('/_usim/design?token=');
 
@@ -401,21 +403,21 @@ test('usim:design supports --no-serve and auto-starts temporary server only when
 
     // Port NOT listening + no --no-serve -> auto-starts temporary server
     $cmdStart = $makeStubCommand(listening: false);
-    $resStart = $runCommand($cmdStart, ['screen' => 'Auth/Login', '--port' => '8123', '--no-open' => true]);
+    $resStart = $runCommand($cmdStart, ['screen' => 'Demo/FormDemo', '--port' => '8123', '--no-open' => true]);
     expect($resStart['code'])->toBe(0)
         ->and($cmdStart->autoServerStarted)->toBeTrue()
         ->and($resStart['output'])->toContain('stub-started:127.0.0.1:8123');
 
     // Port IS already listening -> reuses active server
     $cmdReuse = $makeStubCommand(listening: true);
-    $resReuse = $runCommand($cmdReuse, ['screen' => 'Auth/Login', '--port' => '8123', '--no-open' => true]);
+    $resReuse = $runCommand($cmdReuse, ['screen' => 'Demo/FormDemo', '--port' => '8123', '--no-open' => true]);
     expect($resReuse['code'])->toBe(0)
         ->and($cmdReuse->autoServerStarted)->toBeFalse()
         ->and($resReuse['output'])->toContain('Detected active local server at http://127.0.0.1:8123.');
 
     // Port NOT listening + --no-serve -> does NOT auto-start
     $cmdNoServe = $makeStubCommand(listening: false);
-    $resNoServe = $runCommand($cmdNoServe, ['screen' => 'Auth/Login', '--port' => '8123', '--no-open' => true, '--no-serve' => true]);
+    $resNoServe = $runCommand($cmdNoServe, ['screen' => 'Demo/FormDemo', '--port' => '8123', '--no-open' => true, '--no-serve' => true]);
     expect($resNoServe['code'])->toBe(0)
         ->and($cmdNoServe->autoServerStarted)->toBeFalse()
         ->and($resNoServe['output'])->toContain('Make sure your local Laravel server is running');

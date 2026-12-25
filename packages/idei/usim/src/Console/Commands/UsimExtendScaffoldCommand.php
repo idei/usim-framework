@@ -8,6 +8,7 @@ use Idei\Usim\Console\Commands\Support\BaseScaffoldCommand;
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Extend\ExtendHistoryManager;
 use Idei\Usim\Console\Commands\Support\Extend\UserExtendGenerator;
+use Idei\Usim\Console\Commands\Support\Extend\VendorScreenExtendGenerator;
 use Idei\Usim\Console\Commands\Support\ScaffoldFileRecorder;
 use Idei\Usim\Console\Commands\Support\ScaffoldHelpBuilder;
 use Idei\Usim\Console\Commands\Support\ScaffoldUndoRunner;
@@ -32,8 +33,10 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
      *     label: string,
      *     description: string,
      *     default_fields: string,
+     *     supports_fields: bool,
      *     supports_admin_crud: bool,
      *     supports_onboarding: bool,
+     *     supports_service: bool,
      *     available: bool
      * }>
      */
@@ -45,11 +48,38 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
                 'label' => 'User Profile (1:1)',
                 'description' => 'Decoupled user_profiles table, model, DTO, repo, service & Account/PersonalData screen.',
                 'default_fields' => self::DEFAULT_USER_FIELDS,
+                'supports_fields' => true,
                 'supports_admin_crud' => true,
                 'supports_onboarding' => true,
+                'supports_service' => false,
+                'available' => true,
+            ],
+            'auth' => [
+                'id' => 'auth',
+                'label' => 'Auth Bundle (All)',
+                'description' => 'Extend all vendor-first Auth screens, layouts, and UIRequests into app/.',
+                'default_fields' => '',
+                'supports_fields' => false,
+                'supports_admin_crud' => false,
+                'supports_onboarding' => false,
+                'supports_service' => true,
                 'available' => true,
             ],
         ];
+
+        foreach (VendorScreenExtendGenerator::AUTH_TARGETS as $id => $meta) {
+            $targets[$id] = [
+                'id' => $id,
+                'label' => $meta['label'],
+                'description' => $meta['description'],
+                'default_fields' => '',
+                'supports_fields' => false,
+                'supports_admin_crud' => false,
+                'supports_onboarding' => false,
+                'supports_service' => isset($meta['service']),
+                'available' => true,
+            ];
+        }
 
         $configured = function_exists('config') ? config('usim.extend.targets', []) : [];
         if (is_array($configured)) {
@@ -67,8 +97,10 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
                         : ucfirst($id),
                     'description' => is_string($entry['description'] ?? null) ? trim($entry['description']) : '',
                     'default_fields' => is_string($entry['default_fields'] ?? null) ? trim($entry['default_fields']) : '',
+                    'supports_fields' => (bool) ($entry['supports_fields'] ?? true),
                     'supports_admin_crud' => (bool) ($entry['supports_admin_crud'] ?? false),
                     'supports_onboarding' => (bool) ($entry['supports_onboarding'] ?? false),
+                    'supports_service' => (bool) ($entry['supports_service'] ?? false),
                     'available' => (bool) ($entry['available'] ?? true),
                 ];
             }
@@ -78,18 +110,19 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
     }
 
     protected $signature = 'usim:extend
-        {target? : Framework entity to extend (supported: user)}
-        {--fields= : Comma-separated field spec (e.g. "document_number:string,birth_date:date?,phone:tel?")}
+        {target? : Framework entity or vendor screen to extend (user, auth, auth:*, screen:<RelativePath>)}
+        {--fields= : Comma-separated field spec (used for user target)}
         {--admin-crud : Also scaffold Admin/UserProfilesManager via usim:crud}
         {--onboarding : Generate UserProfileOnboardingGuard helper for mandatory post-registration completion}
+        {--with-service : Also generate an app Service subclass when extending vendor Auth screens}
         {--no-i18n : Skip generating EN/ES screen translation dictionaries}
         {--test : Generate a Pest feature test for Account/PersonalData}
         {--dry-run : Preview generated files without writing to disk}
         {--undo : Revert the most recent usim:extend invocation (LIFO)}
-        {--force : Force undo even when generated/patched files were edited afterwards}
+        {--force : Force overwrite on extend, or force undo when files were edited afterwards}
         {--discover : Run php artisan usim:discover after generating files}';
 
-    protected $description = 'Extend core USIM entities (e.g. user -> 1:1 UserProfile) with migration, model, DTO, service, self-service Screen & i18n';
+    protected $description = 'Extend core USIM entities (user -> UserProfile) or vendor-first screens (auth, auth:*, screen:*) via inheritance';
 
     public function __construct(
         UsimConfig $config,
@@ -116,11 +149,69 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
         }
 
         $rawTarget = $this->argument('target');
-        $target = is_string($rawTarget) ? strtolower(trim($rawTarget)) : '';
-        if ($target !== 'user') {
-            $this->error('Unsupported or missing target. Currently supported: user (e.g. `php artisan usim:extend user --fields="..."`).');
+        $target = is_string($rawTarget) ? trim($rawTarget) : '';
+        $lowerTarget = strtolower($target);
+
+        if ($lowerTarget !== 'user' && ! VendorScreenExtendGenerator::supportsTarget($target)) {
+            $this->error('Unsupported or missing target. Supported: user, auth, auth:login, auth:register, auth:profile, auth:forgot-password, auth:reset-password, auth:change-email, auth:change-password, auth:legal-terms, screen:<RelativePath>.');
 
             return self::FAILURE;
+        }
+
+        $dryRun = (bool) $this->option('dry-run');
+        $force = (bool) $this->option('force');
+
+        if ($lowerTarget !== 'user') {
+            $vendorGenerator = new VendorScreenExtendGenerator($this->filesystem, $this->config);
+            try {
+                $outcomes = $vendorGenerator->plan(
+                    target: $target,
+                    withService: (bool) $this->option('with-service'),
+                    force: $force,
+                );
+            } catch (InvalidArgumentException $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+
+            $recorder = new ScaffoldFileRecorder($this->history, $this->filesystem);
+            $writes = 0;
+            foreach ($outcomes as $outcome) {
+                $prefix = match ($outcome->status) {
+                    'patched' => $dryRun ? '[DRY-RUN PATCH]' : '[PATCHED]',
+                    'created' => $dryRun ? '[DRY-RUN CREATE]' : '[CREATED]',
+                    default => '[SKIPPED]',
+                };
+                $this->line("  {$prefix} {$outcome->label}: {$outcome->summary} ({$outcome->path})");
+
+                if (! $dryRun && $outcome->hasWrite() && $outcome->newContent !== null) {
+                    $snapshot = $recorder->snapshot($outcome->path);
+                    $this->filesystem->ensureDirectoryExists(dirname($outcome->path));
+                    $this->filesystem->put($outcome->path, $outcome->newContent);
+                    $recorder->recordWritten($outcome->label, $outcome->path, $snapshot);
+                    $writes++;
+                }
+            }
+
+            if ($dryRun) {
+                $this->info('Dry-run complete. Zero files were modified.');
+
+                return self::SUCCESS;
+            }
+
+            $discovered = false;
+            if ((bool) $this->option('discover') && $writes > 0) {
+                $this->call('usim:discover');
+                $discovered = true;
+            }
+
+            if ($writes > 0) {
+                $recorder->commit("extend:{$lowerTarget}", $discovered);
+                $this->info("Vendor screen override scaffolded ({$writes} file(s) written). Edit visually in Layout Studio or customize hooks in your app class.");
+            }
+
+            return self::SUCCESS;
         }
 
         $rawFields = $this->option('fields');
@@ -143,7 +234,6 @@ class UsimExtendScaffoldCommand extends BaseScaffoldCommand
             includeTest: (bool) $this->option('test'),
         );
 
-        $dryRun = (bool) $this->option('dry-run');
         $recorder = new ScaffoldFileRecorder($this->history, $this->filesystem);
         $writes = 0;
 

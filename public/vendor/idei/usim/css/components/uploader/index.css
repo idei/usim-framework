@@ -579,3 +579,49 @@
     align-items: center;
     justify-content: center;
 }
+
+.ui-uploader-overlay-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--ui-border, var(--color-border, rgba(148, 163, 184, 0.2)));
+    background: var(--ui-surface, rgba(15, 23, 42, 0.25));
+}
+
+.ui-uploader-overlay-cancel,
+.ui-uploader-overlay-confirm {
+    padding: 0.4375rem 0.9375rem;
+    border-radius: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.ui-uploader-overlay-cancel {
+    background: transparent;
+    color: var(--ui-text, var(--color-text-primary, #e2e8f0));
+    border: 1px solid var(--ui-border-strong, var(--color-border, rgba(148, 163, 184, 0.35)));
+}
+
+.ui-uploader-overlay-cancel:hover {
+    background: var(--ui-surface-hover, rgba(148, 163, 184, 0.15));
+}
+
+.ui-uploader-overlay-confirm {
+    background: var(--usim-color-primary, var(--color-primary, #3b82f6));
+    color: #ffffff;
+    border: 1px solid transparent;
+}
+
+.ui-uploader-overlay-confirm:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.ui-uploader-overlay-confirm:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}

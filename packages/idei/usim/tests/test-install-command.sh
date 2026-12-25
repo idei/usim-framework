@@ -37,8 +37,6 @@ for required_file in \
     "app/UI/Screens/Home.php" \
     "app/UI/Screens/Menu.php" \
     "app/UI/Screens/Registered.php" \
-    "app/UI/Screens/Auth/Login.php" \
-    "config/users.php" \
     "resources/legal/terms.en.md" \
     "resources/legal/terms.es.md"
 do
@@ -47,6 +45,11 @@ do
         exit 1
     fi
 done
+
+if [ -f "app/UI/Screens/Auth/Login.php" ]; then
+    echo "❌ Error: app/UI/Screens/Auth/Login.php no debería publicarse (Auth es vendor-first)."
+    exit 1
+fi
 
 # Verificar sintaxis PHP
 echo "🔍 Verificando sintaxis PHP en archivos generados..."

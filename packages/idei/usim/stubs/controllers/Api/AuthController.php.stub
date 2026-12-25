@@ -2,11 +2,11 @@
 // @usim: feature="admin", type="controller"
 namespace {{ namespace }};
 
-use App\Http\Requests\Auth\LoginRequest;
 use {{ userModel }};
-use App\Services\Auth\LoginService;
-use App\Services\Auth\RegisterService;
-use App\Services\Auth\PasswordService;
+use Idei\Usim\Http\Requests\Auth\ApiLoginRequest as LoginRequest;
+use Idei\Usim\Services\Auth\LoginService;
+use Idei\Usim\Services\Auth\PasswordService;
+use Idei\Usim\Services\Auth\RegisterService;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;

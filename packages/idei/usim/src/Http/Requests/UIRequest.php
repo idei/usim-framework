@@ -101,6 +101,12 @@ abstract class UIRequest implements ArrayAccess
     protected bool $fallbackToFirstErrorOnToast = true;
 
     /**
+     * Whether the error toast should display the first validation error message
+     * (even when bound to a visual component) before falling back to `$errorToast`.
+     */
+    protected bool $toastFirstError = false;
+
+    /**
      * Toast notification translation key or message shown on validation failure.
      * Set to null to disable toast notification.
      */
@@ -484,6 +490,13 @@ abstract class UIRequest implements ArrayAccess
      */
     public function errorToastMessage(): ?string
     {
+        if ($this->toastFirstError && $this->validator !== null) {
+            $firstMessage = $this->validator->errors()->first();
+            if ($firstMessage !== '') {
+                return $firstMessage;
+            }
+        }
+
         if ($this->fallbackToFirstErrorOnToast && $this->hasUnboundErrors()) {
             $firstError = $this->firstUnboundErrorMessage();
             if ($firstError !== null) {
@@ -553,6 +566,13 @@ abstract class UIRequest implements ArrayAccess
                     $component->error($firstMessage);
                 } elseif (method_exists($component, 'errorMessage')) {
                     $component->errorMessage($firstMessage);
+                }
+
+                if ($component instanceof \Idei\Usim\Components\Input
+                    && ($component->isVerifyEnabled() || $component->isUsernameVerifyEnabled())
+                ) {
+                    $errorText = is_string($firstMessage) ? $firstMessage : (is_scalar($firstMessage) ? (string) $firstMessage : '');
+                    $component->verificationError($errorText);
                 }
             } else {
                 /** @var list<string> $fieldMessages */

@@ -1,6 +1,6 @@
 <?php
 
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\FileScreenDiscoveryScanner;

@@ -1,6 +1,6 @@
 <?php
 
-use App\UI\Screens\Auth\LegalTerms;
+use Idei\Usim\Screens\Auth\LegalTerms;
 
 it('loads legal terms screen with expected components and rendered markdown', function () {
     /** @var \Tests\TestCase $this */

@@ -35,6 +35,7 @@ use Idei\Usim\Console\Commands\UsimJobsScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimRequestScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimScreenScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimSyncCommand;
+use Idei\Usim\Contracts\AuthSessionServiceInterface;
 use Idei\Usim\Contracts\ComponentIdGeneratorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Contracts\EmailVerificationCodeServiceInterface;
@@ -42,6 +43,7 @@ use Idei\Usim\Contracts\ImagePlaceholderGeneratorInterface;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
+use Idei\Usim\Contracts\UpdateProfileActionInterface;
 use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\JobRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
@@ -107,7 +109,12 @@ use Idei\Usim\Persistence\Memory\InMemoryUserInvitationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUsernameReservationRepository;
 use Idei\Usim\Persistence\Memory\InMemoryUserRepository;
 use Idei\Usim\Persistence\Support\PackageMigrationPathResolver;
+use Idei\Usim\Services\Auth\AuthSessionService;
 use Idei\Usim\Services\Auth\EmailVerificationCodeService;
+use Idei\Usim\Services\Auth\LoginService;
+use Idei\Usim\Services\Auth\PasswordResetAction;
+use Idei\Usim\Services\Auth\ProfileUpdateAction;
+use Idei\Usim\Services\Auth\RegisterService;
 use Idei\Usim\Services\Auth\RepositoryRegisterAction;
 use Idei\Usim\Services\Auth\UserInvitationService;
 use Idei\Usim\Services\Auth\UsernameAvailabilityService;
@@ -416,30 +423,67 @@ class UsimServiceProvider extends ServiceProvider
 
         $this->app->bind(UnitsServiceInterface::class, UnitsSyncService::class);
 
-        if (class_exists('App\\Services\\Auth\\LoginService')) {
-            $this->app->bind(
-                LoginActionInterface::class,
-                'App\\Services\\Auth\\LoginService'
-            );
-        }
+        $this->app->bindIf(AuthSessionServiceInterface::class, static function ($app): AuthSessionServiceInterface {
+            if (class_exists('App\\Services\\Auth\\AuthSessionService')) {
+                $candidate = $app->make('App\\Services\\Auth\\AuthSessionService');
+                if ($candidate instanceof AuthSessionServiceInterface) {
+                    return $candidate;
+                }
+            }
+
+            return $app->make(AuthSessionService::class);
+        });
+
+        $this->app->bindIf(LoginActionInterface::class, static function ($app): LoginActionInterface {
+            if (class_exists('App\\Services\\Auth\\LoginService')) {
+                $candidate = $app->make('App\\Services\\Auth\\LoginService');
+                if ($candidate instanceof LoginActionInterface) {
+                    return $candidate;
+                }
+            }
+
+            return $app->make(LoginService::class);
+        });
 
         $this->app->scoped(RegisterActionInterface::class, function ($app): RegisterActionInterface {
             $usersDriver = $app['config']->get('usim.repositories.users', 'eloquent');
-            if (($usersDriver === 'eloquent' || $usersDriver === null || $usersDriver === '')
-                && class_exists('App\\Services\\Auth\\RegisterService')
-            ) {
-                return $app->make('App\\Services\\Auth\\RegisterService');
+            if ($usersDriver === 'eloquent' || $usersDriver === null || $usersDriver === '') {
+                if (class_exists('App\\Services\\Auth\\RegisterService')) {
+                    $candidate = $app->make('App\\Services\\Auth\\RegisterService');
+                    if ($candidate instanceof RegisterActionInterface) {
+                        return $candidate;
+                    }
+                }
+
+                return $app->make(RegisterService::class);
             }
 
             return $app->make(RepositoryRegisterAction::class);
         });
 
-        if (class_exists('App\\Services\\Auth\\PasswordResetAction')) {
-            $this->app->bind(
-                PasswordResetActionInterface::class,
-                'App\\Services\\Auth\\PasswordResetAction'
-            );
-        }
+        $this->app->bindIf(PasswordResetActionInterface::class, static function ($app): PasswordResetActionInterface {
+            if (class_exists('App\\Services\\Auth\\PasswordResetAction')) {
+                $candidate = $app->make('App\\Services\\Auth\\PasswordResetAction');
+                if ($candidate instanceof PasswordResetActionInterface) {
+                    return $candidate;
+                }
+            }
+
+            return $app->make(PasswordResetAction::class);
+        });
+
+        $this->app->bindIf(UpdateProfileActionInterface::class, static function ($app): UpdateProfileActionInterface {
+            if (class_exists('App\\Services\\Auth\\ProfileUpdateAction')) {
+                $candidate = $app->make('App\\Services\\Auth\\ProfileUpdateAction');
+                if ($candidate instanceof UpdateProfileActionInterface) {
+                    return $candidate;
+                }
+            }
+
+            return $app->make(ProfileUpdateAction::class);
+        });
+
+        $this->registerAuthRequestOverrides();
 
         $this->app->scoped(DeviceSecurityGuardInterface::class, static function ($app): DeviceSecurityGuardInterface {
             return $app->make(DeviceSecurityGuard::class);
@@ -615,6 +659,36 @@ class UsimServiceProvider extends ServiceProvider
         }
 
         UsimTopicChanged::registerDefaultChannel();
+    }
+
+    /**
+     * Auto-bind vendor Auth UIRequests to extended app subclasses when present under App\UI\Requests\Auth\*.
+     */
+    private function registerAuthRequestOverrides(): void
+    {
+        $requestNames = [
+            'LoginRequest',
+            'RegisterRequest',
+            'UpdateProfileRequest',
+            'ForgotPasswordRequest',
+            'ResetPasswordRequest',
+            'ChangeEmailRequest',
+            'ChangePasswordRequest',
+        ];
+
+        $rawRequestsNs = config('usim.requests_namespace', 'App\\UI\\Requests');
+        $appRequestsNs = is_string($rawRequestsNs) && trim($rawRequestsNs, '\\') !== ''
+            ? trim($rawRequestsNs, '\\')
+            : 'App\\UI\\Requests';
+
+        foreach ($requestNames as $name) {
+            $vendorClass = 'Idei\\Usim\\Http\\Requests\\Auth\\'.$name;
+            $appClass = $appRequestsNs.'\\Auth\\'.$name;
+
+            if (class_exists($appClass) && is_subclass_of($appClass, $vendorClass)) {
+                $this->app->bind($vendorClass, $appClass);
+            }
+        }
     }
 
     private function registerScreenScaffoldingServices(): void

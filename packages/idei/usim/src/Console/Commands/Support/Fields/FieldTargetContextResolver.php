@@ -71,7 +71,7 @@ final class FieldTargetContextResolver
         $dtoClass = $this->detectDtoClass($screenAst);
         $dtoPath = $dtoClass !== null ? $this->fqcnToPath($dtoClass) : null;
 
-        $requestClass = $this->detectRequestClass($screenAst);
+        $requestClass = $this->detectRequestClass($screenAst, $screenClass);
         $requestPath = $requestClass !== null ? $this->fqcnToPath($requestClass) : null;
 
         $serviceClass = $this->detectServiceClass($screenAst);
@@ -366,7 +366,7 @@ final class FieldTargetContextResolver
     /**
      * @param  array{imports: array<string, string>, method_param_types: array<string, list<string>>}  $ast
      */
-    private function detectRequestClass(array $ast): ?string
+    private function detectRequestClass(array $ast, ?string $screenClass = null): ?string
     {
         foreach ($ast['method_param_types']['onSaveDetail'] ?? [] as $paramType) {
             $clean = ltrim($paramType, '?');
@@ -378,6 +378,28 @@ final class FieldTargetContextResolver
         foreach ($ast['imports'] as $fqcn) {
             if (str_ends_with($fqcn, 'Request') && str_starts_with($fqcn, 'App\\UI\\Requests\\')) {
                 return $fqcn;
+            }
+        }
+
+        if ($screenClass !== null && $screenClass !== '') {
+            $screensNs = trim($this->config->screensNamespace, '\\');
+            $requestsNs = 'App\\UI\\Requests';
+            $rawRequestsNs = config('usim.requests_namespace');
+            if (is_string($rawRequestsNs) && trim($rawRequestsNs, '\\') !== '') {
+                $requestsNs = trim($rawRequestsNs, '\\');
+            }
+
+            if (str_starts_with($screenClass, $screensNs.'\\')) {
+                $rel = substr($screenClass, strlen($screensNs) + 1);
+                $parts = explode('\\', $rel);
+                $base = array_pop($parts);
+                $subNs = $parts !== [] ? '\\'.implode('\\', $parts) : '';
+                foreach (["{$base}Request", "Update{$base}Request"] as $candidateName) {
+                    $candidateFqcn = $requestsNs.$subNs.'\\'.$candidateName;
+                    if ($this->fqcnToPath($candidateFqcn) !== null) {
+                        return $candidateFqcn;
+                    }
+                }
             }
         }
 

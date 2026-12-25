@@ -1,9 +1,9 @@
 <?php
 // @usim: feature="auth", type="test"
 use App\Models\User;
-use App\UI\Screens\Auth\ForgotPassword;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\ResetPassword;
+use Idei\Usim\Screens\Auth\ForgotPassword;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\ResetPassword;
 use App\UI\Screens\Menu;
 use Illuminate\Support\Facades\Auth;
 

@@ -20,7 +20,7 @@ test('design overlay is disabled by default in testing environment', function ()
         ->assertOk()
         ->json();
 
-    $root = collect($payload)->first(fn ($node) => is_array($node) && ($node['name'] ?? null) === 'app_ui_screens_auth_login');
+    $root = collect($payload)->first(fn ($node) => is_array($node) && ($node['name'] ?? null) === 'idei_usim_screens_auth_login');
     expect($root)->not->toBeNull()
         ->and($root['data_attributes']['usim-screen'] ?? null)->toBeNull();
 });
@@ -43,9 +43,9 @@ test('design overlay injects assets, unlocks loopback design endpoints, and mark
         ->assertOk()
         ->json();
 
-    $root = collect($payload)->first(fn ($node) => is_array($node) && ($node['name'] ?? null) === 'app_ui_screens_auth_login');
+    $root = collect($payload)->first(fn ($node) => is_array($node) && ($node['name'] ?? null) === 'idei_usim_screens_auth_login');
     expect($root)->not->toBeNull()
-        ->and($root['data_attributes']['usim-screen'] ?? null)->toBe('App\\UI\\Screens\\Auth\\Login');
+        ->and($root['data_attributes']['usim-screen'] ?? null)->toBe('Idei\\Usim\\Screens\\Auth\\Login');
 });
 
 test('POST /_usim/design/api/code-target resolves property, handler, yaml lines and returns 404 when missing', function (): void {
@@ -55,7 +55,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
         'usim.design.editor_open_mode' => 'url',
     ]);
 
-    $loginPhpLines = preg_split('/\r\n|\n|\r/', (string) file_get_contents(app_path('UI/Screens/Auth/Login.php')));
+    $loginPhpLines = preg_split('/\r\n|\n|\r/', (string) file_get_contents(base_path('packages/idei/usim/src/Screens/Auth/Login.php')));
     expect($loginPhpLines)->toBeArray();
 
     $propLine = null;
@@ -78,7 +78,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
 
     // Property lookup
     $propResp = $this->postJson('/_usim/design/api/code-target', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'target' => 'property',
         'component' => 'login_email',
     ])->assertOk();
@@ -91,7 +91,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
 
     // Handler lookup
     $handlerResp = $this->postJson('/_usim/design/api/code-target', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'target' => 'handler',
         'component' => 'btn_submit_login',
         'action' => 'submit_login',
@@ -103,7 +103,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
         ->and($handlerResp->json('created'))->toBeFalse();
 
     // YAML node lookup
-    $yamlLines = preg_split('/\r\n|\n|\r/', (string) file_get_contents(app_path('UI/Screens/Auth/login.layout.yaml')));
+    $yamlLines = preg_split('/\r\n|\n|\r/', (string) file_get_contents(base_path('packages/idei/usim/src/Screens/Auth/login.layout.yaml')));
     expect($yamlLines)->toBeArray();
     $yamlLine = null;
     foreach ($yamlLines as $idx => $text) {
@@ -115,7 +115,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
     expect($yamlLine)->not->toBeNull();
 
     $yamlResp = $this->postJson('/_usim/design/api/code-target', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'target' => 'yaml',
         'component' => 'btn_submit_login',
     ])->assertOk();
@@ -125,7 +125,7 @@ test('POST /_usim/design/api/code-target resolves property, handler, yaml lines 
 
     // Missing property -> 404
     $this->postJson('/_usim/design/api/code-target', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'target' => 'property',
         'component' => 'nope_missing',
     ])->assertNotFound();

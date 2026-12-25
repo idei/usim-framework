@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\Register;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
@@ -23,7 +23,7 @@ it('opens register modal from guest menu', function () {
         $payload = $response->json();
 
         expect(hasModalComponents($payload))->toBeTrue();
-        expect(modalPayloadHasNamedComponent($payload, 'app_ui_screens_auth_register'))->toBeTrue();
+        expect(modalPayloadHasNamedComponent($payload, 'idei_usim_screens_auth_register'))->toBeTrue();
 
         $ui->component('name')->expect('type')->toBe('input');
         $ui->component('email')->expect('type')->toBe('input');
@@ -110,4 +110,72 @@ it('verifies email via OTP inside register modal and creates a verified user', f
     }
 
     app()->setLocale($originalLocale);
+});
+
+it('revokes auth token, emits clear_auth on logout, and allows canceling register modal even if stale token is sent', function () {
+    /** @var \Tests\TestCase $this */
+    $user = User::factory()->create();
+    $authSession = app(\Idei\Usim\Contracts\AuthSessionServiceInterface::class);
+    $token = $authSession->issueToken($user);
+
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token))->not->toBeNull();
+
+    $collector = app(\Idei\Usim\UIChangesCollector::class);
+    $collector->reset();
+    $authSession->logout($user);
+
+    expect(\Laravel\Sanctum\PersonalAccessToken::findToken($token))->toBeNull()
+        ->and($collector->get('clear_auth'))->toBeTrue();
+
+    $clientId = 'logout-register-cancel-client';
+    $storageHeader = json_encode(['store_token' => $token]);
+
+    $openResponse = $this->withHeaders([
+        'X-UI-Client-Id' => $clientId,
+        'X-USIM-Storage' => $storageHeader,
+    ])->getJson('/api/ui/menu?parent=menu');
+    $openResponse->assertOk();
+
+    $userMenuId = null;
+    foreach ($openResponse->json() as $id => $component) {
+        if (is_array($component) && ($component['name'] ?? null) === 'user_menu') {
+            $userMenuId = (int) $id;
+            break;
+        }
+    }
+    expect($userMenuId)->not->toBeNull();
+
+    $modalOpen = $this->withHeaders([
+        'X-UI-Client-Id' => $clientId,
+        'X-USIM-Storage' => $storageHeader,
+    ])->postJson('/api/ui-event', [
+        'component_id' => $userMenuId,
+        'event' => 'click',
+        'action' => 'showScreen',
+        'parameters' => ['screen' => Register::class, 'modal' => true],
+    ]);
+    $modalOpen->assertOk();
+
+    $cancelButtonId = null;
+    foreach ($modalOpen->json() as $id => $component) {
+        if (is_array($component) && ($component['name'] ?? null) === 'btn_cancel_register') {
+            $cancelButtonId = (int) $id;
+            break;
+        }
+    }
+    expect($cancelButtonId)->not->toBeNull();
+
+    $cancelResponse = $this->withHeaders([
+        'X-UI-Client-Id' => $clientId,
+        'X-USIM-Storage' => $storageHeader,
+    ])->postJson('/api/ui-event', [
+        'component_id' => $cancelButtonId,
+        'event' => 'click',
+        'action' => 'close_register_dialog',
+        'parameters' => [],
+    ]);
+
+    $cancelResponse->assertOk();
+    expect($cancelResponse->json('action'))->toBe('close_modal')
+        ->and($cancelResponse->json('abort'))->toBeNull();
 });

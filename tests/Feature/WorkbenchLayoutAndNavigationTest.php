@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use App\UI\Navigation\Menus\MainMenu;
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use App\UI\Screens\Demo\RightPanelDemo;
 use App\UI\Screens\Demo\RightPanelInspector;
 use App\UI\Screens\Demo\SlotProjectionDemo;

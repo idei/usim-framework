@@ -1,7 +1,7 @@
 <?php
 // @usim: feature="admin", type="test"
 use {{ userModel }};
-use {{ screensNamespace }}\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use {{ screensNamespace }}\Registered;
 use Idei\Usim\Screens\Admin\UsersManager;
 

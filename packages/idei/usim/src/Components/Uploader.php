@@ -3,6 +3,7 @@
 namespace Idei\Usim\Components;
 
 use Idei\Usim\Enums\AspectRatio;
+use Idei\Usim\Http\Requests\UIRequest;
 use Idei\Usim\Support\ImageSourceResolver;
 use Idei\Usim\Upload\UploadService;
 
@@ -31,8 +32,13 @@ class Uploader extends UIComponent
      */
     protected function getDefaultConfig(): array
     {
+        $confirmLabel = t('usim.component.uploader.confirm');
+        $cancelLabel = t('usim.component.uploader.cancel');
+
         return [
             'label' => t('usim.component.uploader.label'),
+            'confirm_label' => ($confirmLabel !== '' && $confirmLabel !== 'usim.component.uploader.confirm') ? $confirmLabel : 'Confirm',
+            'cancel_label' => ($cancelLabel !== '' && $cancelLabel !== 'usim.component.uploader.cancel') ? $cancelLabel : 'Cancel',
             'allowed_types' => ['*'], // ['image/*', 'application/pdf', etc.]
             'max_size' => 10, // MB
             'max_files' => 5,
@@ -294,10 +300,10 @@ class Uploader extends UIComponent
     /**
      * Extraer temp_id único de los parámetros (para uploaders con max_files = 1)
      *
-     * @param  array<string, mixed>  $params  Parámetros del request
+     * @param  array<string, mixed>|UIRequest  $params  Parámetros del request o instancia UIRequest
      * @return string|null UUID del archivo temporal o null si no hay
      */
-    public function getTempId(array $params): ?string
+    public function getTempId(array|UIRequest $params): ?string
     {
         $ids = $this->getTempIds($params);
 
@@ -307,13 +313,14 @@ class Uploader extends UIComponent
     /**
      * Extraer todos los temp_ids de los parámetros
      *
-     * @param  array<string, mixed>  $params  Parámetros del request
+     * @param  array<string, mixed>|UIRequest  $params  Parámetros del request o instancia UIRequest
      * @return list<string> Array de UUIDs de archivos temporales
      */
-    public function getTempIds(array $params): array
+    public function getTempIds(array|UIRequest $params): array
     {
+        $rawParams = $params instanceof UIRequest ? $params->all() : $params;
         $inputName = "{$this->name}_temp_ids";
-        $tempIdsJson = $params[$inputName] ?? '[]';
+        $tempIdsJson = $rawParams[$inputName] ?? '[]';
 
         if (! is_string($tempIdsJson) || $tempIdsJson === '') {
             return [];
@@ -363,11 +370,11 @@ class Uploader extends UIComponent
      * }
      */
     /**
-     * @param  array<string, mixed>  $params
+     * @param  array<string, mixed>|UIRequest  $params
      * @param  list<string>|string|null  $oldFiles
      * @return list<string>|string|null
      */
-    public function confirm(array $params, string $category, string|array|null $oldFiles = null): string|array|null
+    public function confirm(array|UIRequest $params, string $category, string|array|null $oldFiles = null): string|array|null
     {
         $tempIds = $this->getTempIds($params);
 

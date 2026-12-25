@@ -1,9 +1,9 @@
 <?php
 
-use App\UI\Screens\Auth\ForgotPassword;
-use App\UI\Screens\Auth\LegalTerms;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\ForgotPassword;
+use Idei\Usim\Screens\Auth\LegalTerms;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemCard;

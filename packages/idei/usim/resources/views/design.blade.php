@@ -39,6 +39,7 @@
                     <span>Vendor</span>
                 </label>
                 <span id="ds-readonly-badge" class="usim-ds-pill is-warning" hidden>Read-only</span>
+                <button type="button" id="ds-extend-screen-btn" class="usim-ds-btn is-primary" title="Create an inheritance override in app/ so you can edit this vendor screen" hidden>✨ Extend in App</button>
                 <span id="ds-dirty-badge" class="usim-ds-pill is-dirty" hidden>● Unsaved</span>
             </div>
 

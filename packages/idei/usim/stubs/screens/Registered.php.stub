@@ -3,10 +3,11 @@
 namespace {{ namespace }};
 
 use {{ userModel }};
-use {{ screensNamespace }}\Auth\Profile;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Auth\Profile;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
@@ -107,6 +108,7 @@ class Registered extends Screen
      */
     public function onGoToProfile(array $params): void
     {
-        $this->openModal(Profile::class);
+        $profileClass = ScreenRootRegistry::resolveScreenClass('auth/profile') ?? Profile::class;
+        $this->openModal($profileClass);
     }
 }

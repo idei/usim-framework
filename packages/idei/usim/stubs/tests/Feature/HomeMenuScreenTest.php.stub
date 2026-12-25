@@ -2,7 +2,7 @@
 // @usim: feature="core", type="test"
 
 use {{ userModel }};
-use {{ screensNamespace }}\Auth\Profile;
+use Idei\Usim\Screens\Auth\Profile;
 use {{ screensNamespace }}\Home;
 use {{ screensNamespace }}\Menu;
 use Idei\Usim\Models\UsimUnit;

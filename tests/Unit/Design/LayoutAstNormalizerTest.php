@@ -10,7 +10,7 @@ test('LayoutAstNormalizer round-trips real declarative layouts cleanly and compi
     $compiler = new DesignPreviewCompiler($normalizer);
 
     $layouts = [
-        app_path('UI/Screens/Auth/login.layout.yaml'),
+        base_path('packages/idei/usim/src/Screens/Auth/login.layout.yaml'),
         base_path('packages/idei/usim/src/Screens/Admin/users-manager.layout.yaml'),
         base_path('packages/idei/usim/src/Screens/Admin/roles-manager.layout.yaml'),
     ];

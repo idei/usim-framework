@@ -456,6 +456,7 @@
             screenSelect: document.getElementById('ds-screen-select'),
             includeVendor: document.getElementById('ds-include-vendor'),
             readonlyBadge: document.getElementById('ds-readonly-badge'),
+            extendScreenBtn: document.getElementById('ds-extend-screen-btn'),
             dirtyBadge: document.getElementById('ds-dirty-badge'),
             viewportGroup: document.getElementById('ds-viewport-group'),
             viewportWrap: document.getElementById('ds-viewport-wrap'),
@@ -646,6 +647,9 @@
         if (el.modalSaveBtn) el.modalSaveBtn.disabled = !editable || state.validationErrors.length > 0;
         if (el.dirtyBadge) el.dirtyBadge.hidden = !state.dirty;
         if (el.readonlyBadge) el.readonlyBadge.hidden = editable || !state.currentScreen;
+        if (el.extendScreenBtn) {
+            el.extendScreenBtn.hidden = !state.currentScreen || editable || state.currentScreen.source !== 'vendor';
+        }
     }
 
     function renderValidationBar() {
@@ -2268,6 +2272,27 @@
             if (el.newScreenSubmit) el.newScreenSubmit.disabled = false;
         }
     }
+
+    el.extendScreenBtn?.addEventListener('click', async () => {
+        if (!state.currentScreen || state.currentScreen.source !== 'vendor') return;
+        const targetId = state.currentScreen.id;
+        el.extendScreenBtn.disabled = true;
+        try {
+            const data = await apiFetch('/extend-screen', {
+                method: 'POST',
+                body: JSON.stringify({ screen: targetId }),
+            });
+            showToast(`Extended ${data.screen?.id || targetId} into app/`, 'success');
+            if (data.screen?.id) {
+                state.currentScreen = data.screen;
+                await loadScreensList();
+            }
+        } catch (err) {
+            showToast(err.message || 'Failed to extend vendor screen.', 'error');
+        } finally {
+            el.extendScreenBtn.disabled = false;
+        }
+    }, { signal });
 
     el.newScreenBtn?.addEventListener('click', () => {
         if (!el.newScreenModal) return;

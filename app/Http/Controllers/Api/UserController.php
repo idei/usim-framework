@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Services\Auth\RegisterService;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
+use Idei\Usim\Services\Auth\RegisterService;
 use Idei\Usim\DTOs\Admin\UserDetailDTO;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\Services\Admin\UserMasterDetailService;

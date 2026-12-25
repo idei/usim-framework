@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Profile;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Tests\TestCase;
 

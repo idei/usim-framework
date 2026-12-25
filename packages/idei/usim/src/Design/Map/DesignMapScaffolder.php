@@ -27,8 +27,10 @@ final class DesignMapScaffolder
      *     label: string,
      *     description: string,
      *     default_fields: string,
+     *     supports_fields: bool,
      *     supports_admin_crud: bool,
      *     supports_onboarding: bool,
+     *     supports_service: bool,
      *     available: bool
      * }>
      */
@@ -78,13 +80,13 @@ final class DesignMapScaffolder
     {
         $rawTarget = $params['target'] ?? $params['name'] ?? null;
         if (! is_string($rawTarget) || trim($rawTarget) === '') {
-            throw new InvalidArgumentException('An extension target is required (e.g. user).');
+            throw new InvalidArgumentException('An extension target is required (e.g. user, auth:register).');
         }
 
-        $target = strtolower(trim($rawTarget));
-        if (preg_match('/^[a-z][a-z0-9_-]*$/i', $target) !== 1) {
+        $target = trim($rawTarget);
+        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_:\/-]*$/', $target) !== 1) {
             throw new InvalidArgumentException(
-                "Invalid extend target '{$target}'. Use lowercase letters, digits, hyphens, or underscores."
+                "Invalid extend target '{$target}'. Use lowercase letters, digits, colons, slashes, hyphens, or underscores."
             );
         }
 
@@ -103,6 +105,9 @@ final class DesignMapScaffolder
         }
         if (! empty($params['onboarding'])) {
             $args['--onboarding'] = true;
+        }
+        if (! empty($params['with_service'])) {
+            $args['--with-service'] = true;
         }
         if (($params['i18n'] ?? true) === false) {
             $args['--no-i18n'] = true;

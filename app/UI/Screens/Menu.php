@@ -3,14 +3,11 @@
 namespace App\UI\Screens;
 
 use App\Models\User;
-use App\Services\Auth\AuthSessionService;
 use App\UI\Navigation\Menus\MainMenu;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\Profile;
-use App\UI\Screens\Auth\Register;
 use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\MenuDropdown;
+use Idei\Usim\Contracts\AuthSessionServiceInterface;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
@@ -23,7 +20,11 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Modals\ConfirmDialog;
 use Idei\Usim\Navigation\MenuBuilder;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Services\Units\UnitSwitchCoordinator;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
@@ -46,7 +47,7 @@ class Menu extends Screen
     public static ?string $layout = null;
 
     public function __construct(
-        protected AuthSessionService $authSessionService,
+        protected AuthSessionServiceInterface $authSessionService,
         protected UnitContextResolverInterface $unitContextResolver
     ) {}
 
@@ -480,9 +481,12 @@ class Menu extends Screen
             ->position('bottom-right')
             ->width(Size::px(180));
 
-        $builder->screenShow(Login::class, modal: true, when: ! Auth::check());
-        $builder->screenShow(Register::class, modal: true, when: ! Auth::check());
-        $builder->screenShow(Profile::class, modal: true, when: Auth::check());
+        $loginClass = ScreenRootRegistry::resolveScreenClass('auth/login') ?? Login::class;
+        $registerClass = ScreenRootRegistry::resolveScreenClass('auth/register') ?? Register::class;
+        $profileClass = ScreenRootRegistry::resolveScreenClass('auth/profile') ?? Profile::class;
+        $builder->screenShow($loginClass, modal: true, when: ! Auth::check());
+        $builder->screenShow($registerClass, modal: true, when: ! Auth::check());
+        $builder->screenShow($profileClass, modal: true, when: Auth::check());
 
         $builder->action(
             t('screens.menu.items.logout'),

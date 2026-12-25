@@ -11,12 +11,12 @@ use Idei\Usim\Components\NewLabel;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Http\Requests\Auth\ChangeEmailRequest;
 use Idei\Usim\Mail\EmailChangedNoticeMail;
 use Idei\Usim\Screen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -80,10 +80,7 @@ class ChangeEmailDialog extends Screen
         $this->closeModal();
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     */
-    public function onConfirmEmailChange(array $params): void
+    public function onConfirmEmailChange(ChangeEmailRequest $request): void
     {
         $user = Auth::user();
         if (! $user instanceof Model) {
@@ -95,29 +92,7 @@ class ChangeEmailDialog extends Screen
         $this->input_current_password->error(null);
         $this->input_new_email->error(null);
 
-        $currentPassword = is_string($params['input_current_password'] ?? null)
-            ? $params['input_current_password']
-            : '';
-        $newEmail = is_string($params['input_new_email'] ?? null)
-            ? mb_strtolower(trim($params['input_new_email']))
-            : '';
-
-        $storedPassword = $user->getAttribute('password');
-        if ($currentPassword === '' || ! is_string($storedPassword) || ! Hash::check($currentPassword, $storedPassword)) {
-            $message = $this->translateOrFallback('screens.auth.profile.change_email.errors.invalid_password', 'The current password is incorrect.');
-            $this->input_current_password->error($message);
-            $this->toast($message, 'error');
-
-            return;
-        }
-
-        $emailError = $this->validateCandidateNewEmail($user, $newEmail);
-        if ($emailError !== null) {
-            $this->input_new_email->error($emailError);
-            $this->toast($emailError, 'error');
-
-            return;
-        }
+        $newEmail = $request->new_email;
 
         if (! $this->consumeVerifiedEmail($this->input_new_email, $newEmail)) {
             $message = t('usim.component.input.verification.errors.not_verified');

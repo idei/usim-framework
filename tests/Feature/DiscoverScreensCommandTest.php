@@ -1,6 +1,6 @@
 <?php
 
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use Idei\Usim\Contracts\Repositories\PermissionRepositoryInterface;
 use Idei\Usim\Contracts\ScreenDiscoveryScannerInterface;
 use Illuminate\Support\Facades\File;

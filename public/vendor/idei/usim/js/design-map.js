@@ -1482,6 +1482,37 @@
             btnD.addEventListener('click', () => openScreenDesigner(node));
             actions.appendChild(btnD);
         }
+        if (node.type === 'screen' && isVendorNode(node) && !node.meta?.overridden_by) {
+            const btnExt = document.createElement('button');
+            btnExt.type = 'button';
+            btnExt.className = 'usim-dm-btn is-primary';
+            btnExt.textContent = '✨ Extend in App';
+            btnExt.addEventListener('click', async () => {
+                const rel = String(node.relative_file || node.id || '')
+                    .replace(/^.*Screens\//, '')
+                    .replace(/\.php$/i, '');
+                if (!rel) return;
+                btnExt.disabled = true;
+                try {
+                    const data = await apiFetch('/scaffold', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            kind: 'extend',
+                            params: { target: `screen:${rel}` },
+                        }),
+                    });
+                    if (data.graph) {
+                        applyGraphData(data.graph, true);
+                    }
+                    showToast(data.message || `Extended ${rel} into app/.`, 'success');
+                } catch (err) {
+                    showToast(err.message || 'Failed to extend vendor screen.', 'error');
+                } finally {
+                    btnExt.disabled = false;
+                }
+            });
+            actions.appendChild(btnExt);
+        }
         if (node.type === 'screen' && node.meta?.slug) {
             const linkL = document.createElement('a');
             linkL.className = 'usim-dm-btn';
@@ -1674,21 +1705,34 @@
             el.scaffoldFields.innerHTML = `
                 <div class="usim-dm-field"><label>Feature Target</label><select data-f="target_select">${optionsHtml}</select></div>
                 <div class="usim-dm-field-hint" id="dm-extend-desc"></div>
-                <div class="usim-dm-field" id="dm-extend-custom-wrap" hidden><label>Custom Target Slug</label><input type="text" data-f="custom_target" placeholder="notifications"></div>
-                <div class="usim-dm-field"><label>Fields Specification</label><input type="text" data-f="fields" placeholder="field:type,optional_field:type?"></div>
-                <label class="usim-dm-check"><input type="checkbox" data-f="admin_crud"> Also scaffold Admin CRUD (--admin-crud)</label>
-                <label class="usim-dm-check"><input type="checkbox" data-f="onboarding"> Generate Onboarding Guard (--onboarding)</label>
-                <label class="usim-dm-check"><input type="checkbox" data-f="i18n" checked> Generate EN/ES lang files</label>
-                <label class="usim-dm-check"><input type="checkbox" data-f="test"> Generate Pest feature test (--test)</label>
+                <div class="usim-dm-field" id="dm-extend-custom-wrap" hidden><label>Custom Target Slug</label><input type="text" data-f="custom_target" placeholder="screen:Auth/Register"></div>
+                <div class="usim-dm-field" id="dm-extend-fields-wrap"><label>Fields Specification</label><input type="text" data-f="fields" placeholder="field:type,optional_field:type?"></div>
+                <label class="usim-dm-check" id="dm-extend-admin-crud-wrap"><input type="checkbox" data-f="admin_crud"> Also scaffold Admin CRUD (--admin-crud)</label>
+                <label class="usim-dm-check" id="dm-extend-onboarding-wrap"><input type="checkbox" data-f="onboarding"> Generate Onboarding Guard (--onboarding)</label>
+                <label class="usim-dm-check" id="dm-extend-service-wrap"><input type="checkbox" data-f="with_service"> Also subclass Service (--with-service)</label>
+                <label class="usim-dm-check" id="dm-extend-i18n-wrap"><input type="checkbox" data-f="i18n" checked> Generate EN/ES lang files</label>
+                <label class="usim-dm-check" id="dm-extend-test-wrap"><input type="checkbox" data-f="test"> Generate Pest feature test (--test)</label>
             `;
             const selectEl = el.scaffoldFields.querySelector('[data-f="target_select"]');
             const descEl = el.scaffoldFields.querySelector('#dm-extend-desc');
             const customWrap = el.scaffoldFields.querySelector('#dm-extend-custom-wrap');
+            const fieldsWrap = el.scaffoldFields.querySelector('#dm-extend-fields-wrap');
+            const adminCrudWrap = el.scaffoldFields.querySelector('#dm-extend-admin-crud-wrap');
+            const onboardingWrap = el.scaffoldFields.querySelector('#dm-extend-onboarding-wrap');
+            const serviceWrap = el.scaffoldFields.querySelector('#dm-extend-service-wrap');
+            const i18nWrap = el.scaffoldFields.querySelector('#dm-extend-i18n-wrap');
+            const testWrap = el.scaffoldFields.querySelector('#dm-extend-test-wrap');
             const fieldsEl = el.scaffoldFields.querySelector('[data-f="fields"]');
             const syncExtendTarget = () => {
                 const val = selectEl.value;
                 if (val === '__custom__') {
                     customWrap.hidden = false;
+                    fieldsWrap.hidden = false;
+                    adminCrudWrap.hidden = false;
+                    onboardingWrap.hidden = false;
+                    serviceWrap.hidden = false;
+                    i18nWrap.hidden = false;
+                    testWrap.hidden = false;
                     descEl.textContent = 'Future or custom on-demand feature target registered for usim:extend.';
                     return;
                 }
@@ -1696,7 +1740,14 @@
                 const match = targets.find((t) => t.id === val);
                 if (match) {
                     descEl.textContent = match.description || '';
-                    if (!fieldsEl.value) fieldsEl.value = match.default_fields || '';
+                    const isFieldsTarget = match.supports_fields !== false;
+                    fieldsWrap.hidden = !isFieldsTarget;
+                    adminCrudWrap.hidden = !match.supports_admin_crud;
+                    onboardingWrap.hidden = !match.supports_onboarding;
+                    serviceWrap.hidden = !match.supports_service;
+                    i18nWrap.hidden = !isFieldsTarget;
+                    testWrap.hidden = !isFieldsTarget;
+                    if (isFieldsTarget && !fieldsEl.value) fieldsEl.value = match.default_fields || '';
                 }
             };
             selectEl.addEventListener('change', syncExtendTarget);

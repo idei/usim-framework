@@ -52,26 +52,9 @@ class InstallAppScaffoldingManager
         callable $installUsersConfigNotice
     ): void {
         $newLine();
-        $info('Installing Auth services...');
-        $this->installAuthServices($context, $publishStub, $line);
-
-        $newLine();
-        $info('Installing Auth screens...');
-        $this->installScreen('Auth/Login.php.stub', 'Login.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/login.layout.yaml.stub', 'login.layout.yaml', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/Register.php.stub', 'Register.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/register.layout.yaml.stub', 'register.layout.yaml', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/LegalTerms.php.stub', 'LegalTerms.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/ForgotPassword.php.stub', 'ForgotPassword.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/forgot-password.layout.yaml.stub', 'forgot-password.layout.yaml', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/ResetPassword.php.stub', 'ResetPassword.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/reset-password.layout.yaml.stub', 'reset-password.layout.yaml', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/Profile.php.stub', 'Profile.php', 'Auth', $context, $publishStub, $line);
-        $this->installScreen('Auth/profile.layout.yaml.stub', 'profile.layout.yaml', 'Auth', $context, $publishStub, $line);
-
-        $newLine();
-        $info('Installing Form Requests...');
-        $this->installRequest('Auth/LoginRequest.php.stub', 'LoginRequest.php', 'Auth', $context, $publishStub, $line);
+        $info('Configuring vendor-first Auth...');
+        $line('  <fg=blue>→</> Auth screens, UIRequests, services, and translations are served vendor-first from idei/usim.');
+        $line('  <fg=blue>→</> Extend any Auth element on demand with: php artisan usim:extend auth:<target> (or from /design / Layout Studio).');
 
         $newLine();
         $info('Installing AuthController...');
@@ -201,84 +184,6 @@ class InstallAppScaffoldingManager
 
         $publishStub($stubPath, $targetFile, false, [
             '{{ componentsNamespace }}' => $namespace,
-        ]);
-
-        $relativePath = $this->toRelativePath($targetFile);
-        $line("  <fg=green>✓</> {$relativePath}");
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installRequest(
-        string $stubName,
-        string $targetName,
-        ?string $subdirectory,
-        array $context,
-        callable $publishStub,
-        callable $line
-    ): void {
-        $stubsBasePath = (string) $context['stubsBasePath'];
-
-        $stubPath = $stubsBasePath.'/requests/'.$stubName;
-        $targetDir = $subdirectory ? app_path('Http/Requests/'.$subdirectory) : app_path('Http/Requests');
-        $targetFile = $targetDir.'/'.$targetName;
-        $namespace = $subdirectory
-            ? 'App\\Http\\Requests\\'.str_replace('/', '\\', $subdirectory)
-            : 'App\\Http\\Requests';
-
-        $publishStub($stubPath, $targetFile, false, [
-            '{{ namespace }}' => $namespace,
-        ]);
-
-        $relativePath = $this->toRelativePath($targetFile);
-        $line("  <fg=green>✓</> {$relativePath}");
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installAuthServices(array $context, callable $publishStub, callable $line): void
-    {
-        if (! PackageMigrationPathResolver::isEloquentDriver(config('usim.repositories.users', 'eloquent'))) {
-            $line('  <fg=blue>→</> Non-Eloquent users driver active; skipping Eloquent auth service stubs');
-
-            return;
-        }
-
-        $this->installService('Auth/AuthSessionService.php.stub', 'AuthSessionService.php', 'Auth', $context, $publishStub, $line);
-        $this->installService('Auth/LoginService.php.stub', 'LoginService.php', 'Auth', $context, $publishStub, $line);
-        $this->installService('Auth/RegisterService.php.stub', 'RegisterService.php', 'Auth', $context, $publishStub, $line);
-        $this->installService('Auth/PasswordService.php.stub', 'PasswordService.php', 'Auth', $context, $publishStub, $line);
-        $this->installService('Auth/PasswordResetAction.php.stub', 'PasswordResetAction.php', 'Auth', $context, $publishStub, $line);
-    }
-
-    /**
-     * @param  array<string, string|bool>  $context
-     */
-    private function installService(
-        string $stubName,
-        string $targetName,
-        ?string $subdirectory,
-        array $context,
-        callable $publishStub,
-        callable $line
-    ): void {
-        $stubsBasePath = (string) $context['stubsBasePath'];
-        $userModelImport = (string) $context['userModelImport'];
-        $userModelClass = (string) $context['userModelClass'];
-
-        $stubPath = $stubsBasePath.'/services/'.$stubName;
-        $targetDir = $subdirectory ? app_path('Services/'.$subdirectory) : app_path('Services');
-        $targetFile = $targetDir.'/'.$targetName;
-        $namespace = $subdirectory
-            ? 'App\\Services\\'.str_replace('/', '\\', $subdirectory)
-            : 'App\\Services';
-
-        $publishStub($stubPath, $targetFile, false, [
-            '{{ namespace }}' => $namespace,
-            '{{ userModel }}' => $userModelImport,
-            '{{ userModelClass }}' => $userModelClass,
         ]);
 
         $relativePath = $this->toRelativePath($targetFile);

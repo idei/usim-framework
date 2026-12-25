@@ -160,12 +160,12 @@ it('redirects to intended URL upon successful login when redirect parameter is p
         'password' => bcrypt('secret123'),
     ]);
 
-    $loginScreen = Screen::make(\App\UI\Screens\Auth\Login::class);
+    $loginScreen = Screen::make(\Idei\Usim\Screens\Auth\Login::class);
     $loginScreen->render(
         queryParams: ['redirect' => '/publish_post?post_id=99']
     );
 
-    $loginBtnId = UIIdGenerator::generateFromName(\App\UI\Screens\Auth\Login::class, 'btn_submit_login');
+    $loginBtnId = UIIdGenerator::generateFromName(\Idei\Usim\Screens\Auth\Login::class, 'btn_submit_login');
 
     $response = $this->postJson('/api/ui-event?redirect='.urlencode('/publish_post?post_id=99'), [
         'component_id' => $loginBtnId,

@@ -470,6 +470,12 @@ test('UploaderComponent minimized mode renders compact thumbnail button, opens s
         'http://localhost/files/uploads/images/avatar-1.png'
     );
 
+    // Overlay renders footer with Cancel and Confirm buttons
+    const cancelBtn = overlay.querySelector('.ui-uploader-overlay-footer .ui-uploader-overlay-cancel');
+    const confirmBtn = overlay.querySelector('.ui-uploader-overlay-footer .ui-uploader-overlay-confirm');
+    assert.ok(cancelBtn, 'Overlay footer must render Cancel button');
+    assert.ok(confirmBtn, 'Overlay footer must render Confirm button');
+
     // Uploading a new file updates temp_ids in form AND updates minimized trigger thumbnail
     const uploaderInstance = renderer.components.get('501');
     const newImage = new File(['fake-png-bytes'], 'avatar-new.png', { type: 'image/png' });
@@ -481,10 +487,11 @@ test('UploaderComponent minimized mode renders compact thumbnail button, opens s
         'blob:http://localhost/fake-preview'
     );
 
-    // Pressing Escape closes the overlay
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    // Clicking Confirm keeps temp_ids and closes the overlay
+    confirmBtn.click();
     assert.equal(document.querySelector('.ui-uploader-overlay'), null);
     assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(hiddenInput.value, '["temp-min-001"]');
 
     // Server diff clearing existing_file while overlay is closed updates trigger to placeholder SVG
     renderer.handleUIUpdate({
@@ -502,4 +509,130 @@ test('UploaderComponent minimized mode renders compact thumbnail button, opens s
     assert.ok(document.querySelector('.ui-uploader-overlay'));
     uploaderInstance.destroy();
     assert.equal(document.querySelector('.ui-uploader-overlay'), null);
+});
+
+test('UploaderComponent minimized overlay cancels edits on Cancel, X, and Escape and defers pre-existing deletes', async () => {
+    const fetchCalls = [];
+    let uploadCounter = 0;
+    const dom = createDomEnvironment(async (url, opts = {}) => {
+        const method = opts.method || 'GET';
+        fetchCalls.push({ url, method });
+        if (url === '/api/upload/temporary' && method === 'POST') {
+            uploadCounter++;
+            return {
+                ok: true,
+                status: 200,
+                headers: { get: () => 'application/json' },
+                json: async () => ({
+                    success: true,
+                    data: {
+                        temp_id: `temp-cancel-${uploadCounter}`,
+                        original_filename: `photo-${uploadCounter}.png`,
+                        size: 1024,
+                        type: 'image/png',
+                    },
+                }),
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ success: true }),
+        };
+    });
+
+    const { document, UIRenderer, File, KeyboardEvent } = dom.window;
+    let blobSeq = 0;
+    dom.window.URL.createObjectURL = () => `blob:http://localhost/preview-${++blobSeq}`;
+
+    const renderer = new UIRenderer();
+    renderer.handleUIUpdate({
+        600: { type: 'container', parent: 'main', name: 'cnt_form', _order: 1 },
+        601: {
+            type: 'uploader',
+            parent: 600,
+            name: 'upl_photo',
+            label: 'Photo',
+            confirm_label: 'Confirmar',
+            cancel_label: 'Cancelar',
+            allowed_types: ['image/*'],
+            accept: 'image/*',
+            max_files: 1,
+            multiple: false,
+            max_size: 5,
+            aspect_ratio: '1:1',
+            size_level: 1,
+            minimized: true,
+            existing_file: 'http://localhost/files/uploads/images/initial.png',
+            reset_version: 0,
+            _order: 1,
+        },
+    });
+
+    const group = document.querySelector('[data-component-id="601"]');
+    const trigger = group.querySelector('.ui-uploader-minimized-trigger');
+    const hiddenInput = group.querySelector('input[type="hidden"][name="upl_photo_temp_ids"]');
+    const uploaderInstance = renderer.components.get('601');
+
+    // 1. Open, upload, click Cancel -> DELETE sent, restored to initial existing_file
+    trigger.click();
+    let overlay = document.querySelector('.ui-uploader-overlay');
+    assert.equal(overlay.querySelector('.ui-uploader-overlay-confirm')?.textContent, 'Confirmar');
+    assert.equal(overlay.querySelector('.ui-uploader-overlay-cancel')?.textContent, 'Cancelar');
+
+    await uploaderInstance.uploadFile(new File(['a'], 'a.png', { type: 'image/png' }));
+    assert.equal(hiddenInput.value, '["temp-cancel-1"]');
+
+    overlay.querySelector('.ui-uploader-overlay-cancel').click();
+    await Promise.resolve();
+    assert.equal(document.querySelector('.ui-uploader-overlay'), null);
+    assert.equal(hiddenInput.value, '[]');
+    assert.equal(
+        trigger.querySelector('img.ui-uploader-minimized-thumb')?.getAttribute('src'),
+        'http://localhost/files/uploads/images/initial.png'
+    );
+    assert.ok(fetchCalls.some((c) => c.method === 'DELETE' && c.url === '/api/upload/temporary/temp-cancel-1'));
+
+    // 2. Open, upload, press top × -> DELETE sent, restored to initial existing_file
+    trigger.click();
+    overlay = document.querySelector('.ui-uploader-overlay');
+    await uploaderInstance.uploadFile(new File(['b'], 'b.png', { type: 'image/png' }));
+    assert.equal(hiddenInput.value, '["temp-cancel-2"]');
+
+    overlay.querySelector('.ui-uploader-overlay-close').click();
+    await Promise.resolve();
+    assert.equal(hiddenInput.value, '[]');
+    assert.ok(fetchCalls.some((c) => c.method === 'DELETE' && c.url === '/api/upload/temporary/temp-cancel-2'));
+
+    // 3. Open, upload, confirm -> temp-cancel-3 kept. Then reopen, remove it, cancel -> restored WITHOUT DELETE
+    trigger.click();
+    overlay = document.querySelector('.ui-uploader-overlay');
+    await uploaderInstance.uploadFile(new File(['c'], 'c.png', { type: 'image/png' }));
+    overlay.querySelector('.ui-uploader-overlay-confirm').click();
+    assert.equal(hiddenInput.value, '["temp-cancel-3"]');
+
+    fetchCalls.length = 0;
+    trigger.click();
+    overlay = document.querySelector('.ui-uploader-overlay');
+    const removeBtn = overlay.querySelector('.ui-uploader-remove');
+    assert.ok(removeBtn, 'Uploaded file must have remove button');
+    removeBtn.click();
+    assert.equal(hiddenInput.value, '[]');
+    assert.equal(fetchCalls.filter((c) => c.method === 'DELETE').length, 0, 'Pre-existing delete must be deferred');
+
+    // Escape cancels and restores temp-cancel-3 without firing DELETE
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await Promise.resolve();
+    assert.equal(hiddenInput.value, '["temp-cancel-3"]');
+    assert.equal(fetchCalls.filter((c) => c.method === 'DELETE').length, 0);
+
+    // 4. Reopen, remove temp-cancel-3, click Confirm -> DELETE IS sent now
+    trigger.click();
+    overlay = document.querySelector('.ui-uploader-overlay');
+    overlay.querySelector('.ui-uploader-remove').click();
+    overlay.querySelector('.ui-uploader-overlay-confirm').click();
+    await Promise.resolve();
+    assert.equal(hiddenInput.value, '[]');
+    assert.ok(fetchCalls.some((c) => c.method === 'DELETE' && c.url === '/api/upload/temporary/temp-cancel-3'));
 });

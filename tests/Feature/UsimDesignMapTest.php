@@ -24,8 +24,8 @@ test('/design architecture map blocks unauthenticated requests when overlay is d
     $nodeIds = $nodes->pluck('id')->all();
 
     expect($nodeIds)->toContain(
-        'screen:App\\UI\\Screens\\Auth\\Login',
-        'service:App\\Services\\Auth\\LoginService',
+        'screen:Idei\\Usim\\Screens\\Auth\\Login',
+        'service:Idei\\Usim\\Services\\Auth\\LoginService',
         'provider:App\\Providers\\AppServiceProvider',
         'provider:usim_repositories',
         'datastore:db:default',
@@ -45,13 +45,13 @@ test('/_usim/design/api/map/open-code locates real service methods and blocks pa
         'usim.design.editor' => 'vscode',
     ]);
 
-    $servicePath = app_path('Services/Auth/LoginService.php');
+    $servicePath = base_path('packages/idei/usim/src/Services/Auth/LoginService.php');
     $resp = $this->postJson('/_usim/design/api/map/open-code', [
         'file' => $servicePath,
         'method' => 'login',
     ])->assertOk();
 
-    expect($resp->json('relative_file'))->toBe('app/Services/Auth/LoginService.php')
+    expect($resp->json('relative_file'))->toBe('packages/idei/usim/src/Services/Auth/LoginService.php')
         ->and($resp->json('line'))->toBeGreaterThan(1)
         ->and($resp->json('open_url'))->toBeTrue()
         ->and($resp->json('editor_url'))->toStartWith('vscode://file/');
@@ -77,10 +77,10 @@ test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', 
                 'spotlight' => true,
             ],
             'groups' => [
-                'group:app:screen:Auth' => ['collapsed' => true, 'x' => 80, 'y' => 120],
+                'group:vendor:screen:Auth' => ['collapsed' => true, 'x' => 80, 'y' => 120],
             ],
             'nodes' => [
-                'screen:App\\UI\\Screens\\Auth\\Login' => ['x' => 222, 'y' => 333],
+                'screen:Idei\\Usim\\Screens\\Auth\\Login' => ['x' => 222, 'y' => 333],
             ],
             'edge_labels' => [],
             'manual_edges' => [],
@@ -91,12 +91,12 @@ test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', 
         expect($fs->exists($mapPath))->toBeTrue();
 
         $graphResp = $this->getJson('/_usim/design/api/map')->assertOk();
-        $loginNode = collect($graphResp->json('nodes'))->firstWhere('id', 'screen:App\\UI\\Screens\\Auth\\Login');
+        $loginNode = collect($graphResp->json('nodes'))->firstWhere('id', 'screen:Idei\\Usim\\Screens\\Auth\\Login');
 
         expect($loginNode['x'])->toBe(222)->and($loginNode['y'])->toBe(333)
             ->and($graphResp->json('viewport.zoom'))->toBe(1.1)
             ->and($graphResp->json('view.vendor_mode'))->toBe('all')
-            ->and($graphResp->json('groups')['group:app:screen:Auth']['collapsed'])->toBeTrue();
+            ->and($graphResp->json('groups')['group:vendor:screen:Auth']['collapsed'])->toBeTrue();
     } finally {
         if ($backup === null) {
             $fs->delete($mapPath);

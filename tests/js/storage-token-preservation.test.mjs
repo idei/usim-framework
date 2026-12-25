@@ -115,3 +115,70 @@ test('Frontend Storage: protects store_token_crypt from accidental clobbering', 
     assert.equal(stored.store_lang, 'en', 'store_lang must be updated');
 });
 
+test('Frontend Storage: clears store_token and store_token_crypt when clear_auth is true (present or omitted)', () => {
+    sessionStorage.clear();
+    const storageKey = 'usim';
+
+    // Case 1: empty string values
+    sessionStorage.setItem(storageKey, JSON.stringify({
+        store_token: 'token_clear_1',
+        store_token_crypt: 'crypt_clear_1',
+        store_theme: 'dark'
+    }));
+
+    renderer.handleStorageUpdate({
+        [storageKey]: JSON.stringify({
+            store_token: '',
+            store_token_crypt: '',
+            store_theme: 'dark'
+        })
+    }, { clear_auth: true });
+
+    let stored = JSON.parse(sessionStorage.getItem(storageKey));
+    assert.equal(stored.store_token, undefined, 'store_token must be removed when clear_auth=true and value is empty');
+    assert.equal(stored.store_token_crypt, undefined, 'store_token_crypt must be removed when clear_auth=true and value is empty');
+    assert.equal(stored.store_theme, 'dark', 'non-auth keys must remain intact');
+
+    // Case 2: omitted from incoming delta
+    sessionStorage.setItem(storageKey, JSON.stringify({
+        store_token: 'token_clear_2',
+        store_token_crypt: 'crypt_clear_2',
+        store_lang: 'es'
+    }));
+
+    renderer.handleStorageUpdate({
+        [storageKey]: JSON.stringify({
+            store_lang: 'es'
+        })
+    }, { clear_auth: true });
+
+    stored = JSON.parse(sessionStorage.getItem(storageKey));
+    assert.equal(stored.store_token, undefined, 'store_token must be removed when clear_auth=true and key is omitted');
+    assert.equal(stored.store_token_crypt, undefined, 'store_token_crypt must be removed when clear_auth=true and key is omitted');
+    assert.equal(stored.store_lang, 'es', 'non-auth keys must remain intact');
+});
+
+test('Frontend handleAbort: closes open modals and renders error screen in #main', () => {
+    dom.window.openModal({
+        '999001': {
+            type: 'container',
+            name: 'test_modal_root',
+            parent: 'modal',
+            layout: 'vertical'
+        }
+    });
+
+    assert.ok(dom.window.document.getElementById('modal'), 'modal should be open before handleAbort');
+
+    renderer.handleAbort({
+        code: 403,
+        message: 'Unauthorized: Insufficient permissions.'
+    });
+
+    assert.equal(dom.window.document.getElementById('modal'), null, 'open modal must be closed when handleAbort runs');
+    const errorScreen = dom.window.document.querySelector('#main .ui-error-screen');
+    assert.ok(errorScreen, '.ui-error-screen should be rendered inside #main');
+    assert.match(errorScreen.textContent, /403/);
+    assert.match(errorScreen.textContent, /Unauthorized: Insufficient permissions\./);
+});
+

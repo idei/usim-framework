@@ -1,0 +1,665 @@
+version: 1
+viewport:
+  x: 205.9
+  'y': 31.6
+  zoom: 0.596
+view:
+  vendor_mode: hidden
+  group_by_folder: true
+  show_testing: false
+  spotlight: true
+groups:
+  'group:app:request:Demo':
+    x: 430.0
+    'y': 188.0
+  'group:app:screen:Demo':
+    collapsed: true
+    x: 712.0
+    'y': 886.0
+  'group:app:screen:Demo/Events':
+    x: 60.0
+    'y': 1070.0
+  'group:app:screen:Demo/TableModels':
+    x: 60.0
+    'y': 1196.0
+  'group:app:service:City':
+    x: 810.0
+    'y': 80.0
+  'group:app:service:Country':
+    x: 810.0
+    'y': 262.0
+  'group:app:service:Language':
+    x: 810.0
+    'y': 444.0
+  'group:app:service:Movie':
+    collapsed: true
+    x: 2303.0
+    'y': 300.0
+  'group:app:service:State':
+    x: 810.0
+    'y': 752.0
+  'group:vendor:dto:Admin':
+    x: 430.0
+    'y': 1808.0
+  'group:vendor:dto:Persistence':
+    x: 430.0
+    'y': 1934.0
+  'group:vendor:dto:Units':
+    x: 430.0
+    'y': 2060.0
+  'group:vendor:repository:Eloquent':
+    x: 1560.0
+    'y': 80.0
+  'group:vendor:repository:File':
+    x: 1560.0
+    'y': 206.0
+  'group:vendor:repository:Memory':
+    x: 1560.0
+    'y': 332.0
+  'group:vendor:request:Auth':
+    x: 430.0
+    'y': 370.0
+  'group:vendor:screen:Admin':
+    x: 60.0
+    'y': 1378.0
+  'group:vendor:screen:Auth':
+    x: 60.0
+    'y': 1504.0
+  'group:vendor:screen:Device':
+    x: 60.0
+    'y': 1630.0
+  'group:vendor:screen:Units':
+    x: 60.0
+    'y': 1756.0
+  'group:vendor:service:Admin':
+    x: 810.0
+    'y': 934.0
+  'group:vendor:service:Auth':
+    x: 810.0
+    'y': 1060.0
+  'group:vendor:service:ImagePlaceholders':
+    x: 810.0
+    'y': 1186.0
+  'group:vendor:service:Jobs':
+    x: 810.0
+    'y': 1312.0
+  'group:vendor:service:Units':
+    x: 810.0
+    'y': 1494.0
+nodes:
+  'datastore:db:default':
+    x: 268.0
+    'y': 1251.0
+  'datastore:store:files':
+    x: 1940.0
+    'y': 188.0
+  'datastore:store:session':
+    x: 1940.0
+    'y': 296.0
+  'dto:Idei\Usim\DTOs\Admin\DeviceDetailDTO':
+    x: 430.0
+    'y': 1808.0
+  'dto:Idei\Usim\DTOs\Admin\LanguageDetailDTO':
+    x: 430.0
+    'y': 1810.0
+  'dto:Idei\Usim\DTOs\Admin\RoleDetailDTO':
+    x: 430.0
+    'y': 1812.0
+  'dto:Idei\Usim\DTOs\Admin\UnitDetailDTO':
+    x: 430.0
+    'y': 1814.0
+  'dto:Idei\Usim\DTOs\Admin\UserDetailDTO':
+    x: 430.0
+    'y': 1816.0
+  'dto:Idei\Usim\DTOs\AuthResult':
+    x: 430.0
+    'y': 80.0
+  'dto:Idei\Usim\DTOs\CardActionDTO':
+    x: 430.0
+    'y': 188.0
+  'dto:Idei\Usim\DTOs\CardItemDTO':
+    x: 430.0
+    'y': 296.0
+  'dto:Idei\Usim\DTOs\CardPageResult':
+    x: 430.0
+    'y': 404.0
+  'dto:Idei\Usim\DTOs\CardQuery':
+    x: 430.0
+    'y': 512.0
+  'dto:Idei\Usim\DTOs\DetailMutationResult':
+    x: 430.0
+    'y': 620.0
+  'dto:Idei\Usim\DTOs\ListItemDTO':
+    x: 430.0
+    'y': 728.0
+  'dto:Idei\Usim\DTOs\LoginCredentials':
+    x: 430.0
+    'y': 836.0
+  'dto:Idei\Usim\DTOs\PasswordResetResult':
+    x: 430.0
+    'y': 944.0
+  'dto:Idei\Usim\DTOs\Persistence\DeviceRecord':
+    x: 430.0
+    'y': 1934.0
+  'dto:Idei\Usim\DTOs\Persistence\JobRecord':
+    x: 430.0
+    'y': 1936.0
+  'dto:Idei\Usim\DTOs\Persistence\LanguageRecord':
+    x: 430.0
+    'y': 1938.0
+  'dto:Idei\Usim\DTOs\Persistence\PermissionRecord':
+    x: 430.0
+    'y': 1940.0
+  'dto:Idei\Usim\DTOs\Persistence\RepositoryPageResult':
+    x: 430.0
+    'y': 1942.0
+  'dto:Idei\Usim\DTOs\Persistence\RoleRecord':
+    x: 430.0
+    'y': 1944.0
+  'dto:Idei\Usim\DTOs\Persistence\TranslationKeyRecord':
+    x: 430.0
+    'y': 1946.0
+  'dto:Idei\Usim\DTOs\Persistence\TranslationQueryCriteria':
+    x: 430.0
+    'y': 1948.0
+  'dto:Idei\Usim\DTOs\Persistence\TranslationValueRecord':
+    x: 430.0
+    'y': 1950.0
+  'dto:Idei\Usim\DTOs\Persistence\UnitInvitationRecord':
+    x: 430.0
+    'y': 1952.0
+  'dto:Idei\Usim\DTOs\Persistence\UnitMemberRecord':
+    x: 430.0
+    'y': 1954.0
+  'dto:Idei\Usim\DTOs\Persistence\UnitRecord':
+    x: 430.0
+    'y': 1956.0
+  'dto:Idei\Usim\DTOs\Persistence\UserDirectoryEntry':
+    x: 430.0
+    'y': 1958.0
+  'dto:Idei\Usim\DTOs\Persistence\UserInvitationRecord':
+    x: 430.0
+    'y': 1960.0
+  'dto:Idei\Usim\DTOs\Persistence\UserRecord':
+    x: 430.0
+    'y': 1962.0
+  'dto:Idei\Usim\DTOs\Persistence\UsernameReservationRecord':
+    x: 430.0
+    'y': 1964.0
+  'dto:Idei\Usim\DTOs\ProfileUpdateResult':
+    x: 430.0
+    'y': 1052.0
+  'dto:Idei\Usim\DTOs\RegisterData':
+    x: 430.0
+    'y': 1160.0
+  'dto:Idei\Usim\DTOs\RegistrationResult':
+    x: 430.0
+    'y': 1268.0
+  'dto:Idei\Usim\DTOs\ResetPasswordData':
+    x: 430.0
+    'y': 1376.0
+  'dto:Idei\Usim\DTOs\TablePageResult':
+    x: 430.0
+    'y': 1484.0
+  'dto:Idei\Usim\DTOs\TableQuery':
+    x: 430.0
+    'y': 1592.0
+  'dto:Idei\Usim\DTOs\Units\UnitInvitationViewDTO':
+    x: 430.0
+    'y': 2060.0
+  'dto:Idei\Usim\DTOs\Units\UnitOperationResult':
+    x: 430.0
+    'y': 2062.0
+  'dto:Idei\Usim\DTOs\Units\UnitWorkspaceSummaryDTO':
+    x: 430.0
+    'y': 2064.0
+  'dto:Idei\Usim\DTOs\UpdateProfileData':
+    x: 430.0
+    'y': 1700.0
+  'provider:App\Providers\AppServiceProvider':
+    x: 2301.0
+    'y': 747.0
+  'provider:App\Providers\EventServiceProvider':
+    x: 1180.0
+    'y': 188.0
+  'provider:Idei\Usim\UsimServiceProvider':
+    x: 1180.0
+    'y': 296.0
+  'provider:usim_repositories':
+    x: -107.0
+    'y': 1275.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentDeviceRepository':
+    x: 1560.0
+    'y': 80.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentJobRepository':
+    x: 1560.0
+    'y': 82.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentLanguageRepository':
+    x: 1560.0
+    'y': 84.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentPermissionRepository':
+    x: 1560.0
+    'y': 86.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentRoleRepository':
+    x: 1560.0
+    'y': 88.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentTranslationRepository':
+    x: 1560.0
+    'y': 90.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentUnitInvitationRepository':
+    x: 1560.0
+    'y': 92.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentUnitRepository':
+    x: 1560.0
+    'y': 94.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentUserInvitationRepository':
+    x: 1560.0
+    'y': 96.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentUserRepository':
+    x: 1560.0
+    'y': 98.0
+  'repository:Idei\Usim\Persistence\Eloquent\EloquentUsernameReservationRepository':
+    x: 1560.0
+    'y': 100.0
+  'repository:Idei\Usim\Persistence\File\PhpFileDeviceRepository':
+    x: 1560.0
+    'y': 206.0
+  'repository:Idei\Usim\Persistence\File\PhpFileJobRepository':
+    x: 1560.0
+    'y': 208.0
+  'repository:Idei\Usim\Persistence\File\PhpFileLanguageRepository':
+    x: 1560.0
+    'y': 210.0
+  'repository:Idei\Usim\Persistence\File\PhpFilePermissionRepository':
+    x: 1560.0
+    'y': 212.0
+  'repository:Idei\Usim\Persistence\File\PhpFileRoleRepository':
+    x: 1560.0
+    'y': 214.0
+  'repository:Idei\Usim\Persistence\File\PhpFileTranslationRepository':
+    x: 1560.0
+    'y': 216.0
+  'repository:Idei\Usim\Persistence\File\PhpFileUnitInvitationRepository':
+    x: 1560.0
+    'y': 218.0
+  'repository:Idei\Usim\Persistence\File\PhpFileUnitRepository':
+    x: 1560.0
+    'y': 220.0
+  'repository:Idei\Usim\Persistence\File\PhpFileUserInvitationRepository':
+    x: 1560.0
+    'y': 222.0
+  'repository:Idei\Usim\Persistence\File\PhpFileUserRepository':
+    x: 1560.0
+    'y': 224.0
+  'repository:Idei\Usim\Persistence\File\PhpFileUsernameReservationRepository':
+    x: 1560.0
+    'y': 226.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryDeviceRepository':
+    x: 1560.0
+    'y': 332.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryJobRepository':
+    x: 1560.0
+    'y': 334.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryLanguageRepository':
+    x: 1560.0
+    'y': 336.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryPermissionRepository':
+    x: 1560.0
+    'y': 338.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryRoleRepository':
+    x: 1560.0
+    'y': 340.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryTranslationRepository':
+    x: 1560.0
+    'y': 342.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryUnitInvitationRepository':
+    x: 1560.0
+    'y': 344.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryUnitRepository':
+    x: 1560.0
+    'y': 346.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryUserInvitationRepository':
+    x: 1560.0
+    'y': 348.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryUserRepository':
+    x: 1560.0
+    'y': 350.0
+  'repository:Idei\Usim\Persistence\Memory\InMemoryUsernameReservationRepository':
+    x: 1560.0
+    'y': 352.0
+  'request:App\UI\Requests\Demo\FormDemoRequest':
+    x: 450.0
+    'y': 230.0
+  'request:Idei\Usim\Http\Requests\ApprovePairingRequest':
+    x: 430.0
+    'y': 80.0
+  'request:Idei\Usim\Http\Requests\Auth\ApiLoginRequest':
+    x: 430.0
+    'y': 370.0
+  'request:Idei\Usim\Http\Requests\Auth\ChangeEmailRequest':
+    x: 430.0
+    'y': 372.0
+  'request:Idei\Usim\Http\Requests\Auth\ChangePasswordRequest':
+    x: 430.0
+    'y': 374.0
+  'request:Idei\Usim\Http\Requests\Auth\ForgotPasswordRequest':
+    x: 430.0
+    'y': 376.0
+  'request:Idei\Usim\Http\Requests\Auth\LoginRequest':
+    x: 430.0
+    'y': 378.0
+  'request:Idei\Usim\Http\Requests\Auth\RegisterRequest':
+    x: 430.0
+    'y': 380.0
+  'request:Idei\Usim\Http\Requests\Auth\ResetPasswordRequest':
+    x: 430.0
+    'y': 382.0
+  'request:Idei\Usim\Http\Requests\Auth\UpdateProfileRequest':
+    x: 430.0
+    'y': 384.0
+  'screen:App\UI\Screens\About':
+    x: 60.0
+    'y': 80.0
+  'screen:App\UI\Screens\Demo\AddressForm':
+    x: 60.0
+    'y': 944.0
+  'screen:App\UI\Screens\Demo\ButtonDemo':
+    x: 60.0
+    'y': 946.0
+  'screen:App\UI\Screens\Demo\CalendarDemo':
+    x: 60.0
+    'y': 948.0
+  'screen:App\UI\Screens\Demo\CalendarioAcadémico':
+    x: 60.0
+    'y': 950.0
+  'screen:App\UI\Screens\Demo\CardGridDemo':
+    x: 60.0
+    'y': 952.0
+  'screen:App\UI\Screens\Demo\CarouselDemo':
+    x: 60.0
+    'y': 954.0
+  'screen:App\UI\Screens\Demo\ChatDemo':
+    x: 60.0
+    'y': 956.0
+  'screen:App\UI\Screens\Demo\CheckboxDemo':
+    x: 60.0
+    'y': 958.0
+  'screen:App\UI\Screens\Demo\DemoUi':
+    x: 60.0
+    'y': 960.0
+  'screen:App\UI\Screens\Demo\Events\Left':
+    x: 60.0
+    'y': 1070.0
+  'screen:App\UI\Screens\Demo\Events\Main':
+    x: 60.0
+    'y': 1072.0
+  'screen:App\UI\Screens\Demo\Events\Right':
+    x: 60.0
+    'y': 1074.0
+  'screen:App\UI\Screens\Demo\FormDemo':
+    x: 60.0
+    'y': 962.0
+  'screen:App\UI\Screens\Demo\HelloWorld':
+    x: 60.0
+    'y': 964.0
+  'screen:App\UI\Screens\Demo\ImageDemo':
+    x: 60.0
+    'y': 966.0
+  'screen:App\UI\Screens\Demo\InputDemo':
+    x: 60.0
+    'y': 968.0
+  'screen:App\UI\Screens\Demo\ItemListDemo':
+    x: 60.0
+    'y': 970.0
+  'screen:App\UI\Screens\Demo\ModalDemo':
+    x: 60.0
+    'y': 972.0
+  'screen:App\UI\Screens\Demo\NewLabelDemo':
+    x: 60.0
+    'y': 974.0
+  'screen:App\UI\Screens\Demo\RichTextDemo':
+    x: 60.0
+    'y': 976.0
+  'screen:App\UI\Screens\Demo\RightPanelDemo':
+    x: 60.0
+    'y': 978.0
+  'screen:App\UI\Screens\Demo\RightPanelInspector':
+    x: 60.0
+    'y': 980.0
+  'screen:App\UI\Screens\Demo\SelectDemo':
+    x: 60.0
+    'y': 982.0
+  'screen:App\UI\Screens\Demo\SlotProjectionDemo':
+    x: 60.0
+    'y': 984.0
+  'screen:App\UI\Screens\Demo\SplitDemo':
+    x: 60.0
+    'y': 986.0
+  'screen:App\UI\Screens\Demo\TableDemo':
+    x: 60.0
+    'y': 988.0
+  'screen:App\UI\Screens\Demo\TableModels\MovieTableModel':
+    x: 111.0
+    'y': 746.0
+  'screen:App\UI\Screens\Demo\TabsDemo':
+    x: 60.0
+    'y': 990.0
+  'screen:App\UI\Screens\Demo\TextareaDemo':
+    x: 60.0
+    'y': 992.0
+  'screen:App\UI\Screens\Demo\UploaderDemo':
+    x: 60.0
+    'y': 994.0
+  'screen:App\UI\Screens\Demo\UserFormModal':
+    x: 60.0
+    'y': 996.0
+  'screen:App\UI\Screens\HolaContexto':
+    x: 60.0
+    'y': 188.0
+  'screen:App\UI\Screens\Home':
+    x: -223.0
+    'y': 387.0
+  'screen:App\UI\Screens\Menu':
+    x: 86.0
+    'y': 396.0
+  'screen:App\UI\Screens\Registered':
+    x: 60.0
+    'y': 512.0
+  'screen:Idei\Usim\Screens\Admin\AdminDevicePairingScreen':
+    x: 60.0
+    'y': 1378.0
+  'screen:Idei\Usim\Screens\Admin\DevicesManager':
+    x: 60.0
+    'y': 1380.0
+  'screen:Idei\Usim\Screens\Admin\EditTranslationDialog':
+    x: 60.0
+    'y': 1382.0
+  'screen:Idei\Usim\Screens\Admin\LanguagesManager':
+    x: 60.0
+    'y': 1384.0
+  'screen:Idei\Usim\Screens\Admin\RolesManager':
+    x: 60.0
+    'y': 1386.0
+  'screen:Idei\Usim\Screens\Admin\TranslateManager':
+    x: 60.0
+    'y': 1388.0
+  'screen:Idei\Usim\Screens\Admin\UnitsManager':
+    x: 60.0
+    'y': 1390.0
+  'screen:Idei\Usim\Screens\Admin\UsersManager':
+    x: 60.0
+    'y': 1392.0
+  'screen:Idei\Usim\Screens\Auth\ChangeEmailDialog':
+    x: 60.0
+    'y': 1504.0
+  'screen:Idei\Usim\Screens\Auth\ChangePasswordDialog':
+    x: 60.0
+    'y': 1506.0
+  'screen:Idei\Usim\Screens\Auth\ForgotPassword':
+    x: 60.0
+    'y': 1508.0
+  'screen:Idei\Usim\Screens\Auth\LegalTerms':
+    x: 60.0
+    'y': 1510.0
+  'screen:Idei\Usim\Screens\Auth\Login':
+    x: 60.0
+    'y': 1512.0
+  'screen:Idei\Usim\Screens\Auth\Profile':
+    x: 60.0
+    'y': 1514.0
+  'screen:Idei\Usim\Screens\Auth\Register':
+    x: 60.0
+    'y': 1516.0
+  'screen:Idei\Usim\Screens\Auth\ResetPassword':
+    x: 60.0
+    'y': 1518.0
+  'screen:Idei\Usim\Screens\Device\DevicePairingScreen':
+    x: 60.0
+    'y': 1630.0
+  'screen:Idei\Usim\Screens\Device\KioskScreen':
+    x: 60.0
+    'y': 1632.0
+  'screen:Idei\Usim\Screens\SidebarMenu':
+    x: 60.0
+    'y': 620.0
+  'screen:Idei\Usim\Screens\SidebarSubmenuPanel':
+    x: 60.0
+    'y': 728.0
+  'screen:Idei\Usim\Screens\StatusBar':
+    x: 60.0
+    'y': 836.0
+  'screen:Idei\Usim\Screens\Units\CreateUnitDialog':
+    x: 60.0
+    'y': 1756.0
+  'screen:Idei\Usim\Screens\Units\MyUnitsManager':
+    x: 60.0
+    'y': 1758.0
+  'screen:Idei\Usim\Screens\Units\UnitInvitationsDialog':
+    x: 60.0
+    'y': 1760.0
+  'screen:Idei\Usim\Screens\Units\UnitMembersPanel':
+    x: 60.0
+    'y': 1762.0
+  'screen:Idei\Usim\Screens\Units\UnitRolesPanel':
+    x: 60.0
+    'y': 1764.0
+  'screen:Idei\Usim\Screens\Units\UnitSettingsPanel':
+    x: 60.0
+    'y': 1766.0
+  'service:App\Services\City\CityService':
+    x: 507.0
+    'y': 219.0
+  'service:App\Services\Country\CountryService':
+    x: 1159.0
+    'y': 612.0
+  'service:App\Services\Language\LanguageService':
+    x: 1198.0
+    'y': 1186.0
+  'service:App\Services\Movie\MovieCardGridService':
+    x: 810.0
+    'y': 626.0
+  'service:App\Services\Movie\MovieListingService':
+    x: 810.0
+    'y': 628.0
+  'service:App\Services\Movie\SessionMovieCatalogService':
+    x: 810.0
+    'y': 630.0
+  'service:App\Services\State\StateService':
+    x: 1699.0
+    'y': 799.0
+  'service:Idei\Usim\Services\Admin\DeviceMasterDetailService':
+    x: 810.0
+    'y': 934.0
+  'service:Idei\Usim\Services\Admin\LanguageMasterDetailService':
+    x: 810.0
+    'y': 936.0
+  'service:Idei\Usim\Services\Admin\PermissionItemListService':
+    x: 810.0
+    'y': 938.0
+  'service:Idei\Usim\Services\Admin\RoleMasterDetailService':
+    x: 810.0
+    'y': 940.0
+  'service:Idei\Usim\Services\Admin\UnitMasterDetailService':
+    x: 810.0
+    'y': 942.0
+  'service:Idei\Usim\Services\Admin\UserMasterDetailService':
+    x: 810.0
+    'y': 944.0
+  'service:Idei\Usim\Services\Auth\AuthSessionService':
+    x: 810.0
+    'y': 1060.0
+  'service:Idei\Usim\Services\Auth\EmailVerificationCodeService':
+    x: 810.0
+    'y': 1062.0
+  'service:Idei\Usim\Services\Auth\LoginService':
+    x: 810.0
+    'y': 1064.0
+  'service:Idei\Usim\Services\Auth\PasswordPolicyValidator':
+    x: 810.0
+    'y': 1066.0
+  'service:Idei\Usim\Services\Auth\PasswordResetAction':
+    x: 810.0
+    'y': 1068.0
+  'service:Idei\Usim\Services\Auth\PasswordService':
+    x: 810.0
+    'y': 1070.0
+  'service:Idei\Usim\Services\Auth\ProfileUpdateAction':
+    x: 810.0
+    'y': 1072.0
+  'service:Idei\Usim\Services\Auth\RegisterService':
+    x: 810.0
+    'y': 1074.0
+  'service:Idei\Usim\Services\Auth\RegistrationOnboardingResolver':
+    x: 810.0
+    'y': 1076.0
+  'service:Idei\Usim\Services\Auth\RepositoryRegisterAction':
+    x: 810.0
+    'y': 1078.0
+  'service:Idei\Usim\Services\Auth\UserInvitationService':
+    x: 810.0
+    'y': 1080.0
+  'service:Idei\Usim\Services\Auth\UsernameAvailabilityService':
+    x: 810.0
+    'y': 1082.0
+  'service:Idei\Usim\Services\Auth\UsernameNormalizer':
+    x: 810.0
+    'y': 1084.0
+  'service:Idei\Usim\Services\Auth\UsimUserModelResolver':
+    x: 810.0
+    'y': 1086.0
+  'service:Idei\Usim\Services\ImagePlaceholders\PicsumImagePlaceholderGenerator':
+    x: 810.0
+    'y': 1186.0
+  'service:Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator':
+    x: 810.0
+    'y': 1188.0
+  'service:Idei\Usim\Services\Jobs\UsimJobTracker':
+    x: 830.0
+    'y': 1354.0
+  'service:Idei\Usim\Services\Units\RepositoryUnitContextResolver':
+    x: 810.0
+    'y': 1494.0
+  'service:Idei\Usim\Services\Units\UnitGovernancePolicy':
+    x: 810.0
+    'y': 1496.0
+  'service:Idei\Usim\Services\Units\UnitInvitationService':
+    x: 810.0
+    'y': 1498.0
+  'service:Idei\Usim\Services\Units\UnitRoleManagementService':
+    x: 810.0
+    'y': 1500.0
+  'service:Idei\Usim\Services\Units\UnitSwitchCoordinator':
+    x: 810.0
+    'y': 1502.0
+  'service:Idei\Usim\Services\Units\UnitTranslationGenerator':
+    x: 810.0
+    'y': 1504.0
+  'service:Idei\Usim\Services\Units\UnitWorkspaceService':
+    x: 810.0
+    'y': 1506.0
+  'service:Idei\Usim\Services\Units\UnitsSyncService':
+    x: 810.0
+    'y': 1508.0
+edge_labels: {}
+manual_edges: {}
+manual_stores: {}

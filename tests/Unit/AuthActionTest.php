@@ -1,25 +1,28 @@
 <?php
 
 use App\Models\User;
-use App\Services\Auth\AuthSessionService;
-use App\UI\Screens\Auth\ForgotPassword;
-use App\UI\Screens\Auth\Login;
-use App\UI\Screens\Auth\Register;
-use App\UI\Screens\Auth\ResetPassword;
+use Idei\Usim\Contracts\AuthSessionServiceInterface;
+use Idei\Usim\Contracts\EmailVerificationCodeServiceInterface;
 use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
-use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
+use Idei\Usim\Contracts\UsernameAvailabilityServiceInterface;
 use Idei\Usim\DTOs\AuthResult;
 use Idei\Usim\DTOs\LoginCredentials;
 use Idei\Usim\DTOs\PasswordResetResult;
-use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\DTOs\RegistrationResult;
 use Idei\Usim\Enums\AuthStatus;
 use Idei\Usim\Events\UsimEvent;
-use Idei\Usim\Persistence\Memory\InMemoryRoleRepository;
+use Idei\Usim\Http\Requests\Auth\ForgotPasswordRequest;
+use Idei\Usim\Http\Requests\Auth\LoginRequest;
+use Idei\Usim\Http\Requests\Auth\RegisterRequest;
+use Idei\Usim\Http\Requests\Auth\ResetPasswordRequest;
 use Idei\Usim\Screen;
+use Idei\Usim\Screens\Auth\ForgotPassword;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Register;
+use Idei\Usim\Screens\Auth\ResetPassword;
 
 it('allows Login screen to be tested in memory with mocked LoginActionInterface on success', function () {
     $loginActionMock = Mockery::mock(LoginActionInterface::class);
@@ -49,11 +52,14 @@ it('allows Login screen to be tested in memory with mocked LoginActionInterface 
     $screen = Screen::make(Login::class);
     $screen->render();
 
-    $screen->onSubmitLogin([
+    $request = (new LoginRequest)->initialize($screen, [
         'login_email' => 'admin@test.com',
         'login_password' => 'secret123',
         'remember' => false,
     ]);
+    $request->validate();
+
+    $screen->onSubmitLogin($request);
 
     $changes = $screen->getUiChanges()->all();
 
@@ -84,11 +90,14 @@ it('allows Login screen to handle failure in memory with mocked LoginActionInter
     $screen = Screen::make(Login::class);
     $screen->render();
 
-    $screen->onSubmitLogin([
+    $request = (new LoginRequest)->initialize($screen, [
         'login_email' => 'wrong@test.com',
         'login_password' => 'badpassword',
         'remember' => false,
     ]);
+    $request->validate();
+
+    $screen->onSubmitLogin($request);
 
     $changes = $screen->getUiChanges()->all();
 
@@ -114,19 +123,33 @@ it('allows Register screen to be tested in memory with mocked RegisterActionInte
             token: 'mock-reg-token-456'
         ));
 
-    $authSessionMock = Mockery::mock(AuthSessionService::class);
+    $authSessionMock = Mockery::mock(AuthSessionServiceInterface::class);
     $authSessionMock->shouldReceive('establishSession')
         ->once()
         ->with($mockUser, 'main', 'mock-reg-token-456');
 
+    $emailOtpMock = Mockery::mock(EmailVerificationCodeServiceInterface::class);
+    $emailOtpMock->shouldReceive('normalizeEmail')->andReturnUsing(fn (string $e): string => mb_strtolower(trim($e)));
+    $emailOtpMock->shouldReceive('isVerified')->andReturn(true);
+    $emailOtpMock->shouldReceive('consumeVerification')->andReturn(true);
+
+    $usernameAvailMock = Mockery::mock(UsernameAvailabilityServiceInterface::class);
+    $usernameAvailMock->shouldReceive('isReservedByOwner')->andReturn(true);
+    $usernameAvailMock->shouldReceive('consume')->andReturn(true);
+
     app()->instance(RegisterActionInterface::class, $registerActionMock);
-    app()->instance(AuthSessionService::class, $authSessionMock);
+    app()->instance(AuthSessionServiceInterface::class, $authSessionMock);
+    app()->instance(EmailVerificationCodeServiceInterface::class, $emailOtpMock);
+    app()->instance(UsernameAvailabilityServiceInterface::class, $usernameAvailMock);
 
     /** @var Register $screen */
     $screen = Screen::make(Register::class);
     $screen->render();
 
-    $screen->onSubmitRegister([
+    $screen->getEmailInput()?->markEmailVerified('juan@test.com');
+    $screen->getUsernameInput()?->markUsernameVerified('juan_perez');
+
+    $request = (new RegisterRequest)->initialize($screen, [
         'name' => 'Juan Pérez',
         'username' => 'juan_perez',
         'email' => 'juan@test.com',
@@ -134,6 +157,9 @@ it('allows Register screen to be tested in memory with mocked RegisterActionInte
         'password_confirmation' => 'password123',
         'accept_terms' => true,
     ]);
+    $request->validate();
+
+    $screen->onSubmitRegister($request);
 
     $changes = $screen->getUiChanges()->all();
 
@@ -151,13 +177,25 @@ it('allows Register screen to handle validation errors in memory', function () {
             errors: ['email' => ['El correo ya existe en el sistema']]
         ));
 
+    $emailOtpMock = Mockery::mock(EmailVerificationCodeServiceInterface::class);
+    $emailOtpMock->shouldReceive('normalizeEmail')->andReturnUsing(fn (string $e): string => mb_strtolower(trim($e)));
+    $emailOtpMock->shouldReceive('isVerified')->andReturn(true);
+
+    $usernameAvailMock = Mockery::mock(UsernameAvailabilityServiceInterface::class);
+    $usernameAvailMock->shouldReceive('isReservedByOwner')->andReturn(true);
+
     app()->instance(RegisterActionInterface::class, $registerActionMock);
+    app()->instance(EmailVerificationCodeServiceInterface::class, $emailOtpMock);
+    app()->instance(UsernameAvailabilityServiceInterface::class, $usernameAvailMock);
 
     /** @var Register $screen */
     $screen = Screen::make(Register::class);
     $screen->render();
 
-    $screen->onSubmitRegister([
+    $screen->getEmailInput()?->markEmailVerified('duplicado@test.com');
+    $screen->getUsernameInput()?->markUsernameVerified('juan_duplicado');
+
+    $request = (new RegisterRequest)->initialize($screen, [
         'name' => 'Juan Duplicado',
         'username' => 'juan_duplicado',
         'email' => 'duplicado@test.com',
@@ -165,6 +203,9 @@ it('allows Register screen to handle validation errors in memory', function () {
         'password_confirmation' => 'password123',
         'accept_terms' => true,
     ]);
+    $request->validate();
+
+    $screen->onSubmitRegister($request);
 
     $changes = $screen->getUiChanges()->all();
 
@@ -186,9 +227,12 @@ it('allows ForgotPassword screen to be tested in memory with mocked PasswordRese
     $screen = Screen::make(ForgotPassword::class);
     $screen->render();
 
-    $screen->onSendLink([
+    $request = (new ForgotPasswordRequest)->initialize($screen, [
         'email' => 'user@example.com',
     ]);
+    $request->validate();
+
+    $screen->onSendLink($request);
 
     $changes = $screen->getUiChanges()->all();
 
@@ -209,12 +253,15 @@ it('allows ResetPassword screen to be tested in memory with mocked PasswordReset
     $screen = Screen::make(ResetPassword::class);
     $screen->render();
 
-    $screen->onResetPassword([
+    $request = (new ResetPasswordRequest)->initialize($screen, [
         'token' => 'valid-token',
         'email' => 'user@example.com',
         'password' => 'newPassword123',
         'password_confirmation' => 'newPassword123',
     ]);
+    $request->validate();
+
+    $screen->onResetPassword($request);
 
     $changes = $screen->getUiChanges()->all();
 

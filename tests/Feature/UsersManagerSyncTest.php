@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use App\UI\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Profile;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Services\Admin\UserMasterDetailService;

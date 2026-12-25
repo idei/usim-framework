@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Login;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Events\UsimEvent;

@@ -73,12 +73,12 @@ test('DesignSaveOrchestrator writes translation drafts atomically and restores l
 test('document, preview draft substitution, and suggest-key endpoints work without touching real lang files', function (): void {
     config(['usim.design.overlay' => true]);
 
-    $enLoginPath = lang_path('en/screens/auth/login.php');
-    $esLoginPath = lang_path('es/screens/auth/login.php');
+    $enLoginPath = base_path('packages/idei/usim/lang/en/screens/auth/login.php');
+    $esLoginPath = base_path('packages/idei/usim/lang/es/screens/auth/login.php');
     $enBefore = file_get_contents($enLoginPath);
     $esBefore = file_get_contents($esLoginPath);
 
-    $docResp = $this->getJson('/_usim/design/api/document?screen=Auth/Login')
+    $docResp = $this->getJson('/_usim/design/api/document?screen=vendor/Auth/Login')
         ->assertOk();
 
     $localeCodes = array_column($docResp->json('i18n.locales'), 'code');
@@ -87,7 +87,7 @@ test('document, preview draft substitution, and suggest-key endpoints work witho
 
     $ast = $docResp->json('ast');
     $previewResp = $this->postJson('/_usim/design/api/preview', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'ast' => $ast,
         'slot' => 'main',
         'locale' => 'en',
@@ -103,7 +103,7 @@ test('document, preview draft substitution, and suggest-key endpoints work witho
         ->and($previewResp->json('translation_changes'))->not->toBeEmpty();
 
     $suggestResp = $this->postJson('/_usim/design/api/translations/suggest-key', [
-        'screen' => 'Auth/Login',
+        'screen' => 'vendor/Auth/Login',
         'component' => 'btn_submit_login',
         'prop' => 'label',
         'text' => 'Enter',

@@ -1,9 +1,9 @@
 <?php
 
-use App\Http\Requests\Auth\LoginRequest;
+use Idei\Usim\Http\Requests\Auth\ApiLoginRequest as LoginRequest;
 use App\Models\User;
-use App\Services\Auth\LoginService;
-use App\UI\Screens\Auth\Login;
+use Idei\Usim\Services\Auth\LoginService;
+use Idei\Usim\Screens\Auth\Login;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Support\RoleAndPermissionSyncService;

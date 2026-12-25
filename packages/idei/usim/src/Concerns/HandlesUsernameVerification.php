@@ -100,7 +100,7 @@ trait HandlesUsernameVerification
         return false;
     }
 
-    protected function isUsernameInputVerified(Input $input, string $username): bool
+    public function isUsernameInputVerified(Input $input, string $username): bool
     {
         if (! $input->isUsernameVerifyEnabled()) {
             return true;

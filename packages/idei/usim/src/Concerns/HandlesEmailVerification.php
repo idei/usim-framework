@@ -166,7 +166,7 @@ trait HandlesEmailVerification
      * Check whether the given Input is verified for the specified email address
      * (validating both component state and server-side cache proof).
      */
-    protected function isEmailInputVerified(Input $input, string $email): bool
+    public function isEmailInputVerified(Input $input, string $email): bool
     {
         if (! $input->isVerifyEnabled()) {
             return true;
