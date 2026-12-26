@@ -5,6 +5,7 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 ## Table of Contents
 
 - [Requirements](#requirements)
+- [What Is New in v4.8](#what-is-new-in-v48)
 - [What Is New in v4.1](#what-is-new-in-v41)
 - [What Is New in v4.0](#what-is-new-in-v40)
 - [What Is New in v3.8](#what-is-new-in-v38)
@@ -61,6 +62,16 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 | nikic/php-parser | `^5.7` |
 | symfony/var-dumper | `^6.0` / `^7.0` / `^8.0` |
 | illuminate/contracts | `^10.0` / `^11.0` / `^12.0` / `^13.0` |
+
+---
+
+## What Is New in v4.8
+
+- **Vendor-First Auth Suite (`UIRequest` + DTOs + Zero-Copy `usim:install`):** All Auth screens (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, `ChangePasswordDialog`), their `.layout.yaml` definitions, `UIRequest`s, services, contracts, and EN/ES translations now ship directly from `vendor/idei/usim` using typed `UIRequest`s and DTOs instead of legacy `array $params` callbacks. `usim:install` no longer clones Auth stubs into `app/`.
+- **Inheritance-Based Extension (`usim:extend` + Studio/Map `"✨ Extend in App"`):** Extend any vendor screen on demand via `php artisan usim:extend auth[:<screen>]` or `screen:<RelativePath> [--with-service]` (with LIFO `--undo`), or click **`✨ Extend in App`** directly inside **Layout Studio** (`/_usim/design`) or **Architecture Map** (`/design`).
+- **Minimized `Uploader` Confirm/Cancel UX & `UIRequest` Support:** `Uploader::getTempId()`, `getTempIds()`, and `confirm()` accept `array|UIRequest`, and the minimized overlay now includes an explicit `Cancel` / `Confirm` footer with snapshot/rollback and deferred deletions.
+- **Layered USIM Architecture Map (`/design`):** Added 4 perspectives (**`Layered`** 5-layer × Feature Swimlanes matrix by default | **`User Flow`** | **`Slice`** | **`Free`**), orthogonal routing, transitive upstream/downstream hover + click focus, DTO/Provider contract badges, clickable layer-skip detection, strict `Screen` inheritance scanning (excluding helpers & `TableModels`), and non-deselecting canvas panning.
+- **Auth Logout & Abort Reliability:** Fixed Sanctum token revocation (`getQuery()`) and `globalRoles()` forwarding in `AuthSessionService`, emitted `clear_auth: true` on logout to clear client `store_token`, and closed active modals in `UIRenderer::handleAbort()` before rendering `.ui-error-screen`.
 
 ---
 
@@ -157,7 +168,7 @@ Key guides included:
 - [Events System](docs/USIM_EVENTS_SYSTEM.md) — UI & domain event lifecycle, handlers, and diffs
 - **[Live Refresh & Real-Time Guide](docs/LIVE_REFRESH_AND_REALTIME_GUIDE.md)** & **[AI Technical Reference](docs/LIVE_REFRESH_AND_REALTIME_AI_REFERENCE.md)** — 5-level screen updates (`hasDataChanged()`, `refresh:` YAML, `on_focus`, `Timer` polling, `BroadcastChannel` sibling-tab sync, and vendor-first Reverb/Echo *Signal-then-Sync*)
 - **[USIM Layout Studio & In-App Design Overlay](docs/USIM_DESIGN_STUDIO_GUIDE.md)** & **[AI Technical Reference](docs/USIM_DESIGN_STUDIO_AI_REFERENCE.md)** — Local-only WYSIWYG `.layout.yaml` designer (`php artisan usim:design`, `--new`), live in-app overlay (`⚡ Design` / `Alt+Shift+D`), direct VS Code code jumps, inline `lang/` translation editing, and LIFO rollback
-- **[USIM Architecture Map (`/design`)](docs/USIM_ARCHITECTURE_MAP_GUIDE.md)** & **[AI Technical Reference](docs/USIM_ARCHITECTURE_MAP_AI_REFERENCE.md)** — Interactive 2D app map (`usim-map.yaml`), 3-mode vendor visibility (`Hidden` / `Referenced` / `All`), UML folder packages with edge bundling, Spotlight focus, semantic zoom (LOD), and extensible `usim:extend` scaffolding
+- **[USIM Architecture Map (`/design`)](docs/USIM_ARCHITECTURE_MAP_GUIDE.md)** & **[AI Technical Reference](docs/USIM_ARCHITECTURE_MAP_AI_REFERENCE.md)** — Interactive 2D app map (`usim-map.yaml`) with 4 perspectives (`Layered` 5-layer × Feature Swimlanes / `User Flow` / `Slice` / `Free`), orthogonal routing, transitive upstream/downstream focus, layer-skip detection, strict `Screen` scanning, 3-mode vendor visibility (`Hidden` / `Referenced` / `All`), UML folder packages, and extensible `usim:extend` scaffolding
 - [Screen Testing Guide](docs/SCREEN_TESTING_GUIDE.md) — Testing screens with `ScreenTestHarness`, `uiScenario()`, and Pest
 - [USIM JSON Contract](docs/usim_json_contract.md) — Protocol specification for client renderers
 - [Consumer Upgrade Guide](docs/package-update-and-consumer-upgrade-guide.md) — Safe upgrade steps across package versions
@@ -983,15 +994,16 @@ an action-based image shows its placeholder while the request is in progress.
 
 ## Authentication & Built-in Admin Suite
 
-`php artisan usim:install` scaffolds customizable authentication entry screens in `app/UI/Screens/Auth/` while serving the entire **Master-Detail Admin Suite** natively from `vendor/idei/usim`:
+Both the **Authentication Suite** and the **Master-Detail Admin Suite** are served **Vendor-First (Zero-Copy)** natively from `vendor/idei/usim` (`php artisan usim:install` no longer clones Auth screens, services, requests, or lang files into `app/`). Customize any Auth or vendor screen on demand via `php artisan usim:extend auth[:<screen>]` / `php artisan usim:extend screen:<RelativePath> [--with-service]` or by clicking **`✨ Extend in App`** in Layout Studio / Architecture Map:
 
 | Screen | Origin | Path | Description |
 |---|---|---|---|
-| `Login` | `App\UI\Screens\Auth\Login` | `/auth/login` | Declarative email/password login with Sanctum tokens |
-| `Register` | `App\UI\Screens\Auth\Register` | `/auth/register` | Declarative registration with inline OTP email verification (`verify: true`), optional minimized avatar, and invitation code support |
-| `ForgotPassword` | `App\UI\Screens\Auth\ForgotPassword` | `/auth/forgot-password` | Declarative password reset link request |
-| `ResetPassword` | `App\UI\Screens\Auth\ResetPassword` | `/auth/reset-password` | Declarative password reset form |
-| `Profile` | `App\UI\Screens\Auth\Profile` | `/auth/profile` | Declarative profile with minimized avatar uploader, inline password change, and password + OTP email change |
+| `Login` | `Idei\Usim\Screens\Auth\Login` | `/auth/login` | Declarative email-or-username/password login with `UIRequest` & Sanctum tokens |
+| `Register` | `Idei\Usim\Screens\Auth\Register` | `/auth/register` | Declarative registration with typed `RegisterRequest`, inline OTP email & username verification, optional minimized avatar (`Uploader` Confirm/Cancel), and invitation code support |
+| `ForgotPassword` | `Idei\Usim\Screens\Auth\ForgotPassword` | `/auth/forgot-password` | Declarative password reset link request (`ForgotPasswordRequest`) |
+| `ResetPassword` | `Idei\Usim\Screens\Auth\ResetPassword` | `/auth/reset-password` | Declarative password reset form (`ResetPasswordRequest` / `ResetPasswordData`) |
+| `Profile` | `Idei\Usim\Screens\Auth\Profile` | `/auth/profile` | Declarative profile (`UpdateProfileRequest` / `UpdateProfileData`) with minimized avatar uploader and modal `ChangeEmailDialog` / `ChangePasswordDialog` |
+| `LegalTerms` | `Idei\Usim\Screens\Auth\LegalTerms` | `/auth/legal-terms` | Terms and conditions modal screen |
 | `UsersManager` | `Idei\Usim\Screens\Admin\UsersManager` | `/admin/users-manager` | Master-Detail user administration, invitation code onboarding, and real-time topic sync (`admin.users`) |
 | `DevicesManager` | `Idei\Usim\Screens\Admin\DevicesManager` | `/admin/devices-manager` | Master-Detail hardware device & PIN pairing administration |
 | `RolesManager` | `Idei\Usim\Screens\Admin\RolesManager` | `/admin/roles-manager` | Master-Detail roles & permissions administration |

@@ -1,4 +1,4 @@
-# USIM Layout Studio & In-App Design Overlay — Guía de Uso (`v4.6.0`–`v4.7.0+`)
+# USIM Layout Studio & In-App Design Overlay — Guía de Uso (`v4.6.0`–`v4.8.0+`)
 
 **USIM Layout Studio** es el diseñador visual local integrado en `idei/usim` para editar de forma interactiva cualquier pantalla declarativa basada en `.layout.yaml` (pantallas simples, modales, formularios, CRUDs Master-Detail y extensiones `usim:extend`), utilizando el **mismo motor CSS/JS real de USIM** (`ui-renderer.js`, `ui-theme-tokens.css` y componentes modulares) para garantizar una vista previa WYSIWYG fiel sin requerir builds de Vite/NPM.
 
@@ -68,7 +68,7 @@ Como USIM Layout Studio escribe archivos `.layout.yaml` y sincroniza clases PHP 
 2. **Restricción de origen local**: el middleware `EnsureLocalDesignSession` rechaza peticiones externas fuera de loopback/red local (`403`).
 3. **Token efímero CLI**: cada invocación de `php artisan usim:design` genera un token aleatorio de 4 horas almacenado con hash SHA-256 en `storage/framework/usim-design-session.json` (`chmod 0600`), propagado en cookie `HttpOnly; SameSite=Strict` y cabecera `X-USIM-Design-Token`.
 
-> Las screens nativas del paquete (`vendor/*`) se abren siempre en **modo solo lectura** como referencia visual; únicamente las screens de `app/UI/Screens` pueden guardarse en disco.
+> Las screens nativas del paquete (`vendor/*`) se abren siempre en **modo solo lectura** como referencia visual; únicamente las screens de `app/UI/Screens` pueden guardarse en disco. Desde **`v4.8.0`**, al inspeccionar una screen `vendor/*` sin override puedes pulsar **`✨ Extend in App`** en la barra superior (`POST /_usim/design/api/extend-screen` / `php artisan usim:extend screen:<RelativePath>`) para crear su subclase heredada y `.layout.yaml` local en `app/UI/Screens/`.
 
 ---
 

@@ -6,6 +6,36 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.8.0)
+- **Vendor-First Auth Suite with `UIRequest` & DTOs (`Idei\Usim\Screens\Auth\*`, `Idei\Usim\Http\Requests\Auth\*`, `Idei\Usim\Services\Auth\*`, `Idei\Usim\Contracts\{AuthSessionServiceInterface,UpdateProfileActionInterface}`, `Idei\Usim\DTOs\{UpdateProfileData,ProfileUpdateResult,ResetPasswordData}`)**:
+  - Refactored `Register`, `Profile`, `Login`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, and `ChangePasswordDialog` off legacy `array $params` callbacks onto typed `UIRequest`s, DTOs, and action contracts.
+  - Moved Auth screens, `.layout.yaml` definitions, services, requests, and EN/ES translations (`packages/idei/usim/lang/{en,es}/{screens,service}/auth/*`) into the package as vendor-first, with `UsimServiceProvider` auto-binding extended `App\UI\Requests\Auth\*` subclasses.
+  - Added `UIRequest::$toastFirstError` and verifiable `Input::verificationError()` propagation so validation failures surface cleanly on verifiable fields and toasts.
+- **On-Demand Vendor Screen Extension (`php artisan usim:extend auth[:<screen>]`, `screen:<RelativePath>`, `--with-service`, `VendorScreenExtendGenerator`) & One-Click `"✨ Extend in App"`**:
+  - Extended `usim:extend` to generate inheritance-based application subclasses (`extends Idei\Usim\Screens\*`), local `.layout.yaml` copies, optional `UIRequest`/`Service` subclasses, and full LIFO `--undo` rollback.
+  - Added one-click **`✨ Extend in App`** in both **Layout Studio** (`POST /_usim/design/api/extend-screen`, `#ds-extend-screen-btn`) and **Architecture Map** (`/design`), backed by inheritance-aware `DesignPhpSynchronizer`, convention-based `FieldTargetContextResolver`, and vendor `lang/` fallback inside `DesignTranslationCatalog`.
+- **Minimized `Uploader` Confirm/Cancel Overlay & `UIRequest` Support (`Uploader`, `uploader/index.js`, `uploader/index.css`, `lang/{en,es}/component/uploader.php`)**:
+  - Updated `Uploader::getTempId()`, `getTempIds()`, and `confirm()` to accept `array|UIRequest`.
+  - Added an explicit `Cancel` / `Confirm` footer to the minimized Uploader JS overlay with session snapshot/rollback on Cancel/`×`/backdrop/`Escape`, deferred temporary file deletion until Confirm, and automatic Confirm disabling while uploads are active.
+- **Layered USIM Architecture Map (`/design`) — 4 Perspectives, Contract Badges & Architectural Lint (`design-map.blade.php`, `design-map.js`, `design-map.css`, `DesignMapScanner`)**:
+  - Added a 4-perspective **View Switcher** (`Layered` default | `User Flow` | `Slice` | `Free`) persisted in `localStorage` (`usim_dm_perspective`).
+  - **Layered Matrix (default)** aligns 5 strict execution columns (`Presentation → Boundary → Application → Persistence → Data Stores`) across collapsible horizontal **Feature Swimlanes**, replacing long Bezier tangles with rounded orthogonal edge routing, ambient cross-lane dimming, transitive bidirectional **upstream (emerald) / downstream (blue)** focus highlighting on both click and hover, DTO/Provider contract pills (`📦 N DTOs`, `🔌 N DI`) + Inspector sections, and clickable **`⚠ N layer skip(s)`** detection (`Screen → Repository/DataStore`).
+  - **User Flow** isolates `Screen` navigation (`navigates`) and `modal` edges laid out by BFS depth with a bottom *Standalone Screens* band; **Vertical Slice** isolates the full transitive execution pipeline for any Screen or Feature domain with a dedicated bottom **Contracts (DTOs) & DI Wiring (Providers)** rail.
+
+### Changed (v4.8.0)
+- **Zero-Copy `usim:install` Auth Scaffolding (`InstallAppScaffoldingManager`, `InstallCommand`, `stubs/`)**:
+  - Stopped cloning Auth screens, requests, services, and translations into `app/` and `lang/` during `usim:install`; updated `Menu`, `Registered`, `AuthController`, and test stubs to resolve Auth dynamically via `ScreenRootRegistry` and `AuthSessionServiceInterface`. Existing apps with published `App\UI\Screens\Auth\*` files keep automatic override priority.
+- **Strict `Screen` Inheritance in `DesignMapScanner` (`inheritsFromScreen()`)**:
+  - Classified only concrete classes inheriting (directly or indirectly, including abstract base classes via `$parsedExtendsMap`) from `Idei\Usim\Screen` as `'screen'` nodes in `/design`, excluding helper classes (e.g. `CalendarioAcadémico`) and `TableModels` (`AbstractTableModel`).
+- **Non-Deselecting Canvas Pan in `/design` (`design-map.js`)**:
+  - Separated viewport pan (drag `> 4px`) from background deselection (plain click `≤ 4px`), allowing users to pan freely across the canvas — including starting drags over cards in structured views or using the middle mouse button — while keeping the active flow highlight locked; pressing `Esc` clears selection.
+
+### Fixed (v4.8.0)
+- **Sanctum Token Revocation & `globalRoles()` Query Forwarding in `AuthSessionService`**:
+  - Replaced `method_exists($relation, 'where')` and `method_exists($globalRel, 'pluck')` (which always evaluated to `false` on `MorphMany`/`MorphToMany` because Eloquent forwards those methods via `__call()`) with `$relation->getQuery()->where('name', 'like', 'auth_token%')->delete()` and `$globalRel->getQuery()->pluck('name')->toArray()`, fixing logout failing to revoke `auth_token%` tokens (which caused subsequent guest actions such as canceling the `Register` modal to return `403 abort`).
+- **Client Auth Storage Cleanup & Modal Dismissal on `abort` (`AuthSessionService`, `ui-renderer.js`)**:
+  - `AuthSessionService::logout()` now emits `clear_auth: true`; `ui-renderer.js` registers `clear_auth` and `logout` in `SPECIAL_UI_KEYS`, clears `store_token` and `store_token_crypt` on logout even when omitted from incoming storage deltas, and closes all active modal overlays inside `UIRenderer::handleAbort()` before rendering `.ui-error-screen`.
+
 ### Added (v4.7.0)
 - **In-App Design Overlay & Direct Code Navigation (`DesignOverlayConfig`, `DesignCodeLocator`, `DesignEditorLinker`, `design-overlay.js`, `design-overlay.css`, `POST /_usim/design/api/code-target`)**:
   - Injected a local-only docked designer overlay (`⚡ Design` floating button / `Alt+Shift+D`) directly into `app.blade.php` whenever `DesignOverlayConfig::enabled()` (auto-enabled in `APP_ENV=local`, never in `production`/`staging`), reusing `Idei\Usim\Design\*` and a refactored mountable `window.UsimDesignStudio.mount()` controller with `AbortController` teardown.

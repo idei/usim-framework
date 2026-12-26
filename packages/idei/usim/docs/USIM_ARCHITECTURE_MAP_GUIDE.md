@@ -1,4 +1,4 @@
-# USIM Architecture Map (`/design`) — Guía de Uso (`v4.7.0+`)
+# USIM Architecture Map (`/design`) — Guía de Uso (`v4.7.0`–`v4.8.0+`)
 
 El **USIM Architecture Map** es un mapa interactivo 2D de toda tu aplicación accesible en **`http://localhost:8000/design`** (únicamente en entornos `local` / `testing` y peticiones locales/loopback; inexistente en producción/staging).
 
@@ -8,7 +8,7 @@ El **USIM Architecture Map** es un mapa interactivo 2D de toda tu aplicación ac
 
 Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/php-parser` y la configuración de Laravel/USIM para construir nodos y relaciones reales (incluyendo herencia `extends` y bindings activos de `config/usim.php` hacia repositorios concretos):
 
-- **Screens** (`app/UI/Screens`): detecta `.layout.yaml`, rutas/slugs, `UIRequest` asociado y navegación (`showInto`, `openModal`, `closeModalAndNavigate`).
+- **Screens** (`app/UI/Screens`, `vendor/idei/usim/src/Screens`): clasifica **exclusivamente** clases concretas que heredan (directa o indirectamente) de `Idei\Usim\Screen` (excluyendo helpers y `TableModels` / `AbstractTableModel`); detecta `.layout.yaml`, rutas/slugs, `UIRequest` asociado y navegación (`showInto`, `openModal`, `closeModalAndNavigate`).
 - **UIRequests** (`app/UI/Requests`, `app/Http/Requests`): extrae las claves de `rules()`.
 - **DTOs** (`app/DTOs`): propiedades/campos y dónde se instancian.
 - **Services** (`app/Services`): métodos, dependencias del constructor y llamadas a repositorios/DTOs.
@@ -23,22 +23,31 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
 
 ---
 
-## 2. Navegación, paquetes UML, vendor y persistencia en `usim-map.yaml`
+## 2. Perspectivas en capas, paquetes UML, vendor y persistencia en `usim-map.yaml`
 
+- **Selector de 4 Perspectivas (`View`)** *(persistido en `localStorage`)*:
+  - **`Layered`** *(por defecto)*: matriz arquitectónica de **5 capas estrictas** (`1. Presentation → 2. Boundary → 3. Application → 4. Persistence → 5. Data Stores`) × **Swimlanes horizontales por Feature/Dominio** (colapsables con `▾`/`▸` y acceso directo `🔬 Slice`). Los **DTOs** y **Providers** salen del flujo principal y se muestran como badges compactos en las tarjetas (`📦 N DTOs`, `🔌 N DI`), etiquetas `[DTO]` en aristas compartidas y secciones del Inspector.
+  - **`User Flow`**: muestra únicamente `Screens` y sus relaciones `navigates` (azul sólido) / `modal` (púrpura punteado) ordenadas por profundidad BFS desde pantallas raíz, con una banda inferior de *Standalone Screens*.
+  - **`Slice` (Vertical Slice)**: aísla de punta a punta la cadena transitiva de una `Screen` o dominio (con selector en banner superior) más un riel inferior dedicado a sus **DTOs y Providers**.
+  - **`Free`**: lienzo manual 2D original utilizando las coordenadas persistidas en `usim-map.yaml`.
+- **Enrutamiento ortogonal, Spotlight transitivo y detección de *layer skips***:
+  - En las vistas estructuradas (`Layered`, `User Flow`, `Slice`) las aristas usan rutas ortogonales con esquinas redondeadas; las conexiones *cross-lane* y de misma columna se atenúan en reposo (`ambient`).
+  - Al seleccionar o pasar el cursor sobre un nodo (*hover spotlight*), se ilumina toda la cadena transitiva **upstream (verde esmeralda)** y **downstream (azul)**.
+  - La barra inferior muestra la leyenda y un botón clicable **`⚠ N layer skip(s)`** que resalta en ámbar las aristas `Screen → Repository/DataStore` que saltan la capa `Service`.
 - **Selector de `Vendor` (3 modos)**:
   - **`Hidden`**: muestra solo clases de `app/` y Data Stores.
   - **`Referenced`** *(por defecto)*: muestra `app/` más los nodos `«vendor»` realmente referenciados, heredados (`extends`), overrideados o bindeados por `config/usim.php` (los `Data Stores` no arrastran repositorios `vendor` sin usar).
   - **`All`**: catálogo completo `app/` + `idei/usim`.
-  - Los elementos `«vendor»` se distinguen con borde punteado, fondo desaturado, badge `«vendor»`, flechas más finas y modo solo lectura (doble clic siempre abre el código fuente).
+  - Los elementos `«vendor»` se distinguen con borde punteado, fondo desaturado, badge `«vendor»`, flechas más finas y modo solo lectura; en Screens `«vendor»` sin override el Inspector ofrece el botón **`✨ Extend in App`** (`usim:extend screen:<RelativePath>`).
 - **Agrupación por carpetas estilo UML Package (`📁 Folders`)**:
   - Cada capa + subcarpeta se agrupa en un contenedor UML (1 nivel visual con pestaña superior `📁 Folder`).
-  - Por defecto, toda carpeta con **más de 1 nodo** (`> 1`) arranca **colapsada**, redirigiendo y fusionando (*edge bundling*) las relaciones externas hacia el borde del paquete.
-  - Arrastrar la pestaña de un paquete expandido mueve todos sus hijos en bloque; doble clic en la cabecera colapsa/expande; clic simple abre el Inspector del paquete o de la arista agrupada.
+  - Por defecto, las carpetas múltiples arrancan colapsadas, redirigiendo y fusionando (*edge bundling*) las relaciones externas hacia el borde del paquete.
+  - Arrastrar la pestaña de un paquete expandido mueve todos sus hijos en bloque (en modo `Free`); doble clic en la cabecera colapsa/expande; clic simple abre el Inspector del paquete o de la arista agrupada.
   - Botones `⊟` (colapsar todo) y `⊞` (expandir todo).
 - **Filtro `🧪 Testing`**: oculto por defecto para mantener el diagrama limpio.
-- **Modo Spotlight (`🔦 Focus`)**: al seleccionar un nodo o paquete se atenúan los elementos no conectados (1 salto).
+- **Modo Spotlight (`🔦 Focus`)**: al seleccionar o hacer hover sobre un nodo se atenúan los elementos no conectados (transitivo completo en vistas estructuradas; 1 salto en `Free`).
 - **Zoom semántico (LOD)**: al alejar el zoom por debajo de ~58% se ocultan subtítulos y etiquetas de aristas; por debajo de ~35% quedan solo títulos principales para facilitar la lectura panorámica.
-- **Pan & Zoom**: arrastra el lienzo para desplazarte, usa la rueda del ratón para hacer zoom hacia el cursor o los botones `−`, `+`, `Fit` y `Auto`.
+- **Pan & Zoom sin perder la selección**: arrastra el lienzo desde cualquier punto vacío (o incluso encima de tarjetas en vistas estructuradas, o con el botón central del mouse) para desplazarte manteniendo el flujo resaltado; un clic simple en el fondo vacío o la tecla **`Esc`** limpia la selección. Usa la rueda del ratón para hacer zoom hacia el cursor o los botones `−`, `+`, `Fit` y `Auto`.
 - **Filtros y búsqueda**: filtra por capa en la barra superior o busca por nombre de clase, carpeta, origen (`app`/`vendor`), archivo, ruta o tabla.
 - **Persistencia en `usim-map.yaml`** (en la raíz del proyecto, versionable en git): guarda coordenadas `(x, y)` de cada nodo, preferencias `view` (`vendor_mode`, `group_by_folder`, `show_testing`, `spotlight`), estado `groups` (`collapsed`, `x`, `y` por paquete), etiquetas personalizadas de relaciones, aristas manuales, Data Stores externos/legacy agregados manualmente y el estado del viewport. Los nuevos elementos que aparezcan en el código conservan su posición automática sin alterar el resto del mapa.
 
