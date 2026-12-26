@@ -137,3 +137,255 @@ test('UsimDesignMapGraph computeFocusSet highlights 1-hop node and package neigh
     assert.equal(fGroup.active, true);
     assert.ok(fGroup.groupIds.has('g1') && fGroup.nodeIds.has('b'));
 });
+
+test('UsimDesignMapGraph computeFocusSet with transitive traces full upstream and downstream chains', () => {
+    const G = loadGraphHelpers();
+    const displayNodes = [{ id: 'scr' }, { id: 'req' }, { id: 'svc' }, { id: 'repo' }, { id: 'db' }, { id: 'unrelated' }];
+    const displayEdges = [
+        { id: 'e1', from: 'scr', to: 'req' },
+        { id: 'e2', from: 'req', to: 'svc' },
+        { id: 'e3', from: 'svc', to: 'repo' },
+        { id: 'e4', from: 'repo', to: 'db' },
+    ];
+
+    const focus = G.computeFocusSet('svc', null, displayNodes, displayEdges, [], { transitive: true });
+    assert.equal(focus.active, true);
+    assert.ok(focus.upstreamNodeIds.has('req') && focus.upstreamNodeIds.has('scr'));
+    assert.ok(focus.downstreamNodeIds.has('repo') && focus.downstreamNodeIds.has('db'));
+    assert.ok(!focus.nodeIds.has('unrelated'));
+    assert.ok(focus.upstreamEdgeIds.has('e1') && focus.upstreamEdgeIds.has('e2'));
+    assert.ok(focus.downstreamEdgeIds.has('e3') && focus.downstreamEdgeIds.has('e4'));
+});
+
+test('UsimDesignMapGraph computeOrthogonalEdgePath handles forward, same-column, and backward edges', () => {
+    const G = loadGraphHelpers();
+
+    const forward = G.computeOrthogonalEdgePath({ x: 180, y: 100, width: 230, height: 82 }, { x: 600, y: 240, width: 230, height: 82 });
+    assert.ok(forward.d.startsWith('M 410 141 L'));
+    assert.ok(forward.d.includes('Q '));
+
+    const sameCol = G.computeOrthogonalEdgePath({ x: 180, y: 100, width: 230, height: 82 }, { x: 180, y: 260, width: 230, height: 82 });
+    assert.ok(sameCol.d.startsWith('M 410 141 L'));
+    assert.ok(sameCol.mx > 410);
+
+    const backward = G.computeOrthogonalEdgePath({ x: 1000, y: 100, width: 230, height: 82 }, { x: 180, y: 100, width: 230, height: 82 });
+    assert.ok(backward.d.startsWith('M 1000 141 L'));
+});
+
+test('UsimDesignMapGraph computeLayeredMatrixLayout aligns 5 strict layers by swimlane, extracts contracts, and detects layer skips', () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 'scr:reg', type: 'screen', origin: 'vendor', folder: 'Auth', group_id: 'g:v:scr:Auth', label: 'Register', meta: {} },
+        { id: 'req:reg', type: 'request', origin: 'vendor', folder: 'Auth', group_id: 'g:v:req:Auth', label: 'RegisterRequest', meta: {} },
+        { id: 'svc:reg', type: 'service', origin: 'vendor', folder: 'Auth', group_id: 'g:v:svc:Auth', label: 'RegisterService', meta: {} },
+        { id: 'dto:reg', type: 'dto', origin: 'vendor', folder: 'Auth', group_id: 'g:v:dto:Auth', label: 'RegisterData', meta: {} },
+        { id: 'prov:app', type: 'provider', origin: 'app', folder: '', label: 'AppServiceProvider', meta: {} },
+        { id: 'repo:user', type: 'repository', origin: 'vendor', folder: 'Eloquent', group_id: 'g:v:repo:Eloquent', label: 'EloquentUserRepository', meta: {} },
+        { id: 'db:def', type: 'datastore', origin: 'app', folder: '', label: 'Database', meta: {} },
+        { id: 'scr:login', type: 'screen', origin: 'vendor', folder: 'Auth', group_id: 'g:v:scr:Auth', label: 'Login', meta: {} },
+    ];
+    const edges = [
+        { id: 'e:req', from: 'scr:reg', to: 'req:reg', kind: 'uses_request', label: 'validates' },
+        { id: 'e:call', from: 'scr:reg', to: 'svc:reg', kind: 'calls', label: 'calls' },
+        { id: 'e:dto1', from: 'scr:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
+        { id: 'e:dto2', from: 'svc:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
+        { id: 'e:prov', from: 'prov:app', to: 'repo:user', kind: 'binds', label: 'binds' },
+        { id: 'e:pers', from: 'svc:reg', to: 'repo:user', kind: 'persists', label: 'persists' },
+        { id: 'e:db', from: 'repo:user', to: 'db:def', kind: 'queries', label: 'queries' },
+        // Navigation edge must be excluded in Layered view
+        { id: 'e:nav', from: 'scr:login', to: 'scr:reg', kind: 'navigates', label: 'navigates' },
+        // Direct Screen -> Repository must be flagged as layer skip
+        { id: 'e:skip', from: 'scr:login', to: 'repo:user', kind: 'persists', label: 'persists' },
+    ];
+
+    const res = G.computeLayeredMatrixLayout(nodes, edges, {
+        groupByFolder: true,
+        groupState: {},
+        collapsedLanes: {},
+        allNodes: nodes,
+        allEdges: edges,
+    });
+
+    // DTO and Provider excluded from main execution matrix
+    assert.ok(!res.displayNodes.some((n) => n.type === 'dto' || n.type === 'provider'));
+    // Contracts attached to Register and RegisterService
+    assert.equal(res.contracts.nodeContracts.get('scr:reg').dtos[0].label, 'RegisterData');
+    assert.equal(res.contracts.nodeContracts.get('repo:user').providers[0].label, 'AppServiceProvider');
+    // Navigates edge excluded
+    assert.ok(!res.displayEdges.some((e) => e.id === 'e:nav'));
+    // Layer skip detected
+    assert.ok(res.layerSkipEdgeIds.has('e:skip'));
+    // Shared DTO attached to scr:reg -> svc:reg edge
+    const callEdge = res.displayEdges.find((e) => e.id === 'e:call');
+    assert.ok(callEdge && callEdge.sharedDtos.includes('RegisterData'));
+    // Auth swimlane aligns Register, RegisterRequest, RegisterService in strictly increasing X columns
+    const scrNode = res.displayNodes.find((n) => n.id === 'scr:reg');
+    const reqNode = res.displayNodes.find((n) => n.id === 'req:reg');
+    const svcNode = res.displayNodes.find((n) => n.id === 'svc:reg');
+    assert.ok(scrNode.x < reqNode.x && reqNode.x < svcNode.x);
+    // Zero overlapping display nodes
+    for (let i = 0; i < res.displayNodes.length; i++) {
+        for (let j = i + 1; j < res.displayNodes.length; j++) {
+            const a = res.displayNodes[i];
+            const b = res.displayNodes[j];
+            const overlapX = a.x < b.x + b.width && a.x + a.width > b.x;
+            const overlapY = a.y < b.y + b.height && a.y + a.height > b.y;
+            assert.ok(!(overlapX && overlapY), `Nodes ${a.id} and ${b.id} overlap`);
+        }
+    }
+});
+
+test('UsimDesignMapGraph computeUserFlowLayout keeps only screens and navigates/modal edges', () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 's:home', type: 'screen', label: 'Home', meta: {} },
+        { id: 's:login', type: 'screen', label: 'Login', meta: {} },
+        { id: 's:solo', type: 'screen', label: 'Standalone', meta: {} },
+        { id: 'svc:auth', type: 'service', label: 'LoginService', meta: {} },
+    ];
+    const edges = [
+        { id: 'e:modal', from: 's:home', to: 's:login', kind: 'modal', label: 'modal' },
+        { id: 'e:call', from: 's:login', to: 'svc:auth', kind: 'calls', label: 'calls' },
+    ];
+
+    const res = G.computeUserFlowLayout(nodes, edges);
+    assert.equal(res.displayNodes.length, 3);
+    assert.ok(!res.displayNodes.some((n) => n.id === 'svc:auth'));
+    assert.equal(res.displayEdges.length, 1);
+    assert.equal(res.displayEdges[0].id, 'e:modal');
+    assert.equal(res.lanes.length, 1);
+    assert.equal(res.lanes[0].label, 'Standalone Screens');
+    const home = res.displayNodes.find((n) => n.id === 's:home');
+    const login = res.displayNodes.find((n) => n.id === 's:login');
+    assert.ok(home.x < login.x);
+});
+
+test('UsimDesignMapGraph computeVerticalSliceLayout isolates pipeline plus DTO/Provider bottom rail', () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 'scr:reg', type: 'screen', origin: 'vendor', folder: 'Auth', label: 'Register', meta: {} },
+        { id: 'svc:reg', type: 'service', origin: 'vendor', folder: 'Auth', label: 'RegisterService', meta: {} },
+        { id: 'dto:reg', type: 'dto', origin: 'vendor', folder: 'Auth', label: 'RegisterData', meta: {} },
+        { id: 'prov:app', type: 'provider', origin: 'app', folder: '', label: 'AppServiceProvider', meta: {} },
+        { id: 'repo:user', type: 'repository', origin: 'vendor', folder: 'Eloquent', label: 'EloquentUserRepository', meta: {} },
+        { id: 'db:def', type: 'datastore', origin: 'app', folder: '', label: 'Database', meta: {} },
+        { id: 'scr:other', type: 'screen', origin: 'app', folder: 'Demo', label: 'Unrelated', meta: {} },
+    ];
+    const edges = [
+        { id: 'e1', from: 'scr:reg', to: 'svc:reg', kind: 'calls', label: 'calls' },
+        { id: 'e2', from: 'svc:reg', to: 'repo:user', kind: 'persists', label: 'persists' },
+        { id: 'e3', from: 'repo:user', to: 'db:def', kind: 'queries', label: 'queries' },
+        { id: 'e4', from: 'svc:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
+        { id: 'e5', from: 'prov:app', to: 'repo:user', kind: 'binds', label: 'binds' },
+    ];
+
+    const res = G.computeVerticalSliceLayout(nodes, edges, { kind: 'node', id: 'scr:reg' });
+    const ids = new Set(res.displayNodes.map((n) => n.id));
+    assert.ok(ids.has('scr:reg') && ids.has('svc:reg') && ids.has('repo:user') && ids.has('db:def'));
+    assert.ok(ids.has('dto:reg') && ids.has('prov:app'));
+    assert.ok(!ids.has('scr:other'));
+    assert.ok(res.contractsRail !== null);
+    assert.equal(res.sliceStats.dtos, 1);
+    assert.equal(res.sliceStats.providers, 1);
+});
+
+test('DesignMap panning keeps selected node highlighted and plain background click clears it', async () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="layered"></button><button data-perspective="free"></button></div>
+        <div id="dm-filters"></div>
+        <div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes: [
+                { id: 'scr:a', type: 'screen', origin: 'app', folder: 'Auth', label: 'Login', subtitle: 's', meta: {} },
+                { id: 'svc:a', type: 'service', origin: 'app', folder: 'Auth', label: 'LoginService', subtitle: 's', meta: {} },
+            ],
+            edges: [
+                { id: 'e:1', from: 'scr:a', to: 'svc:a', kind: 'calls', label: 'calls', default_label: 'calls' },
+            ],
+            summary: { screen: 1, service: 1, edges: 1 },
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'referenced', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+    stage.setPointerCapture = () => {};
+    stage.releasePointerCapture = () => {};
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Select Login node
+    const nodeCard = doc.querySelector('[data-node-id="scr:a"]');
+    assert.ok(nodeCard, 'Login node card should be rendered');
+    nodeCard.dispatchEvent(new win.MouseEvent('click', { bubbles: true, button: 0 }));
+    assert.ok(doc.querySelector('[data-node-id="scr:a"]').classList.contains('is-selected'));
+
+    // Pan on empty background (> 4px): MUST preserve selection and translate viewport
+    const beforeTransform = doc.getElementById('dm-world').style.transform;
+    const makePointer = (type, clientX, clientY) => {
+        const ev = new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY });
+        Object.defineProperty(ev, 'pointerId', { value: 1 });
+        return ev;
+    };
+    stage.dispatchEvent(makePointer('pointerdown', 100, 100));
+    stage.dispatchEvent(makePointer('pointermove', 220, 160));
+    stage.dispatchEvent(makePointer('pointerup', 220, 160));
+
+    assert.ok(doc.querySelector('[data-node-id="scr:a"]').classList.contains('is-selected'), 'Panning background must NOT deselect the node');
+    assert.notEqual(doc.getElementById('dm-world').style.transform, beforeTransform, 'Viewport transform must update on pan');
+
+    // Wait for suppressNextClick timeout to reset
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Pan starting directly over the other node card in Layered view: MUST NOT switch selection or deselect
+    const otherCard = doc.querySelector('[data-node-id="svc:a"]');
+    otherCard.dispatchEvent(makePointer('pointerdown', 600, 200));
+    otherCard.dispatchEvent(makePointer('pointermove', 680, 240));
+    otherCard.dispatchEvent(makePointer('pointerup', 680, 240));
+    otherCard.dispatchEvent(new win.MouseEvent('click', { bubbles: true, button: 0 }));
+
+    assert.ok(doc.querySelector('[data-node-id="scr:a"]').classList.contains('is-selected'), 'Dragging over another card must NOT switch or clear selection');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Plain click (no drag) on empty background MUST clear selection
+    stage.dispatchEvent(makePointer('pointerdown', 100, 100));
+    stage.dispatchEvent(makePointer('pointerup', 100, 100));
+    assert.equal(doc.querySelector('.usim-dm-node.is-selected'), null, 'Plain click on background should clear selection');
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Design\Map;
 
 use Idei\Usim\Design\DesignScreenCatalog;
+use Idei\Usim\Screen;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -127,6 +128,9 @@ final class DesignMapScanner
         ],
     ];
 
+    /** @var array<string, ?string> */
+    private array $parsedExtendsMap = [];
+
     public function __construct(
         private readonly Filesystem $filesystem = new Filesystem,
         private readonly ?string $appDir = null,
@@ -143,6 +147,7 @@ final class DesignMapScanner
      */
     public function scan(): array
     {
+        $this->parsedExtendsMap = [];
         $baseDir = rtrim($this->appDir ?? app_path(), '/\\');
         if (! $this->filesystem->isDirectory($baseDir)) {
             return ['nodes' => [], 'edges' => [], 'summary' => []];
@@ -270,7 +275,7 @@ final class DesignMapScanner
                 continue;
             }
 
-            $nodeType = $this->classifyNodeType($relPath, $cls['extends'], $origin);
+            $nodeType = $this->classifyNodeType($relPath, $cls['extends'], $origin, $fqcn);
             if ($nodeType === null) {
                 continue;
             }
@@ -970,13 +975,18 @@ final class DesignMapScanner
                 }
 
                 foreach ($innerNodes as $n) {
-                    if (! $n instanceof Class_ || $n->name === null || $n->isAbstract()) {
+                    if (! $n instanceof Class_ || $n->name === null) {
                         continue;
                     }
 
                     $shortName = $n->name->toString();
                     $fqcn = $namespace !== '' ? "{$namespace}\\{$shortName}" : $shortName;
                     $extends = $n->extends !== null ? $this->resolveName($n->extends, $importMap, $namespace) : null;
+                    $this->parsedExtendsMap[ltrim($fqcn, '\\')] = $extends !== null ? ltrim($extends, '\\') : null;
+
+                    if ($n->isAbstract()) {
+                        continue;
+                    }
                     $implements = [];
                     foreach ($n->implements as $impl) {
                         $implements[] = $this->resolveName($impl, $importMap, $namespace);
@@ -1171,7 +1181,7 @@ final class DesignMapScanner
         $extends = is_string($cls['extends'] ?? null) ? $cls['extends'] : null;
         $fqcn = is_string($cls['fqcn'] ?? null) ? $cls['fqcn'] : '';
         $origin = is_string($cls['origin'] ?? null) ? $cls['origin'] : 'app';
-        $type = $this->classifyNodeType($relPath, $extends, $origin) ?? 'service';
+        $type = $this->classifyNodeType($relPath, $extends, $origin, $fqcn) ?? 'service';
 
         return "{$type}:{$fqcn}";
     }
@@ -1197,7 +1207,7 @@ final class DesignMapScanner
         return $extends !== null && str_ends_with($extends, '\\ServiceProvider');
     }
 
-    private function classifyNodeType(string $relPath, ?string $extends, string $origin = 'app'): ?string
+    private function classifyNodeType(string $relPath, ?string $extends, string $origin = 'app', string $fqcn = ''): ?string
     {
         if ($origin === 'vendor') {
             if (str_starts_with($relPath, 'Screens/')) {
@@ -1205,7 +1215,7 @@ final class DesignMapScanner
                     return null;
                 }
 
-                return 'screen';
+                return $this->inheritsFromScreen($fqcn, $extends) ? 'screen' : null;
             }
             if (str_starts_with($relPath, 'Http/Requests/')) {
                 return 'request';
@@ -1224,11 +1234,11 @@ final class DesignMapScanner
         }
 
         if (str_starts_with($relPath, 'UI/Screens/')) {
-            if ($extends !== null && (str_ends_with($extends, '\\Screen') || str_ends_with($extends, '\\MasterDetailScreen'))) {
-                return 'screen';
+            if (str_contains($relPath, '/Concerns/') || str_contains($relPath, '/TableModels/')) {
+                return null;
             }
 
-            return str_contains($relPath, '/Concerns/') ? null : 'screen';
+            return $this->inheritsFromScreen($fqcn, $extends) ? 'screen' : null;
         }
         if (str_starts_with($relPath, 'UI/Requests/') || str_starts_with($relPath, 'Http/Requests/')) {
             return 'request';
@@ -1244,6 +1254,33 @@ final class DesignMapScanner
         }
 
         return null;
+    }
+
+    private function inheritsFromScreen(string $fqcn, ?string $extends): bool
+    {
+        $normalizedFqcn = ltrim($fqcn, '\\');
+        if ($normalizedFqcn !== '' && class_exists($normalizedFqcn) && is_subclass_of($normalizedFqcn, Screen::class)) {
+            return true;
+        }
+
+        $visited = [];
+        $current = $extends;
+        while ($current !== null && $current !== '' && ! isset($visited[$current])) {
+            $visited[$current] = true;
+            $norm = ltrim($current, '\\');
+
+            if ($norm === Screen::class || $norm === 'Idei\\Usim\\Screens\\MasterDetailScreen' || str_ends_with($norm, '\\MasterDetailScreen')) {
+                return true;
+            }
+
+            if (class_exists($norm) && ($norm === Screen::class || is_subclass_of($norm, Screen::class))) {
+                return true;
+            }
+
+            $current = $this->parsedExtendsMap[$norm] ?? null;
+        }
+
+        return false;
     }
 
     private function extractFolder(string $relPath, string $type, string $origin): string

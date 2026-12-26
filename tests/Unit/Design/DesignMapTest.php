@@ -355,3 +355,58 @@ test('DesignMapStore persists and reloads view preferences and UML group state',
         $fs->deleteDirectory($tmpDir);
     }
 });
+
+test('DesignMapScanner only classifies classes that inherit from Screen as screen nodes', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-screens-only-'.uniqid());
+    $fs->ensureDirectoryExists($tmpApp.'/UI/Screens/Demo/TableModels');
+
+    $fs->put($tmpApp.'/UI/Screens/Demo/CalendarHelper.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Demo;
+class CalendarHelper {
+    public static function getMonthEvents(int $year, int $month): array { return []; }
+}
+PHP);
+
+    $fs->put($tmpApp.'/UI/Screens/Demo/TableModels/MovieTableModel.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Demo\TableModels;
+use Idei\Usim\DataTable\AbstractTableModel;
+class MovieTableModel extends AbstractTableModel {}
+PHP);
+
+    $fs->put($tmpApp.'/UI/Screens/Demo/AbstractDemoScreen.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Demo;
+use Idei\Usim\Screen;
+abstract class AbstractDemoScreen extends Screen {}
+PHP);
+
+    $fs->put($tmpApp.'/UI/Screens/Demo/ValidDemoScreen.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Demo;
+class ValidDemoScreen extends AbstractDemoScreen {}
+PHP);
+
+    try {
+        $scanner = new DesignMapScanner($fs, $tmpApp);
+        $graph = $scanner->scan();
+        $nodeIds = array_column($graph['nodes'], 'id');
+
+        expect($nodeIds)->toContain('screen:App\\UI\\Screens\\Demo\\ValidDemoScreen')
+            ->and($nodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\CalendarHelper')
+            ->and($nodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\TableModels\\MovieTableModel')
+            ->and($nodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\AbstractDemoScreen');
+    } finally {
+        $fs->deleteDirectory($tmpApp);
+    }
+
+    // Real workspace scan must also exclude helper classes and TableModels from Screens
+    $realScanner = new DesignMapScanner;
+    $realGraph = $realScanner->scan();
+    $realNodeIds = array_column($realGraph['nodes'], 'id');
+
+    expect($realNodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\CalendarioAcadémico')
+        ->and($realNodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\TableModels\\MovieTableModel');
+});

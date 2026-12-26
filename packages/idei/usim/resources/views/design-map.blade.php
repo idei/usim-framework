@@ -26,12 +26,22 @@
                 <span id="dm-dirty-badge" class="usim-dm-pill is-dirty" hidden>● Unsaved</span>
             </div>
 
+            <div class="usim-dm-topbar-group">
+                <div class="usim-dm-segmented" id="dm-perspective-mode" role="group" aria-label="View perspective">
+                    <span class="usim-dm-seg-label">View</span>
+                    <button type="button" class="usim-dm-seg-btn is-active" data-perspective="layered" title="5-layer architecture matrix grouped by feature swimlanes">Layered</button>
+                    <button type="button" class="usim-dm-seg-btn" data-perspective="flow" title="Screen-to-screen navigation and modals">User Flow</button>
+                    <button type="button" class="usim-dm-seg-btn" data-perspective="slice" title="Isolated end-to-end vertical slice for one screen or feature">Slice</button>
+                    <button type="button" class="usim-dm-seg-btn" data-perspective="free" title="Manual 2D canvas using saved usim-map.yaml positions">Free</button>
+                </div>
+            </div>
+
             <div class="usim-dm-topbar-group usim-dm-filters" id="dm-filters">
                 <button type="button" class="usim-dm-filter is-active" data-layer="screen">Screens</button>
                 <button type="button" class="usim-dm-filter is-active" data-layer="request">Requests</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="dto">DTOs</button>
+                <button type="button" class="usim-dm-filter is-active" data-layer="dto" data-auxiliary="true" title="Toggle DTOs (shown as contract badges in Layered view)">DTOs</button>
                 <button type="button" class="usim-dm-filter is-active" data-layer="service">Services</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="provider">Providers</button>
+                <button type="button" class="usim-dm-filter is-active" data-layer="provider" data-auxiliary="true" title="Toggle Providers (shown as wiring badges in Layered view)">Providers</button>
                 <button type="button" class="usim-dm-filter is-active" data-layer="repository">Repositories</button>
                 <button type="button" class="usim-dm-filter is-active" data-layer="datastore">Data Stores</button>
             </div>
@@ -96,7 +106,9 @@
             </aside>
 
             <main class="usim-dm-stage" id="dm-stage">
+                <div id="dm-slice-banner" class="usim-dm-slice-banner" hidden></div>
                 <div class="usim-dm-world" id="dm-world">
+                    <div class="usim-dm-backdrop-layer" id="dm-backdrop-layer"></div>
                     <div class="usim-dm-groups-layer" id="dm-groups-layer"></div>
                     <svg class="usim-dm-edges-svg" id="dm-edges-svg">
                         <defs>
@@ -109,10 +121,20 @@
                             <marker id="dm-arrow-vendor" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
                                 <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"></path>
                             </marker>
+                            <marker id="dm-arrow-upstream" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"></path>
+                            </marker>
+                            <marker id="dm-arrow-skip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"></path>
+                            </marker>
+                            <marker id="dm-arrow-modal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"></path>
+                            </marker>
                         </defs>
                     </svg>
                     <div class="usim-dm-nodes-layer" id="dm-nodes-layer"></div>
                 </div>
+                <div id="dm-arch-bar" class="usim-dm-arch-bar"></div>
                 <div id="dm-hint-bar" class="usim-dm-hint-bar" hidden></div>
             </main>
 

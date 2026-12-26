@@ -318,13 +318,26 @@
         return { displayNodes, displayEdges, groups, nodeToDisplayId };
     }
 
-    function computeFocusSet(selectedNodeId, selectedGroupId, displayNodes, displayEdges, groups) {
+    function computeFocusSet(selectedNodeId, selectedGroupId, displayNodes, displayEdges, groups, options = {}) {
         const nodeIds = new Set();
         const groupIds = new Set();
         const edgeIds = new Set();
+        const upstreamNodeIds = new Set();
+        const downstreamNodeIds = new Set();
+        const upstreamEdgeIds = new Set();
+        const downstreamEdgeIds = new Set();
 
         if (!selectedNodeId && !selectedGroupId) {
-            return { active: false, nodeIds, groupIds, edgeIds };
+            return {
+                active: false,
+                nodeIds,
+                groupIds,
+                edgeIds,
+                upstreamNodeIds,
+                downstreamNodeIds,
+                upstreamEdgeIds,
+                downstreamEdgeIds,
+            };
         }
 
         const groupById = new Map((groups || []).map((g) => [g.id, g]));
@@ -333,29 +346,80 @@
             (g.memberIds || []).forEach((mid) => memberToGroupId.set(mid, g.id));
         });
 
+        const seedNodes = new Set();
         if (selectedGroupId) {
             const group = groupById.get(selectedGroupId);
             groupIds.add(selectedGroupId);
             if (group && group.collapsed) {
-                nodeIds.add(selectedGroupId);
+                seedNodes.add(selectedGroupId);
             } else if (group) {
-                group.memberIds.forEach((mid) => nodeIds.add(mid));
+                group.memberIds.forEach((mid) => seedNodes.add(mid));
             }
         } else if (selectedNodeId) {
-            nodeIds.add(selectedNodeId);
+            seedNodes.add(selectedNodeId);
             const gId = memberToGroupId.get(selectedNodeId);
             if (gId) groupIds.add(gId);
             if (groupById.has(selectedNodeId)) groupIds.add(selectedNodeId);
         }
 
-        const seedNodes = new Set(nodeIds);
-        (displayEdges || []).forEach((e) => {
-            if (seedNodes.has(e.from) || seedNodes.has(e.to)) {
-                edgeIds.add(e.id);
-                nodeIds.add(e.from);
-                nodeIds.add(e.to);
+        seedNodes.forEach((id) => nodeIds.add(id));
+
+        const edges = displayEdges || [];
+        if (options && options.transitive) {
+            // Upstream BFS (incoming edges)
+            const inQueue = Array.from(seedNodes);
+            const inVisited = new Set(seedNodes);
+            while (inQueue.length > 0) {
+                const cur = inQueue.shift();
+                edges.forEach((e) => {
+                    if (e.to === cur) {
+                        upstreamEdgeIds.add(e.id);
+                        edgeIds.add(e.id);
+                        if (!inVisited.has(e.from)) {
+                            inVisited.add(e.from);
+                            upstreamNodeIds.add(e.from);
+                            nodeIds.add(e.from);
+                            inQueue.push(e.from);
+                        }
+                    }
+                });
             }
-        });
+
+            // Downstream BFS (outgoing edges)
+            const outQueue = Array.from(seedNodes);
+            const outVisited = new Set(seedNodes);
+            while (outQueue.length > 0) {
+                const cur = outQueue.shift();
+                edges.forEach((e) => {
+                    if (e.from === cur) {
+                        downstreamEdgeIds.add(e.id);
+                        edgeIds.add(e.id);
+                        if (!outVisited.has(e.to)) {
+                            outVisited.add(e.to);
+                            downstreamNodeIds.add(e.to);
+                            nodeIds.add(e.to);
+                            outQueue.push(e.to);
+                        }
+                    }
+                });
+            }
+        } else {
+            edges.forEach((e) => {
+                if (seedNodes.has(e.from) || seedNodes.has(e.to)) {
+                    edgeIds.add(e.id);
+                    nodeIds.add(e.from);
+                    nodeIds.add(e.to);
+                    if (e.to && seedNodes.has(e.to) && !seedNodes.has(e.from)) {
+                        upstreamNodeIds.add(e.from);
+                        upstreamEdgeIds.add(e.id);
+                    }
+                    if (e.from && seedNodes.has(e.from) && !seedNodes.has(e.to)) {
+                        downstreamNodeIds.add(e.to);
+                        downstreamEdgeIds.add(e.id);
+                    }
+                }
+            });
+        }
 
         nodeIds.forEach((nid) => {
             const gId = memberToGroupId.get(nid);
@@ -363,7 +427,1050 @@
             if (groupById.has(nid)) groupIds.add(nid);
         });
 
-        return { active: true, nodeIds, groupIds, edgeIds };
+        return {
+            active: true,
+            nodeIds,
+            groupIds,
+            edgeIds,
+            upstreamNodeIds,
+            downstreamNodeIds,
+            upstreamEdgeIds,
+            downstreamEdgeIds,
+        };
+    }
+
+    const LAYER_DEFINITIONS = [
+        { key: 'screen', index: 0, title: '1. Presentation', subtitle: 'Screens & Modals', x: 180, width: 280 },
+        { key: 'request', index: 1, title: '2. Boundary', subtitle: 'UIRequests', x: 600, width: 260 },
+        { key: 'service', index: 2, title: '3. Application', subtitle: 'Services & Actions', x: 1000, width: 280 },
+        { key: 'repository', index: 3, title: '4. Persistence', subtitle: 'Repositories', x: 1420, width: 280 },
+        { key: 'datastore', index: 4, title: '5. Data Stores', subtitle: 'DB, Files, Session, APIs', x: 1840, width: 260 },
+    ];
+    const LAYER_MAP = new Map(LAYER_DEFINITIONS.map((l) => [l.key, l]));
+    const LANE_HEADER_WIDTH = 160;
+    const STRUCTURED_NODE_HEIGHT = 82;
+    const STRUCTURED_NODE_GAP = 14;
+    const DRIVER_FOLDERS = new Set(['eloquent', 'file', 'memory', 'session', 'cache']);
+    const SHARED_DOMAINS = new Set(['Shared Persistence', 'Shared Infrastructure', 'Shared Data']);
+
+    function getRawDomain(node) {
+        if (!node) return 'Core';
+        const folder = String(node.folder || '').trim();
+        if (!folder) return 'Core';
+        return folder.split('/')[0] || 'Core';
+    }
+
+    function resolveNodeDomain(node, allNodes = [], allEdges = []) {
+        if (!node) return 'Core';
+        const byId = new Map((allNodes || []).map((n) => [n.id, n]));
+
+        if (node.type === 'datastore') {
+            const callers = (allEdges || [])
+                .filter((e) => e.to === node.id)
+                .map((e) => byId.get(e.from))
+                .filter((n) => n && n.type !== 'provider' && n.type !== 'dto' && n.type !== 'datastore');
+            const callerDomains = new Set();
+            callers.forEach((c) => {
+                const folder = String(c.folder || '').trim().split('/')[0];
+                if (folder && !DRIVER_FOLDERS.has(folder.toLowerCase())) {
+                    callerDomains.add(folder);
+                }
+            });
+            if (callerDomains.size === 1) {
+                return Array.from(callerDomains)[0];
+            }
+            return 'Shared Infrastructure';
+        }
+
+        if (node.type === 'repository') {
+            const folderTop = String(node.folder || '').trim().split('/')[0] || '';
+            if (folderTop && DRIVER_FOLDERS.has(folderTop.toLowerCase())) {
+                const callers = (allEdges || [])
+                    .filter((e) => e.to === node.id)
+                    .map((e) => byId.get(e.from))
+                    .filter((n) => n && n.type !== 'provider' && n.type !== 'dto' && n.type !== 'repository');
+                const callerDomains = new Set(callers.map((c) => getRawDomain(c)).filter((d) => !SHARED_DOMAINS.has(d)));
+                if (callerDomains.size === 1) {
+                    return Array.from(callerDomains)[0];
+                }
+                return 'Shared Persistence';
+            }
+        }
+
+        return getRawDomain(node);
+    }
+
+    function computeContractsMetadata(allNodes, allEdges) {
+        const nodes = allNodes || [];
+        const edges = allEdges || [];
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        const nodeContracts = new Map();
+
+        const ensure = (id) => {
+            if (!nodeContracts.has(id)) {
+                nodeContracts.set(id, { dtos: [], providers: [], _dtoIds: new Set(), _provIds: new Set() });
+            }
+            return nodeContracts.get(id);
+        };
+
+        edges.forEach((e) => {
+            const a = byId.get(e.from);
+            const b = byId.get(e.to);
+            if (!a || !b) return;
+
+            if (b.type === 'dto' && a.type !== 'dto') {
+                const entry = ensure(a.id);
+                if (!entry._dtoIds.has(b.id)) {
+                    entry._dtoIds.add(b.id);
+                    entry.dtos.push(b);
+                }
+            } else if (a.type === 'dto' && b.type !== 'dto') {
+                const entry = ensure(b.id);
+                if (!entry._dtoIds.has(a.id)) {
+                    entry._dtoIds.add(a.id);
+                    entry.dtos.push(a);
+                }
+            }
+
+            if (a.type === 'provider' && b.type !== 'provider') {
+                const entry = ensure(b.id);
+                if (!entry._provIds.has(a.id)) {
+                    entry._provIds.add(a.id);
+                    entry.providers.push(a);
+                }
+            } else if (b.type === 'provider' && a.type !== 'provider') {
+                const entry = ensure(a.id);
+                if (!entry._provIds.has(b.id)) {
+                    entry._provIds.add(b.id);
+                    entry.providers.push(b);
+                }
+            }
+        });
+
+        // Clean internal sets
+        const cleanContracts = new Map();
+        nodeContracts.forEach((val, key) => {
+            val.dtos.sort((x, y) => String(x.label).localeCompare(String(y.label)));
+            val.providers.sort((x, y) => String(x.label).localeCompare(String(y.label)));
+            cleanContracts.set(key, { dtos: val.dtos, providers: val.providers });
+        });
+
+        const edgeSharedDtos = new Map();
+        edges.forEach((e) => {
+            const a = byId.get(e.from);
+            const b = byId.get(e.to);
+            if (!a || !b || a.type === 'dto' || b.type === 'dto' || a.type === 'provider' || b.type === 'provider') return;
+            const cA = cleanContracts.get(a.id);
+            const cB = cleanContracts.get(b.id);
+            if (!cA || !cB || cA.dtos.length === 0 || cB.dtos.length === 0) return;
+            const bSet = new Set(cB.dtos.map((d) => d.id));
+            const shared = cA.dtos.filter((d) => bSet.has(d.id)).map((d) => d.label);
+            if (shared.length > 0) {
+                edgeSharedDtos.set(`${e.from}-->${e.to}`, shared);
+            }
+        });
+
+        return { nodeContracts: cleanContracts, edgeSharedDtos };
+    }
+
+    function isLayerSkipEdge(fromNode, toNode, edge) {
+        if (!fromNode || !toNode || !edge) return false;
+        if (edge.manual || edge.kind === 'manual' || edge.kind === 'extends') return false;
+        return fromNode.type === 'screen' && (toNode.type === 'repository' || toNode.type === 'datastore');
+    }
+
+    function computeOrthogonalEdgePath(fromNode, toNode, options = {}) {
+        const opts = options || {};
+        const w1 = Number(fromNode.width) || NODE_WIDTH;
+        const h1 = Number(fromNode.height) || NODE_HEIGHT;
+        const w2 = Number(toNode.width) || NODE_WIDTH;
+        const h2 = Number(toNode.height) || NODE_HEIGHT;
+        const channelOffset = Number(opts.channelOffset) || 0;
+
+        const fx = Number(fromNode.x) || 0;
+        const fy = Number(fromNode.y) || 0;
+        const tx = Number(toNode.x) || 0;
+        const ty = Number(toNode.y) || 0;
+
+        const y1 = fy + h1 / 2;
+        const y2 = ty + h2 / 2;
+
+        // Same column: compact right-side bracket arc outside the column
+        if (Math.abs(fx - tx) < 40) {
+            const x1 = fx + w1;
+            const x2 = tx + w2;
+            const arcX = Math.max(x1, x2) + 28 + Math.abs(channelOffset);
+            const dy = y2 - y1;
+            const r = Math.min(10, Math.abs(dy) / 2);
+            const sgn = dy >= 0 ? 1 : -1;
+            if (Math.abs(dy) < 2) {
+                return { d: `M ${x1} ${y1} L ${arcX} ${y1} L ${x2} ${y2}`, mx: arcX, my: y1 };
+            }
+            const d = `M ${x1} ${y1} L ${arcX - r} ${y1} Q ${arcX} ${y1} ${arcX} ${y1 + sgn * r} L ${arcX} ${y2 - sgn * r} Q ${arcX} ${y2} ${arcX - r} ${y2} L ${x2} ${y2}`;
+            return { d, mx: arcX, my: (y1 + y2) / 2 };
+        }
+
+        // Forward left-to-right stepped Manhattan path
+        const x1 = fx + w1;
+        const x2 = tx;
+        if (x2 > x1 + 20) {
+            const span = x2 - x1;
+            const rawMid = x1 + span * 0.5 + channelOffset;
+            const midX = Math.max(x1 + 18, Math.min(x2 - 18, rawMid));
+            const dy = y2 - y1;
+            if (Math.abs(dy) < 4) {
+                return { d: `M ${x1} ${y1} L ${x2} ${y2}`, mx: midX, my: (y1 + y2) / 2 };
+            }
+            const r = Math.min(12, Math.abs(dy) / 2, Math.abs(midX - x1) / 2, Math.abs(x2 - midX) / 2);
+            const sgn = dy >= 0 ? 1 : -1;
+            const d = `M ${x1} ${y1} L ${midX - r} ${y1} Q ${midX} ${y1} ${midX} ${y1 + sgn * r} L ${midX} ${y2 - sgn * r} Q ${midX} ${y2} ${midX + r} ${y2} L ${x2} ${y2}`;
+            return { d, mx: midX, my: (y1 + y2) / 2 };
+        }
+
+        // Backward edge: route cleanly underneath or above cards via a detour channel
+        const lx1 = fx;
+        const lx2 = tx + w2;
+        const goingUp = y2 < y1;
+        const detourY = goingUp
+            ? Math.min(fy, ty) - 22 - Math.abs(channelOffset) * 0.5
+            : Math.max(fy + h1, ty + h2) + 22 + Math.abs(channelOffset) * 0.5;
+        const outX = lx1 - 24;
+        const inX = lx2 + 24;
+        const d = `M ${lx1} ${y1} L ${outX} ${y1} L ${outX} ${detourY} L ${inX} ${detourY} L ${inX} ${y2} L ${lx2} ${y2}`;
+        return { d, mx: (outX + inX) / 2, my: detourY };
+    }
+
+    function computeLayeredMatrixLayout(nodes, edges, options = {}) {
+        const opts = options || {};
+        const groupByFolder = opts.groupByFolder !== undefined ? Boolean(opts.groupByFolder) : true;
+        const groupState = opts.groupState || {};
+        const collapsedLanes = opts.collapsedLanes || {};
+        const autoCollapseMin = Number.isFinite(opts.autoCollapseMin) ? Number(opts.autoCollapseMin) : 3;
+        const includeAuxiliaryLayers = Boolean(opts.includeAuxiliaryLayers);
+        const allNodes = Array.isArray(opts.allNodes) ? opts.allNodes : (nodes || []);
+        const allEdges = Array.isArray(opts.allEdges) ? opts.allEdges : (edges || []);
+
+        const contracts = computeContractsMetadata(allNodes, allEdges);
+        const execLayers = LAYER_DEFINITIONS;
+        const execLayerSet = new Set(execLayers.map((l) => l.key));
+
+        const inputNodes = (nodes || []).filter((n) => {
+            if (!n) return false;
+            if (n.type === 'dto' || n.type === 'provider') {
+                return includeAuxiliaryLayers;
+            }
+            return execLayerSet.has(n.type);
+        });
+
+        const nodeById = new Map(inputNodes.map((n) => [n.id, n]));
+        const domainByNodeId = new Map();
+        inputNodes.forEach((n) => {
+            domainByNodeId.set(n.id, resolveNodeDomain(n, allNodes, allEdges));
+        });
+
+        // Order swimlanes: Core first, then app domains, then vendor-only domains, then shared persistence/infrastructure
+        const laneBuckets = new Map();
+        inputNodes.forEach((n) => {
+            if (!execLayerSet.has(n.type)) return;
+            const domain = domainByNodeId.get(n.id) || 'Core';
+            if (!laneBuckets.has(domain)) {
+                laneBuckets.set(domain, {
+                    key: domain,
+                    label: domain,
+                    nodes: [],
+                    hasApp: false,
+                    hasVendor: false,
+                    isShared: SHARED_DOMAINS.has(domain),
+                    byLayer: new Map(),
+                });
+            }
+            const bucket = laneBuckets.get(domain);
+            bucket.nodes.push(n);
+            if (isVendorNode(n)) bucket.hasVendor = true;
+            else bucket.hasApp = true;
+            if (!bucket.byLayer.has(n.type)) bucket.byLayer.set(n.type, []);
+            bucket.byLayer.get(n.type).push(n);
+        });
+
+        const sortedLaneKeys = Array.from(laneBuckets.keys()).sort((a, b) => {
+            const rank = (k) => {
+                const bkt = laneBuckets.get(k);
+                if (k === 'Core' && bkt.hasApp) return 0;
+                if (bkt.isShared) return k === 'Shared Persistence' ? 3 : 4;
+                if (bkt.hasApp) return 1;
+                return 2;
+            };
+            const ra = rank(a);
+            const rb = rank(b);
+            if (ra !== rb) return ra - rb;
+            return a.localeCompare(b);
+        });
+
+        const displayNodes = [];
+        const groups = [];
+        const lanes = [];
+        const nodeToDisplayId = new Map();
+        const displayById = new Map();
+        const displayLaneMap = new Map();
+        const displayTypeMap = new Map();
+
+        const layerCounts = new Map(execLayers.map((l) => [l.key, 0]));
+        inputNodes.forEach((n) => {
+            if (layerCounts.has(n.type)) {
+                layerCounts.set(n.type, (layerCounts.get(n.type) || 0) + 1);
+            }
+        });
+
+        const startX = 0;
+        const lastCol = execLayers[execLayers.length - 1];
+        const totalWidth = lastCol.x + lastCol.width + 40;
+        let cursorY = 92;
+        const laneGap = 16;
+
+        sortedLaneKeys.forEach((laneKey, laneIdx) => {
+            const bucket = laneBuckets.get(laneKey);
+            const isCollapsed = Boolean(collapsedLanes[laneKey]);
+            const laneCountsByLayer = {};
+            execLayers.forEach((l) => {
+                laneCountsByLayer[l.key] = (bucket.byLayer.get(l.key) || []).length;
+            });
+
+            if (isCollapsed) {
+                const laneHeight = 64;
+                const laneSummaryId = `lane:${laneKey}`;
+                const laneObj = {
+                    key: laneKey,
+                    label: bucket.label,
+                    index: laneIdx,
+                    x: startX,
+                    y: cursorY,
+                    width: totalWidth,
+                    height: laneHeight,
+                    headerWidth: LANE_HEADER_WIDTH,
+                    collapsed: true,
+                    nodeCount: bucket.nodes.length,
+                    hasApp: bucket.hasApp,
+                    hasVendor: bucket.hasVendor,
+                    vendorOnly: !bucket.hasApp && bucket.hasVendor,
+                    isShared: bucket.isShared,
+                    countsByLayer: laneCountsByLayer,
+                    memberIds: bucket.nodes.map((m) => m.id),
+                };
+                lanes.push(laneObj);
+                bucket.nodes.forEach((m) => {
+                    nodeToDisplayId.set(m.id, laneSummaryId);
+                });
+                cursorY += laneHeight + laneGap;
+                return;
+            }
+
+            const padTop = 18;
+            const padBottom = 18;
+            let maxCellHeight = STRUCTURED_NODE_HEIGHT;
+
+            // First pass: build cell items & measure heights
+            const cellLayouts = new Map();
+            execLayers.forEach((layer) => {
+                const members = (bucket.byLayer.get(layer.key) || []).slice()
+                    .sort((a, b) => {
+                        const va = isVendorNode(a) ? 1 : 0;
+                        const vb = isVendorNode(b) ? 1 : 0;
+                        if (va !== vb) return va - vb;
+                        return String(a.label).localeCompare(String(b.label));
+                    });
+                if (members.length === 0) return;
+
+                const cellItems = [];
+                if (groupByFolder) {
+                    const folderBuckets = new Map();
+                    const ungrouped = [];
+                    members.forEach((m) => {
+                        if (m.folder && m.group_id) {
+                            if (!folderBuckets.has(m.group_id)) folderBuckets.set(m.group_id, []);
+                            folderBuckets.get(m.group_id).push(m);
+                        } else {
+                            ungrouped.push(m);
+                        }
+                    });
+
+                    ungrouped.forEach((m) => cellItems.push({ kind: 'node', node: m }));
+                    folderBuckets.forEach((gMembers, gId) => {
+                        const explicit = groupState[gId];
+                        const collapsed = typeof explicit?.collapsed === 'boolean'
+                            ? explicit.collapsed
+                            : gMembers.length >= autoCollapseMin;
+                        if (collapsed && gMembers.length > 1) {
+                            cellItems.push({ kind: 'group-collapsed', groupId: gId, members: gMembers });
+                        } else if (gMembers.length > 1) {
+                            cellItems.push({ kind: 'group-expanded', groupId: gId, members: gMembers });
+                        } else {
+                            cellItems.push({ kind: 'node', node: gMembers[0] });
+                        }
+                    });
+                } else {
+                    members.forEach((m) => cellItems.push({ kind: 'node', node: m }));
+                }
+
+                let cellH = 0;
+                cellItems.forEach((item, idx) => {
+                    if (idx > 0) cellH += STRUCTURED_NODE_GAP;
+                    if (item.kind === 'node') {
+                        cellH += STRUCTURED_NODE_HEIGHT;
+                    } else if (item.kind === 'group-collapsed') {
+                        cellH += 88;
+                    } else {
+                        const rows = item.members.length;
+                        cellH += 30 + rows * STRUCTURED_NODE_HEIGHT + Math.max(0, rows - 1) * 10 + 12;
+                    }
+                });
+                if (cellH > maxCellHeight) maxCellHeight = cellH;
+                cellLayouts.set(layer.key, { layer, cellItems, cellH });
+            });
+
+            const laneHeight = maxCellHeight + padTop + padBottom;
+
+            // Second pass: place nodes inside each cell vertically centered
+            cellLayouts.forEach(({ layer, cellItems, cellH }) => {
+                const colCenterX = layer.x + (layer.width - NODE_WIDTH) / 2;
+                let cellY = cursorY + padTop + Math.max(0, (maxCellHeight - cellH) / 2);
+
+                cellItems.forEach((item, idx) => {
+                    if (idx > 0) cellY += STRUCTURED_NODE_GAP;
+
+                    if (item.kind === 'node') {
+                        const m = item.node;
+                        const contractInfo = contracts.nodeContracts.get(m.id) || { dtos: [], providers: [] };
+                        const copy = {
+                            ...m,
+                            domain: laneKey,
+                            x: Math.round(colCenterX),
+                            y: Math.round(cellY),
+                            width: NODE_WIDTH,
+                            height: STRUCTURED_NODE_HEIGHT,
+                            contracts: contractInfo,
+                        };
+                        displayNodes.push(copy);
+                        displayById.set(copy.id, copy);
+                        nodeToDisplayId.set(m.id, m.id);
+                        displayLaneMap.set(copy.id, laneKey);
+                        displayTypeMap.set(copy.id, m.type);
+                        cellY += STRUCTURED_NODE_HEIGHT;
+                    } else if (item.kind === 'group-collapsed') {
+                        const gMembers = item.members;
+                        const first = gMembers[0];
+                        const gx = Math.round(layer.x + (layer.width - GROUP_CARD_WIDTH) / 2);
+                        const gy = Math.round(cellY);
+                        const plural = gMembers.length === 1 ? first.type : `${first.type}s`;
+                        const pkgNode = {
+                            id: item.groupId,
+                            isGroup: true,
+                            collapsed: true,
+                            type: first.type,
+                            origin: first.origin || 'app',
+                            folder: first.folder,
+                            domain: laneKey,
+                            label: first.folder,
+                            subtitle: `${gMembers.length} ${plural}`,
+                            memberIds: gMembers.map((gm) => gm.id),
+                            members: gMembers,
+                            x: gx,
+                            y: gy,
+                            width: GROUP_CARD_WIDTH,
+                            height: 88,
+                            meta: { origin: first.origin || 'app', folder: first.folder, count: gMembers.length },
+                        };
+                        displayNodes.push(pkgNode);
+                        displayById.set(item.groupId, pkgNode);
+                        displayLaneMap.set(item.groupId, laneKey);
+                        displayTypeMap.set(item.groupId, first.type);
+                        gMembers.forEach((gm) => nodeToDisplayId.set(gm.id, item.groupId));
+                        groups.push({
+                            id: item.groupId,
+                            type: first.type,
+                            origin: first.origin || 'app',
+                            folder: first.folder,
+                            domain: laneKey,
+                            collapsed: true,
+                            memberIds: pkgNode.memberIds,
+                            members: gMembers,
+                            x: gx,
+                            y: gy,
+                            width: GROUP_CARD_WIDTH,
+                            height: 88,
+                        });
+                        cellY += 88;
+                    } else {
+                        const gMembers = item.members;
+                        const first = gMembers[0];
+                        const frameX = Math.round(layer.x + 10);
+                        const frameW = layer.width - 20;
+                        const frameY = Math.round(cellY);
+                        const frameTop = 30;
+                        let memberY = frameY + frameTop;
+                        gMembers.forEach((gm, mi) => {
+                            if (mi > 0) memberY += 10;
+                            const contractInfo = contracts.nodeContracts.get(gm.id) || { dtos: [], providers: [] };
+                            const copy = {
+                                ...gm,
+                                domain: laneKey,
+                                x: Math.round(colCenterX),
+                                y: Math.round(memberY),
+                                width: NODE_WIDTH,
+                                height: STRUCTURED_NODE_HEIGHT,
+                                contracts: contractInfo,
+                            };
+                            displayNodes.push(copy);
+                            displayById.set(copy.id, copy);
+                            nodeToDisplayId.set(gm.id, gm.id);
+                            displayLaneMap.set(copy.id, laneKey);
+                            displayTypeMap.set(copy.id, gm.type);
+                            memberY += STRUCTURED_NODE_HEIGHT;
+                        });
+                        const frameH = memberY - frameY + 12;
+                        groups.push({
+                            id: item.groupId,
+                            type: first.type,
+                            origin: first.origin || 'app',
+                            folder: first.folder,
+                            domain: laneKey,
+                            collapsed: false,
+                            memberIds: gMembers.map((gm) => gm.id),
+                            members: gMembers,
+                            x: frameX,
+                            y: frameY,
+                            width: frameW,
+                            height: frameH,
+                        });
+                        cellY = frameY + frameH;
+                    }
+                });
+            });
+
+            lanes.push({
+                key: laneKey,
+                label: bucket.label,
+                index: laneIdx,
+                x: startX,
+                y: cursorY,
+                width: totalWidth,
+                height: laneHeight,
+                headerWidth: LANE_HEADER_WIDTH,
+                collapsed: false,
+                nodeCount: bucket.nodes.length,
+                hasApp: bucket.hasApp,
+                hasVendor: bucket.hasVendor,
+                vendorOnly: !bucket.hasApp && bucket.hasVendor,
+                isShared: bucket.isShared,
+                countsByLayer: laneCountsByLayer,
+                memberIds: bucket.nodes.map((m) => m.id),
+            });
+
+            cursorY += laneHeight + laneGap;
+        });
+
+        // Optional auxiliary rail (DTOs / Providers) if user explicitly enables them inside Layered view
+        let contractsRail = null;
+        if (includeAuxiliaryLayers) {
+            const auxNodes = (nodes || []).filter((n) => n && (n.type === 'dto' || n.type === 'provider'));
+            if (auxNodes.length > 0) {
+                const railY = cursorY + 24;
+                const railPadTop = 44;
+                const cols = Math.max(4, Math.floor((totalWidth - 40) / (NODE_WIDTH + 16)));
+                auxNodes.forEach((n, idx) => {
+                    const r = Math.floor(idx / cols);
+                    const c = idx % cols;
+                    const copy = {
+                        ...n,
+                        x: Math.round(24 + c * (NODE_WIDTH + 16)),
+                        y: Math.round(railY + railPadTop + r * (STRUCTURED_NODE_HEIGHT + 12)),
+                        width: NODE_WIDTH,
+                        height: STRUCTURED_NODE_HEIGHT,
+                        contracts: { dtos: [], providers: [] },
+                    };
+                    displayNodes.push(copy);
+                    displayById.set(copy.id, copy);
+                    nodeToDisplayId.set(n.id, n.id);
+                    displayLaneMap.set(copy.id, '__contracts__');
+                    displayTypeMap.set(copy.id, n.type);
+                });
+                const rows = Math.ceil(auxNodes.length / cols);
+                const railH = railPadTop + rows * (STRUCTURED_NODE_HEIGHT + 12) + 18;
+                contractsRail = {
+                    x: startX,
+                    y: railY,
+                    width: totalWidth,
+                    height: railH,
+                    title: 'Auxiliary Data Contracts (DTOs) & DI Wiring (Providers)',
+                    count: auxNodes.length,
+                };
+            }
+        }
+
+        // Build execution edges (exclude navigates/modal between screens in Layered view)
+        const edgeBuckets = new Map();
+        const layerSkipEdgeIds = new Set();
+
+        (edges || []).forEach((e) => {
+            const rawFrom = nodeById.get(e.from);
+            const rawTo = nodeById.get(e.to);
+            if (!rawFrom || !rawTo) return;
+            if ((e.kind === 'navigates' || e.kind === 'modal') && rawFrom.type === 'screen' && rawTo.type === 'screen') {
+                return;
+            }
+            const from = nodeToDisplayId.get(e.from);
+            const to = nodeToDisplayId.get(e.to);
+            if (!from || !to || from === to) return;
+            if (from.startsWith('lane:') || to.startsWith('lane:')) return;
+            if (!displayById.has(from) || !displayById.has(to)) return;
+
+            const key = `${from}-->${to}`;
+            if (!edgeBuckets.has(key)) edgeBuckets.set(key, []);
+            edgeBuckets.get(key).push(e);
+        });
+
+        const displayEdges = [];
+        let edgeIdx = 0;
+        edgeBuckets.forEach((bucket, key) => {
+            const first = bucket[0];
+            const from = nodeToDisplayId.get(first.from);
+            const to = nodeToDisplayId.get(first.to);
+            const fromDisp = displayById.get(from);
+            const toDisp = displayById.get(to);
+            const fromLane = displayLaneMap.get(from);
+            const toLane = displayLaneMap.get(to);
+            const crossLane = Boolean(fromLane && toLane && fromLane !== toLane);
+            const sameColumn = Boolean(displayTypeMap.get(from) === displayTypeMap.get(to));
+            const isSkip = bucket.some((ue) => isLayerSkipEdge(nodeById.get(ue.from), nodeById.get(ue.to), ue));
+            const sharedSet = new Set();
+            bucket.forEach((ue) => {
+                (contracts.edgeSharedDtos.get(`${ue.from}-->${ue.to}`) || []).forEach((d) => sharedSet.add(d));
+            });
+            const sharedDtos = Array.from(sharedSet);
+            const involvesVendor = isVendorNode(fromDisp) || isVendorNode(toDisp)
+                || bucket.some((ue) => isVendorNode(nodeById.get(ue.from)) || isVendorNode(nodeById.get(ue.to)));
+
+            const id = bucket.length === 1 ? first.id : `bundle:${key}`;
+            if (isSkip) layerSkipEdgeIds.add(id);
+
+            const baseLabel = bucket.length === 1 ? (first.label || first.kind || '') : summarizeBundleLabel(bucket);
+            const edgeObj = {
+                ...(bucket.length === 1 ? first : {}),
+                id,
+                from,
+                to,
+                kind: bucket.length === 1 ? first.kind : 'bundle',
+                bundled: bucket.length > 1,
+                count: bucket.length,
+                label: baseLabel,
+                default_label: bucket.length === 1 ? (first.default_label || first.label || '') : baseLabel,
+                manual: bucket.some((ue) => ue.manual),
+                underlyingEdges: bucket,
+                involvesVendor,
+                crossLane,
+                sameColumn,
+                isLayerSkip: isSkip,
+                sharedDtos,
+                channelOffset: ((edgeIdx % 7) - 3) * 11,
+            };
+            edgeIdx++;
+            displayEdges.push(edgeObj);
+        });
+
+        const columns = execLayers.map((l) => ({
+            ...l,
+            y: 16,
+            height: Math.max(200, cursorY - 24),
+            count: layerCounts.get(l.key) || 0,
+        }));
+
+        return {
+            displayNodes,
+            displayEdges,
+            groups,
+            lanes,
+            columns,
+            contractsRail,
+            nodeToDisplayId,
+            contracts,
+            layerSkipEdgeIds,
+        };
+    }
+
+    function computeUserFlowLayout(nodes, edges, options = {}) {
+        const screens = (nodes || []).filter((n) => n && n.type === 'screen');
+        const screenById = new Map(screens.map((s) => [s.id, s]));
+        const flowEdgesRaw = (edges || []).filter((e) => {
+            if (!screenById.has(e.from) || !screenById.has(e.to)) return false;
+            return e.kind === 'navigates' || e.kind === 'modal' || Boolean(e.manual);
+        });
+
+        const inDeg = new Map(screens.map((s) => [s.id, 0]));
+        const adj = new Map(screens.map((s) => [s.id, []]));
+        const connectedIds = new Set();
+
+        flowEdgesRaw.forEach((e) => {
+            if (e.from === e.to) return;
+            connectedIds.add(e.from);
+            connectedIds.add(e.to);
+            adj.get(e.from).push(e.to);
+            inDeg.set(e.to, (inDeg.get(e.to) || 0) + 1);
+        });
+
+        const connectedScreens = screens.filter((s) => connectedIds.has(s.id));
+        const standaloneScreens = screens.filter((s) => !connectedIds.has(s.id));
+
+        const priorityNames = new Set(['Home', 'Menu', 'SidebarMenu', 'Login', 'Register']);
+        const depth = new Map();
+        const zeroInRoots = connectedScreens.filter((s) => (inDeg.get(s.id) || 0) === 0);
+        const seedCandidates = zeroInRoots.length > 0
+            ? zeroInRoots
+            : connectedScreens.filter((s) => priorityNames.has(s.label));
+        const roots = (seedCandidates.length > 0 ? seedCandidates : connectedScreens.slice(0, 1))
+            .slice()
+            .sort((a, b) => {
+                const pa = priorityNames.has(a.label) ? 0 : 1;
+                const pb = priorityNames.has(b.label) ? 0 : 1;
+                if (pa !== pb) return pa - pb;
+                return String(a.label).localeCompare(String(b.label));
+            });
+
+        const queue = [];
+        roots.forEach((r) => {
+            if (!depth.has(r.id)) {
+                depth.set(r.id, 0);
+                queue.push(r.id);
+            }
+        });
+        while (queue.length > 0) {
+            const cur = queue.shift();
+            const d = depth.get(cur) || 0;
+            (adj.get(cur) || []).forEach((nxt) => {
+                if (!depth.has(nxt)) {
+                    depth.set(nxt, Math.min(d + 1, 5));
+                    queue.push(nxt);
+                }
+            });
+        }
+        connectedScreens.forEach((s) => {
+            if (!depth.has(s.id)) depth.set(s.id, 1);
+        });
+
+        const byDepth = new Map();
+        connectedScreens.forEach((s) => {
+            const col = depth.get(s.id) || 0;
+            if (!byDepth.has(col)) byDepth.set(col, []);
+            byDepth.get(col).push(s);
+        });
+
+        const displayNodes = [];
+        const nodeToDisplayId = new Map();
+        const colXStep = 340;
+        const startX = 60;
+        let maxConnectedY = 160;
+        const depthKeys = Array.from(byDepth.keys()).sort((a, b) => a - b);
+
+        const columns = depthKeys.map((colKey) => {
+            const list = byDepth.get(colKey).sort((a, b) => String(a.label).localeCompare(String(b.label)));
+            const colX = startX + colKey * colXStep;
+            let y = 100;
+            list.forEach((s) => {
+                displayNodes.push({
+                    ...s,
+                    x: colX,
+                    y,
+                    width: NODE_WIDTH,
+                    height: NODE_HEIGHT,
+                    contracts: { dtos: [], providers: [] },
+                });
+                nodeToDisplayId.set(s.id, s.id);
+                y += NODE_HEIGHT + 28;
+            });
+            if (y > maxConnectedY) maxConnectedY = y;
+            return {
+                key: `flow`,
+                index: colKey,
+                title: colKey === 0 ? 'Entry Screens' : `Step ${colKey}`,
+                subtitle: colKey === 0 ? 'Roots & Navigation Shells' : 'Navigated / Modal targets',
+                x: colX - 20,
+                y: 16,
+                width: NODE_WIDTH + 40,
+                height: Math.max(180, y - 10),
+                count: list.length,
+            };
+        });
+
+        const lanes = [];
+        if (standaloneScreens.length > 0) {
+            const bandY = maxConnectedY + 46;
+            const cols = Math.max(4, Math.min(6, Math.ceil(Math.sqrt(standaloneScreens.length))));
+            const sorted = standaloneScreens.slice().sort((a, b) => String(a.label).localeCompare(String(b.label)));
+            sorted.forEach((s, idx) => {
+                const r = Math.floor(idx / cols);
+                const c = idx % cols;
+                displayNodes.push({
+                    ...s,
+                    x: startX + 180 + c * (NODE_WIDTH + 20),
+                    y: bandY + 18 + r * (NODE_HEIGHT + 16),
+                    width: NODE_WIDTH,
+                    height: NODE_HEIGHT,
+                    contracts: { dtos: [], providers: [] },
+                });
+                nodeToDisplayId.set(s.id, s.id);
+            });
+            const rows = Math.ceil(sorted.length / cols);
+            const bandH = 18 + rows * (NODE_HEIGHT + 16) + 18;
+            lanes.push({
+                key: 'Standalone Screens',
+                label: 'Standalone Screens',
+                index: 0,
+                x: startX,
+                y: bandY,
+                width: 180 + cols * (NODE_WIDTH + 20) + 20,
+                height: bandH,
+                headerWidth: LANE_HEADER_WIDTH,
+                collapsed: false,
+                nodeCount: sorted.length,
+                isShared: false,
+                vendorOnly: false,
+                countsByLayer: {},
+                memberIds: sorted.map((s) => s.id),
+            });
+        }
+
+        const displayEdges = flowEdgesRaw
+            .filter((e) => e.from !== e.to)
+            .map((e, idx) => ({
+                ...e,
+                bundled: false,
+                count: 1,
+                underlyingEdges: [e],
+                involvesVendor: isVendorNode(screenById.get(e.from)) || isVendorNode(screenById.get(e.to)),
+                isModalEdge: e.kind === 'modal',
+                channelOffset: ((idx % 5) - 2) * 10,
+            }));
+
+        return {
+            displayNodes,
+            displayEdges,
+            groups: [],
+            lanes,
+            columns,
+            contractsRail: null,
+            nodeToDisplayId,
+            layerSkipEdgeIds: new Set(),
+        };
+    }
+
+    function computeVerticalSliceLayout(allNodes, allEdges, target, options = {}) {
+        const opts = options || {};
+        const showTesting = Boolean(opts.showTesting);
+        const vendorMode = opts.vendorMode || 'all';
+        const nodes = (allNodes || []).filter((n) => n && (showTesting || !n.is_testing));
+        const byId = new Map(nodes.map((n) => [n.id, n]));
+        const edges = (allEdges || []).filter((e) => byId.has(e.from) && byId.has(e.to));
+        const contracts = computeContractsMetadata(nodes, edges);
+
+        const execLayerSet = new Set(LAYER_DEFINITIONS.map((l) => l.key));
+        const seedIds = new Set();
+
+        if (target && target.kind === 'node' && byId.has(target.id)) {
+            seedIds.add(target.id);
+        } else if (target && target.kind === 'domain' && target.domain) {
+            nodes.forEach((n) => {
+                if (!execLayerSet.has(n.type)) return;
+                if (vendorMode === 'hidden' && isVendorNode(n)) return;
+                if (resolveNodeDomain(n, nodes, edges) === target.domain) {
+                    seedIds.add(n.id);
+                }
+            });
+        }
+
+        // Bidirectional BFS over execution edges (skip DTO/Provider/navigates noise during slice crawl)
+        const execIds = new Set();
+        const sliceEdgesRaw = [];
+        const visited = new Set();
+        const queue = Array.from(seedIds);
+        queue.forEach((id) => {
+            visited.add(id);
+            const n = byId.get(id);
+            if (n && execLayerSet.has(n.type)) execIds.add(id);
+        });
+
+        while (queue.length > 0) {
+            const cur = queue.shift();
+            edges.forEach((e) => {
+                if (e.from !== cur && e.to !== cur) return;
+                const otherId = e.from === cur ? e.to : e.from;
+                const other = byId.get(otherId);
+                if (!other) return;
+                if (other.type === 'dto' || other.type === 'provider') return;
+                if ((e.kind === 'navigates' || e.kind === 'modal') && byId.get(e.from)?.type === 'screen' && byId.get(e.to)?.type === 'screen') {
+                    return;
+                }
+                if (vendorMode === 'hidden' && isVendorNode(other)) return;
+                sliceEdgesRaw.push(e);
+                if (!visited.has(otherId)) {
+                    visited.add(otherId);
+                    execIds.add(otherId);
+                    queue.push(otherId);
+                }
+            });
+        }
+
+        // Collect unique slice execution edges
+        const seenEdgeIds = new Set();
+        const uniqueSliceEdges = [];
+        sliceEdgesRaw.forEach((e) => {
+            if (!seenEdgeIds.has(e.id) && execIds.has(e.from) && execIds.has(e.to)) {
+                seenEdgeIds.add(e.id);
+                uniqueSliceEdges.push(e);
+            }
+        });
+
+        // Attach DTOs and Providers connected to any execution node in the slice
+        const auxIdSet = new Set();
+        const auxEdges = [];
+        execIds.forEach((eid) => {
+            edges.forEach((e) => {
+                if (e.from !== eid && e.to !== eid) return;
+                const otherId = e.from === eid ? e.to : e.from;
+                const other = byId.get(otherId);
+                if (!other) return;
+                if (other.type === 'dto' || other.type === 'provider') {
+                    auxIdSet.add(otherId);
+                    if (!seenEdgeIds.has(e.id)) {
+                        seenEdgeIds.add(e.id);
+                        auxEdges.push(e);
+                    }
+                }
+            });
+        });
+
+        // Position execution nodes in the 5 strict columns, vertically centered
+        const byLayer = new Map(LAYER_DEFINITIONS.map((l) => [l.key, []]));
+        execIds.forEach((id) => {
+            const n = byId.get(id);
+            if (n && byLayer.has(n.type)) {
+                byLayer.get(n.type).push(n);
+            }
+        });
+
+        let maxColHeight = STRUCTURED_NODE_HEIGHT;
+        byLayer.forEach((list) => {
+            list.sort((a, b) => String(a.label).localeCompare(String(b.label)));
+            const h = list.length * STRUCTURED_NODE_HEIGHT + Math.max(0, list.length - 1) * 18;
+            if (h > maxColHeight) maxColHeight = h;
+        });
+
+        const topY = 100;
+        const displayNodes = [];
+        const displayById = new Map();
+        const nodeToDisplayId = new Map();
+
+        const columns = LAYER_DEFINITIONS.map((layer) => {
+            const list = byLayer.get(layer.key) || [];
+            const colH = list.length * STRUCTURED_NODE_HEIGHT + Math.max(0, list.length - 1) * 18;
+            let y = topY + Math.max(0, (maxColHeight - colH) / 2);
+            const colX = layer.x - 120 + (layer.width - NODE_WIDTH) / 2;
+            list.forEach((n) => {
+                const copy = {
+                    ...n,
+                    x: Math.round(colX),
+                    y: Math.round(y),
+                    width: NODE_WIDTH,
+                    height: STRUCTURED_NODE_HEIGHT,
+                    contracts: contracts.nodeContracts.get(n.id) || { dtos: [], providers: [] },
+                };
+                displayNodes.push(copy);
+                displayById.set(copy.id, copy);
+                nodeToDisplayId.set(n.id, n.id);
+                y += STRUCTURED_NODE_HEIGHT + 18;
+            });
+            return {
+                ...layer,
+                x: layer.x - 120,
+                y: 26,
+                height: maxColHeight + 100,
+                count: list.length,
+            };
+        });
+
+        // Bottom Contracts & DI Wiring Rail
+        let contractsRail = null;
+        const auxNodes = Array.from(auxIdSet).map((id) => byId.get(id)).filter(Boolean);
+        auxNodes.sort((a, b) => {
+            if (a.type !== b.type) return a.type === 'dto' ? -1 : 1;
+            return String(a.label).localeCompare(String(b.label));
+        });
+        const totalWidth = columns[columns.length - 1].x + columns[columns.length - 1].width - columns[0].x;
+        if (auxNodes.length > 0) {
+            const railX = columns[0].x;
+            const railY = topY + maxColHeight + 56;
+            const padTop = 44;
+            const cols = Math.max(3, Math.floor((totalWidth - 36) / (NODE_WIDTH + 16)));
+            auxNodes.forEach((n, idx) => {
+                const r = Math.floor(idx / cols);
+                const c = idx % cols;
+                const copy = {
+                    ...n,
+                    x: Math.round(railX + 18 + c * (NODE_WIDTH + 16)),
+                    y: Math.round(railY + padTop + r * (STRUCTURED_NODE_HEIGHT + 12)),
+                    width: NODE_WIDTH,
+                    height: STRUCTURED_NODE_HEIGHT,
+                    contracts: { dtos: [], providers: [] },
+                };
+                displayNodes.push(copy);
+                displayById.set(copy.id, copy);
+                nodeToDisplayId.set(n.id, n.id);
+            });
+            const rows = Math.ceil(auxNodes.length / cols);
+            contractsRail = {
+                x: railX,
+                y: railY,
+                width: totalWidth,
+                height: padTop + rows * (STRUCTURED_NODE_HEIGHT + 12) + 18,
+                title: 'Slice Data Contracts (DTOs) & DI Wiring (Providers)',
+                count: auxNodes.length,
+            };
+        }
+
+        const layerSkipEdgeIds = new Set();
+        const displayEdges = [...uniqueSliceEdges, ...auxEdges].map((e, idx) => {
+            const fromNode = displayById.get(e.from);
+            const toNode = displayById.get(e.to);
+            const isSkip = isLayerSkipEdge(fromNode, toNode, e);
+            if (isSkip) layerSkipEdgeIds.add(e.id);
+            const sharedDtos = contracts.edgeSharedDtos.get(`${e.from}-->${e.to}`) || [];
+            return {
+                ...e,
+                bundled: false,
+                count: 1,
+                underlyingEdges: [e],
+                involvesVendor: isVendorNode(fromNode) || isVendorNode(toNode),
+                isLayerSkip: isSkip,
+                isAuxiliaryEdge: fromNode?.type === 'dto' || toNode?.type === 'dto' || fromNode?.type === 'provider' || toNode?.type === 'provider',
+                sharedDtos,
+                channelOffset: ((idx % 5) - 2) * 10,
+            };
+        });
+
+        return {
+            displayNodes,
+            displayEdges,
+            groups: [],
+            lanes: [],
+            columns,
+            contractsRail,
+            nodeToDisplayId,
+            contracts,
+            layerSkipEdgeIds,
+            sliceStats: {
+                executionNodes: execIds.size,
+                dtos: auxNodes.filter((n) => n.type === 'dto').length,
+                providers: auxNodes.filter((n) => n.type === 'provider').length,
+                edges: uniqueSliceEdges.length,
+            },
+        };
     }
 
     function applyAutoLayout(nodes, options = {}) {
@@ -456,11 +1563,19 @@
     }
 
     globalScope.UsimDesignMapGraph = {
+        LAYER_DEFINITIONS,
         computeEdgePath,
+        computeOrthogonalEdgePath,
         filterGraph,
         buildDisplayGraph,
         computeFocusSet,
         applyAutoLayout,
+        resolveNodeDomain,
+        computeContractsMetadata,
+        isLayerSkipEdge,
+        computeLayeredMatrixLayout,
+        computeUserFlowLayout,
+        computeVerticalSliceLayout,
     };
 
     if (typeof document === 'undefined' || !globalScope.USIM_DESIGN_MAP_BOOT) {
@@ -469,6 +1584,20 @@
 
     const boot = globalScope.USIM_DESIGN_MAP_BOOT;
     const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    function readStoredPerspective() {
+        try {
+            const val = globalScope.localStorage?.getItem('usim_dm_perspective');
+            if (['layered', 'flow', 'slice', 'free'].includes(val)) return val;
+        } catch (_err) { /* ignore */ }
+        return 'layered';
+    }
+
+    function writeStoredPerspective(val) {
+        try {
+            globalScope.localStorage?.setItem('usim_dm_perspective', val);
+        } catch (_err) { /* ignore */ }
+    }
 
     const state = {
         nodes: [],
@@ -483,13 +1612,18 @@
             show_testing: false,
             spotlight: true,
         },
+        perspective: readStoredPerspective(),
+        collapsedLanes: {},
+        sliceTarget: null,
+        highlightLayerSkips: false,
+        hoveredNodeId: null,
         groups: {},
         activeLayers: new Set(['screen', 'request', 'dto', 'service', 'provider', 'repository', 'datastore']),
         search: '',
         selectedNodeId: null,
         selectedGroupId: null,
         selectedEdgeId: null,
-        lastDisplay: { displayNodes: [], displayEdges: [], groups: [], nodeToDisplayId: new Map() },
+        lastDisplay: { displayNodes: [], displayEdges: [], groups: [], lanes: [], columns: [], contractsRail: null, nodeToDisplayId: new Map(), contracts: null, layerSkipEdgeIds: new Set() },
         tool: 'select',
         connectFromId: null,
         dirty: false,
@@ -500,6 +1634,7 @@
     const el = {
         search: document.getElementById('dm-search'),
         dirtyBadge: document.getElementById('dm-dirty-badge'),
+        perspectiveMode: document.getElementById('dm-perspective-mode'),
         filters: document.getElementById('dm-filters'),
         vendorMode: document.getElementById('dm-vendor-mode'),
         toggleFolders: document.getElementById('dm-toggle-folders'),
@@ -520,9 +1655,12 @@
         summary: document.getElementById('dm-summary'),
         stage: document.getElementById('dm-stage'),
         world: document.getElementById('dm-world'),
+        backdropLayer: document.getElementById('dm-backdrop-layer'),
         groupsLayer: document.getElementById('dm-groups-layer'),
         edgesSvg: document.getElementById('dm-edges-svg'),
         nodesLayer: document.getElementById('dm-nodes-layer'),
+        sliceBanner: document.getElementById('dm-slice-banner'),
+        archBar: document.getElementById('dm-arch-bar'),
         hintBar: document.getElementById('dm-hint-bar'),
         inspectorBadge: document.getElementById('dm-inspector-badge'),
         inspectorBody: document.getElementById('dm-inspector-body'),
@@ -541,6 +1679,7 @@
     };
 
     let toastTimer = null;
+    let suppressNextClick = false;
     function showToast(msg, type = 'info') {
         if (!el.toast) return;
         el.toast.textContent = msg;
@@ -577,12 +1716,19 @@
     }
 
     function syncViewControls() {
+        el.perspectiveMode?.querySelectorAll('[data-perspective]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-perspective') === state.perspective);
+        });
         el.vendorMode?.querySelectorAll('[data-vendor-mode]').forEach((btn) => {
             btn.classList.toggle('is-active', btn.getAttribute('data-vendor-mode') === state.view.vendor_mode);
         });
         el.toggleFolders?.classList.toggle('is-active', Boolean(state.view.group_by_folder));
         el.toggleTesting?.classList.toggle('is-active', Boolean(state.view.show_testing));
         el.toggleSpotlight?.classList.toggle('is-active', Boolean(state.view.spotlight));
+        el.stage?.classList.toggle('is-structured-view', state.perspective !== 'free');
+        if (el.sliceBanner) {
+            el.sliceBanner.hidden = state.perspective !== 'slice';
+        }
     }
 
     function runFolderAutoLayout() {
@@ -663,7 +1809,7 @@
         const data = await apiFetch('');
         applyGraphData(data, preserveViewport);
         clearDirty();
-        if (!data.has_saved_map && !preserveViewport) {
+        if ((!data.has_saved_map || state.perspective !== 'free') && !preserveViewport) {
             fitToView();
         }
     }
@@ -694,7 +1840,6 @@
 
     function fitToView() {
         const items = state.lastDisplay.displayNodes.length > 0 ? state.lastDisplay.displayNodes : state.nodes;
-        if (items.length === 0) return;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         items.forEach((n) => {
             const w = Number(n.width) || NODE_WIDTH;
@@ -704,11 +1849,31 @@
             maxX = Math.max(maxX, n.x + w);
             maxY = Math.max(maxY, n.y + h);
         });
-        const pad = 70;
+        (state.lastDisplay.columns || []).forEach((c) => {
+            minX = Math.min(minX, c.x);
+            minY = Math.min(minY, c.y);
+            maxX = Math.max(maxX, c.x + c.width);
+            maxY = Math.max(maxY, c.y + c.height);
+        });
+        (state.lastDisplay.lanes || []).forEach((l) => {
+            minX = Math.min(minX, l.x);
+            minY = Math.min(minY, l.y);
+            maxX = Math.max(maxX, l.x + l.width);
+            maxY = Math.max(maxY, l.y + l.height);
+        });
+        if (state.lastDisplay.contractsRail) {
+            const r = state.lastDisplay.contractsRail;
+            minX = Math.min(minX, r.x);
+            minY = Math.min(minY, r.y);
+            maxX = Math.max(maxX, r.x + r.width);
+            maxY = Math.max(maxY, r.y + r.height);
+        }
+        if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
+        const pad = 54;
         const rect = el.stage.getBoundingClientRect();
         const w = Math.max(100, maxX - minX + pad * 2);
         const h = Math.max(100, maxY - minY + pad * 2);
-        const zoom = Math.max(0.25, Math.min(1.25, Math.min(rect.width / w, rect.height / h)));
+        const zoom = Math.max(0.22, Math.min(1.15, Math.min(rect.width / w, rect.height / h)));
         state.viewport.zoom = zoom;
         state.viewport.x = (rect.width - w * zoom) / 2 - (minX - pad) * zoom;
         state.viewport.y = (rect.height - h * zoom) / 2 - (minY - pad) * zoom;
@@ -772,17 +1937,385 @@
         renderInspector();
     }
 
+    function openVerticalSlice(target) {
+        state.sliceTarget = target;
+        state.perspective = 'slice';
+        state.selectedNodeId = target?.kind === 'node' ? target.id : null;
+        state.selectedGroupId = null;
+        state.selectedEdgeId = null;
+        writeStoredPerspective('slice');
+        syncViewControls();
+        renderGraph();
+        renderInspector();
+        fitToView();
+    }
+
+    function applyHoverSpotlight(hoverNodeId) {
+        state.hoveredNodeId = hoverNodeId || null;
+        if (!hoverNodeId || !state.view.spotlight || state.selectedNodeId || state.selectedGroupId || state.selectedEdgeId) {
+            el.world.classList.remove('is-hover-spotlight');
+            el.nodesLayer.querySelectorAll('.is-hover-focused,.is-hover-upstream,.is-hover-downstream').forEach((n) => {
+                n.classList.remove('is-hover-focused', 'is-hover-upstream', 'is-hover-downstream');
+            });
+            el.groupsLayer.querySelectorAll('.is-hover-focused').forEach((g) => g.classList.remove('is-hover-focused'));
+            el.edgesSvg.querySelectorAll('.is-hover-focused,.is-hover-upstream,.is-hover-downstream').forEach((e) => {
+                e.classList.remove('is-hover-focused', 'is-hover-upstream', 'is-hover-downstream');
+            });
+            return;
+        }
+
+        const focus = computeFocusSet(
+            hoverNodeId,
+            null,
+            state.lastDisplay.displayNodes,
+            state.lastDisplay.displayEdges,
+            state.lastDisplay.groups,
+            { transitive: true },
+        );
+        if (!focus.active) return;
+
+        el.world.classList.add('is-hover-spotlight');
+        el.nodesLayer.querySelectorAll('.usim-dm-node').forEach((card) => {
+            const id = card.dataset.nodeId;
+            card.classList.toggle('is-hover-focused', focus.nodeIds.has(id));
+            card.classList.toggle('is-hover-upstream', focus.upstreamNodeIds.has(id));
+            card.classList.toggle('is-hover-downstream', focus.downstreamNodeIds.has(id));
+        });
+        el.groupsLayer.querySelectorAll('.usim-dm-group-frame').forEach((frame) => {
+            frame.classList.toggle('is-hover-focused', focus.groupIds.has(frame.dataset.groupId));
+        });
+        el.edgesSvg.querySelectorAll('.usim-dm-edge-group').forEach((edgeEl) => {
+            const id = edgeEl.dataset.edgeId;
+            edgeEl.classList.toggle('is-hover-focused', focus.edgeIds.has(id));
+            edgeEl.classList.toggle('is-hover-upstream', focus.upstreamEdgeIds.has(id));
+            edgeEl.classList.toggle('is-hover-downstream', focus.downstreamEdgeIds.has(id));
+        });
+    }
+
+    function listAvailableDomains() {
+        const execSet = new Set(LAYER_DEFINITIONS.map((l) => l.key));
+        const domains = new Set();
+        state.nodes.forEach((n) => {
+            if (!execSet.has(n.type)) return;
+            if (!state.view.show_testing && n.is_testing) return;
+            if (state.view.vendor_mode === 'hidden' && isVendorNode(n)) return;
+            domains.add(resolveNodeDomain(n, state.nodes, state.edges));
+        });
+        return Array.from(domains).sort((a, b) => a.localeCompare(b));
+    }
+
+    function renderSliceBanner(display) {
+        if (!el.sliceBanner) return;
+        if (state.perspective !== 'slice') {
+            el.sliceBanner.hidden = true;
+            return;
+        }
+        el.sliceBanner.hidden = false;
+        el.sliceBanner.innerHTML = '';
+
+        const label = document.createElement('strong');
+        label.textContent = '🔬 Vertical Slice:';
+
+        const select = document.createElement('select');
+        select.className = 'usim-dm-slice-select';
+
+        const domainGroup = document.createElement('optgroup');
+        domainGroup.label = 'Feature Domains';
+        listAvailableDomains().forEach((domain) => {
+            const opt = document.createElement('option');
+            opt.value = `domain:${domain}`;
+            opt.textContent = `📁 ${domain}`;
+            if (state.sliceTarget?.kind === 'domain' && state.sliceTarget.domain === domain) opt.selected = true;
+            domainGroup.appendChild(opt);
+        });
+        select.appendChild(domainGroup);
+
+        const screenGroup = document.createElement('optgroup');
+        screenGroup.label = 'Screens';
+        state.nodes
+            .filter((n) => n.type === 'screen' && (state.view.show_testing || !n.is_testing) && (state.view.vendor_mode !== 'hidden' || !isVendorNode(n)))
+            .sort((a, b) => String(a.label).localeCompare(String(b.label)))
+            .forEach((s) => {
+                const opt = document.createElement('option');
+                opt.value = `node:${s.id}`;
+                opt.textContent = `🖥 ${s.label}${isVendorNode(s) ? ' «vendor»' : ''}`;
+                if (state.sliceTarget?.kind === 'node' && state.sliceTarget.id === s.id) opt.selected = true;
+                screenGroup.appendChild(opt);
+            });
+        select.appendChild(screenGroup);
+
+        select.addEventListener('change', () => {
+            const val = select.value;
+            if (val.startsWith('domain:')) {
+                openVerticalSlice({ kind: 'domain', domain: val.slice(7) });
+            } else if (val.startsWith('node:')) {
+                openVerticalSlice({ kind: 'node', id: val.slice(5) });
+            }
+        });
+
+        const stats = document.createElement('span');
+        stats.className = 'usim-dm-slice-stats';
+        const ss = display.sliceStats || {};
+        stats.textContent = `${ss.executionNodes || 0} exec · ${ss.dtos || 0} DTO · ${ss.providers || 0} prov · ${ss.edges || 0} edges`;
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'usim-dm-btn';
+        backBtn.textContent = '← Layered';
+        backBtn.addEventListener('click', () => {
+            state.perspective = 'layered';
+            writeStoredPerspective('layered');
+            syncViewControls();
+            renderGraph();
+            fitToView();
+        });
+
+        el.sliceBanner.append(label, select, stats, backBtn);
+    }
+
+    function renderArchBar(display) {
+        if (!el.archBar) return;
+        el.archBar.innerHTML = '';
+
+        const countSpan = document.createElement('span');
+        countSpan.className = 'usim-dm-slice-stats';
+        countSpan.textContent = `${display.displayNodes.length} visible · ${display.displayEdges.length} edges`;
+        el.archBar.appendChild(countSpan);
+
+        if (state.perspective === 'flow') {
+            const mItem = document.createElement('span');
+            mItem.className = 'usim-dm-legend-item';
+            mItem.innerHTML = '<span class="usim-dm-legend-line is-downstream"></span> navigates';
+            const dItem = document.createElement('span');
+            dItem.className = 'usim-dm-legend-item';
+            dItem.innerHTML = '<span class="usim-dm-legend-line is-modal"></span> modal';
+            el.archBar.append(mItem, dItem);
+        } else {
+            const uItem = document.createElement('span');
+            uItem.className = 'usim-dm-legend-item';
+            uItem.innerHTML = '<span class="usim-dm-legend-line is-upstream"></span> upstream';
+            const dItem = document.createElement('span');
+            dItem.className = 'usim-dm-legend-item';
+            dItem.innerHTML = '<span class="usim-dm-legend-line is-downstream"></span> downstream';
+            el.archBar.append(uItem, dItem);
+        }
+
+        const skipCount = display.layerSkipEdgeIds ? display.layerSkipEdgeIds.size : 0;
+        if (skipCount > 0 && state.perspective !== 'flow') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'usim-dm-skip-btn';
+            if (state.highlightLayerSkips) btn.classList.add('is-active');
+            btn.textContent = `⚠ ${skipCount} layer skip${skipCount === 1 ? '' : 's'}`;
+            btn.title = 'Highlight Screen → Repository/DataStore edges that bypass Service layer';
+            btn.addEventListener('click', () => {
+                state.highlightLayerSkips = !state.highlightLayerSkips;
+                el.world.classList.toggle('is-skip-spotlight', state.highlightLayerSkips);
+                btn.classList.toggle('is-active', state.highlightLayerSkips);
+            });
+            el.archBar.appendChild(btn);
+        } else if (state.highlightLayerSkips) {
+            state.highlightLayerSkips = false;
+            el.world.classList.remove('is-skip-spotlight');
+        }
+    }
+
+    function renderBackdrop(display) {
+        if (!el.backdropLayer) return;
+        el.backdropLayer.innerHTML = '';
+
+        // Column bands & sticky-style headers
+        (display.columns || []).forEach((col) => {
+            const band = document.createElement('div');
+            band.className = `usim-dm-col-band is-layer-${col.key}`;
+            band.style.left = `${col.x}px`;
+            band.style.top = `${col.y}px`;
+            band.style.width = `${col.width}px`;
+            band.style.height = `${col.height}px`;
+            el.backdropLayer.appendChild(band);
+
+            const hdr = document.createElement('div');
+            hdr.className = `usim-dm-col-header is-layer-${col.key}`;
+            hdr.style.left = `${col.x}px`;
+            hdr.style.top = `${col.y}px`;
+            hdr.style.width = `${col.width}px`;
+
+            const titleRow = document.createElement('div');
+            titleRow.className = 'usim-dm-col-header-title';
+            const titleText = document.createElement('span');
+            titleText.textContent = col.title;
+            const countPill = document.createElement('span');
+            countPill.className = 'usim-dm-col-header-count';
+            countPill.textContent = String(col.count ?? 0);
+            titleRow.append(titleText, countPill);
+
+            const sub = document.createElement('div');
+            sub.className = 'usim-dm-col-header-sub';
+            sub.textContent = col.subtitle || '';
+
+            hdr.append(titleRow, sub);
+            el.backdropLayer.appendChild(hdr);
+        });
+
+        // Horizontal swimlanes
+        (display.lanes || []).forEach((lane) => {
+            const band = document.createElement('div');
+            band.className = 'usim-dm-lane-band';
+            if (lane.index % 2 === 1) band.classList.add('is-even');
+            if (lane.vendorOnly) band.classList.add('is-vendor');
+            if (lane.isShared) band.classList.add('is-shared');
+            if (lane.collapsed) band.classList.add('is-collapsed');
+            band.style.left = `${lane.x}px`;
+            band.style.top = `${lane.y}px`;
+            band.style.width = `${lane.width}px`;
+            band.style.height = `${lane.height}px`;
+
+            const hdr = document.createElement('div');
+            hdr.className = 'usim-dm-lane-header';
+            const titleRow = document.createElement('div');
+            titleRow.className = 'usim-dm-lane-title-row';
+
+            if (state.perspective === 'layered') {
+                const toggleBtn = document.createElement('button');
+                toggleBtn.type = 'button';
+                toggleBtn.className = 'usim-dm-pkg-toggle';
+                toggleBtn.title = lane.collapsed ? 'Expand swimlane' : 'Collapse swimlane';
+                toggleBtn.textContent = lane.collapsed ? '▸' : '▾';
+                toggleBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+                toggleBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    state.collapsedLanes[lane.key] = !lane.collapsed;
+                    renderGraph();
+                });
+                titleRow.appendChild(toggleBtn);
+            }
+
+            const title = document.createElement('span');
+            title.className = 'usim-dm-lane-title';
+            title.textContent = lane.label;
+            title.title = lane.label;
+            titleRow.appendChild(title);
+
+            const meta = document.createElement('div');
+            meta.className = 'usim-dm-lane-meta';
+            meta.textContent = `${lane.nodeCount} node${lane.nodeCount === 1 ? '' : 's'}${lane.vendorOnly ? ' · «vendor»' : ''}`;
+
+            hdr.append(titleRow, meta);
+
+            if (state.perspective === 'layered' && !lane.isShared && !lane.collapsed) {
+                const acts = document.createElement('div');
+                acts.className = 'usim-dm-lane-actions';
+                const sliceBtn = document.createElement('button');
+                sliceBtn.type = 'button';
+                sliceBtn.className = 'usim-dm-lane-btn';
+                sliceBtn.textContent = '🔬 Slice';
+                sliceBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+                sliceBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    openVerticalSlice({ kind: 'domain', domain: lane.key });
+                });
+                acts.appendChild(sliceBtn);
+                hdr.appendChild(acts);
+            }
+
+            band.appendChild(hdr);
+
+            if (lane.collapsed && display.columns) {
+                display.columns.forEach((col) => {
+                    const c = lane.countsByLayer?.[col.key] || 0;
+                    if (c === 0) return;
+                    const sumEl = document.createElement('div');
+                    sumEl.className = 'usim-dm-lane-summary';
+                    sumEl.style.left = `${col.x}px`;
+                    sumEl.style.width = `${col.width}px`;
+                    sumEl.style.top = '0';
+                    const pill = document.createElement('span');
+                    pill.className = 'usim-dm-lane-summary-pill';
+                    pill.textContent = `${c} ${col.key}${c === 1 ? '' : 's'}`;
+                    sumEl.appendChild(pill);
+                    band.appendChild(sumEl);
+                });
+            }
+
+            el.backdropLayer.appendChild(band);
+        });
+
+        // Auxiliary Contracts & Wiring rail (Vertical Slice or toggled DTO/Provider in Layered)
+        if (display.contractsRail) {
+            const r = display.contractsRail;
+            const rail = document.createElement('div');
+            rail.className = 'usim-dm-contracts-rail';
+            rail.style.left = `${r.x}px`;
+            rail.style.top = `${r.y}px`;
+            rail.style.width = `${r.width}px`;
+            rail.style.height = `${r.height}px`;
+            const hdr = document.createElement('div');
+            hdr.className = 'usim-dm-contracts-rail-header';
+            const t = document.createElement('span');
+            t.textContent = r.title;
+            const cnt = document.createElement('span');
+            cnt.textContent = `${r.count} item${r.count === 1 ? '' : 's'}`;
+            hdr.append(t, cnt);
+            rail.appendChild(hdr);
+            el.backdropLayer.appendChild(rail);
+        }
+    }
+
     function renderGraph() {
+        const isStructured = state.perspective !== 'free';
         const filtered = filterGraph(state.nodes, state.edges, state.activeLayers, state.search, {
             vendorMode: state.view.vendor_mode,
             showTesting: state.view.show_testing,
         });
-        const display = buildDisplayGraph(filtered.nodes, filtered.edges, {
-            groupByFolder: state.view.group_by_folder,
-            groupState: state.groups,
-            autoCollapseMin: 2,
-        });
+
+        let display;
+        if (state.perspective === 'layered') {
+            const includeAux = Boolean(state.activeLayers.has('dto') && state.activeLayers.has('provider') && state.search.trim().length > 0);
+            display = computeLayeredMatrixLayout(filtered.nodes, filtered.edges, {
+                groupByFolder: state.view.group_by_folder,
+                groupState: state.groups,
+                collapsedLanes: state.collapsedLanes,
+                autoCollapseMin: 3,
+                includeAuxiliaryLayers: includeAux,
+                allNodes: state.nodes,
+                allEdges: state.edges,
+            });
+        } else if (state.perspective === 'flow') {
+            display = computeUserFlowLayout(filtered.nodes, filtered.edges);
+        } else if (state.perspective === 'slice') {
+            if (!state.sliceTarget) {
+                const selectedNode = state.nodes.find((n) => n.id === state.selectedNodeId);
+                if (selectedNode) {
+                    state.sliceTarget = { kind: 'node', id: selectedNode.id };
+                } else {
+                    const domains = listAvailableDomains();
+                    const defaultDomain = domains.find((d) => !SHARED_DOMAINS.has(d)) || domains[0] || 'Core';
+                    state.sliceTarget = { kind: 'domain', domain: defaultDomain };
+                }
+            }
+            display = computeVerticalSliceLayout(state.nodes, state.edges, state.sliceTarget, {
+                vendorMode: state.view.vendor_mode,
+                showTesting: state.view.show_testing,
+            });
+        } else {
+            const freeDisplay = buildDisplayGraph(filtered.nodes, filtered.edges, {
+                groupByFolder: state.view.group_by_folder,
+                groupState: state.groups,
+                autoCollapseMin: 2,
+            });
+            const contracts = computeContractsMetadata(state.nodes, state.edges);
+            const skipIds = new Set();
+            const nMap = new Map(freeDisplay.displayNodes.map((n) => [n.id, n]));
+            freeDisplay.displayEdges.forEach((e) => {
+                if (isLayerSkipEdge(nMap.get(e.from), nMap.get(e.to), e)) skipIds.add(e.id);
+            });
+            display = { ...freeDisplay, lanes: [], columns: [], contractsRail: null, contracts, layerSkipEdgeIds: skipIds };
+        }
         state.lastDisplay = display;
+
+        renderBackdrop(display);
+        renderSliceBanner(display);
+        renderArchBar(display);
 
         const nodeMap = new Map(display.displayNodes.map((n) => [n.id, n]));
         const focus = computeFocusSet(
@@ -791,9 +2324,12 @@
             display.displayNodes,
             display.displayEdges,
             display.groups,
+            { transitive: isStructured },
         );
         const spotlightActive = Boolean(state.view.spotlight && focus.active);
         el.world.classList.toggle('is-spotlight-mode', spotlightActive);
+        el.world.classList.remove('is-hover-spotlight');
+        el.world.classList.toggle('is-skip-spotlight', Boolean(state.highlightLayerSkips && display.layerSkipEdgeIds?.size > 0));
 
         // Expanded UML Package Frames
         el.groupsLayer.innerHTML = '';
@@ -837,7 +2373,24 @@
                 tab.appendChild(pill);
             }
 
-            wireExpandedGroupDrag(tab, frame, group);
+            if (isStructured) {
+                tab.style.cursor = 'pointer';
+                tab.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    if (suppressNextClick) return;
+                    state.selectedGroupId = group.id;
+                    state.selectedNodeId = null;
+                    state.selectedEdgeId = null;
+                    renderGraph();
+                    renderInspector();
+                });
+                tab.addEventListener('dblclick', (ev) => {
+                    ev.stopPropagation();
+                    toggleGroupCollapse(group.id, true);
+                });
+            } else {
+                wireExpandedGroupDrag(tab, frame, group);
+            }
             frame.appendChild(tab);
             el.groupsLayer.appendChild(frame);
         });
@@ -855,12 +2408,25 @@
             if (edge.manual) g.classList.add('is-manual');
             if (edge.involvesVendor) g.classList.add('is-vendor-edge');
             if (edge.bundled) g.classList.add('is-bundled');
+            if (edge.isLayerSkip) g.classList.add('is-layer-skip');
+            if (edge.isModalEdge || edge.kind === 'modal') g.classList.add('is-modal-edge');
+            if (state.perspective === 'layered') {
+                if (edge.crossLane || edge.sameColumn) {
+                    g.classList.add('is-ambient');
+                } else {
+                    g.classList.add('is-intra-lane');
+                }
+            }
             if (state.selectedEdgeId === edge.id) g.classList.add('is-selected');
             if (focus.edgeIds.has(edge.id)) {
                 g.classList.add('is-highlighted', 'is-focused');
+                if (focus.upstreamEdgeIds?.has(edge.id)) g.classList.add('is-upstream');
+                if (focus.downstreamEdgeIds?.has(edge.id)) g.classList.add('is-downstream');
             }
 
-            const { d, mx, my } = computeEdgePath(fromNode, toNode);
+            const { d, mx, my } = isStructured
+                ? computeOrthogonalEdgePath(fromNode, toNode, { channelOffset: edge.channelOffset || 0 })
+                : computeEdgePath(fromNode, toNode);
             const hit = document.createElementNS(SVG_NS, 'path');
             hit.setAttribute('class', 'usim-dm-edge-hit');
             hit.setAttribute('d', d);
@@ -869,11 +2435,14 @@
             path.setAttribute('class', 'usim-dm-edge-path');
             path.setAttribute('d', d);
 
-            const label = edge.label || '';
+            const dtoSuffix = Array.isArray(edge.sharedDtos) && edge.sharedDtos.length > 0 && state.perspective !== 'free'
+                ? ` [${edge.sharedDtos.slice(0, 1).join('')}${edge.sharedDtos.length > 1 ? ` +${edge.sharedDtos.length - 1}` : ''}]`
+                : '';
+            const label = (edge.label || '') + dtoSuffix;
             g.append(hit, path);
 
             if (label) {
-                const bgW = Math.max(40, label.length * 6.6 + 12);
+                const bgW = Math.max(40, label.length * 6.4 + 12);
                 const rect = document.createElementNS(SVG_NS, 'rect');
                 rect.setAttribute('class', 'usim-dm-edge-label-bg');
                 rect.setAttribute('x', String(mx - bgW / 2));
@@ -893,6 +2462,7 @@
 
             g.addEventListener('click', (ev) => {
                 ev.stopPropagation();
+                if (suppressNextClick) return;
                 state.selectedEdgeId = edge.id;
                 state.selectedNodeId = null;
                 state.selectedGroupId = null;
@@ -964,7 +2534,25 @@
                 sub.textContent = node.subtitle || '';
 
                 card.append(pkgTab, head, title, sub);
-                wireCollapsedGroupEvents(card, node);
+                if (isStructured) {
+                    card.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        if (suppressNextClick) return;
+                        state.selectedGroupId = node.id;
+                        state.selectedNodeId = null;
+                        state.selectedEdgeId = null;
+                        renderGraph();
+                        renderInspector();
+                    });
+                    card.addEventListener('dblclick', (ev) => {
+                        ev.stopPropagation();
+                        toggleGroupCollapse(node.id, false);
+                    });
+                    card.addEventListener('pointerenter', () => applyHoverSpotlight(node.id));
+                    card.addEventListener('pointerleave', () => applyHoverSpotlight(null));
+                } else {
+                    wireCollapsedGroupEvents(card, node);
+                }
             } else {
                 const pills = [];
                 if (isVendorNode(node)) pills.push('<span class="usim-dm-pill is-vendor-pill">«vendor»</span>');
@@ -982,7 +2570,56 @@
                 `;
                 card.querySelector('.usim-dm-node-title').textContent = node.label;
                 card.querySelector('.usim-dm-node-sub').textContent = node.subtitle || '';
-                wireNodeEvents(card, node);
+
+                const cInfo = node.contracts || display.contracts?.nodeContracts?.get(node.id);
+                if (state.perspective !== 'free' && cInfo && (cInfo.dtos.length > 0 || cInfo.providers.length > 0)) {
+                    const row = document.createElement('div');
+                    row.className = 'usim-dm-node-contracts';
+                    if (cInfo.dtos.length > 0) {
+                        const p = document.createElement('span');
+                        p.className = 'usim-dm-contract-pill is-dto';
+                        p.textContent = `📦 ${cInfo.dtos.length} DTO${cInfo.dtos.length === 1 ? '' : 's'}`;
+                        p.title = cInfo.dtos.map((d) => d.label).join(', ');
+                        row.appendChild(p);
+                    }
+                    if (cInfo.providers.length > 0) {
+                        const p = document.createElement('span');
+                        p.className = 'usim-dm-contract-pill is-provider';
+                        p.textContent = `🔌 ${cInfo.providers.length} DI`;
+                        p.title = cInfo.providers.map((pr) => pr.label).join(', ');
+                        row.appendChild(p);
+                    }
+                    card.appendChild(row);
+                }
+
+                card.addEventListener('pointerenter', () => applyHoverSpotlight(node.id));
+                card.addEventListener('pointerleave', () => applyHoverSpotlight(null));
+
+                if (isStructured) {
+                    card.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        if (suppressNextClick) return;
+                        if (state.tool === 'connect') {
+                            handleConnectClick(node);
+                            return;
+                        }
+                        state.selectedNodeId = node.id;
+                        state.selectedGroupId = null;
+                        state.selectedEdgeId = null;
+                        renderGraph();
+                        renderInspector();
+                    });
+                    card.addEventListener('dblclick', (ev) => {
+                        ev.stopPropagation();
+                        if (node.type === 'screen' && node.meta?.has_layout && node.meta?.editable !== false && !isVendorNode(node)) {
+                            openScreenDesigner(node);
+                        } else if (node.file) {
+                            openCode({ file: node.file, line: node.line || 1 });
+                        }
+                    });
+                } else {
+                    wireNodeEvents(card, node);
+                }
             }
 
             el.nodesLayer.appendChild(card);
@@ -1331,6 +2968,14 @@
             toggleBtn.textContent = group.collapsed ? '▸ Expand Package' : '▾ Collapse Package';
             toggleBtn.addEventListener('click', () => toggleGroupCollapse(group.id, !group.collapsed));
             actions.appendChild(toggleBtn);
+            if (group.domain || group.folder) {
+                const sliceBtn = document.createElement('button');
+                sliceBtn.type = 'button';
+                sliceBtn.className = 'usim-dm-btn';
+                sliceBtn.textContent = '🔬 Slice';
+                sliceBtn.addEventListener('click', () => openVerticalSlice({ kind: 'domain', domain: group.domain || String(group.folder).split('/')[0] }));
+                actions.appendChild(sliceBtn);
+            }
             head.appendChild(actions);
             el.inspectorBody.appendChild(head);
 
@@ -1407,6 +3052,23 @@
             block.className = 'usim-dm-detail-block';
             block.innerHTML = `<div class="usim-dm-detail-title"></div><div class="usim-dm-detail-path">${edge.kind}</div>`;
             block.querySelector('.usim-dm-detail-title').textContent = `${fromNode?.label || edge.from} → ${toNode?.label || edge.to}`;
+            if (isLayerSkipEdge(fromNode, toNode, edge)) {
+                const warn = document.createElement('div');
+                warn.className = 'usim-dm-warn-box';
+                warn.textContent = '⚠ Layer skip: Presentation accesses Persistence/DataStore directly without going through a Service.';
+                block.appendChild(warn);
+            }
+            if (Array.isArray(displayEdge.sharedDtos) && displayEdge.sharedDtos.length > 0) {
+                const dtoRow = document.createElement('div');
+                dtoRow.className = 'usim-dm-node-contracts';
+                displayEdge.sharedDtos.forEach((dtoName) => {
+                    const pill = document.createElement('span');
+                    pill.className = 'usim-dm-contract-pill is-dto';
+                    pill.textContent = `📦 ${dtoName}`;
+                    dtoRow.appendChild(pill);
+                });
+                block.appendChild(dtoRow);
+            }
             el.inspectorBody.appendChild(block);
 
             const field = document.createElement('div');
@@ -1538,8 +3200,55 @@
             btnY.addEventListener('click', () => openCode({ file: node.meta.layout_path, line: 1 }));
             actions.appendChild(btnY);
         }
+        const btnSlice = document.createElement('button');
+        btnSlice.type = 'button';
+        btnSlice.className = 'usim-dm-btn';
+        btnSlice.textContent = '🔬 Vertical Slice';
+        btnSlice.addEventListener('click', () => openVerticalSlice({ kind: 'node', id: node.id }));
+        actions.appendChild(btnSlice);
         head.appendChild(actions);
         el.inspectorBody.appendChild(head);
+
+        // Data Contracts (DTOs) & DI Wiring (Providers)
+        const contractInfo = state.lastDisplay.contracts?.nodeContracts?.get(node.id)
+            || computeContractsMetadata(state.nodes, state.edges).nodeContracts.get(node.id);
+        if (contractInfo && contractInfo.dtos.length > 0) {
+            const sec = createDetailSection(`Data Contracts / DTOs (${contractInfo.dtos.length})`);
+            const list = document.createElement('div');
+            list.className = 'usim-dm-list';
+            contractInfo.dtos.forEach((dto) => {
+                const item = document.createElement('div');
+                item.className = 'usim-dm-list-item';
+                item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                item.firstChild.textContent = `📦 ${dto.label}`;
+                item.lastChild.textContent = dto.relative_file || dto.subtitle || '';
+                item.addEventListener('click', () => openVerticalSlice({ kind: 'node', id: node.id }));
+                item.addEventListener('dblclick', () => {
+                    if (dto.file) openCode({ file: dto.file, line: dto.line || 1 });
+                });
+                list.appendChild(item);
+            });
+            sec.appendChild(list);
+            el.inspectorBody.appendChild(sec);
+        }
+        if (contractInfo && contractInfo.providers.length > 0) {
+            const sec = createDetailSection(`DI Wiring / Providers (${contractInfo.providers.length})`);
+            const list = document.createElement('div');
+            list.className = 'usim-dm-list';
+            contractInfo.providers.forEach((prov) => {
+                const item = document.createElement('div');
+                item.className = 'usim-dm-list-item';
+                item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                item.firstChild.textContent = `🔌 ${prov.label}`;
+                item.lastChild.textContent = prov.subtitle || prov.relative_file || '';
+                item.addEventListener('dblclick', () => {
+                    if (prov.file) openCode({ file: prov.file, line: prov.line || 1 });
+                });
+                list.appendChild(item);
+            });
+            sec.appendChild(list);
+            el.inspectorBody.appendChild(sec);
+        }
 
         // Bindings (ServiceProviders / USIM Config)
         if (Array.isArray(node.meta?.bindings) && node.meta.bindings.length > 0) {
@@ -1879,33 +3588,83 @@
 
     // ─── Pan & Zoom Stage Wiring ─────────────────────────────────────────────
     let panState = null;
+    const PAN_DRAG_THRESHOLD = 4;
     el.stage.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.button !== 1) return;
         if (
-            e.button !== 0
-            || e.target.closest('.usim-dm-node')
-            || e.target.closest('.usim-dm-edge-group')
-            || e.target.closest('.usim-dm-group-tab')
+            e.target.closest('.usim-dm-slice-banner')
+            || e.target.closest('.usim-dm-arch-bar')
+            || e.target.closest('.usim-dm-lane-header')
+            || e.target.closest('button, select, input, a')
         ) return;
-        state.selectedNodeId = null;
-        state.selectedGroupId = null;
-        state.selectedEdgeId = null;
-        renderGraph();
-        renderInspector();
-        el.stage.setPointerCapture(e.pointerId);
-        panState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, origX: state.viewport.x, origY: state.viewport.y };
-        el.stage.classList.add('is-panning');
+
+        const isStructured = state.perspective !== 'free';
+        const overInteractiveItem = Boolean(
+            e.target.closest('.usim-dm-node, .usim-dm-edge-group, .usim-dm-group-tab')
+        );
+
+        // In Free mode (or Connect mode), left-clicks over cards/edges/tabs belong to drag/connect handlers.
+        // Middle-mouse always pans anywhere on the stage.
+        if (e.button === 0 && overInteractiveItem && (!isStructured || state.tool === 'connect')) {
+            return;
+        }
+
+        if (e.button === 1) {
+            e.preventDefault();
+        }
+
+        panState = {
+            pointerId: e.pointerId,
+            button: e.button,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: state.viewport.x,
+            origY: state.viewport.y,
+            moved: false,
+            onBackground: !overInteractiveItem,
+        };
     });
     el.stage.addEventListener('pointermove', (e) => {
         if (!panState || e.pointerId !== panState.pointerId) return;
-        state.viewport.x = panState.origX + (e.clientX - panState.startX);
-        state.viewport.y = panState.origY + (e.clientY - panState.startY);
-        applyViewportTransform();
+        const dx = e.clientX - panState.startX;
+        const dy = e.clientY - panState.startY;
+        if (!panState.moved && Math.hypot(dx, dy) > PAN_DRAG_THRESHOLD) {
+            panState.moved = true;
+            suppressNextClick = true;
+            try { el.stage.setPointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
+            el.stage.classList.add('is-panning');
+        }
+        if (panState.moved) {
+            state.viewport.x = panState.origX + dx;
+            state.viewport.y = panState.origY + dy;
+            applyViewportTransform();
+        }
     });
     const endPan = (e) => {
         if (!panState || e.pointerId !== panState.pointerId) return;
-        try { el.stage.releasePointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
+        const finished = panState;
         panState = null;
-        el.stage.classList.remove('is-panning');
+
+        if (finished.moved) {
+            try { el.stage.releasePointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
+            el.stage.classList.remove('is-panning');
+            setTimeout(() => { suppressNextClick = false; }, 0);
+            return;
+        }
+
+        // Only clear selection on a genuine click (no drag) on empty canvas background.
+        if (
+            e.type === 'pointerup'
+            && finished.button === 0
+            && finished.onBackground
+            && (state.selectedNodeId || state.selectedGroupId || state.selectedEdgeId)
+        ) {
+            state.selectedNodeId = null;
+            state.selectedGroupId = null;
+            state.selectedEdgeId = null;
+            renderGraph();
+            renderInspector();
+        }
     };
     el.stage.addEventListener('pointerup', endPan);
     el.stage.addEventListener('pointercancel', endPan);
@@ -1938,6 +3697,27 @@
             btn.classList.add('is-active');
         }
         renderGraph();
+    });
+    el.perspectiveMode?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-perspective]');
+        if (!btn) return;
+        const next = btn.getAttribute('data-perspective');
+        if (!['layered', 'flow', 'slice', 'free'].includes(next)) return;
+        state.perspective = next;
+        writeStoredPerspective(next);
+        if (next === 'slice' && !state.sliceTarget) {
+            const sel = state.nodes.find((n) => n.id === state.selectedNodeId);
+            if (sel) {
+                state.sliceTarget = { kind: 'node', id: sel.id };
+            } else {
+                const domains = listAvailableDomains();
+                state.sliceTarget = { kind: 'domain', domain: domains.find((d) => !SHARED_DOMAINS.has(d)) || domains[0] || 'Core' };
+            }
+        }
+        syncViewControls();
+        renderGraph();
+        renderInspector();
+        fitToView();
     });
     el.vendorMode?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-vendor-mode]');
@@ -1974,8 +3754,13 @@
     el.zoomOut.addEventListener('click', () => { state.viewport.zoom = Math.max(0.25, state.viewport.zoom / 1.15); applyViewportTransform(); });
     el.fitBtn.addEventListener('click', () => fitToView());
     el.autoLayoutBtn.addEventListener('click', () => {
-        runFolderAutoLayout();
-        markDirty();
+        if (state.perspective === 'free') {
+            runFolderAutoLayout();
+            markDirty();
+        } else {
+            state.collapsedLanes = {};
+            state.groups = {};
+        }
         renderGraph();
         fitToView();
     });
@@ -2005,6 +3790,12 @@
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && state.tool === 'connect') {
             setTool('select');
+        } else if (e.key === 'Escape' && (state.selectedNodeId || state.selectedGroupId || state.selectedEdgeId)) {
+            state.selectedNodeId = null;
+            state.selectedGroupId = null;
+            state.selectedEdgeId = null;
+            renderGraph();
+            renderInspector();
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
             e.preventDefault();
             if (!el.saveBtn.disabled) saveMapLayout();
