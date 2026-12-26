@@ -242,3 +242,94 @@ YAML;
         $fs->deleteDirectory($tmpDir);
     }
 });
+
+test('DesignPhpSynchronizer keeps imports outside class body and recognizes trait-provided properties and handlers', function (): void {
+    $fs = new Filesystem;
+    $tmpDir = storage_path('framework/testing/design-sync-traits-'.uniqid());
+    $fs->ensureDirectoryExists($tmpDir);
+
+    $screenPath = $tmpDir.'/TraitScreen.php';
+
+    $fs->put($screenPath, <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace App\UI\Screens\Editorial;
+
+use Idei\Usim\Components\Button;
+use Idei\Usim\Concerns\InteractsWithMasterDetail;
+use Idei\Usim\Contracts\MasterDetail\Detailable;
+use Idei\Usim\Screen;
+
+class TraitScreen extends Screen
+{
+    use InteractsWithMasterDetail;
+
+    protected Button $btn_new;
+
+    protected function detailService(): Detailable
+    {
+        throw new \RuntimeException('stub');
+    }
+
+    protected function hydrateDetailFields(object $dto): void {}
+}
+PHP);
+
+    $yaml = <<<'YAML'
+name: trait_wrapper
+appearance: plain
+grid:
+  cols: [1fr]
+  gap: m
+  children:
+    - lbl_detail_heading: { font_weight: bold }
+    - lbl_empty_title: { size: xl }
+    - btn_new: { style: primary, action: start_create }
+    - btn_cancel: { style: secondary, action: cancel_detail }
+    - btn_delete: { style: danger, action: request_delete }
+    - btn_refresh: { icon: refresh, action: refresh }
+    - btn_publish: { style: primary, action: publish_now }
+YAML;
+
+    try {
+        $normalizer = new LayoutAstNormalizer;
+        $sync = new DesignPhpSynchronizer($fs);
+        $ast = $normalizer->parseYamlToAst($yaml);
+
+        $plan = $sync->analyze($ast, $screenPath);
+
+        $propNames = array_column($plan['missing_properties'], 'name');
+        expect($propNames)->not->toContain('lbl_detail_heading')
+            ->and($propNames)->toContain('lbl_empty_title', 'btn_cancel', 'btn_delete', 'btn_refresh', 'btn_publish');
+
+        $handlerMethods = array_column($plan['missing_handlers'], 'method');
+        expect($handlerMethods)->toBe(['onPublishNow']);
+
+        $patched = $sync->buildPatchedScreenPhp($ast, $screenPath, syncProperties: true, syncHandlers: true);
+        expect($patched)->not->toBeNull();
+
+        $importPos = strpos($patched, 'use Idei\Usim\Components\NewLabel;');
+        $classPos = strpos($patched, 'class TraitScreen extends Screen');
+        $traitUsePos = strpos($patched, 'use InteractsWithMasterDetail;');
+
+        expect($importPos)->not->toBeFalse()
+            ->and($classPos)->not->toBeFalse()
+            ->and($traitUsePos)->not->toBeFalse()
+            ->and($importPos)->toBeLessThan($classPos)
+            ->and($patched)->toContain('public function onPublishNow(array $params = []): void')
+            ->and($patched)->not->toContain('public function onStartCreate(')
+            ->and($patched)->not->toContain('public function onCancelDetail(')
+            ->and($patched)->not->toContain('public function onRequestDelete(')
+            ->and($patched)->not->toContain('public function onRefresh(');
+
+        // Verify the patched PHP file is syntactically valid
+        $checkPath = $tmpDir.'/TraitScreenPatched.php';
+        $fs->put($checkPath, $patched);
+        exec('php -l '.escapeshellarg($checkPath), $lintOut, $lintCode);
+        expect($lintCode)->toBe(0);
+    } finally {
+        $fs->deleteDirectory($tmpDir);
+    }
+});

@@ -23,6 +23,7 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\TraitUse;
 use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
@@ -597,7 +598,29 @@ final class DesignPhpSynchronizer
                     }
 
                     foreach ($node->stmts as $member) {
-                        if ($member instanceof Property) {
+                        if ($member instanceof TraitUse) {
+                            foreach ($member->traits as $trait) {
+                                $traitRaw = $trait->toString();
+                                $traitFqcn = $trait->isFullyQualified()
+                                    ? ltrim($traitRaw, '\\')
+                                    : ($importMap[$traitRaw] ?? (($currentNamespace !== null && $currentNamespace !== '') ? $currentNamespace.'\\'.$traitRaw : $traitRaw));
+                                if (trait_exists($traitFqcn)) {
+                                    $traitRef = new \ReflectionClass($traitFqcn);
+                                    foreach ($traitRef->getProperties() as $refProp) {
+                                        $propName = $refProp->getName();
+                                        if (! in_array($propName, $properties, true)) {
+                                            $properties[] = $propName;
+                                        }
+                                    }
+                                    foreach ($traitRef->getMethods() as $refMethod) {
+                                        $methodName = $refMethod->getName();
+                                        if (! in_array($methodName, $methods, true)) {
+                                            $methods[] = $methodName;
+                                        }
+                                    }
+                                }
+                            }
+                        } elseif ($member instanceof Property) {
                             $resolvedType = $this->resolvePropertyType($member->type, $importMap, $currentNamespace);
                             $isSingle = count($member->props) === 1;
                             $docComment = $member->getDocComment();
@@ -755,6 +778,11 @@ final class DesignPhpSynchronizer
         return implode($newline, $lines);
     }
 
+    private function isClassDeclarationLine(string $trimmedLine): bool
+    {
+        return preg_match('/^(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+[A-Za-z_]/', $trimmedLine) === 1;
+    }
+
     /**
      * @param  list<string>  $classes
      * @param  non-empty-string  $newline
@@ -762,10 +790,18 @@ final class DesignPhpSynchronizer
     private function removeUnusedImports(string $source, array $classes, string $newline): string
     {
         $lines = explode($newline, $source);
-        $bodyLines = array_values(array_filter(
-            $lines,
-            static fn (string $line): bool => preg_match('/^use\s+[^;]+;/', trim($line)) !== 1,
-        ));
+        $inClassBody = false;
+        $bodyLines = [];
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if (! $inClassBody && $this->isClassDeclarationLine($trimmed)) {
+                $inClassBody = true;
+            }
+            if (! $inClassBody && preg_match('/^use\s+[^;]+;/', $trimmed) === 1) {
+                continue;
+            }
+            $bodyLines[] = $line;
+        }
         $bodyWithoutUses = implode($newline, $bodyLines);
 
         $toRemove = [];
@@ -783,10 +819,18 @@ final class DesignPhpSynchronizer
             return $source;
         }
 
-        $filtered = array_values(array_filter(
-            $lines,
-            static fn (string $line): bool => ! in_array(trim($line), $toRemove, true),
-        ));
+        $inClassBody = false;
+        $filtered = [];
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if (! $inClassBody && $this->isClassDeclarationLine($trimmed)) {
+                $inClassBody = true;
+            }
+            if (! $inClassBody && in_array($trimmed, $toRemove, true)) {
+                continue;
+            }
+            $filtered[] = $line;
+        }
 
         return implode($newline, $filtered);
     }
@@ -802,9 +846,13 @@ final class DesignPhpSynchronizer
         $namespaceIdx = null;
 
         foreach ($lines as $idx => $line) {
-            if (preg_match('/^use\s+[^;]+;/', trim($line)) === 1) {
+            $trimmed = trim($line);
+            if ($this->isClassDeclarationLine($trimmed)) {
+                break;
+            }
+            if (preg_match('/^use\s+[^;]+;/', $trimmed) === 1) {
                 $lastUseIdx = $idx;
-            } elseif (preg_match('/^namespace\s+[^;]+;/', trim($line)) === 1) {
+            } elseif (preg_match('/^namespace\s+[^;]+;/', $trimmed) === 1) {
                 $namespaceIdx = $idx;
             }
         }
