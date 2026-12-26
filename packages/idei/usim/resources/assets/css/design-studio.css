@@ -20,6 +20,13 @@ html.usim-design-html, body.usim-design-body {
     overflow: hidden;
 }
 
+.usim-ds-shell [hidden],
+.usim-dov-drawer [hidden],
+.usim-ds-modal-overlay[hidden],
+.usim-ds-toast[hidden] {
+    display: none !important;
+}
+
 /* ── Topbar ──────────────────────────────────────────────────────────────── */
 .usim-ds-topbar {
     display: flex;

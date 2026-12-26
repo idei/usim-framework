@@ -718,22 +718,26 @@ final class DesignTranslationCatalog
 
     private function toRelativePath(string $absolutePath): string
     {
-        $normalized = str_replace('\\', '/', $absolutePath);
-
         try {
-            $base = rtrim(str_replace('\\', '/', base_path()), '/').'/';
-            if (str_starts_with($normalized, $base)) {
-                return substr($normalized, strlen($base));
+            $base = base_path();
+            $resolvedBase = realpath($base);
+            $relative = ($resolvedBase !== false ? DesignScreenCatalog::extractRelativePath($resolvedBase, $absolutePath) : null)
+                ?? DesignScreenCatalog::extractRelativePath($base, $absolutePath);
+            if ($relative !== null) {
+                return $relative;
             }
         } catch (\Throwable) {
             // Fall through to langPath
         }
 
-        $langBase = rtrim(str_replace('\\', '/', $this->langPath()), '/').'/';
-        if (str_starts_with($normalized, $langBase)) {
-            return 'lang/'.substr($normalized, strlen($langBase));
+        $langBase = $this->langPath();
+        $resolvedLangBase = realpath($langBase);
+        $langRelative = ($resolvedLangBase !== false ? DesignScreenCatalog::extractRelativePath($resolvedLangBase, $absolutePath) : null)
+            ?? DesignScreenCatalog::extractRelativePath($langBase, $absolutePath);
+        if ($langRelative !== null) {
+            return 'lang/'.$langRelative;
         }
 
-        return basename($normalized);
+        return basename(str_replace('\\', '/', $absolutePath));
     }
 }

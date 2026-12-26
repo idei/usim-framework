@@ -258,3 +258,188 @@ test('resolveTranslationKey expands relative keys, t: prefixes, and ignores lite
     assert.equal(resolve('Hello', 'screens.auth.login'), null);
     assert.equal(resolve('', 'screens.auth.login'), null);
 });
+
+test('design-studio.css enforces display: none !important for [hidden] elements inside studio and overlay', () => {
+    const css = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/css/design-studio.css'),
+        'utf8'
+    );
+
+    assert.ok(css.includes('.usim-ds-shell [hidden]'));
+    assert.ok(css.includes('.usim-dov-drawer [hidden]'));
+    assert.match(css, /\.usim-ds-shell \[hidden\][\s\S]*?display:\s*none\s*!important/);
+});
+
+async function flushMicrotasks() {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+function mountStudioWithMockFetch(initialScreen, routes) {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>
+        <div id="design-studio-app" class="usim-ds-shell">
+            <select id="ds-screen-select"></select>
+            <input type="checkbox" id="ds-include-vendor">
+            <div id="ds-toast" hidden></div>
+            <span id="ds-inspector-type"></span>
+            <div id="ds-inspector-body"></div>
+            <div id="design-canvas-mount"></div>
+            <div id="ds-palette-panel"></div>
+            <div id="ds-outline-panel"></div>
+            <div id="ds-slots-tabs"></div>
+            <div id="ds-validation-bar" hidden></div>
+        </div>
+    </body></html>`, {
+        runScripts: 'dangerously',
+        url: 'http://localhost/_usim/design',
+    });
+
+    const calls = [];
+    dom.window.fetch = async (url) => {
+        calls.push(String(url));
+        const body = routes(String(url));
+        if (body === null || body === undefined) {
+            return {
+                ok: false,
+                status: 404,
+                json: async () => ({ error: 'Not found' }),
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            json: async () => body,
+        };
+    };
+
+    const studioCode = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'),
+        'utf8'
+    );
+    const script = dom.window.document.createElement('script');
+    script.textContent = studioCode;
+    dom.window.document.head.appendChild(script);
+
+    const instance = dom.window.UsimDesignStudio.mount({
+        initialScreen,
+        token: 'tok',
+        apiBase: '/_usim/design/api',
+        csrfToken: 'csrf',
+    });
+
+    return { dom, calls, instance };
+}
+
+function makeDocResponse(screen) {
+    return {
+        screen,
+        ast: {
+            name: 'wrapper',
+            root: { _uid: 'n1', name: 'wrapper', type: 'container', is_container: true, is_root: true, props: {}, grid: { cols: ['1fr'], gap: 'm' }, children: [] },
+            slots: {},
+        },
+        palette: [],
+        yaml: 'name: wrapper\n',
+        canonical_yaml: 'name: wrapper\n',
+        sync_plan: null,
+        has_undo: false,
+        i18n: {},
+        preview_ui: {},
+    };
+}
+
+test('UsimDesignStudio.mount auto-enables vendor checkbox when initialScreen starts with vendor/', async () => {
+    const vendorScreen = {
+        id: 'vendor/Auth/Login',
+        slug: 'login',
+        label: 'Auth/Login',
+        screen_class: 'Idei\\Usim\\Screens\\Auth\\Login',
+        editable: false,
+        source: 'vendor',
+    };
+
+    const { dom, calls, instance } = mountStudioWithMockFetch('vendor/Auth/Login', (url) => {
+        if (url.includes('/screens?include_vendor=1')) {
+            return { screens: [vendorScreen], has_undo: false };
+        }
+        if (url.includes('/document?screen=vendor%2FAuth%2FLogin')) {
+            return makeDocResponse(vendorScreen);
+        }
+        return null;
+    });
+
+    await flushMicrotasks();
+
+    assert.equal(dom.window.document.getElementById('ds-include-vendor').checked, true);
+    assert.ok(calls.some((u) => u.includes('/screens?include_vendor=1')));
+    assert.ok(calls.some((u) => u.includes('/document?screen=vendor%2FAuth%2FLogin')));
+    assert.equal(dom.window.document.getElementById('ds-screen-select').value, 'vendor/Auth/Login');
+    instance.destroy();
+});
+
+test('UsimDesignStudio.mount falls back to loading initialScreen when screens list is empty', async () => {
+    const articleScreen = {
+        id: 'Editorial/ArticleManager',
+        slug: 'editorial-article-manager',
+        label: 'Editorial/ArticleManager',
+        screen_class: 'App\\UI\\Screens\\Editorial\\ArticleManager',
+        editable: true,
+        source: 'app',
+    };
+
+    const { dom, calls, instance } = mountStudioWithMockFetch('Editorial/ArticleManager', (url) => {
+        if (url.includes('/screens?')) {
+            return { screens: [], has_undo: false };
+        }
+        if (url.includes('/document?screen=Editorial%2FArticleManager')) {
+            return makeDocResponse(articleScreen);
+        }
+        return null;
+    });
+
+    await flushMicrotasks();
+
+    assert.ok(calls.some((u) => u.includes('/document?screen=Editorial%2FArticleManager')));
+    const select = dom.window.document.getElementById('ds-screen-select');
+    assert.equal(select.value, 'Editorial/ArticleManager');
+    assert.equal(select.options.length, 1);
+    assert.equal(select.options[0].textContent, 'Editorial/ArticleManager');
+    instance.destroy();
+});
+
+test('UsimDesignStudio.mount loads initialScreen missing from non-empty screens list and checks vendor toggle when source is vendor', async () => {
+    const appScreen = {
+        id: 'Demo/FormDemo',
+        slug: 'demo-form-demo',
+        label: 'Demo/FormDemo',
+        screen_class: 'App\\UI\\Screens\\Demo\\FormDemo',
+        editable: true,
+        source: 'app',
+    };
+    const vendorScreen = {
+        id: 'vendor/Auth/Login',
+        slug: 'login',
+        label: 'Auth/Login',
+        screen_class: 'Idei\\Usim\\Screens\\Auth\\Login',
+        editable: false,
+        source: 'vendor',
+    };
+
+    const { dom, calls, instance } = mountStudioWithMockFetch('Auth/Login', (url) => {
+        if (url.includes('/screens?')) {
+            return { screens: [appScreen], has_undo: false };
+        }
+        if (url.includes('/document?screen=Auth%2FLogin')) {
+            return makeDocResponse(vendorScreen);
+        }
+        return null;
+    });
+
+    await flushMicrotasks();
+
+    assert.ok(calls.some((u) => u.includes('/document?screen=Auth%2FLogin')));
+    assert.equal(dom.window.document.getElementById('ds-include-vendor').checked, true);
+    const select = dom.window.document.getElementById('ds-screen-select');
+    assert.equal(select.value, 'vendor/Auth/Login');
+    assert.ok(Array.from(select.options).some((o) => o.value === 'vendor/Auth/Login'));
+    instance.destroy();
+});

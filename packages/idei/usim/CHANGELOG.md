@@ -6,6 +6,14 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v4.8.2)
+- **Windows & Symlink Screen Discovery in Layout Studio, Design Overlay, and Architecture Map (`DesignScreenCatalog`, `DesignMapScanner`, `DesignTranslationCatalog`)**:
+  - Replaced `str_replace([$baseDir, '\\'], ['', '/'], $phpPath)` in `DesignScreenCatalog::scanDirectory()` with `realpath($baseDir)` plus a normalized prefix helper (`DesignScreenCatalog::extractRelativePath()`) handling mixed `/` and `\` separators, prefix boundaries, and case-insensitive matching on Windows — fixing `listScreens()`, `php artisan usim:design --list`, `/_usim/design/api/screens`, and Design Overlay reporting no `.layout.yaml` screens on Windows.
+  - Applied the same `realpath()` + `extractRelativePath()` normalization to `DesignMapScanner::parseAllClasses()`, `DesignMapScanner::toRelativePath()`, and `DesignTranslationCatalog::toRelativePath()` for symlink and Windows path safety.
+- **Hidden Badges & Direct `initialScreen` Loading in Layout Studio (`design-studio.css`, `design-studio.js`)**:
+  - Added scoped `[hidden] { display: none !important; }` rules for `.usim-ds-shell`, `.usim-dov-drawer`, `.usim-ds-modal-overlay`, and `.usim-ds-toast` so `.usim-ds-btn` (`Extend in App`) and `.usim-ds-pill` (`Read-only`, `● Unsaved`) no longer stay visible when rendered with the HTML `hidden` attribute.
+  - Hardened `design-studio.js` boot and `loadScreensList()` to auto-enable the `Vendor` checkbox when `boot.initialScreen` starts with `vendor/`, match targets case-insensitively by `id`/`slug`/`screen_class`, and fall back to loading `boot.initialScreen` directly even when the initial screen list is empty or omits it.
+
 ### Added (v4.8.0)
 - **Vendor-First Auth Suite with `UIRequest` & DTOs (`Idei\Usim\Screens\Auth\*`, `Idei\Usim\Http\Requests\Auth\*`, `Idei\Usim\Services\Auth\*`, `Idei\Usim\Contracts\{AuthSessionServiceInterface,UpdateProfileActionInterface}`, `Idei\Usim\DTOs\{UpdateProfileData,ProfileUpdateResult,ResetPasswordData}`)**:
   - Refactored `Register`, `Profile`, `Login`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, and `ChangePasswordDialog` off legacy `array $params` callbacks onto typed `UIRequest`s, DTOs, and action contracts.

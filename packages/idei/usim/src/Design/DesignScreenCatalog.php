@@ -112,6 +112,39 @@ final class DesignScreenCatalog
     }
 
     /**
+     * Extract a normalized relative path from `$targetPath` under `$baseDir`.
+     *
+     * Handles mixed `/` and `\` separators, trailing slashes, prefix boundaries,
+     * and optional case-insensitive drive/folder matching (defaults to Windows).
+     */
+    public static function extractRelativePath(string $baseDir, string $targetPath, ?bool $caseInsensitive = null): ?string
+    {
+        $normalizedBase = rtrim(str_replace('\\', '/', $baseDir), '/');
+        if ($normalizedBase === '') {
+            return null;
+        }
+        $normalizedBase .= '/';
+
+        $normalizedTarget = str_replace('\\', '/', $targetPath);
+        $baseLength = strlen($normalizedBase);
+
+        if (str_starts_with($normalizedTarget, $normalizedBase)) {
+            $relative = ltrim(substr($normalizedTarget, $baseLength), '/');
+
+            return $relative !== '' ? $relative : null;
+        }
+
+        $matchCaseInsensitive = $caseInsensitive ?? (PHP_OS_FAMILY === 'Windows');
+        if ($matchCaseInsensitive && strncasecmp($normalizedTarget, $normalizedBase, $baseLength) === 0) {
+            $relative = ltrim(substr($normalizedTarget, $baseLength), '/');
+
+            return $relative !== '' ? $relative : null;
+        }
+
+        return null;
+    }
+
+    /**
      * @param  'app'|'vendor'  $source
      * @return list<array{
      *     id: string,
@@ -128,6 +161,9 @@ final class DesignScreenCatalog
      */
     private function scanDirectory(string $baseDir, string $baseNamespace, string $source, bool $editable): array
     {
+        $resolvedBaseDir = realpath($baseDir);
+        $canonicalBaseDir = $resolvedBaseDir !== false ? $resolvedBaseDir : $baseDir;
+
         $finder = (new Finder)->files()->in($baseDir)->name('*.layout.yaml')->sortByName();
         $results = [];
 
@@ -142,7 +178,12 @@ final class DesignScreenCatalog
                 continue;
             }
 
-            $relativePhp = ltrim(str_replace([$baseDir, '\\'], ['', '/'], $phpPath), '/');
+            $relativePhp = self::extractRelativePath($canonicalBaseDir, $phpPath)
+                ?? ($canonicalBaseDir !== $baseDir ? self::extractRelativePath($baseDir, $phpPath) : null);
+            if ($relativePhp === null) {
+                continue;
+            }
+
             $classSuffix = str_replace(['/', '.php'], ['\\', ''], $relativePhp);
             $fqcn = $baseNamespace.'\\'.$classSuffix;
 

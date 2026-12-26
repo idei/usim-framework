@@ -940,14 +940,14 @@ final class DesignMapScanner
             }
         }
 
-        $normBase = rtrim(str_replace('\\', '/', $baseDir), '/').'/';
+        $resolvedBaseDir = realpath($baseDir);
+        $canonicalBaseDir = $resolvedBaseDir !== false ? $resolvedBaseDir : $baseDir;
         $results = [];
 
         foreach ($filesToScan as $realPath) {
-            $normPath = str_replace('\\', '/', $realPath);
-            $relWithinApp = str_starts_with($normPath, $normBase)
-                ? substr($normPath, strlen($normBase))
-                : ltrim(str_replace([$baseDir, '\\'], ['', '/'], $realPath), '/');
+            $relWithinApp = DesignScreenCatalog::extractRelativePath($canonicalBaseDir, $realPath)
+                ?? ($canonicalBaseDir !== $baseDir ? DesignScreenCatalog::extractRelativePath($baseDir, $realPath) : null)
+                ?? basename(str_replace('\\', '/', $realPath));
             $source = $this->filesystem->get($realPath);
 
             try {
@@ -1517,16 +1517,18 @@ final class DesignMapScanner
 
     private function toRelativePath(string $absolutePath): string
     {
-        $normalized = str_replace('\\', '/', $absolutePath);
         try {
-            $base = rtrim(str_replace('\\', '/', base_path()), '/').'/';
-            if (str_starts_with($normalized, $base)) {
-                return substr($normalized, strlen($base));
+            $base = base_path();
+            $resolvedBase = realpath($base);
+            $relative = ($resolvedBase !== false ? DesignScreenCatalog::extractRelativePath($resolvedBase, $absolutePath) : null)
+                ?? DesignScreenCatalog::extractRelativePath($base, $absolutePath);
+            if ($relative !== null) {
+                return $relative;
             }
         } catch (\Throwable) {
             // ignore
         }
 
-        return basename($normalized);
+        return basename(str_replace('\\', '/', $absolutePath));
     }
 }

@@ -663,6 +663,13 @@
         el.validationBar.textContent = state.validationErrors.join(' • ');
     }
 
+    function buildScreenOption(screen) {
+        const opt = document.createElement('option');
+        opt.value = screen.id;
+        opt.textContent = screen.editable ? screen.label : `${screen.label} [vendor · read-only]`;
+        return opt;
+    }
+
     async function loadScreensList() {
         if (!el.screenSelect) return;
         const includeVendor = el.includeVendor?.checked ? '1' : '0';
@@ -676,18 +683,56 @@
             opt.value = '';
             opt.textContent = 'No .layout.yaml screens found';
             el.screenSelect.appendChild(opt);
+
+            if (!state.currentScreen && boot.initialScreen) {
+                try {
+                    await loadDocument(boot.initialScreen);
+                    if (state.currentScreen) {
+                        el.screenSelect.innerHTML = '';
+                        el.screenSelect.appendChild(buildScreenOption(state.currentScreen));
+                        el.screenSelect.value = state.currentScreen.id;
+                        if (state.currentScreen.source === 'vendor' && el.includeVendor) {
+                            el.includeVendor.checked = true;
+                        }
+                    }
+                } catch (err) {
+                    showToast(err.message, 'error');
+                }
+            }
             return;
         }
 
         state.screens.forEach((screen) => {
-            const opt = document.createElement('option');
-            opt.value = screen.id;
-            opt.textContent = screen.editable ? screen.label : `${screen.label} [vendor · read-only]`;
-            el.screenSelect.appendChild(opt);
+            el.screenSelect.appendChild(buildScreenOption(screen));
         });
 
         const targetId = state.currentScreen?.id || boot.initialScreen || state.screens[0].id;
-        const match = state.screens.find((s) => s.id === targetId || s.slug === targetId);
+        const targetLower = String(targetId).toLowerCase();
+        const match = state.screens.find((s) =>
+            String(s.id).toLowerCase() === targetLower
+            || String(s.slug || '').toLowerCase() === targetLower
+            || String(s.screen_class || '').toLowerCase() === targetLower
+        );
+
+        if (!match && !state.currentScreen && boot.initialScreen) {
+            try {
+                await loadDocument(boot.initialScreen);
+                if (state.currentScreen) {
+                    const hasOpt = Array.from(el.screenSelect.options).some((o) => o.value === state.currentScreen.id);
+                    if (!hasOpt) {
+                        el.screenSelect.appendChild(buildScreenOption(state.currentScreen));
+                    }
+                    el.screenSelect.value = state.currentScreen.id;
+                    if (state.currentScreen.source === 'vendor' && el.includeVendor) {
+                        el.includeVendor.checked = true;
+                    }
+                    return;
+                }
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
         el.screenSelect.value = match ? match.id : state.screens[0].id;
         await loadDocument(el.screenSelect.value);
     }
@@ -2355,6 +2400,9 @@
             loadDocument(boot.initialScreen).catch((err) => showToast(err.message, 'error'));
         }
     } else {
+        if (boot.initialScreen && boot.initialScreen.toLowerCase().startsWith('vendor/') && el.includeVendor) {
+            el.includeVendor.checked = true;
+        }
         loadScreensList().catch((err) => showToast(err.message, 'error'));
     }
 

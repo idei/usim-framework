@@ -410,3 +410,46 @@ PHP);
     expect($realNodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\CalendarioAcadémico')
         ->and($realNodeIds)->not->toContain('screen:App\\UI\\Screens\\Demo\\TableModels\\MovieTableModel');
 });
+
+test('DesignMapScanner resolves clean relative_path when appPath is a symlink', function (): void {
+    $fs = new Filesystem;
+    $suffix = uniqid();
+    $realAppDir = storage_path('framework/testing/design-map-real-'.$suffix);
+    $symlinkAppDir = storage_path('framework/testing/design-map-link-'.$suffix);
+    $fs->ensureDirectoryExists($realAppDir.'/UI/Screens/Catalog');
+
+    $fs->put($realAppDir.'/UI/Screens/Catalog/SymlinkMapScreen.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Catalog;
+use Idei\Usim\Screen;
+class SymlinkMapScreen extends Screen {}
+PHP);
+
+    if (! @symlink($realAppDir, $symlinkAppDir)) {
+        $fs->deleteDirectory($realAppDir);
+        $this->markTestSkipped('Symlinks are not supported on this filesystem.');
+    }
+
+    try {
+        $scanner = new DesignMapScanner($fs, $symlinkAppDir);
+        $graph = $scanner->scan();
+        $node = null;
+        foreach ($graph['nodes'] as $candidate) {
+            if ($candidate['id'] === 'screen:App\\UI\\Screens\\Catalog\\SymlinkMapScreen') {
+                $node = $candidate;
+                break;
+            }
+        }
+
+        expect($node)->not->toBeNull()
+            ->and($node['folder'] ?? null)->toBe('Catalog')
+            ->and($node['group_id'] ?? null)->toBe('group:app:screen:Catalog')
+            ->and($node['subtitle'] ?? null)->toBe('UI/Screens/Catalog')
+            ->and($node['relative_file'] ?? null)->toBe('storage/framework/testing/design-map-real-'.$suffix.'/UI/Screens/Catalog/SymlinkMapScreen.php');
+    } finally {
+        if (is_link($symlinkAppDir)) {
+            @unlink($symlinkAppDir);
+        }
+        $fs->deleteDirectory($realAppDir);
+    }
+});
