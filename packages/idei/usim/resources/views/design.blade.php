@@ -58,9 +58,9 @@
             </div>
 
             <div class="usim-ds-topbar-right">
-                <button type="button" id="ds-undo-btn" class="usim-ds-btn" title="Undo edit (Ctrl+Z)" disabled>↩</button>
-                <button type="button" id="ds-redo-btn" class="usim-ds-btn" title="Redo edit (Ctrl+Y)" disabled>↪</button>
-                <button type="button" id="ds-disk-undo-btn" class="usim-ds-btn" title="Revert last saved design on disk" disabled>⟲ Rollback</button>
+                <button type="button" id="ds-undo-btn" class="usim-ds-btn" title="Undo unsaved edit (Ctrl+Z)" disabled>↩</button>
+                <button type="button" id="ds-redo-btn" class="usim-ds-btn" title="Redo unsaved edit (Ctrl+Y)" disabled>↪</button>
+                <button type="button" id="ds-disk-undo-btn" class="usim-ds-btn" title="Rollback last saved files on disk" disabled>⟲ Rollback</button>
                 <button type="button" id="ds-diff-btn" class="usim-ds-btn">Diff YAML</button>
                 <button type="button" id="ds-save-btn" class="usim-ds-btn is-primary" disabled>💾 Save</button>
             </div>
@@ -91,6 +91,8 @@
                 <div id="ds-outline-panel" class="usim-ds-pane-body" hidden></div>
             </aside>
 
+            <div class="usim-ds-resize-handle" id="ds-resize-left" data-resize-panel="left" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
+
             <main class="usim-ds-stage">
                 <div id="ds-validation-bar" class="usim-ds-validation-bar" hidden></div>
                 <div class="usim-ds-viewport-wrap" id="ds-viewport-wrap" data-viewport="desktop">
@@ -106,6 +108,8 @@
                     </div>
                 </div>
             </main>
+
+            <div class="usim-ds-resize-handle" id="ds-resize-right" data-resize-panel="right" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
 
             <aside class="usim-ds-right">
                 <div class="usim-ds-pane-header">

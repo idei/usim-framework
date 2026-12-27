@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Design;
 
+use Idei\Usim\Components\Card;
+use Idei\Usim\Components\ItemCard;
+use Idei\Usim\Components\Label;
 use Idei\Usim\Console\Commands\Support\Fields\FieldInsertionPosition;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Persistence\Support\PhpArrayFileExporter;
+use Idei\Usim\Support\LayoutLoader\ComponentSlotResolver;
 use Idei\Usim\Support\LayoutLoader\ElementPropertyApplier;
+use Idei\Usim\Support\LayoutLoader\TranslationAutoHydrator;
 use Idei\Usim\Support\Translation\TranslationResolver;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Filesystem\Filesystem;
@@ -287,7 +292,69 @@ final class DesignTranslationCatalog
     }
 
     /**
-     * Collect all translation entries referenced by translatable props in an AST.
+     * Determine whether an AST enables convention-based `i18n: auto` hydration.
+     *
+     * @param  array<string, mixed>  $ast
+     */
+    public function isAutoI18n(array $ast): bool
+    {
+        $i18n = $ast['i18n'] ?? null;
+
+        return $i18n === 'auto' || $i18n === true;
+    }
+
+    /**
+     * Resolve convention-based translation keys (`i18n: auto`) for AST nodes whose
+     * translatable properties are omitted or empty in YAML.
+     *
+     * @param  array<string, mixed>  $ast
+     * @return array<string, array<string, string>>
+     */
+    public function autoKeysForAst(array $ast, string $screenClass): array
+    {
+        if (! $this->isAutoI18n($ast)) {
+            return [];
+        }
+
+        $prefix = $this->screenPrefix($screenClass);
+        if ($prefix === null || $prefix === '') {
+            return [];
+        }
+
+        $tree = $this->loadScreenTree($screenClass);
+        if ($tree === []) {
+            return [];
+        }
+
+        $hydrator = new TranslationAutoHydrator;
+        $normalizer = new LayoutAstNormalizer;
+        $translatable = $this->translatableProps();
+        $autoKeys = [];
+
+        foreach ($normalizer->flattenNodes($ast) as $node) {
+            if ($node['is_container']) {
+                continue;
+            }
+
+            $componentClass = $this->resolveNodeComponentClass($node);
+            foreach ($translatable as $prop) {
+                $raw = $node['props'][$prop] ?? null;
+                if (is_string($raw) && trim($raw) !== '') {
+                    continue;
+                }
+
+                $relPath = $hydrator->resolveMatchingRelativePath($tree, $node['name'], $componentClass, $prop);
+                if ($relPath !== null) {
+                    $autoKeys[$node['name']][$prop] = "{$prefix}.{$relPath}";
+                }
+            }
+        }
+
+        return $autoKeys;
+    }
+
+    /**
+     * Collect all translation entries referenced by translatable props (explicit or `i18n: auto`) in an AST.
      *
      * @param  array<string, mixed>  $ast
      * @return array<string, array{
@@ -325,7 +392,107 @@ final class DesignTranslationCatalog
             }
         }
 
+        $prefix = $this->screenPrefix($screenClass);
+        foreach ($this->autoKeysForAst($ast, $screenClass) as $propMap) {
+            foreach ($propMap as $fullKey) {
+                if (isset($entries[$fullKey])) {
+                    continue;
+                }
+
+                $relative = $prefix !== null && $prefix !== '' && str_starts_with($fullKey, $prefix.'.')
+                    ? '.'.substr($fullKey, strlen($prefix) + 1)
+                    : $fullKey;
+
+                $looked = $this->lookup($fullKey, $screenClass);
+                $entries[$fullKey] = [
+                    'full_key' => $fullKey,
+                    'relative' => $relative,
+                    'values' => $looked['values'],
+                    'files' => $looked['files'],
+                    'missing' => $looked['missing'],
+                    'usage' => $this->usage($fullKey),
+                ];
+            }
+        }
+
         return $entries;
+    }
+
+    /**
+     * Load a Screen's merged translation dictionary strictly from PHP lang files
+     * (vendor fallback + app overrides, across all active locales, zero DB access).
+     *
+     * @return array<string, mixed>
+     */
+    private function loadScreenTree(string $screenClass): array
+    {
+        $prefix = $this->screenPrefix($screenClass);
+        if ($prefix === null || $prefix === '') {
+            return [];
+        }
+
+        $segments = array_values(array_filter(explode('.', trim($prefix)), static fn (string $s): bool => $s !== ''));
+        if ($segments === []) {
+            return [];
+        }
+
+        $vendorLangBase = dirname(__DIR__, 2).'/lang';
+        $appLangBase = $this->langPath();
+        /** @var array<string, mixed> $merged */
+        $merged = [];
+
+        foreach ([$vendorLangBase, $appLangBase] as $baseDir) {
+            foreach ($this->locales() as $locale) {
+                $localeDir = "{$baseDir}/{$locale}";
+                if (! $this->filesystem->isDirectory($localeDir)) {
+                    continue;
+                }
+
+                $segmentCount = count($segments);
+                for ($i = 1; $i <= $segmentCount; $i++) {
+                    $relFile = implode('/', array_slice($segments, 0, $i)).'.php';
+                    $candidate = "{$localeDir}/{$relFile}";
+                    if (! $this->filesystem->exists($candidate)) {
+                        continue;
+                    }
+
+                    $data = PhpArrayFileExporter::load($candidate);
+                    $remaining = array_slice($segments, $i);
+                    $subtree = $remaining === [] ? $data : Arr::get($data, implode('.', $remaining));
+                    if (is_array($subtree) && $subtree !== []) {
+                        /** @var array<string, mixed> $typedSubtree */
+                        $typedSubtree = $subtree;
+                        $merged = array_replace_recursive($merged, $typedSubtree);
+                    }
+                }
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  array{name: string, type: string, is_container: bool, props: array<string, mixed>, slot: string}  $node
+     */
+    private function resolveNodeComponentClass(array $node): ?string
+    {
+        $type = $node['type'];
+        $extra = match ($type) {
+            'label' => Label::class,
+            'item_card' => ItemCard::class,
+            'card' => Card::class,
+            default => null,
+        };
+        if ($extra !== null) {
+            return $extra;
+        }
+
+        $paletteClass = (new DesignComponentPalette)->componentClassForType($type);
+        if ($paletteClass !== null) {
+            return $paletteClass;
+        }
+
+        return (new ComponentSlotResolver)->resolveComponentClassForSlot($node['name'], $node['props']);
     }
 
     /**
@@ -361,6 +528,12 @@ final class DesignTranslationCatalog
                         if ($fullKey !== null) {
                             $this->recordUsage($index, $fullKey, $relPath);
                         }
+                    }
+                }
+
+                foreach ($this->autoKeysForAst($ast, $screen['screen_class']) as $propMap) {
+                    foreach ($propMap as $autoFullKey) {
+                        $this->recordUsage($index, $autoFullKey, $relPath);
                     }
                 }
             }
@@ -472,15 +645,16 @@ final class DesignTranslationCatalog
 
         $copy = $ast;
         $translatable = $this->translatableProps();
+        $autoKeys = $this->isAutoI18n($ast) ? $this->autoKeysForAst($ast, $screenClass) : [];
 
         if (isset($copy['root']) && is_array($copy['root'])) {
-            $copy['root'] = $this->applyDraftsToNode($copy['root'], $screenClass, $drafts, $locale, $translatable);
+            $copy['root'] = $this->applyDraftsToNode($copy['root'], $screenClass, $drafts, $locale, $translatable, $autoKeys);
         }
 
         if (isset($copy['slots']) && is_array($copy['slots'])) {
             foreach ($copy['slots'] as $slotName => $slotData) {
                 if (is_array($slotData) && isset($slotData['node']) && is_array($slotData['node'])) {
-                    $slotData['node'] = $this->applyDraftsToNode($slotData['node'], $screenClass, $drafts, $locale, $translatable);
+                    $slotData['node'] = $this->applyDraftsToNode($slotData['node'], $screenClass, $drafts, $locale, $translatable, $autoKeys);
                     $copy['slots'][$slotName] = $slotData;
                 }
             }
@@ -614,6 +788,7 @@ final class DesignTranslationCatalog
      * @param  array<int|string, mixed>  $node
      * @param  array<string, array<string, string>>  $drafts
      * @param  list<string>  $translatable
+     * @param  array<string, array<string, string>>  $autoKeys
      * @return array<int|string, mixed>
      */
     private function applyDraftsToNode(
@@ -622,23 +797,45 @@ final class DesignTranslationCatalog
         array $drafts,
         string $locale,
         array $translatable,
+        array $autoKeys = [],
     ): array {
-        if (isset($node['props']) && is_array($node['props'])) {
+        $nodeName = isset($node['name']) && is_string($node['name']) ? trim($node['name']) : '';
+        $isContainer = (bool) ($node['is_container'] ?? false);
+        /** @var array<string, mixed> $props */
+        $props = isset($node['props']) && is_array($node['props']) ? $node['props'] : [];
+
+        if (! $isContainer) {
+            $propsChanged = false;
             foreach ($translatable as $prop) {
-                if (! array_key_exists($prop, $node['props'])) {
+                $raw = $props[$prop] ?? null;
+                if (is_string($raw) && trim($raw) !== '') {
+                    $fullKey = $this->fullKeyFor($raw, $screenClass);
+                    if ($fullKey !== null && isset($drafts[$fullKey]) && array_key_exists($locale, $drafts[$fullKey])) {
+                        $props[$prop] = $drafts[$fullKey][$locale];
+                        $propsChanged = true;
+                    }
+
                     continue;
                 }
-                $fullKey = $this->fullKeyFor($node['props'][$prop], $screenClass);
-                if ($fullKey !== null && isset($drafts[$fullKey]) && array_key_exists($locale, $drafts[$fullKey])) {
-                    $node['props'][$prop] = $drafts[$fullKey][$locale];
+
+                if ($nodeName !== '' && $autoKeys !== []) {
+                    $autoKey = $autoKeys[$nodeName][$prop] ?? null;
+                    if ($autoKey !== null && isset($drafts[$autoKey]) && array_key_exists($locale, $drafts[$autoKey])) {
+                        $props[$prop] = $drafts[$autoKey][$locale];
+                        $propsChanged = true;
+                    }
                 }
+            }
+
+            if ($propsChanged) {
+                $node['props'] = $props;
             }
         }
 
         if (isset($node['children']) && is_array($node['children'])) {
             foreach ($node['children'] as $idx => $child) {
                 if (is_array($child)) {
-                    $node['children'][$idx] = $this->applyDraftsToNode($child, $screenClass, $drafts, $locale, $translatable);
+                    $node['children'][$idx] = $this->applyDraftsToNode($child, $screenClass, $drafts, $locale, $translatable, $autoKeys);
                 }
             }
         }

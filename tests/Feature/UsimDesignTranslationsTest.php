@@ -116,3 +116,13 @@ test('document, preview draft substitution, and suggest-key endpoints work witho
     expect(file_get_contents($enLoginPath))->toBe($enBefore)
         ->and(file_get_contents($esLoginPath))->toBe($esBefore);
 });
+
+test('document endpoint exposes i18n.auto_mode and i18n.auto_keys for i18n: auto screens', function (): void {
+    config(['usim.design.overlay' => true]);
+
+    $docResp = $this->getJson('/_usim/design/api/document?screen=vendor/Auth/Login')
+        ->assertOk();
+
+    expect($docResp->json('i18n.auto_mode'))->toBeBool()
+        ->and($docResp->json('i18n.auto_keys'))->toBeArray();
+});

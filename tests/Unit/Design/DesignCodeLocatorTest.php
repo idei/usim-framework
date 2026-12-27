@@ -228,8 +228,8 @@ test('DesignEditorLinker::open auto-detects live remote VS Code CLI socket, igno
         expect($out)->toContain('--goto /x/y.php:3:5')
             ->and($out)->toContain($liveSockPath);
 
-        // No remote session -> auto falls back to url
-        $emptyLinker = new DesignEditorLinker($tmpDir.'/none-*.sock', [$tmpDir.'/none/code']);
+        // No remote session & no local CLI -> auto falls back to url
+        $emptyLinker = new DesignEditorLinker($tmpDir.'/none-*.sock', [$tmpDir.'/none/code'], []);
         expect($emptyLinker->open('/x/y.php', 3, 5))
             ->toBe(['opened_via' => 'url', 'remote_session' => false]);
 
@@ -249,6 +249,69 @@ test('DesignEditorLinker::open auto-detects live remote VS Code CLI socket, igno
         if (is_resource($liveServer)) {
             fclose($liveServer);
         }
+        $fs->deleteDirectory($tmpDir);
+    }
+});
+
+test('DesignEditorLinker::open invokes local CLI binary in auto mode with safe argv quoting and falls back to url', function (): void {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Shell script stub binaries are Unix-only.');
+    }
+
+    $fs = new Filesystem;
+    $tmpDir = storage_path('framework/testing/editor-local-'.uniqid());
+    $fs->ensureDirectoryExists($tmpDir);
+
+    $outFile = $tmpDir.'/args.txt';
+    $codeBin = $tmpDir.'/code';
+    $fs->put($codeBin, "#!/bin/sh\nprintf '[%s]\\n' \"\$@\" > ".escapeshellarg($outFile)."\n");
+    chmod($codeBin, 0755);
+
+    $phpstormBin = $tmpDir.'/phpstorm';
+    $stormOut = $tmpDir.'/storm.txt';
+    $fs->put($phpstormBin, "#!/bin/sh\nprintf '[%s]\\n' \"\$@\" > ".escapeshellarg($stormOut)."\n");
+    chmod($phpstormBin, 0755);
+
+    $failBin = $tmpDir.'/cursor';
+    $fs->put($failBin, "#!/bin/sh\nexit 1\n");
+    chmod($failBin, 0755);
+
+    try {
+        config([
+            'usim.design.editor_open_mode' => 'auto',
+            'usim.design.editor' => 'vscode',
+            'usim.design.editor_cli' => 'code --goto {path}:{line}:{column}',
+        ]);
+
+        $linker = new DesignEditorLinker($tmpDir.'/no-ipc-*.sock', [$tmpDir.'/none'], [$tmpDir]);
+        $fileWithSpaces = '/tmp/My Project/Article DTO.php';
+
+        $res = $linker->open($fileWithSpaces, 18, 2);
+        expect($res)->toBe(['opened_via' => 'cli', 'remote_session' => false])
+            ->and($fs->get($outFile))->toBe("[--goto]\n[{$fileWithSpaces}:18:2]\n");
+
+        // phpstorm preset uses --line <line> <file>
+        config(['usim.design.editor' => 'phpstorm']);
+        $stormRes = $linker->open($fileWithSpaces, 42, 1);
+        expect($stormRes)->toBe(['opened_via' => 'cli', 'remote_session' => false])
+            ->and($fs->get($stormOut))->toBe("[--line]\n[42]\n[{$fileWithSpaces}]\n");
+
+        // Failing local CLI falls back to url
+        config(['usim.design.editor' => 'cursor']);
+        expect($linker->open($fileWithSpaces, 10, 1))
+            ->toBe(['opened_via' => 'url', 'remote_session' => false]);
+
+        // Custom shell CLI template quotes compound {path}:{line}:{column} as a single argument
+        $fs->delete($outFile);
+        config([
+            'usim.design.editor' => 'vscode',
+            'usim.design.editor_open_mode' => 'cli',
+            'usim.design.editor_cli' => escapeshellarg($codeBin).' --goto {path}:{line}:{column}',
+        ]);
+        $shellRes = $linker->open($fileWithSpaces, 21, 3);
+        expect($shellRes)->toBe(['opened_via' => 'cli', 'remote_session' => false])
+            ->and($fs->get($outFile))->toBe("[--goto]\n[{$fileWithSpaces}:21:3]\n");
+    } finally {
         $fs->deleteDirectory($tmpDir);
     }
 });

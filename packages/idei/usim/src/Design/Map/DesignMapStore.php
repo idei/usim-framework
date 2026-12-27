@@ -247,7 +247,7 @@ final class DesignMapStore
     private function defaultView(): array
     {
         return [
-            'vendor_mode' => 'referenced',
+            'vendor_mode' => 'hidden',
             'group_by_folder' => true,
             'show_testing' => false,
             'spotlight' => true,

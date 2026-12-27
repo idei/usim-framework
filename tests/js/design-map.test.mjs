@@ -178,7 +178,8 @@ test('UsimDesignMapGraph computeLayeredMatrixLayout aligns 5 strict layers by sw
         { id: 'scr:reg', type: 'screen', origin: 'vendor', folder: 'Auth', group_id: 'g:v:scr:Auth', label: 'Register', meta: {} },
         { id: 'req:reg', type: 'request', origin: 'vendor', folder: 'Auth', group_id: 'g:v:req:Auth', label: 'RegisterRequest', meta: {} },
         { id: 'svc:reg', type: 'service', origin: 'vendor', folder: 'Auth', group_id: 'g:v:svc:Auth', label: 'RegisterService', meta: {} },
-        { id: 'dto:reg', type: 'dto', origin: 'vendor', folder: 'Auth', group_id: 'g:v:dto:Auth', label: 'RegisterData', meta: {} },
+        { id: 'dto:reg', type: 'dto', origin: 'app', folder: 'Auth', group_id: 'g:a:dto:Auth', label: 'RegisterData', meta: {} },
+        { id: 'dto:vendor', type: 'dto', origin: 'vendor', folder: 'DTOs', group_id: 'g:v:dto:DTOs', label: 'CardPageResult', meta: {} },
         { id: 'prov:app', type: 'provider', origin: 'app', folder: '', label: 'AppServiceProvider', meta: {} },
         { id: 'repo:user', type: 'repository', origin: 'vendor', folder: 'Eloquent', group_id: 'g:v:repo:Eloquent', label: 'EloquentUserRepository', meta: {} },
         { id: 'db:def', type: 'datastore', origin: 'app', folder: '', label: 'Database', meta: {} },
@@ -189,6 +190,7 @@ test('UsimDesignMapGraph computeLayeredMatrixLayout aligns 5 strict layers by sw
         { id: 'e:call', from: 'scr:reg', to: 'svc:reg', kind: 'calls', label: 'calls' },
         { id: 'e:dto1', from: 'scr:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
         { id: 'e:dto2', from: 'svc:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
+        { id: 'e:vdto', from: 'svc:reg', to: 'dto:vendor', kind: 'uses_dto', label: 'dto' },
         { id: 'e:prov', from: 'prov:app', to: 'repo:user', kind: 'binds', label: 'binds' },
         { id: 'e:pers', from: 'svc:reg', to: 'repo:user', kind: 'persists', label: 'persists' },
         { id: 'e:db', from: 'repo:user', to: 'db:def', kind: 'queries', label: 'queries' },
@@ -208,8 +210,9 @@ test('UsimDesignMapGraph computeLayeredMatrixLayout aligns 5 strict layers by sw
 
     // DTO and Provider excluded from main execution matrix
     assert.ok(!res.displayNodes.some((n) => n.type === 'dto' || n.type === 'provider'));
-    // Contracts attached to Register and RegisterService
+    // Contracts attached to Register and RegisterService (excluding vendor DTOs)
     assert.equal(res.contracts.nodeContracts.get('scr:reg').dtos[0].label, 'RegisterData');
+    assert.ok(!res.contracts.nodeContracts.get('svc:reg').dtos.some((d) => d.id === 'dto:vendor'));
     assert.equal(res.contracts.nodeContracts.get('repo:user').providers[0].label, 'AppServiceProvider');
     // Navigates edge excluded
     assert.ok(!res.displayEdges.some((e) => e.id === 'e:nav'));
@@ -265,8 +268,10 @@ test('UsimDesignMapGraph computeVerticalSliceLayout isolates pipeline plus DTO/P
     const nodes = [
         { id: 'scr:reg', type: 'screen', origin: 'vendor', folder: 'Auth', label: 'Register', meta: {} },
         { id: 'svc:reg', type: 'service', origin: 'vendor', folder: 'Auth', label: 'RegisterService', meta: {} },
-        { id: 'dto:reg', type: 'dto', origin: 'vendor', folder: 'Auth', label: 'RegisterData', meta: {} },
+        { id: 'dto:reg', type: 'dto', origin: 'app', folder: 'Auth', label: 'RegisterData', meta: {} },
+        { id: 'dto:vendor', type: 'dto', origin: 'vendor', folder: 'DTOs', label: 'CardPageResult', meta: {} },
         { id: 'prov:app', type: 'provider', origin: 'app', folder: '', label: 'AppServiceProvider', meta: {} },
+        { id: 'prov:vendor', type: 'provider', origin: 'vendor', folder: '', label: 'UsimServiceProvider', meta: {} },
         { id: 'repo:user', type: 'repository', origin: 'vendor', folder: 'Eloquent', label: 'EloquentUserRepository', meta: {} },
         { id: 'db:def', type: 'datastore', origin: 'app', folder: '', label: 'Database', meta: {} },
         { id: 'scr:other', type: 'screen', origin: 'app', folder: 'Demo', label: 'Unrelated', meta: {} },
@@ -277,16 +282,25 @@ test('UsimDesignMapGraph computeVerticalSliceLayout isolates pipeline plus DTO/P
         { id: 'e3', from: 'repo:user', to: 'db:def', kind: 'queries', label: 'queries' },
         { id: 'e4', from: 'svc:reg', to: 'dto:reg', kind: 'uses_dto', label: 'dto' },
         { id: 'e5', from: 'prov:app', to: 'repo:user', kind: 'binds', label: 'binds' },
+        { id: 'e6', from: 'svc:reg', to: 'dto:vendor', kind: 'uses_dto', label: 'dto' },
+        { id: 'e7', from: 'prov:vendor', to: 'svc:reg', kind: 'binds', label: 'binds' },
     ];
 
     const res = G.computeVerticalSliceLayout(nodes, edges, { kind: 'node', id: 'scr:reg' });
     const ids = new Set(res.displayNodes.map((n) => n.id));
     assert.ok(ids.has('scr:reg') && ids.has('svc:reg') && ids.has('repo:user') && ids.has('db:def'));
     assert.ok(ids.has('dto:reg') && ids.has('prov:app'));
+    assert.ok(!ids.has('dto:vendor'), 'Vendor DTOs must never appear in Slice rail');
     assert.ok(!ids.has('scr:other'));
     assert.ok(res.contractsRail !== null);
     assert.equal(res.sliceStats.dtos, 1);
-    assert.equal(res.sliceStats.providers, 1);
+    assert.equal(res.sliceStats.providers, 2);
+
+    // With vendorMode: 'hidden', vendor providers are also excluded from Slice rail and contracts
+    const hiddenRes = G.computeVerticalSliceLayout(nodes, edges, { kind: 'node', id: 'scr:reg' }, { vendorMode: 'hidden' });
+    const hiddenIds = new Set(hiddenRes.displayNodes.map((n) => n.id));
+    assert.ok(!hiddenIds.has('prov:vendor'));
+    assert.ok(!hiddenIds.has('dto:vendor'));
 });
 
 test('DesignMap panning keeps selected node highlighted and plain background click clears it', async () => {
@@ -388,4 +402,120 @@ test('DesignMap panning keeps selected node highlighted and plain background cli
     stage.dispatchEvent(makePointer('pointerdown', 100, 100));
     stage.dispatchEvent(makePointer('pointerup', 100, 100));
     assert.equal(doc.querySelector('.usim-dm-node.is-selected'), null, 'Plain click on background should clear selection');
+});
+
+test('Bug #3, #4, #5: default vendor_mode is hidden, filterGraph drops vendor DTOs in all modes, and CSS defines resizable panels', () => {
+    const blade = fs.readFileSync(path.resolve('packages/idei/usim/resources/views/design-map.blade.php'), 'utf8');
+    assert.match(blade, /class="usim-dm-seg-btn is-active"\s+data-vendor-mode="hidden"/);
+    assert.ok(blade.includes('id="dm-resize-left"') && blade.includes('id="dm-resize-right"'));
+
+    const css = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/css/design-map.css'), 'utf8');
+    assert.ok(css.includes('var(--usim-dm-left-w, 205px)'));
+    assert.ok(css.includes('var(--usim-dm-right-w, 310px)'));
+    assert.ok(css.includes('.usim-dm-resize-handle'));
+
+    const G = loadGraphHelpers();
+    const layers = new Set(['service', 'dto']);
+    const nodes = [
+        { id: 'svc:app', type: 'service', origin: 'app', label: 'AppService', meta: {} },
+        { id: 'dto:app', type: 'dto', origin: 'app', label: 'ArticleDTO', meta: {} },
+        { id: 'dto:vendor', type: 'dto', origin: 'vendor', label: 'CardPageResult', meta: {} },
+    ];
+    const edges = [
+        { id: 'e1', from: 'svc:app', to: 'dto:app', kind: 'uses_dto' },
+        { id: 'e2', from: 'svc:app', to: 'dto:vendor', kind: 'uses_dto' },
+    ];
+
+    const filtered = G.filterGraph(nodes, edges, layers, '', { vendorMode: 'all', showTesting: true });
+    assert.deepEqual(filtered.nodes.map((n) => n.id), ['svc:app', 'dto:app']);
+});
+
+test('Bug #1: DesignMap openCode shows interactive Launching toast on url fallback instead of Opened', async () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <div class="usim-dm-workspace">
+            <aside class="usim-dm-left"></aside>
+            <div class="usim-dm-resize-handle" id="dm-resize-left"></div>
+            <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+                <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+                <svg id="dm-edges-svg"><defs></defs></svg>
+                <div id="dm-nodes-layer"></div>
+            </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+            <div class="usim-dm-resize-handle" id="dm-resize-right"></div>
+            <aside class="usim-dm-right"><span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div></aside>
+        </div>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode"></div><div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async (url) => {
+        if (String(url).includes('/open-code')) {
+            return {
+                ok: true,
+                json: async () => ({
+                    relative_file: 'app/DTOs/Editorial/ArticleDTO.php',
+                    line: 18,
+                    opened_via: 'url',
+                    open_url: true,
+                    editor_url: 'vscode://file/C:/proj/app/DTOs/Editorial/ArticleDTO.php:18:1',
+                }),
+            };
+        }
+        return {
+            ok: true,
+            json: async () => ({
+                nodes: [
+                    { id: 'svc:a', type: 'service', origin: 'app', folder: 'Editorial', label: 'ArticleService', file: '/proj/ArticleService.php', line: 10, meta: {} },
+                ],
+                edges: [],
+                summary: { service: 1, edges: 0 },
+                has_saved_map: true,
+                viewport: { x: 0, y: 0, zoom: 1 },
+                view: { vendor_mode: 'hidden', group_by_folder: true, show_testing: false, spotlight: true },
+                groups: {},
+            }),
+        };
+    };
+
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Select node and click Open Code button
+    doc.querySelector('[data-node-id="svc:a"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true, button: 0 }));
+    const openBtn = Array.from(doc.querySelectorAll('#dm-inspector-body button')).find((b) => b.textContent.includes('Open Code'));
+    assert.ok(openBtn, 'Inspector should have Open Code button');
+    openBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const toast = doc.getElementById('dm-toast');
+    assert.equal(toast.classList.contains('is-info'), true);
+    assert.equal(toast.classList.contains('is-success'), false);
+    assert.ok(toast.textContent.includes('Launching vscode://'));
+    assert.equal(toast.textContent.includes('Opened '), false);
+    assert.ok(toast.querySelector('a.usim-dm-toast-action[href^="vscode://"]'));
+    assert.ok(Array.from(toast.querySelectorAll('button.usim-dm-toast-action')).some((b) => b.textContent === 'Copy path'));
 });

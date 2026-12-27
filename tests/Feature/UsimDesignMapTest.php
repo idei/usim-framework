@@ -32,7 +32,7 @@ test('/design architecture map blocks unauthenticated requests when overlay is d
     );
 
     expect($nodes->contains(fn ($n) => ($n['origin'] ?? '') === 'vendor'))->toBeTrue()
-        ->and($resp->json('view.vendor_mode'))->toBe('referenced')
+        ->and($resp->json('view.vendor_mode'))->toBe('hidden')
         ->and($resp->json('view.group_by_folder'))->toBeTrue()
         ->and($resp->json('view.show_testing'))->toBeFalse()
         ->and($resp->json('view.spotlight'))->toBeTrue();

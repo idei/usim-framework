@@ -245,17 +245,25 @@ final class TranslationAutoHydrator
     }
 
     /**
+     * Resolve the translation schema matching a component class name.
+     *
      * @return array{primary: string|null, groups: list<string>, attributes: list<string>}
      */
-    private function resolveComponentTranslationSchema(UIComponent $element): array
+    public function schemaForComponentClass(?string $componentClass): array
     {
+        if ($componentClass === null || $componentClass === '') {
+            return self::DEFAULT_SCHEMA;
+        }
+
         foreach (self::COMPONENT_SCHEMAS as $schema) {
-            if ($this->matchesAnyClass($element, $schema['classes'])) {
-                return [
-                    'primary' => $schema['primary'],
-                    'groups' => $schema['groups'],
-                    'attributes' => $schema['attributes'],
-                ];
+            foreach ($schema['classes'] as $class) {
+                if ($componentClass === $class || (class_exists($componentClass) && is_subclass_of($componentClass, $class))) {
+                    return [
+                        'primary' => $schema['primary'],
+                        'groups' => $schema['groups'],
+                        'attributes' => $schema['attributes'],
+                    ];
+                }
             }
         }
 
@@ -263,17 +271,59 @@ final class TranslationAutoHydrator
     }
 
     /**
-     * @param  list<class-string<UIComponent>>  $classes
+     * Return ordered candidate relative translation paths for a slot/component/attribute.
+     *
+     * @return list<string>
      */
-    private function matchesAnyClass(UIComponent $element, array $classes): bool
+    public function candidatePathsForAttribute(string $slotName, ?string $componentClass, string $attrKey): array
     {
-        foreach ($classes as $class) {
-            if ($element instanceof $class) {
-                return true;
+        $trimmed = trim($slotName);
+        if ($trimmed === '' || ctype_digit($trimmed)) {
+            return [];
+        }
+
+        $schema = $this->schemaForComponentClass($componentClass);
+        if (! in_array($attrKey, $schema['attributes'], true)) {
+            return [];
+        }
+
+        $nameCandidates = $this->extractNameCandidates($trimmed);
+        $paths = $this->buildAttributePaths($nameCandidates, $schema['groups'], $attrKey);
+
+        if ($attrKey === $schema['primary']) {
+            $paths = array_merge($paths, $this->buildPrimaryPaths($nameCandidates, $schema['groups']));
+        }
+
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * Return the first relative translation path matching a non-empty string in `$translationTree`.
+     *
+     * @param  array<string, mixed>  $translationTree
+     */
+    public function resolveMatchingRelativePath(
+        array $translationTree,
+        string $slotName,
+        ?string $componentClass,
+        string $attrKey,
+    ): ?string {
+        foreach ($this->candidatePathsForAttribute($slotName, $componentClass, $attrKey) as $path) {
+            $value = Arr::get($translationTree, $path);
+            if (is_string($value) && $value !== '') {
+                return $path;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    /**
+     * @return array{primary: string|null, groups: list<string>, attributes: list<string>}
+     */
+    private function resolveComponentTranslationSchema(UIComponent $element): array
+    {
+        return $this->schemaForComponentClass($element::class);
     }
 
     /**
@@ -308,19 +358,12 @@ final class TranslationAutoHydrator
         string $attribute,
         bool $isPrimary,
     ): ?string {
-        $attributeMatch = $this->findFirstNonEmptyString(
-            $tree,
-            $this->buildAttributePaths($nameCandidates, $groups, $attribute),
-        );
-
-        if ($attributeMatch !== null || ! $isPrimary) {
-            return $attributeMatch;
+        $paths = $this->buildAttributePaths($nameCandidates, $groups, $attribute);
+        if ($isPrimary) {
+            $paths = array_merge($paths, $this->buildPrimaryPaths($nameCandidates, $groups));
         }
 
-        return $this->findFirstNonEmptyString(
-            $tree,
-            $this->buildPrimaryPaths($nameCandidates, $groups),
-        );
+        return $this->findFirstNonEmptyString($tree, array_values(array_unique($paths)));
     }
 
     /**

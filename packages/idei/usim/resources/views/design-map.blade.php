@@ -49,8 +49,8 @@
             <div class="usim-dm-topbar-group">
                 <div class="usim-dm-segmented" id="dm-vendor-mode" role="group" aria-label="Vendor visibility">
                     <span class="usim-dm-seg-label">Vendor</span>
-                    <button type="button" class="usim-dm-seg-btn" data-vendor-mode="hidden" title="Hide vendor classes">Hidden</button>
-                    <button type="button" class="usim-dm-seg-btn is-active" data-vendor-mode="referenced" title="Show only vendor classes referenced by your app">Referenced</button>
+                    <button type="button" class="usim-dm-seg-btn is-active" data-vendor-mode="hidden" title="Hide vendor classes">Hidden</button>
+                    <button type="button" class="usim-dm-seg-btn" data-vendor-mode="referenced" title="Show only vendor classes referenced by your app">Referenced</button>
                     <button type="button" class="usim-dm-seg-btn" data-vendor-mode="all" title="Show all vendor classes">All</button>
                 </div>
 
@@ -105,6 +105,8 @@
                 </div>
             </aside>
 
+            <div class="usim-dm-resize-handle" id="dm-resize-left" data-resize-panel="left" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
+
             <main class="usim-dm-stage" id="dm-stage">
                 <div id="dm-slice-banner" class="usim-dm-slice-banner" hidden></div>
                 <div class="usim-dm-world" id="dm-world">
@@ -137,6 +139,8 @@
                 <div id="dm-arch-bar" class="usim-dm-arch-bar"></div>
                 <div id="dm-hint-bar" class="usim-dm-hint-bar" hidden></div>
             </main>
+
+            <div class="usim-dm-resize-handle" id="dm-resize-right" data-resize-panel="right" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
 
             <aside class="usim-dm-right">
                 <div class="usim-dm-inspector-header">

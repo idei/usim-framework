@@ -6,6 +6,26 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v4.8.3)
+- **Local Editor CLI Execution & Honest Deep-Link Toasts (`DesignEditorLinker`, `DesignMapController`, `design-studio.js`, `design-map.js`, `design-studio.css`, `design-map.css`)**:
+  - Updated `DesignEditorLinker::open()` in `auto` mode to look up local editor CLI binaries (`code`, `code-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `subl`) via `ExecutableFinder` (handling Windows `PATH`/`PATHEXT`) and invoke them directly with `Process` argv arrays so paths with spaces and Windows drive letters are safe; quoted compound `{path}:{line}:{column}` placeholders in `runShellCli()`.
+  - Reused `DesignScreenCatalog::extractRelativePath()` in `DesignMapController::openCode()` for Windows case-insensitive boundary checks.
+  - Updated frontend protocol launches to defer anchor removal, forward `usim:open-editor-url` from `#dm-designer-frame` via same-origin `postMessage`, and show an interactive `info` toast (`Launching <scheme>://…` with clickable `Open in IDE` link, `Copy path` button, and dismiss control) instead of claiming `Opened …` when falling back to URL deep-links.
+- **`i18n: auto` Editing in Layout Studio Inspector & Inline Editor (`TranslationAutoHydrator`, `DesignTranslationCatalog`, `DesignStudioController`, `design-studio.js`, `design-studio.css`)**:
+  - Exposed `schemaForComponentClass()`, `candidatePathsForAttribute()`, and `resolveMatchingRelativePath()` on `TranslationAutoHydrator` and reused them in `DesignTranslationCatalog` (`isAutoI18n()`, `autoKeysForAst()`, `entriesForAst()`, `buildUsageIndex()`, and `applyDraftTexts()` / `applyDraftsToNode()`).
+  - Exposed `i18n.auto_mode` and `i18n.auto_keys` in `GET /_usim/design/api/document`; updated `design-studio.js` to render per-locale editors with an `auto` badge for auto-hydrated fields, offer `+ Bind translation key` on empty unmapped fields, and route inline canvas edits (`F2` / *Edit text*) into `translationDrafts` for auto-hydrated keys.
+- **Resizable Side Panels in Layout Studio & Architecture Map (`design.blade.php`, `design-map.blade.php`, `design-studio.css`, `design-map.css`, `design-studio.js`, `design-map.js`)**:
+  - Replaced fixed grid column widths with `--usim-ds-left-w`/`--usim-ds-right-w` and `--usim-dm-left-w`/`--usim-dm-right-w` CSS custom properties, draggable vertical resize handles with `pointerdown`/`setPointerCapture`, `localStorage` persistence, and double-click reset.
+- **Architecture Map Default `vendor_mode: 'hidden'` (`DesignMapStore`, `design-map.blade.php`, `design-map.js`)**:
+  - Changed the default initial `vendor_mode` from `'referenced'` to `'hidden'` when no `usim-map.yaml` overrides it.
+- **Exclude Vendor DTOs from Architecture Map (`DesignMapScanner`, `design-map.js`)**:
+  - Removed `'DTOs'` from `DesignMapScanner::VENDOR_SUBDIRS` (and `classifyNodeType()`/`extractFolder()` vendor branches) and guarded `filterGraph()`, `computeContractsMetadata()`, `computeLayeredMatrixLayout()`, and `computeVerticalSliceLayout()` so vendor DTOs never leak into badges, edges, or the Slice contracts rail, and vendor providers respect `vendorMode === 'hidden'`.
+- **Reset Undo/Redo Stack on Save & Confirm Disk Rollback (`design-studio.js`, `design.blade.php`, `design-overlay.js`)**:
+  - Cleared `state.undoStack` and `state.redoStack` after a successful save in `performSave()` so Undo never reverts already-saved state or restores old `translationDrafts`.
+  - Added a `confirm()` prompt before `POST /undo` in `performDiskUndo()` and clarified Undo vs `⟲ Rollback` labels/tooltips across Studio and the In-App Design Overlay.
+- **Documentation (`USIM_DESIGN_STUDIO_*`, `USIM_ARCHITECTURE_MAP_*`, `usim_context_prompt.md`)**:
+  - Updated human and AI reference guides to document local CLI auto-detection and URL-launch toasts, `i18n: auto` Inspector/inline editing, resizable side panels, default `vendor_mode: hidden`, vendor DTO exclusion, and post-save Undo reset / rollback confirmation.
+
 ### Fixed (v4.8.2)
 - **Windows & Symlink Screen Discovery in Layout Studio, Design Overlay, and Architecture Map (`DesignScreenCatalog`, `DesignMapScanner`, `DesignTranslationCatalog`)**:
   - Replaced `str_replace([$baseDir, '\\'], ['', '/'], $phpPath)` in `DesignScreenCatalog::scanDirectory()` with `realpath($baseDir)` plus a normalized prefix helper (`DesignScreenCatalog::extractRelativePath()`) handling mixed `/` and `\` separators, prefix boundaries, and case-insensitive matching on Windows — fixing `listScreens()`, `php artisan usim:design --list`, `/_usim/design/api/screens`, and Design Overlay reporting no `.layout.yaml` screens on Windows.

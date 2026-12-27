@@ -453,3 +453,62 @@ PHP);
         $fs->deleteDirectory($realAppDir);
     }
 });
+
+test('DesignMapStore defaults vendor_mode to hidden when usim-map.yaml does not exist', function (): void {
+    $fs = new Filesystem;
+    $store = new DesignMapStore($fs, storage_path('framework/testing/nonexistent-map-'.uniqid().'.yaml'));
+    $loaded = $store->load();
+
+    expect($loaded['view']['vendor_mode'])->toBe('hidden');
+});
+
+test('DesignMapScanner excludes vendor DTOs from scanned graph', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-vdto-app-'.uniqid());
+    $tmpVendor = storage_path('framework/testing/design-map-vdto-vendor-'.uniqid());
+
+    $fs->ensureDirectoryExists($tmpApp.'/DTOs/Editorial');
+    $fs->ensureDirectoryExists($tmpVendor.'/DTOs');
+    $fs->ensureDirectoryExists($tmpVendor.'/Services/Auth');
+
+    $fs->put($tmpApp.'/DTOs/Editorial/ArticleDTO.php', <<<'PHP'
+<?php
+namespace App\DTOs\Editorial;
+class ArticleDTO {}
+PHP);
+
+    $fs->put($tmpVendor.'/DTOs/CardPageResult.php', <<<'PHP'
+<?php
+namespace Idei\Usim\DTOs;
+class CardPageResult {}
+PHP);
+
+    $fs->put($tmpVendor.'/Services/Auth/LoginService.php', <<<'PHP'
+<?php
+namespace Idei\Usim\Services\Auth;
+use Idei\Usim\DTOs\CardPageResult;
+class LoginService {
+    public function list(): ?CardPageResult { return null; }
+}
+PHP);
+
+    try {
+        $scanner = new DesignMapScanner($fs, $tmpApp, null, $tmpVendor);
+        $graph = $scanner->scan();
+        $nodeIds = array_column($graph['nodes'], 'id');
+
+        expect($nodeIds)->toContain('dto:App\\DTOs\\Editorial\\ArticleDTO')
+            ->and($nodeIds)->not->toContain('dto:Idei\\Usim\\DTOs\\CardPageResult');
+    } finally {
+        $fs->deleteDirectory($tmpApp);
+        $fs->deleteDirectory($tmpVendor);
+    }
+
+    // Real workspace scan must also exclude Idei\Usim\DTOs\* nodes
+    $realGraph = (new DesignMapScanner)->scan();
+    $vendorDtoIds = array_filter(
+        array_column($realGraph['nodes'], 'id'),
+        static fn (string $id): bool => str_starts_with($id, 'dto:Idei\\Usim\\DTOs\\'),
+    );
+    expect($vendorDtoIds)->toBe([]);
+});

@@ -359,6 +359,40 @@
         card_grid: 'title',
     };
 
+    // ─── Safe Editor URL Helpers ─────────────────────────────────────────────
+    function parseSafeEditorScheme(url) {
+        if (typeof url !== 'string') return null;
+        const match = url.trim().match(/^([a-z][a-z0-9+.-]*):\/\//i);
+        if (!match) return null;
+        const scheme = match[1].toLowerCase();
+        if (scheme === 'javascript' || scheme === 'data' || scheme === 'vbscript') return null;
+        return scheme;
+    }
+
+    function launchEditorUrl(url) {
+        if (!parseSafeEditorScheme(url)) return false;
+        if (globalScope.parent && globalScope.parent !== globalScope) {
+            try {
+                globalScope.parent.postMessage(
+                    { type: 'usim:open-editor-url', url },
+                    globalScope.location.origin,
+                );
+                return true;
+            } catch (_err) {
+                // Fall through to local anchor click
+            }
+        }
+        const link = document.createElement('a');
+        link.href = url;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+            link.remove();
+        }, 1500);
+        return true;
+    }
+
     // ─── Mountable Studio Controller (browser only) ──────────────────────────
     function mountStudio(boot) {
         const abortController = new AbortController();
@@ -393,6 +427,8 @@
                 locales: [],
                 previewLocale: 'en',
                 translatableProps: [],
+                autoMode: false,
+                autoKeys: {},
                 entries: {},
             },
             translationDrafts: {},
@@ -520,7 +556,7 @@
         }
 
     let toastTimer = null;
-    function showToast(message, type = 'info') {
+    function showToast(message, type = 'info', durationMs = 3800) {
         if (!el.toast) return;
         el.toast.textContent = message;
         el.toast.className = `usim-ds-toast is-${type}`;
@@ -528,7 +564,55 @@
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => {
             el.toast.hidden = true;
-        }, 3800);
+        }, durationMs);
+    }
+
+    function showEditorLaunchToast(message, editorUrl, targetPath) {
+        if (!el.toast) return;
+        el.toast.innerHTML = '';
+        el.toast.className = 'usim-ds-toast is-info';
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = message;
+        el.toast.appendChild(textSpan);
+
+        if (parseSafeEditorScheme(editorUrl)) {
+            const openLink = document.createElement('a');
+            openLink.href = editorUrl;
+            openLink.className = 'usim-ds-toast-action';
+            openLink.textContent = 'Open in IDE';
+            el.toast.appendChild(openLink);
+        }
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'usim-ds-toast-action';
+        copyBtn.textContent = 'Copy path';
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard?.writeText(targetPath).catch(() => {});
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => {
+                copyBtn.textContent = 'Copy path';
+            }, 1500);
+        });
+        el.toast.appendChild(copyBtn);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'usim-ds-toast-close';
+        closeBtn.setAttribute('aria-label', 'Dismiss');
+        closeBtn.textContent = '✕';
+        closeBtn.addEventListener('click', () => {
+            clearTimeout(toastTimer);
+            el.toast.hidden = true;
+        });
+        el.toast.appendChild(closeBtn);
+
+        el.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            el.toast.hidden = true;
+        }, 7500);
     }
 
     async function apiFetch(endpoint, options = {}) {
@@ -577,14 +661,35 @@
         syncToolbarButtons();
     }
 
-    function getEffectiveLocaleText(rawVal, locale) {
-        const fullKey = resolveTranslationKey(rawVal, state.i18n.prefix);
-        if (!fullKey) return rawVal === undefined || rawVal === null ? '' : String(rawVal);
+    function resolveNodePropTranslationKey(node, prop) {
+        const rawVal = node?.props?.[prop] ?? '';
+        const rawStr = rawVal === undefined || rawVal === null ? '' : String(rawVal);
+        const explicitKey = resolveTranslationKey(rawStr, state.i18n.prefix);
+        if (explicitKey) {
+            return { fullKey: explicitKey, isAuto: false };
+        }
+        if (rawStr.trim() === '' && node?.name) {
+            const autoKey = state.i18n.autoKeys?.[node.name]?.[prop] || null;
+            if (autoKey) {
+                return { fullKey: autoKey, isAuto: true };
+            }
+        }
+        return { fullKey: null, isAuto: false };
+    }
+
+    function getEffectiveLocaleTextForKey(fullKey, locale) {
+        if (!fullKey) return '';
         const targetLocale = locale || state.i18n.previewLocale;
         const draftVal = state.translationDrafts[fullKey]?.[targetLocale];
         if (draftVal !== undefined) return draftVal;
         const entryVal = state.i18n.entries[fullKey]?.values?.[targetLocale];
         return entryVal !== undefined && entryVal !== null ? String(entryVal) : '';
+    }
+
+    function getEffectiveLocaleText(rawVal, locale) {
+        const fullKey = resolveTranslationKey(rawVal, state.i18n.prefix);
+        if (!fullKey) return rawVal === undefined || rawVal === null ? '' : String(rawVal);
+        return getEffectiveLocaleTextForKey(fullKey, locale);
     }
 
     function setTranslationDraft(fullKey, locale, value) {
@@ -760,6 +865,8 @@
             locales: Array.isArray(i18nData.locales) ? i18nData.locales : [],
             previewLocale: i18nData.active_locale || (i18nData.locales?.[0]?.code) || 'en',
             translatableProps: Array.isArray(i18nData.translatable_props) ? i18nData.translatable_props : [],
+            autoMode: Boolean(i18nData.auto_mode),
+            autoKeys: i18nData.auto_keys && typeof i18nData.auto_keys === 'object' ? i18nData.auto_keys : {},
             entries: i18nData.entries && typeof i18nData.entries === 'object' ? i18nData.entries : {},
         };
         state.translationDrafts = {};
@@ -958,8 +1065,8 @@
                 body: JSON.stringify(payload),
             });
 
+            const targetPath = `${data.relative_file}:${data.line}`;
             if (data.opened_via === 'none') {
-                const targetPath = `${data.relative_file}:${data.line}`;
                 navigator.clipboard?.writeText(targetPath).catch(() => {});
                 showToast(`Couldn't reach the editor automatically — path copied: ${targetPath}`, 'error');
                 if (data.created) {
@@ -968,28 +1075,24 @@
                 return;
             }
 
-            const shouldOpenUrl = data.open_url !== undefined ? data.open_url === true : data.opened_via === 'url';
-            if (shouldOpenUrl && data.editor_url) {
-                const link = document.createElement('a');
-                link.href = data.editor_url;
-                link.style.display = 'none';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-            }
-
-            let msg = `Opened ${data.relative_file}:${data.line}`;
-            if (data.opened_via === 'cli') {
-                msg += ' via VS Code CLI';
-            }
+            let suffix = '';
             if (data.created) {
                 const handlerLabel = action ? `on${toStudlyAction(action)}()` : 'handler';
-                msg += ` · created ${handlerLabel}`;
+                suffix += ` · created ${handlerLabel}`;
             }
             if (data.worker_reload === 'requested') {
-                msg += ' (reloading Octane workers)';
+                suffix += ' (reloading Octane workers)';
             }
-            showToast(msg, 'success');
+
+            const shouldOpenUrl = data.open_url !== undefined ? data.open_url === true : data.opened_via === 'url';
+            if (shouldOpenUrl && data.editor_url) {
+                const scheme = parseSafeEditorScheme(data.editor_url) || 'editor';
+                launchEditorUrl(data.editor_url);
+                showEditorLaunchToast(`Launching ${scheme}:// for ${targetPath}${suffix}`, data.editor_url, targetPath);
+            } else {
+                const via = data.opened_via === 'cli' ? ' via editor CLI' : '';
+                showToast(`Opened ${targetPath}${via}${suffix}`, 'success');
+            }
 
             if (data.created) {
                 await refreshPreviewNow();
@@ -1034,9 +1137,9 @@
 
         const rect = domNode.getBoundingClientRect();
         const rawVal = node.props?.[primaryProp] ?? '';
-        const fullKey = resolveTranslationKey(rawVal, state.i18n.prefix);
+        const { fullKey, isAuto } = resolveNodePropTranslationKey(node, primaryProp);
         const initialValue = fullKey
-            ? getEffectiveLocaleText(rawVal, state.i18n.previewLocale)
+            ? getEffectiveLocaleTextForKey(fullKey, state.i18n.previewLocale)
             : (rawVal === undefined || rawVal === null ? '' : String(rawVal));
 
         const input = document.createElement('input');
@@ -1044,7 +1147,7 @@
         input.className = 'usim-ds-inline-editor';
         input.value = initialValue;
         input.title = fullKey
-            ? `Editing ${fullKey} [${state.i18n.previewLocale}] · Enter to apply, Esc to cancel`
+            ? `Editing ${fullKey}${isAuto ? ' (auto)' : ''} [${state.i18n.previewLocale}] · Enter to apply, Esc to cancel`
             : `Editing ${node.name}.${primaryProp} · Enter to apply, Esc to cancel`;
         input.style.left = `${Math.max(8, Math.min(window.innerWidth - 180, rect.left))}px`;
         input.style.top = `${Math.max(8, Math.min(window.innerHeight - 40, rect.top))}px`;
@@ -1592,15 +1695,14 @@
 
         const rawVal = node.props?.[field.key] ?? '';
         const rawStr = rawVal === undefined || rawVal === null ? '' : String(rawVal);
+        const { fullKey, isAuto } = resolveNodePropTranslationKey(node, field.key);
 
         wrap.appendChild(createTextField(field.label, rawStr, !editable, (val) => {
             pushUndoSnapshot();
             updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, val);
             renderInspector();
             schedulePreviewRefresh();
-        }));
-
-        const fullKey = resolveTranslationKey(rawStr, state.i18n.prefix);
+        }, isAuto ? '(i18n: auto)' : ''));
 
         if (fullKey) {
             const entry = state.i18n.entries[fullKey] || null;
@@ -1610,6 +1712,13 @@
 
             const keyRow = document.createElement('div');
             keyRow.className = 'usim-ds-i18n-key';
+            if (isAuto) {
+                const autoBadge = document.createElement('span');
+                autoBadge.className = 'usim-ds-i18n-badge is-auto';
+                autoBadge.textContent = 'auto';
+                autoBadge.title = 'Resolved automatically via i18n: auto';
+                keyRow.appendChild(autoBadge);
+            }
             const keySpan = document.createElement('span');
             keySpan.className = 'usim-ds-i18n-key-text';
             keySpan.textContent = fullKey;
@@ -1644,7 +1753,7 @@
                     localBtn.textContent = 'Make local copy';
                     localBtn.addEventListener('click', async () => {
                         try {
-                            const currentText = getEffectiveLocaleText(rawStr, state.i18n.previewLocale);
+                            const currentText = getEffectiveLocaleTextForKey(fullKey, state.i18n.previewLocale);
                             const resp = await apiFetch('/translations/suggest-key', {
                                 method: 'POST',
                                 body: JSON.stringify({
@@ -1658,7 +1767,7 @@
                             updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, resp.relative);
                             state.i18n.entries[resp.full_key] = resp.entry;
                             state.i18n.locales.forEach((loc) => {
-                                const val = getEffectiveLocaleText(rawStr, loc.code);
+                                const val = getEffectiveLocaleTextForKey(fullKey, loc.code);
                                 setTranslationDraft(resp.full_key, loc.code, val);
                             });
                             renderInspector();
@@ -1713,13 +1822,14 @@
 
                 wrap.appendChild(lRow);
             });
-        } else if (editable && rawStr.trim() !== '' && state.i18n.prefix) {
+        } else if (editable && state.i18n.prefix) {
+            const hasLiteral = rawStr.trim() !== '';
             const actRow = document.createElement('div');
             actRow.className = 'usim-ds-i18n-usage';
             const convertBtn = document.createElement('button');
             convertBtn.type = 'button';
             convertBtn.className = 'usim-ds-preset-btn';
-            convertBtn.textContent = 'Convert to translation';
+            convertBtn.textContent = hasLiteral ? 'Convert to translation' : '+ Bind translation key';
             convertBtn.addEventListener('click', async () => {
                 try {
                     const resp = await apiFetch('/translations/suggest-key', {
@@ -1728,23 +1838,28 @@
                             screen: state.currentScreen.id,
                             component: node.name,
                             prop: field.key,
-                            text: rawStr,
+                            text: hasLiteral ? rawStr : '',
                         }),
                     });
                     pushUndoSnapshot();
                     updateNodeProp(state.ast, state.activeSlot, node._uid, field.key, resp.relative);
                     state.i18n.entries[resp.full_key] = resp.entry;
-                    const copied = [];
-                    state.i18n.locales.forEach((loc) => {
-                        setTranslationDraft(resp.full_key, loc.code, rawStr);
-                        if (loc.code !== state.i18n.previewLocale) {
-                            copied.push(loc.code);
-                        }
-                    });
-                    state.copiedLocales[resp.full_key] = copied;
+                    if (hasLiteral) {
+                        const copied = [];
+                        state.i18n.locales.forEach((loc) => {
+                            setTranslationDraft(resp.full_key, loc.code, rawStr);
+                            if (loc.code !== state.i18n.previewLocale) {
+                                copied.push(loc.code);
+                            }
+                        });
+                        state.copiedLocales[resp.full_key] = copied;
+                    }
                     renderInspector();
                     schedulePreviewRefresh();
-                    showToast(`Converted to ${resp.relative}`, 'success');
+                    showToast(
+                        hasLiteral ? `Converted to ${resp.relative}` : `Bound to ${resp.relative}`,
+                        'success',
+                    );
                 } catch (err) {
                     showToast(err.message, 'error');
                 }
@@ -2077,10 +2192,12 @@
             state.copiedLocales = {};
             state.translationChanges = [];
             state.translationWarnings = [];
+            state.undoStack = [];
+            state.redoStack = [];
             state.dirty = false;
             state.originalYaml = data.yaml || state.draftYaml;
             state.hasDiskUndo = Boolean(data.has_undo);
-            el.diffModal.hidden = true;
+            if (el.diffModal) el.diffModal.hidden = true;
             syncToolbarButtons();
             renderInspector();
             const count = (data.updated_files || []).length;
@@ -2098,6 +2215,10 @@
     }
 
     async function performDiskUndo() {
+        if (typeof globalScope.confirm === 'function') {
+            const confirmed = globalScope.confirm('Revert the last saved design on disk? This will restore all files written in the last save.');
+            if (!confirmed) return;
+        }
         try {
             const data = await apiFetch('/undo', {
                 method: 'POST',
@@ -2108,6 +2229,98 @@
         } catch (err) {
             showToast(err.message, 'error');
         }
+    }
+
+    function wirePanelResizers() {
+        if (isOverlay) return;
+        const workspace = document.querySelector('.usim-ds-workspace');
+        if (!workspace) return;
+
+        const configs = [
+            { id: 'ds-resize-left', side: 'left', cssVar: '--usim-ds-left-w', key: 'usim_ds_left_w', defaultW: 260 },
+            { id: 'ds-resize-right', side: 'right', cssVar: '--usim-ds-right-w', key: 'usim_ds_right_w', defaultW: 310 },
+        ];
+        const minW = 180;
+        const maxW = 540;
+
+        const clamp = (px) => {
+            const vwMax = globalScope.innerWidth > 0 ? Math.max(minW, globalScope.innerWidth - 360) : maxW;
+            return Math.min(Math.min(maxW, vwMax), Math.max(minW, Math.round(px)));
+        };
+
+        const readWidth = (key) => {
+            try {
+                const raw = globalScope.localStorage?.getItem(key);
+                if (raw === null || raw === undefined) return null;
+                const num = Number(raw);
+                return Number.isFinite(num) ? num : null;
+            } catch (_err) {
+                return null;
+            }
+        };
+
+        const writeWidth = (key, val) => {
+            try {
+                globalScope.localStorage?.setItem(key, String(Math.round(val)));
+            } catch (_err) { /* ignore */ }
+        };
+
+        const removeWidth = (key) => {
+            try {
+                globalScope.localStorage?.removeItem(key);
+            } catch (_err) { /* ignore */ }
+        };
+
+        configs.forEach(({ id, side, cssVar, key, defaultW }) => {
+            const saved = readWidth(key);
+            if (saved !== null) {
+                workspace.style.setProperty(cssVar, `${clamp(saved)}px`);
+            }
+
+            const handle = document.getElementById(id);
+            if (!handle) return;
+
+            const panel = workspace.querySelector(side === 'left' ? '.usim-ds-left' : '.usim-ds-right');
+            let drag = null;
+            let lastW = null;
+
+            handle.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                handle.setPointerCapture?.(e.pointerId);
+                const startW = panel ? panel.getBoundingClientRect().width : defaultW;
+                drag = { pointerId: e.pointerId, startX: e.clientX, startW };
+                lastW = startW;
+                handle.classList.add('is-dragging');
+                document.body.classList.add('usim-ds-resizing');
+            }, { signal });
+
+            handle.addEventListener('pointermove', (e) => {
+                if (!drag || e.pointerId !== drag.pointerId) return;
+                const delta = side === 'left' ? (e.clientX - drag.startX) : (drag.startX - e.clientX);
+                lastW = clamp(drag.startW + delta);
+                workspace.style.setProperty(cssVar, `${lastW}px`);
+            }, { signal });
+
+            const finish = (e) => {
+                if (!drag || e.pointerId !== drag.pointerId) return;
+                try {
+                    handle.releasePointerCapture?.(e.pointerId);
+                } catch (_err) { /* ignore */ }
+                drag = null;
+                handle.classList.remove('is-dragging');
+                document.body.classList.remove('usim-ds-resizing');
+                if (lastW !== null) {
+                    writeWidth(key, lastW);
+                }
+            };
+
+            handle.addEventListener('pointerup', finish, { signal });
+            handle.addEventListener('pointercancel', finish, { signal });
+            handle.addEventListener('dblclick', () => {
+                workspace.style.setProperty(cssVar, `${defaultW}px`);
+                removeWidth(key);
+            }, { signal });
+        });
     }
 
     // ─── Event Wiring ────────────────────────────────────────────────────────
@@ -2395,6 +2608,7 @@
     }
 
     // Boot Studio
+    wirePanelResizers();
     if (isOverlay) {
         if (boot.initialScreen) {
             loadDocument(boot.initialScreen).catch((err) => showToast(err.message, 'error'));

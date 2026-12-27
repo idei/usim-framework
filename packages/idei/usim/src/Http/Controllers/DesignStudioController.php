@@ -238,6 +238,8 @@ final class DesignStudioController
             'locales' => $this->translations->localeOptions(),
             'active_locale' => app()->getLocale(),
             'translatable_props' => $this->translations->translatableProps(),
+            'auto_mode' => $this->translations->isAutoI18n($ast),
+            'auto_keys' => $this->translations->autoKeysForAst($ast, $screen['screen_class']),
             'entries' => $this->translations->entriesForAst($ast, $screen['screen_class']),
         ];
 

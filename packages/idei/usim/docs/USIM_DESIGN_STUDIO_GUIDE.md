@@ -19,7 +19,7 @@ En `APP_ENV=local` no hace falta ejecutar ningún comando ni abrir otra pestaña
   - `USIM_EDITOR`: preset del protocolo URI del editor (`vscode`, `vscode-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `sublime`).
   - `USIM_EDITOR_URL_TEMPLATE`: plantilla custom con placeholders `{file}`, `{file_encoded}`, `{line}` y `{column}`.
   - `USIM_EDITOR_PATH_MAP`: mapeo de rutas para devcontainers/Docker, p. ej. `"/workspaces/app=/home/user/app"`.
-  - `USIM_EDITOR_OPEN_MODE`: `auto` (por defecto), `url` o `cli`. En modo `auto`, dentro de devcontainers / Remote-SSH / WSL detecta automáticamente el binario `remote-cli/code` de VS Code y un socket IPC vivo en `/tmp/vscode-ipc-*.sock` para abrir el archivo en la ventana conectada sin configuración; fuera de una sesión remota usa el deep link (`vscode://...`). Si ninguno logra abrir el editor, copia `ruta:línea` al portapapeles.
+  - `USIM_EDITOR_OPEN_MODE`: `auto` (por defecto), `url` o `cli`. En modo `auto`, dentro de devcontainers / Remote-SSH / WSL detecta automáticamente el binario `remote-cli/code` de VS Code y un socket IPC vivo en `/tmp/vscode-ipc-*.sock` para abrir el archivo en la ventana conectada sin configuración. Fuera de una sesión remota, busca en `PATH`/`PATHEXT` el binario CLI local correspondiente a `USIM_EDITOR` (`code`, `code-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `subl`) y lo ejecuta sin shell (`Process` con `argv`, seguro en Windows y rutas con espacios); en `runShellCli()`, los placeholders compuestos `{path}:{line}:{column}` y `{path}:{line}` se escapan como un solo argumento. Solo si el CLI no existe o falla cae a un deep link (`vscode://...`) y muestra un toast informativo interactivo (`Launching <scheme>://…`) con enlace clickeable `Open in IDE`, botón `Copy path` y cierre manual (reenviando `usim:open-editor-url` vía `postMessage` cuando Studio corre dentro de `#dm-designer-frame`). Si la sesión remota falla, copia `ruta:línea` al portapapeles.
   - `USIM_EDITOR_CLI`: comando usado en modo `cli` (por defecto `code --goto {path}:{line}:{column}`).
   - `USIM_EDITOR_REMOTE_CLI`: ruta explícita opcional al binario `remote-cli/code` si la autodetección no aplica en tu entorno.
 
@@ -80,7 +80,8 @@ Como USIM Layout Studio escribe archivos `.layout.yaml` y sincroniza clases PHP 
 - **Switcher de Viewport**: prueba instantáneamente en **Desktop (`100%`)**, **Tablet (`768px`)** y **Móvil (`375px`)**.
 - **Mostrar ocultos (`Hidden`)**: revela componentes declarados con `visible: false` (con borde punteado) para poder seleccionarlos y editarlos.
 - **Tema Claro / Oscuro**: alterna entre el modo oscuro y el modo claro Muted Daylight Slate.
-- **Deshacer / Rehacer**: pila en memoria (`Ctrl+Z` / `Ctrl+Y`) + botón **Rollback** para revertir el último guardado en disco.
+- **Deshacer / Rehacer**: pila en memoria (`Ctrl+Z` / `Ctrl+Y`) que se reinicia automáticamente tras cada guardado exitoso para no revertir cambios ya persistidos + botón **`⟲ Rollback`** con confirmación explícita (`confirm()`) antes de restaurar los archivos escritos en el último guardado en disco.
+- **Paneles laterales redimensionables**: los bordes interiores de los paneles izquierdo (`Palette`/`Outline`) y derecho (`Inspector`) incluyen separadores arrastrables (`180px`–`540px`), doble clic para restablecer el ancho por defecto y persistencia automática en `localStorage` (`usim_ds_left_w`, `usim_ds_right_w`).
 
 ### Panel izquierdo (`Palette` | `Outline`)
 - **Palette**: componentes USIM agrupados por categoría (*Layout & Containers*, *Form Inputs*, *Actions*, *Display*, *Collections*). Puedes **arrastrarlos al canvas** o hacer clic en **`+`** para insertarlos dentro del contenedor seleccionado.
@@ -124,7 +125,7 @@ Cuando una propiedad traducible (`label`, `text`, `placeholder`, `help_text`, `t
 - **Convertir literal en clave**: si escribes texto plano en una propiedad traducible, el Inspector ofrece **Convert to translation** (genera una clave relativa `.campo.prop`, copia el texto como borrador a todos los idiomas y marca los demás como `copied`).
 - **Validación y guardado atómico**: los borradores se ven al instante en el preview sin tocar disco. El modal **Diff & Save** lista cada cambio en `lang/{locale}/...` y advierte si difieren placeholders (`:name`) o segmentos plurales (`|`). Al confirmar, los archivos `lang/` se actualizan junto con el YAML y PHP dentro de la misma pila de rollback LIFO (`--undo`).
 
-> **Nota**: las pantallas con `i18n: auto` implícito (sin clave explícita en el YAML) no se listan como clave; usa **Convert to translation** si deseas fijar una clave editable desde el Studio.
+> **Soporte para `i18n: auto` (`v4.8.3+`)**: las pantallas generadas con `i18n: auto` cuyas propiedades traducibles (`text`, `label`, `placeholder`, etc.) no están escritas explícitamente en el `.layout.yaml` también se resuelven automáticamente (reutilizando `TranslationAutoHydrator`) y muestran el editor por idioma completo con un badge **`auto`**. Los borradores se previsualizan en vivo sin mutar el AST ni la BD, la edición inline (`F2` / *Edit text*) actualiza `translationDrafts` en vez de sobrescribir el YAML con un literal, y los campos vacíos sin clave asociada ofrecen **`+ Bind translation key`**.
 
 ---
 

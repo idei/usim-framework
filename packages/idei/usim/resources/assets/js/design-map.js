@@ -28,6 +28,32 @@
         return Boolean(node && (node.origin === 'vendor' || node.meta?.origin === 'vendor'));
     }
 
+    function isVendorDto(node) {
+        return Boolean(node && node.type === 'dto' && isVendorNode(node));
+    }
+
+    function parseSafeEditorScheme(url) {
+        if (typeof url !== 'string') return null;
+        const match = url.trim().match(/^([a-z][a-z0-9+.-]*):\/\//i);
+        if (!match) return null;
+        const scheme = match[1].toLowerCase();
+        if (scheme === 'javascript' || scheme === 'data' || scheme === 'vbscript') return null;
+        return scheme;
+    }
+
+    function launchEditorUrl(url) {
+        if (!parseSafeEditorScheme(url)) return false;
+        const a = document.createElement('a');
+        a.href = url;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            a.remove();
+        }, 1500);
+        return true;
+    }
+
     function computeEdgePath(fromNode, toNode) {
         const w1 = Number(fromNode.width) || NODE_WIDTH;
         const h1 = Number(fromNode.height) || NODE_HEIGHT;
@@ -77,6 +103,7 @@
                 const a = byId.get(e.from);
                 const b = byId.get(e.to);
                 if (!a || !b) return;
+                if (isVendorDto(a) || isVendorDto(b)) return;
                 if (!showTesting && (a.is_testing || b.is_testing)) return;
                 const aVendor = isVendorNode(a);
                 const bVendor = isVendorNode(b);
@@ -90,6 +117,7 @@
 
         const visibleNodes = allNodes.filter((n) => {
             if (!showTesting && n.is_testing) return false;
+            if (isVendorDto(n)) return false;
             if (activeLayers && !activeLayers.has(n.type)) return false;
 
             if (isVendorNode(n)) {
@@ -500,8 +528,14 @@
         return getRawDomain(node);
     }
 
-    function computeContractsMetadata(allNodes, allEdges) {
-        const nodes = allNodes || [];
+    function computeContractsMetadata(allNodes, allEdges, options = {}) {
+        const vendorMode = options?.vendorMode || 'all';
+        const nodes = (allNodes || []).filter((n) => {
+            if (!n) return false;
+            if (isVendorDto(n)) return false;
+            if (vendorMode === 'hidden' && isVendorNode(n)) return false;
+            return true;
+        });
         const edges = allEdges || [];
         const byId = new Map(nodes.map((n) => [n.id, n]));
         const nodeContracts = new Map();
@@ -650,7 +684,7 @@
         const allNodes = Array.isArray(opts.allNodes) ? opts.allNodes : (nodes || []);
         const allEdges = Array.isArray(opts.allEdges) ? opts.allEdges : (edges || []);
 
-        const contracts = computeContractsMetadata(allNodes, allEdges);
+        const contracts = computeContractsMetadata(allNodes, allEdges, { vendorMode: opts.vendorMode });
         const execLayers = LAYER_DEFINITIONS;
         const execLayerSet = new Set(execLayers.map((l) => l.key));
 
@@ -971,7 +1005,7 @@
         // Optional auxiliary rail (DTOs / Providers) if user explicitly enables them inside Layered view
         let contractsRail = null;
         if (includeAuxiliaryLayers) {
-            const auxNodes = (nodes || []).filter((n) => n && (n.type === 'dto' || n.type === 'provider'));
+            const auxNodes = (nodes || []).filter((n) => n && !isVendorDto(n) && (n.type === 'dto' || n.type === 'provider'));
             if (auxNodes.length > 0) {
                 const railY = cursorY + 24;
                 const railPadTop = 44;
@@ -1268,7 +1302,7 @@
         const nodes = (allNodes || []).filter((n) => n && (showTesting || !n.is_testing));
         const byId = new Map(nodes.map((n) => [n.id, n]));
         const edges = (allEdges || []).filter((e) => byId.has(e.from) && byId.has(e.to));
-        const contracts = computeContractsMetadata(nodes, edges);
+        const contracts = computeContractsMetadata(nodes, edges, { vendorMode });
 
         const execLayerSet = new Set(LAYER_DEFINITIONS.map((l) => l.key));
         const seedIds = new Set();
@@ -1337,6 +1371,8 @@
                 const other = byId.get(otherId);
                 if (!other) return;
                 if (other.type === 'dto' || other.type === 'provider') {
+                    if (isVendorDto(other)) return;
+                    if (vendorMode === 'hidden' && isVendorNode(other)) return;
                     auxIdSet.add(otherId);
                     if (!seenEdgeIds.has(e.id)) {
                         seenEdgeIds.add(e.id);
@@ -1607,7 +1643,7 @@
         manualStores: [],
         viewport: { x: 40, y: 40, zoom: 0.9 },
         view: {
-            vendor_mode: 'referenced',
+            vendor_mode: 'hidden',
             group_by_folder: true,
             show_testing: false,
             spotlight: true,
@@ -1680,13 +1716,57 @@
 
     let toastTimer = null;
     let suppressNextClick = false;
-    function showToast(msg, type = 'info') {
+    function showToast(msg, type = 'info', durationMs = 3800) {
         if (!el.toast) return;
         el.toast.textContent = msg;
         el.toast.className = `usim-dm-toast is-${type}`;
         el.toast.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3800);
+        toastTimer = setTimeout(() => { el.toast.hidden = true; }, durationMs);
+    }
+
+    function showEditorLaunchToast(message, editorUrl, targetPath) {
+        if (!el.toast) return;
+        el.toast.innerHTML = '';
+        el.toast.className = 'usim-dm-toast is-info';
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = message;
+        el.toast.appendChild(textSpan);
+
+        if (parseSafeEditorScheme(editorUrl)) {
+            const openLink = document.createElement('a');
+            openLink.href = editorUrl;
+            openLink.className = 'usim-dm-toast-action';
+            openLink.textContent = 'Open in IDE';
+            el.toast.appendChild(openLink);
+        }
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'usim-dm-toast-action';
+        copyBtn.textContent = 'Copy path';
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard?.writeText(targetPath).catch(() => {});
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => { copyBtn.textContent = 'Copy path'; }, 1500);
+        });
+        el.toast.appendChild(copyBtn);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'usim-dm-toast-close';
+        closeBtn.setAttribute('aria-label', 'Dismiss');
+        closeBtn.textContent = '✕';
+        closeBtn.addEventListener('click', () => {
+            clearTimeout(toastTimer);
+            el.toast.hidden = true;
+        });
+        el.toast.appendChild(closeBtn);
+
+        el.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.toast.hidden = true; }, 7500);
     }
 
     function markDirty() {
@@ -1753,7 +1833,7 @@
 
         if (data.view && typeof data.view === 'object') {
             state.view = {
-                vendor_mode: ['hidden', 'referenced', 'all'].includes(data.view.vendor_mode) ? data.view.vendor_mode : 'referenced',
+                vendor_mode: ['hidden', 'referenced', 'all'].includes(data.view.vendor_mode) ? data.view.vendor_mode : 'hidden',
                 group_by_folder: data.view.group_by_folder !== undefined ? Boolean(data.view.group_by_folder) : true,
                 show_testing: Boolean(data.view.show_testing),
                 spotlight: data.view.spotlight !== undefined ? Boolean(data.view.spotlight) : true,
@@ -2277,6 +2357,7 @@
                 collapsedLanes: state.collapsedLanes,
                 autoCollapseMin: 3,
                 includeAuxiliaryLayers: includeAux,
+                vendorMode: state.view.vendor_mode,
                 allNodes: state.nodes,
                 allEdges: state.edges,
             });
@@ -2303,7 +2384,7 @@
                 groupState: state.groups,
                 autoCollapseMin: 2,
             });
-            const contracts = computeContractsMetadata(state.nodes, state.edges);
+            const contracts = computeContractsMetadata(state.nodes, state.edges, { vendorMode: state.view.vendor_mode });
             const skipIds = new Set();
             const nMap = new Map(freeDisplay.displayNodes.map((n) => [n.id, n]));
             freeDisplay.displayEdges.forEach((e) => {
@@ -2917,21 +2998,21 @@
                 body: JSON.stringify(payload),
             });
 
+            const targetPath = `${data.relative_file}:${data.line}`;
             if (data.opened_via === 'none') {
-                const text = `${data.relative_file}:${data.line}`;
-                navigator.clipboard?.writeText(text).catch(() => {});
-                showToast(`Couldn't reach editor — copied ${text}`, 'error');
+                navigator.clipboard?.writeText(targetPath).catch(() => {});
+                showToast(`Couldn't reach editor — copied ${targetPath}`, 'error');
                 return;
             }
-            if (data.open_url && data.editor_url) {
-                const a = document.createElement('a');
-                a.href = data.editor_url;
-                a.style.display = 'none';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
+            const shouldOpenUrl = data.open_url !== undefined ? data.open_url === true : data.opened_via === 'url';
+            if (shouldOpenUrl && data.editor_url) {
+                const scheme = parseSafeEditorScheme(data.editor_url) || 'editor';
+                launchEditorUrl(data.editor_url);
+                showEditorLaunchToast(`Launching ${scheme}:// for ${targetPath}`, data.editor_url, targetPath);
+            } else {
+                const via = data.opened_via === 'cli' ? ' via editor CLI' : '';
+                showToast(`Opened ${targetPath}${via}`, 'success');
             }
-            showToast(`Opened ${data.relative_file}:${data.line}${data.opened_via === 'cli' ? ' via VS Code CLI' : ''}`, 'success');
         } catch (err) {
             showToast(err.message, 'error');
         }
@@ -3211,7 +3292,7 @@
 
         // Data Contracts (DTOs) & DI Wiring (Providers)
         const contractInfo = state.lastDisplay.contracts?.nodeContracts?.get(node.id)
-            || computeContractsMetadata(state.nodes, state.edges).nodeContracts.get(node.id);
+            || computeContractsMetadata(state.nodes, state.edges, { vendorMode: state.view.vendor_mode }).nodeContracts.get(node.id);
         if (contractInfo && contractInfo.dtos.length > 0) {
             const sec = createDetailSection(`Data Contracts / DTOs (${contractInfo.dtos.length})`);
             const list = document.createElement('div');
@@ -3802,5 +3883,106 @@
         }
     });
 
+    function wirePanelResizers() {
+        const workspace = document.querySelector('.usim-dm-workspace');
+        if (!workspace) return;
+
+        const configs = [
+            { id: 'dm-resize-left', side: 'left', cssVar: '--usim-dm-left-w', key: 'usim_dm_left_w', defaultW: 205 },
+            { id: 'dm-resize-right', side: 'right', cssVar: '--usim-dm-right-w', key: 'usim_dm_right_w', defaultW: 310 },
+        ];
+        const minW = 180;
+        const maxW = 540;
+
+        const clamp = (px) => {
+            const vwMax = globalScope.innerWidth > 0 ? Math.max(minW, globalScope.innerWidth - 360) : maxW;
+            return Math.min(Math.min(maxW, vwMax), Math.max(minW, Math.round(px)));
+        };
+
+        const readWidth = (key) => {
+            try {
+                const raw = globalScope.localStorage?.getItem(key);
+                if (raw === null || raw === undefined) return null;
+                const num = Number(raw);
+                return Number.isFinite(num) ? num : null;
+            } catch (_err) {
+                return null;
+            }
+        };
+
+        const writeWidth = (key, val) => {
+            try {
+                globalScope.localStorage?.setItem(key, String(Math.round(val)));
+            } catch (_err) { /* ignore */ }
+        };
+
+        const removeWidth = (key) => {
+            try {
+                globalScope.localStorage?.removeItem(key);
+            } catch (_err) { /* ignore */ }
+        };
+
+        configs.forEach(({ id, side, cssVar, key, defaultW }) => {
+            const saved = readWidth(key);
+            if (saved !== null) {
+                workspace.style.setProperty(cssVar, `${clamp(saved)}px`);
+            }
+
+            const handle = document.getElementById(id);
+            if (!handle) return;
+
+            const panel = workspace.querySelector(side === 'left' ? '.usim-dm-left' : '.usim-dm-right');
+            let drag = null;
+            let lastW = null;
+
+            handle.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                handle.setPointerCapture?.(e.pointerId);
+                const startW = panel ? panel.getBoundingClientRect().width : defaultW;
+                drag = { pointerId: e.pointerId, startX: e.clientX, startW };
+                lastW = startW;
+                handle.classList.add('is-dragging');
+                document.body.classList.add('usim-dm-resizing');
+            });
+
+            handle.addEventListener('pointermove', (e) => {
+                if (!drag || e.pointerId !== drag.pointerId) return;
+                const delta = side === 'left' ? (e.clientX - drag.startX) : (drag.startX - e.clientX);
+                lastW = clamp(drag.startW + delta);
+                workspace.style.setProperty(cssVar, `${lastW}px`);
+            });
+
+            const finish = (e) => {
+                if (!drag || e.pointerId !== drag.pointerId) return;
+                try {
+                    handle.releasePointerCapture?.(e.pointerId);
+                } catch (_err) { /* ignore */ }
+                drag = null;
+                handle.classList.remove('is-dragging');
+                document.body.classList.remove('usim-dm-resizing');
+                if (lastW !== null) {
+                    writeWidth(key, lastW);
+                }
+            };
+
+            handle.addEventListener('pointerup', finish);
+            handle.addEventListener('pointercancel', finish);
+            handle.addEventListener('dblclick', () => {
+                workspace.style.setProperty(cssVar, `${defaultW}px`);
+                removeWidth(key);
+            });
+        });
+    }
+
+    globalScope.addEventListener('message', (event) => {
+        if (event.origin !== globalScope.location.origin) return;
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object' || msg.type !== 'usim:open-editor-url') return;
+        if (typeof msg.url === 'string' && parseSafeEditorScheme(msg.url)) {
+            launchEditorUrl(msg.url);
+        }
+    });
+
+    wirePanelResizers();
     loadGraph(false).catch((err) => showToast(err.message, 'error'));
 })(window);

@@ -10,7 +10,7 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
 
 - **Screens** (`app/UI/Screens`, `vendor/idei/usim/src/Screens`): clasifica **exclusivamente** clases concretas que heredan (directa o indirectamente) de `Idei\Usim\Screen` (excluyendo helpers y `TableModels` / `AbstractTableModel`); detecta `.layout.yaml`, rutas/slugs, `UIRequest` asociado y navegación (`showInto`, `openModal`, `closeModalAndNavigate`).
 - **UIRequests** (`app/UI/Requests`, `app/Http/Requests`): extrae las claves de `rules()`.
-- **DTOs** (`app/DTOs`): propiedades/campos y dónde se instancian.
+- **DTOs** (`app/DTOs`): propiedades/campos y dónde se instancian (los DTOs internos del paquete en `vendor/idei/usim/src/DTOs` se excluyen del mapa).
 - **Services** (`app/Services`): métodos, dependencias del constructor y llamadas a repositorios/DTOs.
 - **ServiceProviders** (`app/Providers`): bindings `bind`/`singleton`/`scoped`/`alias` **más** el nodo virtual **USIM Persistence Config** (`config/usim.php`) con los drivers configurados para cada repositorio del framework.
 - **Repositories** (`app/Repositories`): driver inferido (`eloquent`, `file`, `session`, `memory`) y conexiones de BD/storage detectadas.
@@ -35,9 +35,9 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
   - Al seleccionar o pasar el cursor sobre un nodo (*hover spotlight*), se ilumina toda la cadena transitiva **upstream (verde esmeralda)** y **downstream (azul)**.
   - La barra inferior muestra la leyenda y un botón clicable **`⚠ N layer skip(s)`** que resalta en ámbar las aristas `Screen → Repository/DataStore` que saltan la capa `Service`.
 - **Selector de `Vendor` (3 modos)**:
-  - **`Hidden`**: muestra solo clases de `app/` y Data Stores.
-  - **`Referenced`** *(por defecto)*: muestra `app/` más los nodos `«vendor»` realmente referenciados, heredados (`extends`), overrideados o bindeados por `config/usim.php` (los `Data Stores` no arrastran repositorios `vendor` sin usar).
-  - **`All`**: catálogo completo `app/` + `idei/usim`.
+  - **`Hidden`** *(por defecto)*: muestra solo clases de `app/` y Data Stores (excluye además providers y DTOs `vendor` de los badges de contrato y del rail de `Slice`; si ya existe un `usim-map.yaml` guardado se conserva su preferencia).
+  - **`Referenced`**: muestra `app/` más los nodos `«vendor»` realmente referenciados, heredados (`extends`), overrideados o bindeados por `config/usim.php` (los `Data Stores` no arrastran repositorios `vendor` sin usar, y los DTOs internos `vendor` siempre quedan excluidos).
+  - **`All`**: catálogo completo `app/` + `idei/usim` (sin DTOs internos `vendor`).
   - Los elementos `«vendor»` se distinguen con borde punteado, fondo desaturado, badge `«vendor»`, flechas más finas y modo solo lectura; en Screens `«vendor»` sin override el Inspector ofrece el botón **`✨ Extend in App`** (`usim:extend screen:<RelativePath>`).
 - **Agrupación por carpetas estilo UML Package (`📁 Folders`)**:
   - Cada capa + subcarpeta se agrupa en un contenedor UML (1 nivel visual con pestaña superior `📁 Folder`).
@@ -49,6 +49,7 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
 - **Zoom semántico (LOD)**: al alejar el zoom por debajo de ~58% se ocultan subtítulos y etiquetas de aristas; por debajo de ~35% quedan solo títulos principales para facilitar la lectura panorámica.
 - **Pan & Zoom sin perder la selección**: arrastra el lienzo desde cualquier punto vacío (o incluso encima de tarjetas en vistas estructuradas, o con el botón central del mouse) para desplazarte manteniendo el flujo resaltado; un clic simple en el fondo vacío o la tecla **`Esc`** limpia la selección. Usa la rueda del ratón para hacer zoom hacia el cursor o los botones `−`, `+`, `Fit` y `Auto`.
 - **Filtros y búsqueda**: filtra por capa en la barra superior o busca por nombre de clase, carpeta, origen (`app`/`vendor`), archivo, ruta o tabla.
+- **Paneles laterales redimensionables**: los paneles izquierdo y derecho cuentan con separadores arrastrables (`180px`–`540px`), doble clic para restablecer el ancho por defecto y persistencia en `localStorage` (`usim_dm_left_w`, `usim_dm_right_w`).
 - **Persistencia en `usim-map.yaml`** (en la raíz del proyecto, versionable en git): guarda coordenadas `(x, y)` de cada nodo, preferencias `view` (`vendor_mode`, `group_by_folder`, `show_testing`, `spotlight`), estado `groups` (`collapsed`, `x`, `y` por paquete), etiquetas personalizadas de relaciones, aristas manuales, Data Stores externos/legacy agregados manualmente y el estado del viewport. Los nuevos elementos que aparezcan en el código conservan su posición automática sin alterar el resto del mapa.
 
 ---
@@ -64,7 +65,7 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
 
 - **1 clic** sobre un nodo o arista → muestra sus detalles en el **Inspector** (métodos, propiedades, bindings, tablas/archivos y relaciones).
 - **Doble clic** en una **Screen declarativa** → abre el **Screen Designer** integrado (con botón `← Back to Architecture Map`).
-- **Doble clic** en un **Service / Repository / DTO / UIRequest / Provider** o en cualquiera de sus **métodos o propiedades** en el Inspector → salta directo al archivo y línea exacta en VS Code (con autodetección de la CLI remota en devcontainers / Remote-SSH / WSL).
+- **Doble clic** en un **Service / Repository / DTO / UIRequest / Provider** o en cualquiera de sus **métodos o propiedades** en el Inspector → salta directo al archivo y línea exacta en el editor (detectando primero la CLI remota de VS Code en devcontainers / Remote-SSH / WSL y luego el CLI local de `USIM_EDITOR` en `PATH`/`PATHEXT`; si solo queda fallback por protocolo URL, muestra un toast interactivo `Launching <scheme>://…` con enlace `Open in IDE` y botón `Copy path`). Los enlaces enviados desde el **Screen Designer** embebido se reenvían automáticamente a la ventana padre vía `postMessage`.
 
 ---
 
@@ -72,7 +73,7 @@ Escanea `app/` y `vendor/idei/usim/src/` (`packages/idei/usim/src/`) con `nikic/
 
 ### A) Recorrido rápido desde cero
 1. Levanta tu entorno local (`./usim.sh`) y abre **`http://localhost:8000/design`**.
-2. El mapa arranca con **`Vendor: Referenced`**, **`📁 Folders`** activo (carpetas con `> 1` nodo colapsadas), **`🧪 Testing`** oculto y **`🔦 Focus`** (Spotlight) activo.
+2. El mapa arranca con **`Vendor: Hidden`**, **`📁 Folders`** activo (carpetas con `> 1` nodo colapsadas), **`🧪 Testing`** oculto y **`🔦 Focus`** (Spotlight) activo.
 3. Haz **1 clic** en el paquete `📁 Auth` o en `LoginService` para atenuar el resto del grafo y ver solo sus dependencias directas.
 4. Haz **doble clic** en un método del Inspector para saltar directo al código fuente en VS Code, o **doble clic** en una `Screen` declarativa de `app/` para abrir el **Screen Designer** integrado.
 5. Arrastra paquetes o nodos, traza alguna relación manual con **🔗 Connect Edge** y pulsa **Save `usim-map.yaml`** (`Ctrl+S`).
@@ -85,7 +86,7 @@ viewport:
   y: 40
   zoom: 0.85
 view:
-  vendor_mode: referenced
+  vendor_mode: hidden
   group_by_folder: true
   show_testing: false
   spotlight: true

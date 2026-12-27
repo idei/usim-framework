@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Design;
 
 use Idei\Usim\Support\DesignOverlayConfig;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -25,12 +26,26 @@ final class DesignEditorLinker
         'sublime' => 'subl://open?url=file://{file_encoded}&line={line}',
     ];
 
+    /** @var array<string, array{binary: string, style: 'goto'|'line_flag'|'colon'}> */
+    private const LOCAL_CLI_PRESETS = [
+        'vscode' => ['binary' => 'code', 'style' => 'goto'],
+        'vscode-insiders' => ['binary' => 'code-insiders', 'style' => 'goto'],
+        'cursor' => ['binary' => 'cursor', 'style' => 'goto'],
+        'windsurf' => ['binary' => 'windsurf', 'style' => 'goto'],
+        'antigravity' => ['binary' => 'antigravity', 'style' => 'goto'],
+        'phpstorm' => ['binary' => 'phpstorm', 'style' => 'line_flag'],
+        'idea' => ['binary' => 'idea', 'style' => 'line_flag'],
+        'sublime' => ['binary' => 'subl', 'style' => 'colon'],
+    ];
+
     /**
      * @param  list<string>|null  $remoteCliGlobs
+     * @param  list<string>|null  $localCliDirs  When non-null, restricts local CLI lookup to these dirs (`[]` disables lookup).
      */
     public function __construct(
         private readonly ?string $ipcSocketGlob = null,
         private readonly ?array $remoteCliGlobs = null,
+        private readonly ?array $localCliDirs = null,
     ) {}
 
     public function buildUrl(string $file, int $line = 1, int $column = 1): string
@@ -52,7 +67,8 @@ final class DesignEditorLinker
 
     /**
      * Open a file in the configured editor, automatically using VS Code's remote-cli
-     * over a live IPC socket inside devcontainers / Remote-SSH / WSL when in `auto` mode.
+     * over a live IPC socket inside devcontainers / Remote-SSH / WSL, or a local editor
+     * CLI binary available on PATH when in `auto` mode.
      *
      * @return array{opened_via: 'cli'|'url'|'none', remote_session: bool}
      */
@@ -68,15 +84,18 @@ final class DesignEditorLinker
 
         $remote = $this->detectRemoteCli();
         $cliTemplate = DesignOverlayConfig::editorCli();
+        $hasCustomTemplate = $cliTemplate !== DesignOverlayConfig::DEFAULT_EDITOR_CLI;
 
-        if ($mode === 'cli' && $cliTemplate !== DesignOverlayConfig::DEFAULT_EDITOR_CLI) {
+        if ($hasCustomTemplate && ($mode === 'cli' || $remote === null)) {
             $env = $remote !== null ? ['VSCODE_IPC_HOOK_CLI' => $remote['socket']] : null;
             $ok = $this->runShellCli($cliTemplate, $file, $safeLine, $safeColumn, $env);
 
-            return [
-                'opened_via' => $ok ? 'cli' : ($remote !== null ? 'none' : 'url'),
-                'remote_session' => $remote !== null,
-            ];
+            if ($ok || $mode === 'cli') {
+                return [
+                    'opened_via' => $ok ? 'cli' : ($remote !== null ? 'none' : 'url'),
+                    'remote_session' => $remote !== null,
+                ];
+            }
         }
 
         if ($remote !== null) {
@@ -98,6 +117,21 @@ final class DesignEditorLinker
             }
         }
 
+        $localArgs = $this->buildLocalCliCommand($file, $safeLine, $safeColumn);
+        if ($localArgs !== null) {
+            try {
+                $process = new Process($localArgs);
+                $process->setTimeout(5);
+                $process->run();
+
+                if ($process->isSuccessful()) {
+                    return ['opened_via' => 'cli', 'remote_session' => false];
+                }
+            } catch (\Throwable) {
+                // Fall through to shell CLI or URL fallback
+            }
+        }
+
         if ($mode === 'cli') {
             $ok = $this->runShellCli($cliTemplate, $file, $safeLine, $safeColumn, null);
 
@@ -108,6 +142,64 @@ final class DesignEditorLinker
         }
 
         return ['opened_via' => 'url', 'remote_session' => false];
+    }
+
+    /**
+     * Detect a local editor CLI binary matching `USIM_EDITOR` and build its argv list.
+     *
+     * @return list<string>|null
+     */
+    private function buildLocalCliCommand(string $file, int $line, int $column): ?array
+    {
+        $editor = DesignOverlayConfig::editor();
+        $preset = self::LOCAL_CLI_PRESETS[$editor] ?? self::LOCAL_CLI_PRESETS['vscode'];
+        $binary = $this->findLocalCliBinary($preset['binary']);
+        if ($binary === null) {
+            return null;
+        }
+
+        return match ($preset['style']) {
+            'goto' => [$binary, '--goto', "{$file}:{$line}:{$column}"],
+            'line_flag' => [$binary, '--line', (string) $line, $file],
+            'colon' => [$binary, "{$file}:{$line}:{$column}"],
+        };
+    }
+
+    private function findLocalCliBinary(string $name): ?string
+    {
+        if ($this->localCliDirs !== null) {
+            if ($this->localCliDirs === []) {
+                return null;
+            }
+
+            $extensions = [''];
+            if (PHP_OS_FAMILY === 'Windows') {
+                $pathExt = getenv('PATHEXT');
+                $rawExt = is_string($pathExt) && $pathExt !== '' ? $pathExt : '.EXE;.CMD;.BAT;.COM';
+                foreach (explode(';', $rawExt) as $ext) {
+                    $trimmed = trim($ext);
+                    if ($trimmed !== '') {
+                        $extensions[] = strtolower($trimmed);
+                        $extensions[] = $trimmed;
+                    }
+                }
+                $extensions = array_values(array_unique($extensions));
+            }
+
+            foreach ($this->localCliDirs as $dir) {
+                $cleanDir = rtrim($dir, '/\\');
+                foreach ($extensions as $ext) {
+                    $candidate = $cleanDir.DIRECTORY_SEPARATOR.$name.$ext;
+                    if (is_file($candidate) && (PHP_OS_FAMILY === 'Windows' || is_executable($candidate))) {
+                        return $candidate;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        return (new ExecutableFinder)->find($name);
     }
 
     /**
@@ -240,6 +332,8 @@ final class DesignEditorLinker
     private function runShellCli(string $template, string $file, int $line, int $column, ?array $env): bool
     {
         $command = strtr($template, [
+            '{path}:{line}:{column}' => escapeshellarg("{$file}:{$line}:{$column}"),
+            '{path}:{line}' => escapeshellarg("{$file}:{$line}"),
             '{path}' => escapeshellarg($file),
             '{line}' => (string) $line,
             '{column}' => (string) $column,

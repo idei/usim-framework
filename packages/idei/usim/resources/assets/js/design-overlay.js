@@ -248,9 +248,9 @@
                 <div class="usim-dov-toolbar-row">
                     <button type="button" id="ds-new-screen-btn" class="usim-ds-btn" title="Create a new declarative screen">+ New</button>
                     <select id="ds-locale-select" class="usim-ds-select is-compact" title="Preview language" aria-label="Preview language" hidden></select>
-                    <button type="button" id="ds-undo-btn" class="usim-ds-btn" title="Undo edit (Ctrl+Z)" disabled>↩</button>
-                    <button type="button" id="ds-redo-btn" class="usim-ds-btn" title="Redo edit (Ctrl+Y)" disabled>↪</button>
-                    <button type="button" id="ds-disk-undo-btn" class="usim-ds-btn" title="Revert last saved design on disk" disabled>⟲</button>
+                    <button type="button" id="ds-undo-btn" class="usim-ds-btn" title="Undo unsaved edit (Ctrl+Z)" disabled>↩</button>
+                    <button type="button" id="ds-redo-btn" class="usim-ds-btn" title="Redo unsaved edit (Ctrl+Y)" disabled>↪</button>
+                    <button type="button" id="ds-disk-undo-btn" class="usim-ds-btn" title="Rollback last saved files on disk" disabled>⟲ Rollback</button>
                     <button type="button" id="ds-diff-btn" class="usim-ds-btn">Diff</button>
                     <button type="button" id="ds-save-btn" class="usim-ds-btn is-primary" disabled>💾 Save</button>
                 </div>

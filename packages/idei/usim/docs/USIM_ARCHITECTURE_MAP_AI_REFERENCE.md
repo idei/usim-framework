@@ -14,7 +14,7 @@ Customizations persist in root **`usim-map.yaml`** (git-versionable).
 
 ## Backend Architecture (`Idei\Usim\Design\Map\*`)
 - **`DesignMapScanner`**:
-  - Scans `app/` and (when `appDir === null` or explicit 4th constructor arg `$vendorDir` is passed) `vendor/idei/usim/src/` (`packages/idei/usim/src/`) subdirs `Screens`, `DTOs`, `Services`, `Persistence`, `Models`, `Http/Requests`, plus `UsimServiceProvider.php` using `nikic/php-parser`.
+  - Scans `app/` and (when `appDir === null` or explicit 4th constructor arg `$vendorDir` is passed) `vendor/idei/usim/src/` (`packages/idei/usim/src/`) subdirs `Screens`, `Services`, `Persistence`, `Models`, `Http/Requests`, plus `UsimServiceProvider.php` using `nikic/php-parser` (internal vendor `DTOs/` are intentionally excluded so framework DTOs never clutter app contracts or `Summary`).
   - Records full class inheritance in `$parsedExtendsMap` (including `abstract` classes) and enforces `inheritsFromScreen()` in `classifyNodeType()` so only concrete subclasses of `Idei\Usim\Screen` are classified as `'screen'` nodes (helpers and `AbstractTableModel` / `/TableModels/` classes are excluded for both `app` and `vendor`).
   - Emits per-node metadata: `origin` (`'app' | 'vendor'`), `folder` (relative subdir below layer root, `''` if root), `group_id` (`"group:{origin}:{type}:{folder}"` or `null`), `is_testing` (`true` when any folder segment matches `testing`), `meta.read_only`, and override cross-links (`meta.vendor_counterpart` / `meta.overridden_by`) when an `app` class shares `(type, folder, short_name)` with a `vendor` class.
   - Emits `extends` edges (including `app` → `vendor` inheritance), constructor dependencies, UIRequest validation links, DTO usage, navigation targets (`showInto`, `openModal`, `closeModalAndNavigate`), ServiceProvider bindings (`bind`, `bindIf`, `singleton`, `scoped`, `alias`), and Data Store edges.
@@ -24,7 +24,7 @@ Customizations persist in root **`usim-map.yaml`** (git-versionable).
   - Summary includes all layer counts plus `vendor`, `testing`, and `edges`.
 - **`DesignMapStore`**:
   - Loads, normalizes, merges, and persists root `usim-map.yaml` (keys sorted on save: `groups`, `nodes`, `edge_labels`).
-  - Persists `version`, `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `manual_edges`, and `manual_stores`.
+  - Persists `version`, `viewport`, `view` (defaulting `vendor_mode` to `'hidden'`), `groups`, `nodes`, `edge_labels`, `manual_edges`, and `manual_stores`.
 - **`DesignMapScaffolder`**:
   - Handles `kind`: `screen`, `crud`, `extend`, `dto`, `request`, `service`, `repository`.
   - Delegates `screen`, `crud`, `extend`, `dto`, and `request` to Artisan (`usim:screen`, `usim:crud`, `usim:extend`, `usim:dto`, `usim:request`).
@@ -34,7 +34,7 @@ Customizations persist in root **`usim-map.yaml`** (git-versionable).
   - `GET /design` → `show()` renders `usim::design-map` with `apiBase`, `studioUrl`, `csrfToken`, and `extendTargets`.
   - `GET /_usim/design/api/map` → `graph()` returns merged `{ nodes, edges, viewport, view, groups, summary, map_file, has_saved_map }`.
   - `POST /_usim/design/api/map/layout` → `saveLayout()` writes `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `manual_edges`, `manual_stores` to `usim-map.yaml`.
-  - `POST /_usim/design/api/map/open-code` → `openCode()` accepts `{ file, method?, property?, line? }`, resolves location via `DesignCodeLocator`, opens via `DesignEditorLinker::open()` (`auto` remote-CLI / deep-link / clipboard fallback).
+  - `POST /_usim/design/api/map/open-code` → `openCode()` accepts `{ file, method?, property?, line? }`, validates paths via `DesignScreenCatalog::extractRelativePath()` (Windows case-insensitive safe), resolves location via `DesignCodeLocator`, and opens via `DesignEditorLinker::open()` (`auto` remote-CLI → local CLI preset via `PATH`/`PATHEXT` → URL deep-link / clipboard fallback).
   - `POST /_usim/design/api/map/scaffold` → `scaffold()` accepts `{ kind, params }`, schedules best-effort `octane:reload` when `LARAVEL_OCTANE` is active, and returns refreshed `graph`.
 
 ## `usim-map.yaml` Schema Example
@@ -45,7 +45,7 @@ viewport:
   y: 40
   zoom: 0.85
 view:
-  vendor_mode: referenced   # hidden | referenced | all
+  vendor_mode: hidden       # hidden | referenced | all (default: hidden)
   group_by_folder: true
   show_testing: false
   spotlight: true
@@ -85,17 +85,19 @@ Located in `packages/idei/usim/resources/assets/js/design-map.js` (published to 
 - **Perspectives** (`localStorage` key `usim_dm_perspective`): `'layered'` (default 5-layer × Feature Swimlanes matrix), `'flow'` (BFS `Screen` navigation/modals), `'slice'` (isolated end-to-end pipeline + bottom DTO/Provider rail), and `'free'` (saved `usim-map.yaml` 2D coordinates).
 - `LAYER_DEFINITIONS` — 5 strict execution columns (`screen`, `request`, `service`, `repository`, `datastore`).
 - `resolveNodeDomain(node, allNodes, allEdges)` — assigns feature swimlanes (aligning single-caller driver repositories and data stores; grouping shared ones into `Shared Persistence` / `Shared Infrastructure`).
-- `computeContractsMetadata(allNodes, allEdges)` — attaches DTOs and ServiceProvider bindings to execution nodes and computes shared DTO lists for edges.
+- `computeContractsMetadata(allNodes, allEdges, options = {})` — attaches DTOs and ServiceProvider bindings to execution nodes and computes shared DTO lists for edges while always excluding vendor DTOs (`isVendorDto()`) and excluding vendor providers when `options.vendorMode === 'hidden'`.
 - `isLayerSkipEdge(fromNode, toNode, edge)` — detects direct `screen → repository|datastore` edges bypassing the `service` layer.
 - `computeEdgePath(fromNode, toNode)` — Bezier paths honoring custom card `width`/`height` (used in `free` mode).
 - `computeOrthogonalEdgePath(fromNode, toNode, options = {})` — rounded-corner stepped Manhattan routing for forward, same-column, and backward edges (used in structured views).
 - `computeLayeredMatrixLayout(nodes, edges, options = {})` — aligns 5 execution columns across collapsible horizontal Feature Swimlanes, hides `dto`/`provider` nodes into badges/Inspector, excludes `navigates`/`modal` screen edges, flags layer skips, and emits ambient/intra-lane metadata.
 - `computeUserFlowLayout(nodes, edges, options = {})` — keeps only `screen` nodes and `navigates`/`modal` edges layered by BFS depth from `inDeg === 0` roots (+ *Standalone Screens* band).
 - `computeVerticalSliceLayout(allNodes, allEdges, target, options = {})` — isolates a Screen or Feature domain's bidirectional transitive execution pipeline with a bottom DTO/Provider rail.
-- `filterGraph(nodes, edges, activeLayers, searchTerm, options = {})` — enforces `vendorMode` (`'hidden' | 'referenced' | 'all'`, where `'referenced'` excludes `type === 'datastore'` as a reference trigger) and `showTesting`.
+- `filterGraph(nodes, edges, activeLayers, searchTerm, options = {})` — always drops vendor DTOs (`isVendorDto()`), enforces `vendorMode` (`'hidden' | 'referenced' | 'all'`, where `'referenced'` excludes `type === 'datastore'` as a reference trigger) and `showTesting`.
 - `buildDisplayGraph(nodes, edges, options = {})` — groups nodes with non-empty `folder` + `group_id` into 1-level UML packages; auto-collapses folders with `>= autoCollapseMin` (`2`) members by default; suppresses internal edges and bundles cross-boundary edges with count labels (`calls (3)`) and `underlyingEdges`.
 - `computeFocusSet(selectedNodeId, selectedGroupId, displayNodes, displayEdges, groups, options = {})` — 1-hop Spotlight by default; when `{ transitive: true }` is passed, runs bidirectional BFS returning `upstreamNodeIds`, `downstreamNodeIds`, `upstreamEdgeIds`, and `downstreamEdgeIds` (used for both click selection and zero-rerender hover spotlight).
 - `applyAutoLayout(nodes, options = {})` — preserves 1-arg legacy column layout; with `{ groupByFolder: true }`, arranges columns cleanly by package (2-column mini-grid for expanded groups with `>= 4` members).
+- **Vertical Slice rail**: guards auxiliary nodes with `isVendorDto(other)` (always skipped) and `vendorMode === 'hidden' && isVendorNode(other)`.
+- **Resizable panels & editor URL bridge**: left/right sidebars resize via `--usim-dm-left-w`/`--usim-dm-right-w` (`localStorage` keys `usim_dm_left_w`/`usim_dm_right_w`, double-click reset), `openCode` displays an interactive `Launching <scheme>://…` toast on `url` fallback, and a same-origin `message` listener handles `usim:open-editor-url` forwarded from `#dm-designer-frame`.
 - **Non-deselecting pan**: viewport drag (`> 4px`) from empty background, over cards in structured views, or via middle mouse button preserves active selection; plain background click (`≤ 4px`) or `Esc` clears selection.
 - **Semantic Zoom (LOD)** classes applied to `#dm-world`: `is-lod-low` (`zoom < 0.58`, hides subtitles and edge labels), `is-lod-far` (`zoom < 0.35`, hides headers/tabs/counts).
 

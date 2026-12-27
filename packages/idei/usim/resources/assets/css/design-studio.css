@@ -251,7 +251,7 @@ html.usim-design-html, body.usim-design-body {
 /* ── 3-Pane Workspace ────────────────────────────────────────────────────── */
 .usim-ds-workspace {
     display: grid;
-    grid-template-columns: 260px 1fr 310px;
+    grid-template-columns: var(--usim-ds-left-w, 260px) 5px minmax(0, 1fr) 5px var(--usim-ds-right-w, 310px);
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
@@ -266,12 +266,25 @@ html.usim-design-html, body.usim-design-body {
     overflow: hidden;
 }
 
-.usim-ds-left {
-    border-right: 1px solid var(--ui-border);
+.usim-ds-resize-handle {
+    position: relative;
+    cursor: col-resize;
+    background: var(--ui-border);
+    background-clip: content-box;
+    padding: 0 2px;
+    transition: background-color 0.12s ease;
+    touch-action: none;
 }
 
-.usim-ds-right {
-    border-left: 1px solid var(--ui-border);
+.usim-ds-resize-handle:hover,
+.usim-ds-resize-handle.is-dragging {
+    background: var(--usim-color-primary);
+    padding: 0;
+}
+
+body.usim-ds-resizing {
+    user-select: none;
+    cursor: col-resize;
 }
 
 .usim-ds-pane-tabs {
@@ -919,7 +932,12 @@ html.usim-design-html, body.usim-design-body {
     position: fixed;
     bottom: 20px;
     right: 20px;
-    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: min(560px, calc(100vw - 40px));
+    padding: 10px 14px;
     border-radius: 8px;
     background: var(--ui-surface);
     border: 1px solid var(--usim-color-primary);
@@ -928,6 +946,40 @@ html.usim-design-html, body.usim-design-body {
     font-weight: 600;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
     z-index: 300;
+    pointer-events: auto;
+}
+
+.usim-ds-toast-action {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--ui-border-strong);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-strong);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.usim-ds-toast-action:hover {
+    border-color: var(--usim-color-primary);
+    background: rgba(59, 130, 246, 0.16);
+}
+
+.usim-ds-toast-close {
+    border: 0;
+    background: transparent;
+    color: var(--ui-text-muted);
+    font-size: 13px;
+    line-height: 1;
+    padding: 2px 4px;
+    cursor: pointer;
+}
+
+.usim-ds-toast-close:hover {
+    color: var(--ui-text-strong);
 }
 
 .usim-ds-toast.is-error {
@@ -1021,6 +1073,11 @@ html.usim-design-html, body.usim-design-body {
 .usim-ds-i18n-badge.is-copied {
     background: rgba(59, 130, 246, 0.14);
     border-color: rgba(59, 130, 246, 0.45);
+}
+
+.usim-ds-i18n-badge.is-auto {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.45);
 }
 
 .usim-ds-i18n-locale-row {

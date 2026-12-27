@@ -6,6 +6,7 @@ namespace Idei\Usim\Http\Controllers;
 
 use Idei\Usim\Design\DesignCodeLocator;
 use Idei\Usim\Design\DesignEditorLinker;
+use Idei\Usim\Design\DesignScreenCatalog;
 use Idei\Usim\Design\Map\DesignMapScaffolder;
 use Idei\Usim\Design\Map\DesignMapScanner;
 use Idei\Usim\Design\Map\DesignMapStore;
@@ -91,9 +92,8 @@ final class DesignMapController
             return response()->json(['error' => "File not found: {$candidate}"], 404);
         }
 
-        $normBase = rtrim(str_replace('\\', '/', $baseReal), '/').'/';
-        $normResolved = str_replace('\\', '/', $resolved);
-        if (! str_starts_with($normResolved, $normBase)) {
+        $relativeFile = DesignScreenCatalog::extractRelativePath($baseReal, $resolved);
+        if ($relativeFile === null) {
             return response()->json(['error' => 'Access denied: file is outside the application directory.'], 403);
         }
 
@@ -131,7 +131,6 @@ final class DesignMapController
             }
         }
 
-        $relativeFile = substr($normResolved, strlen($normBase));
         $editorUrl = $this->editorLinker->buildUrl($location['file'], $location['line'], $location['column']);
         $openResult = $this->editorLinker->open($location['file'], $location['line'], $location['column']);
 

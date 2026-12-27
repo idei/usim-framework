@@ -443,3 +443,382 @@ test('UsimDesignStudio.mount loads initialScreen missing from non-empty screens 
     assert.ok(Array.from(select.options).some((o) => o.value === 'vendor/Auth/Login'));
     instance.destroy();
 });
+
+test('Bug #1: openCodeTarget shows honest Launching toast with link and copy button on url fallback, and Opened on cli', async () => {
+    const screen = {
+        id: 'Editorial/ArticleManager',
+        slug: 'editorial-article-manager',
+        label: 'Editorial/ArticleManager',
+        screen_class: 'App\\UI\\Screens\\Editorial\\ArticleManager',
+        editable: true,
+        source: 'app',
+    };
+    let nextOpenMode = 'url';
+    const doc = {
+        screen,
+        ast: {
+            name: 'wrapper',
+            root: {
+                _uid: 'n1',
+                name: 'wrapper',
+                type: 'container',
+                is_container: true,
+                is_root: true,
+                props: {},
+                grid: { cols: ['1fr'], gap: 'm' },
+                children: [
+                    { _uid: 'n2', name: 'btn_save', type: 'button', is_container: false, is_root: false, props: { label: 'Save', action: 'save' }, grid: null, children: [] },
+                ],
+            },
+            slots: {},
+        },
+        palette: [{ type: 'button', label: 'Button', inspector: [{ key: 'label', label: 'Label', control: 'text' }] }],
+        yaml: 'name: wrapper\n',
+        canonical_yaml: 'name: wrapper\n',
+        sync_plan: null,
+        has_undo: false,
+        i18n: { prefix: 'screens.editorial.article_manager', locales: [], translatable_props: ['label'], entries: {} },
+        preview_ui: {},
+    };
+
+    const { dom, instance } = mountStudioWithMockFetch('Editorial/ArticleManager', (url) => {
+        if (url.includes('/screens?')) return { screens: [screen], has_undo: false };
+        if (url.includes('/document?')) return doc;
+        if (url.includes('/code-target')) {
+            return {
+                relative_file: 'app/UI/Screens/Editorial/ArticleManager.php',
+                line: 42,
+                opened_via: nextOpenMode,
+                open_url: nextOpenMode === 'url',
+                editor_url: 'vscode://file/C:/proj/app/UI/Screens/Editorial/ArticleManager.php:42:1',
+                created: false,
+            };
+        }
+        return null;
+    });
+
+    await flushMicrotasks();
+
+    // Select non-root node btn_save from outline and trigger its handler code jump button
+    const outlineItem = Array.from(dom.window.document.querySelectorAll('#ds-outline-panel div'))
+        .find((el) => el.textContent?.includes('btn_save'));
+    assert.ok(outlineItem, 'btn_save should be rendered in outline');
+    outlineItem.click();
+    await flushMicrotasks();
+
+    const inspectorBtns = Array.from(dom.window.document.querySelectorAll('#ds-inspector-body button'));
+    const codeBtn = inspectorBtns.find((b) => b.textContent.includes('onSave()'));
+    assert.ok(codeBtn, 'Inspector should render onSave() code jump button');
+
+    // URL fallback: must NOT say "Opened", must show interactive link and Copy path button
+    codeBtn.click();
+    await flushMicrotasks();
+    const toast = dom.window.document.getElementById('ds-toast');
+    assert.equal(toast.classList.contains('is-info'), true);
+    assert.equal(toast.classList.contains('is-success'), false);
+    assert.ok(toast.textContent.includes('Launching vscode://'));
+    assert.equal(toast.textContent.includes('Opened '), false);
+    assert.ok(toast.querySelector('a.usim-ds-toast-action[href^="vscode://"]'));
+    assert.ok(Array.from(toast.querySelectorAll('button.usim-ds-toast-action')).some((b) => b.textContent === 'Copy path'));
+
+    // CLI success: shows green "Opened ... via editor CLI"
+    nextOpenMode = 'cli';
+    codeBtn.click();
+    await flushMicrotasks();
+    assert.equal(toast.classList.contains('is-success'), true);
+    assert.ok(toast.textContent.includes('Opened app/UI/Screens/Editorial/ArticleManager.php:42 via editor CLI'));
+    instance.destroy();
+});
+
+test('Bug #2: Inspector renders auto i18n editor for omitted props and + Bind translation key for empty unmapped props', async () => {
+    const screen = {
+        id: 'Editorial/ArticleManager',
+        slug: 'editorial-article-manager',
+        label: 'Editorial/ArticleManager',
+        screen_class: 'App\\UI\\Screens\\Editorial\\ArticleManager',
+        editable: true,
+        source: 'app',
+    };
+    const doc = {
+        screen,
+        ast: {
+            name: 'wrapper',
+            i18n: 'auto',
+            root: {
+                _uid: 'n1',
+                name: 'wrapper',
+                type: 'container',
+                is_container: true,
+                is_root: true,
+                props: {},
+                grid: { cols: ['1fr'], gap: 'm' },
+                children: [
+                    { _uid: 'n2', name: 'btn_save', type: 'button', is_container: false, is_root: false, props: { action: 'save' }, grid: null, children: [] },
+                ],
+            },
+            slots: {},
+        },
+        palette: [
+            {
+                type: 'button',
+                label: 'Button',
+                inspector: [
+                    { key: 'label', label: 'Label', control: 'text' },
+                    { key: 'tooltip', label: 'Tooltip', control: 'text' },
+                ],
+            },
+        ],
+        yaml: 'name: wrapper\ni18n: auto\n',
+        canonical_yaml: 'name: wrapper\ni18n: auto\n',
+        sync_plan: null,
+        has_undo: false,
+        i18n: {
+            prefix: 'screens.editorial.article_manager',
+            locales: [{ code: 'en', name: 'English' }, { code: 'es', name: 'Español' }],
+            active_locale: 'es',
+            translatable_props: ['label', 'tooltip'],
+            auto_mode: true,
+            auto_keys: {
+                btn_save: {
+                    label: 'screens.editorial.article_manager.actions.save',
+                },
+            },
+            entries: {
+                'screens.editorial.article_manager.actions.save': {
+                    full_key: 'screens.editorial.article_manager.actions.save',
+                    relative: '.actions.save',
+                    values: { en: 'Save', es: 'Guardar' },
+                    files: {},
+                    missing: [],
+                    usage: { count: 1, files: [] },
+                },
+            },
+        },
+        preview_ui: {},
+    };
+
+    const { dom, instance } = mountStudioWithMockFetch('Editorial/ArticleManager', (url) => {
+        if (url.includes('/screens?')) return { screens: [screen], has_undo: false };
+        if (url.includes('/document?')) return doc;
+        return null;
+    });
+
+    await flushMicrotasks();
+
+    // Select btn_save from outline
+    const outlineItem = Array.from(dom.window.document.querySelectorAll('#ds-outline-panel [data-uid], #ds-outline-panel button, #ds-outline-panel div'))
+        .find((el) => el.textContent?.includes('btn_save'));
+    assert.ok(outlineItem, 'btn_save should be rendered in outline');
+    outlineItem.click();
+    await flushMicrotasks();
+
+    const inspector = dom.window.document.getElementById('ds-inspector-body');
+    const autoBadge = inspector.querySelector('.usim-ds-i18n-badge.is-auto');
+    assert.ok(autoBadge && autoBadge.textContent === 'auto', 'auto-hydrated field should show auto badge');
+    assert.ok(inspector.textContent.includes('screens.editorial.article_manager.actions.save'));
+
+    const localeValues = Array.from(inspector.querySelectorAll('.usim-ds-i18n-locale-row input')).map((i) => i.value);
+    assert.deepEqual(localeValues, ['Save', 'Guardar']);
+
+    const bindBtn = Array.from(inspector.querySelectorAll('button')).find((b) => b.textContent.includes('+ Bind translation key'));
+    assert.ok(bindBtn, 'Empty unmapped translatable field (tooltip) should offer + Bind translation key');
+    instance.destroy();
+});
+
+test('Bug #3: Studio CSS uses resizable grid variables and resize handles update CSS vars and localStorage', () => {
+    const css = fs.readFileSync(
+        path.resolve('packages/idei/usim/resources/assets/css/design-studio.css'),
+        'utf8'
+    );
+    assert.ok(css.includes('var(--usim-ds-left-w, 260px)'));
+    assert.ok(css.includes('var(--usim-ds-right-w, 310px)'));
+    assert.ok(css.includes('.usim-ds-resize-handle'));
+
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>
+        <div id="design-studio-app" class="usim-ds-shell">
+            <div class="usim-ds-workspace">
+                <aside class="usim-ds-left"></aside>
+                <div class="usim-ds-resize-handle" id="ds-resize-left"></div>
+                <main class="usim-ds-stage"></main>
+                <div class="usim-ds-resize-handle" id="ds-resize-right"></div>
+                <aside class="usim-ds-right"></aside>
+            </div>
+        </div>
+    </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/_usim/design' });
+
+    const win = dom.window;
+    const doc = win.document;
+    const leftPanel = doc.querySelector('.usim-ds-left');
+    leftPanel.getBoundingClientRect = () => ({ width: 260 });
+    const leftHandle = doc.getElementById('ds-resize-left');
+    leftHandle.setPointerCapture = () => {};
+    leftHandle.releasePointerCapture = () => {};
+
+    const studioCode = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = studioCode;
+    doc.head.appendChild(script);
+
+    const instance = win.UsimDesignStudio.mount({ initialScreen: '', token: '', apiBase: '/_usim/design/api', csrfToken: '' });
+
+    const mkPtr = (type, clientX) => {
+        const ev = new win.MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+        Object.defineProperty(ev, 'pointerId', { value: 1 });
+        return ev;
+    };
+    leftHandle.dispatchEvent(mkPtr('pointerdown', 260));
+    leftHandle.dispatchEvent(mkPtr('pointermove', 340));
+    leftHandle.dispatchEvent(mkPtr('pointerup', 340));
+
+    const workspace = doc.querySelector('.usim-ds-workspace');
+    assert.equal(workspace.style.getPropertyValue('--usim-ds-left-w'), '340px');
+    assert.equal(win.localStorage.getItem('usim_ds_left_w'), '340');
+
+    leftHandle.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }));
+    assert.equal(workspace.style.getPropertyValue('--usim-ds-left-w'), '260px');
+    assert.equal(win.localStorage.getItem('usim_ds_left_w'), null);
+    instance.destroy();
+});
+
+test('Bug #6: performSave clears undo/redo stacks and disk rollback requires confirm()', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>
+        <div id="design-studio-app" class="usim-ds-shell">
+            <select id="ds-screen-select"></select>
+            <input type="checkbox" id="ds-include-vendor">
+            <button id="ds-undo-btn" disabled></button>
+            <button id="ds-redo-btn" disabled></button>
+            <button id="ds-disk-undo-btn" disabled></button>
+            <button id="ds-save-btn" disabled></button>
+            <button id="ds-modal-save-btn" disabled></button>
+            <input type="checkbox" id="ds-sync-props" checked>
+            <input type="checkbox" id="ds-sync-handlers" checked>
+            <input type="checkbox" id="ds-sync-request" checked>
+            <div id="ds-diff-modal" hidden></div>
+            <div id="ds-toast" hidden></div>
+            <span id="ds-inspector-type"></span>
+            <div id="ds-inspector-body"></div>
+            <div id="design-canvas-mount"></div>
+            <div id="ds-palette-panel"></div>
+            <div id="ds-outline-panel"></div>
+            <div id="ds-slots-tabs"></div>
+            <div id="ds-validation-bar" hidden></div>
+        </div>
+    </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/_usim/design' });
+
+    const win = dom.window;
+    const doc = win.document;
+    const screen = {
+        id: 'Demo/Sample',
+        slug: 'demo-sample',
+        label: 'Demo/Sample',
+        screen_class: 'App\\UI\\Screens\\Demo\\Sample',
+        editable: true,
+        source: 'app',
+    };
+    const calls = [];
+    win.fetch = async (url, opts) => {
+        calls.push({ url: String(url), method: opts?.method || 'GET' });
+        if (String(url).includes('/screens?')) {
+            return { ok: true, status: 200, json: async () => ({ screens: [screen], has_undo: false }) };
+        }
+        if (String(url).includes('/document?')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    screen,
+                    ast: {
+                        name: 'wrapper',
+                        root: {
+                            _uid: 'n1',
+                            name: 'wrapper',
+                            type: 'container',
+                            is_container: true,
+                            is_root: true,
+                            props: {},
+                            grid: { cols: ['1fr'], gap: 'm' },
+                            children: [
+                                { _uid: 'n2', name: 'btn_ok', type: 'button', is_container: false, is_root: false, props: { label: 'OK' }, grid: null, children: [] },
+                            ],
+                        },
+                        slots: {},
+                    },
+                    palette: [{ type: 'button', label: 'Button', inspector: [{ key: 'label', label: 'Label', control: 'text' }] }],
+                    yaml: 'name: wrapper\n',
+                    canonical_yaml: 'name: wrapper\n',
+                    sync_plan: null,
+                    has_undo: false,
+                    i18n: { prefix: 'screens.demo.sample', locales: [], translatable_props: [], entries: {} },
+                    preview_ui: {},
+                }),
+            };
+        }
+        if (String(url).includes('/preview')) {
+            return { ok: true, status: 200, json: async () => ({ preview_ui: {}, yaml: 'name: wrapper\n', validation_errors: [] }) };
+        }
+        if (String(url).includes('/save')) {
+            return { ok: true, status: 200, json: async () => ({ saved: true, history_id: 'h1', updated_files: ['a.yaml'], yaml: 'name: wrapper\n', has_undo: true }) };
+        }
+        if (String(url).includes('/undo')) {
+            return { ok: true, status: 200, json: async () => ({ reverted: true, message: 'Reverted' }) };
+        }
+        return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+    };
+
+    let confirmResult = false;
+    let confirmCalls = 0;
+    win.confirm = () => {
+        confirmCalls += 1;
+        return confirmResult;
+    };
+
+    const studioCode = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = studioCode;
+    doc.head.appendChild(script);
+
+    const instance = win.UsimDesignStudio.mount({
+        initialScreen: 'Demo/Sample',
+        token: 'tok',
+        apiBase: '/_usim/design/api',
+        csrfToken: 'csrf',
+    });
+
+    await flushMicrotasks();
+
+    // Edit a field to push onto undoStack
+    const outlineItem = Array.from(doc.querySelectorAll('#ds-outline-panel [data-uid], #ds-outline-panel button, #ds-outline-panel div'))
+        .find((el) => el.textContent?.includes('btn_ok'));
+    outlineItem.click();
+    await flushMicrotasks();
+
+    const nameInput = doc.querySelector('#ds-inspector-body input[type="text"]');
+    nameInput.value = 'btn_confirm';
+    nameInput.dispatchEvent(new win.Event('change', { bubbles: true }));
+    await flushMicrotasks();
+
+    assert.equal(doc.getElementById('ds-undo-btn').disabled, false, 'Undo should be enabled after an unsaved edit');
+
+    // Save: undo and redo must be cleared & disabled, disk rollback enabled
+    doc.getElementById('ds-modal-save-btn').click();
+    await flushMicrotasks();
+
+    assert.equal(doc.getElementById('ds-undo-btn').disabled, true, 'Undo MUST be disabled after saving');
+    assert.equal(doc.getElementById('ds-redo-btn').disabled, true, 'Redo MUST be disabled after saving');
+    assert.equal(doc.getElementById('ds-disk-undo-btn').disabled, false, 'Rollback MUST be enabled after saving');
+
+    // Cancelling confirm() must NOT call POST /undo
+    confirmResult = false;
+    doc.getElementById('ds-disk-undo-btn').click();
+    await flushMicrotasks();
+    assert.equal(confirmCalls, 1);
+    assert.equal(calls.some((c) => c.url.includes('/undo')), false);
+
+    // Accepting confirm() calls POST /undo
+    confirmResult = true;
+    doc.getElementById('ds-disk-undo-btn').click();
+    await flushMicrotasks();
+    assert.equal(confirmCalls, 2);
+    assert.equal(calls.some((c) => c.url.includes('/undo')), true);
+    instance.destroy();
+});

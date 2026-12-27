@@ -56,7 +56,7 @@ final class DesignMapScanner
     private const START_Y = 80.0;
 
     /** @var list<string> */
-    private const VENDOR_SUBDIRS = ['Screens', 'DTOs', 'Services', 'Persistence', 'Models', 'Http/Requests'];
+    private const VENDOR_SUBDIRS = ['Screens', 'Services', 'Persistence', 'Models', 'Http/Requests'];
 
     /** @var array<string, array{interface: string, eloquent: string, file: string, memory: string}> */
     private const USIM_REPO_MAP = [
@@ -1220,9 +1220,6 @@ final class DesignMapScanner
             if (str_starts_with($relPath, 'Http/Requests/')) {
                 return 'request';
             }
-            if (str_starts_with($relPath, 'DTOs/')) {
-                return 'dto';
-            }
             if (str_starts_with($relPath, 'Services/')) {
                 return 'service';
             }
@@ -1289,7 +1286,6 @@ final class DesignMapScanner
             ? match ($type) {
                 'screen' => ['Screens/'],
                 'request' => ['Http/Requests/'],
-                'dto' => ['DTOs/'],
                 'service' => ['Services/'],
                 'repository' => ['Persistence/'],
                 default => [],
