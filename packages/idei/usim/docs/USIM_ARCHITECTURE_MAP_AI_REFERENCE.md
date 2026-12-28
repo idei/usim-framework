@@ -23,8 +23,9 @@ Customizations persist in root **`usim-map.yaml`** (git-versionable).
   - Secondary/legacy DB connections not present in `config('database.connections')` are emitted as separate nodes with `meta.offline = true`.
   - Summary includes all layer counts plus `vendor`, `testing`, and `edges`.
 - **`DesignMapStore`**:
-  - Loads, normalizes, merges, and persists root `usim-map.yaml` (keys sorted on save: `groups`, `nodes`, `edge_labels`).
-  - Persists `version`, `viewport`, `view` (defaulting `vendor_mode` to `'hidden'`), `groups`, `nodes`, `edge_labels`, `manual_edges`, and `manual_stores`.
+  - Loads, normalizes, merges, and persists root `usim-map.yaml` (keys sorted on save: `groups`, `nodes`, `edge_labels`, `edge_ports`).
+  - Persists `version`, `viewport`, `view` (defaulting `vendor_mode` to `'hidden'`), `groups`, `nodes`, `edge_labels`, `edge_ports` (validated against the 8 port IDs: `top-1`, `top-2`, `right-1`, `right-2`, `bottom-1`, `bottom-2`, `left-1`, `left-2`), `manual_edges`, and `manual_stores`.
+  - `mergeWithGraph()` returns `edge_ports` and attaches `source_port` / `target_port` onto matching auto and manual edges.
 - **`DesignMapScaffolder`**:
   - Handles `kind`: `screen`, `crud`, `extend`, `dto`, `request`, `service`, `repository`.
   - Delegates `screen`, `crud`, `extend`, `dto`, and `request` to Artisan (`usim:screen`, `usim:crud`, `usim:extend`, `usim:dto`, `usim:request`).
@@ -33,7 +34,7 @@ Customizations persist in root **`usim-map.yaml`** (git-versionable).
 - **`DesignMapController`**:
   - `GET /design` → `show()` renders `usim::design-map` with `apiBase`, `studioUrl`, `csrfToken`, and `extendTargets`.
   - `GET /_usim/design/api/map` → `graph()` returns merged `{ nodes, edges, viewport, view, groups, summary, map_file, has_saved_map }`.
-  - `POST /_usim/design/api/map/layout` → `saveLayout()` writes `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `manual_edges`, `manual_stores` to `usim-map.yaml`.
+  - `POST /_usim/design/api/map/layout` → `saveLayout()` writes `viewport`, `view`, `groups`, `nodes`, `edge_labels`, `edge_ports`, `manual_edges`, `manual_stores` to `usim-map.yaml`.
   - `POST /_usim/design/api/map/open-code` → `openCode()` accepts `{ file, method?, property?, line? }`, validates paths via `DesignScreenCatalog::extractRelativePath()` (Windows case-insensitive safe), resolves location via `DesignCodeLocator`, and opens via `DesignEditorLinker::open()` (`auto` remote-CLI → local CLI preset via `PATH`/`PATHEXT` → URL deep-link / clipboard fallback).
   - `POST /_usim/design/api/map/scaffold` → `scaffold()` accepts `{ kind, params }`, schedules best-effort `octane:reload` when `LARAVEL_OCTANE` is active, and returns refreshed `graph`.
 
@@ -89,7 +90,11 @@ Located in `packages/idei/usim/resources/assets/js/design-map.js` (published to 
 - `pickDefaultSliceDomain(domains)` — explicitly prioritizes `'Core'` when available, otherwise falls back to the first non-shared domain, then `domains[0] || 'Core'`.
 - `computeContractsMetadata(allNodes, allEdges, options = {})` — attaches DTOs and ServiceProvider bindings to execution nodes and computes shared DTO lists for edges while excluding vendor DTOs (`isVendorDto()`), hidden testing nodes, and (when `options.vendorMode === 'hidden'`) vendor and synthetic vendor-only providers.
 - `isLayerSkipEdge(fromNode, toNode, edge)` — detects direct `screen → repository|datastore` edges bypassing the `service` layer.
-- `computeEdgePath(fromNode, toNode)` — Bezier paths honoring custom card `width`/`height` (used in `free` mode).
+- `computeEdgePath(fromNode, toNode, options = {})` — Bezier paths honoring custom card `width`/`height` (used in `free` mode). Preserves legacy 2-arg center-side routing when no port options are passed; delegates to `computePortEdgePath()` when `{ sourcePort, targetPort }` are provided.
+- `GRID_SIZE` / `snapToGrid(value, gridSize = 24)` — snaps `Free` mode drags and auto-layout coordinates to the `24px` stage dot grid (synced via `backgroundSize`/`backgroundPosition` in `applyViewportTransform()`, bypassed with `Alt`, toggled via `#dm-toggle-snap` / `localStorage` key `usim_dm_snap_to_grid`).
+- `NODE_PORTS` / `getNodePortPosition(node, portId)` / `computePortEdgePath(fromNode, toNode, sourcePortId, targetPortId)` / `assignEdgePorts(displayNodes, displayEdges, portOverrides = {})` — 8 uniform ports (`top-1`, `top-2`, `right-1`, `right-2`, `bottom-1`, `bottom-2`, `left-1`, `left-2`) with outward-normal cubic Bézier tangents, orientation-aware & overflow-aware distribution, pinned `edge_ports` overrides from `usim-map.yaml` / Inspector, and `.usim-dm-node-port` handles for hover/connect mode.
+- `computeSliceAuxCardHeight(itemCount, hasFooter = false)` — computes dynamic card heights for Vertical Slice DTO and Provider cards (`min 128px`, preventing flex text clipping alongside `flex-shrink: 0` in CSS).
+- `saveMapLayout({ silent })` / `flushPendingSave()` — debounced auto-save (`700ms`) with serialized in-flight writes, sticky-right topbar save status (`#dm-save-status`), `beforeunload` guard, `state.freeViewport` preservation across perspective switches, and `state.manualStores` coordinate sync.
 - `computeOrthogonalEdgePath(fromNode, toNode, options = {})` — rounded-corner stepped Manhattan routing for forward, same-column, and backward edges (used in structured views). Supports `bypassY` / `gutterOffset` (upper bypass corridor for forward skip-column edges so lines clear intermediate cards) and `auxLaneY` (vertical staggered connectors between upper slice cards and bottom panels).
 - `computeLayeredMatrixLayout(nodes, edges, options = {})` — aligns 5 execution columns across collapsible horizontal Feature Swimlanes (forwarding `{ vendorMode, showTesting }`), hides `dto`/`provider` nodes into badges/Inspector, reserves a lane corridor for intra-lane forward skip-column edges, excludes `navigates`/`modal` screen edges, flags layer skips, and emits ambient/intra-lane metadata.
 - `computeUserFlowLayout(nodes, edges, options = {})` — keeps only `screen` nodes and `navigates`/`modal` edges layered by BFS depth from `inDeg === 0` roots (+ *Standalone Screens* band).

@@ -20,58 +20,64 @@
 <body class="usim-dm-body">
     <div id="design-map-app" class="usim-dm-shell">
         <header class="usim-dm-topbar">
-            <div class="usim-dm-topbar-group">
-                <span class="usim-dm-brand">🗺 USIM Architecture Map</span>
-                <input type="search" id="dm-search" class="usim-dm-input is-search" placeholder="Search classes, folders, tables…">
-                <span id="dm-dirty-badge" class="usim-dm-pill is-dirty" hidden>● Unsaved</span>
-            </div>
+            <div class="usim-dm-topbar-row is-primary">
+                <div class="usim-dm-topbar-group">
+                    <span class="usim-dm-brand">🗺 USIM Architecture Map</span>
+                    <input type="search" id="dm-search" class="usim-dm-input is-search" placeholder="Search classes, folders, tables…">
+                    <div class="usim-dm-segmented" id="dm-perspective-mode" role="group" aria-label="View perspective">
+                        <span class="usim-dm-seg-label">View</span>
+                        <button type="button" class="usim-dm-seg-btn is-active" data-perspective="layered" title="5-layer architecture matrix grouped by feature swimlanes">Layered</button>
+                        <button type="button" class="usim-dm-seg-btn" data-perspective="flow" title="Screen-to-screen navigation and modals">User Flow</button>
+                        <button type="button" class="usim-dm-seg-btn" data-perspective="slice" title="Isolated end-to-end vertical slice for one screen or feature">Slice</button>
+                        <button type="button" class="usim-dm-seg-btn" data-perspective="free" title="Manual 2D canvas using saved usim-map.yaml positions">Free</button>
+                    </div>
+                </div>
 
-            <div class="usim-dm-topbar-group">
-                <div class="usim-dm-segmented" id="dm-perspective-mode" role="group" aria-label="View perspective">
-                    <span class="usim-dm-seg-label">View</span>
-                    <button type="button" class="usim-dm-seg-btn is-active" data-perspective="layered" title="5-layer architecture matrix grouped by feature swimlanes">Layered</button>
-                    <button type="button" class="usim-dm-seg-btn" data-perspective="flow" title="Screen-to-screen navigation and modals">User Flow</button>
-                    <button type="button" class="usim-dm-seg-btn" data-perspective="slice" title="Isolated end-to-end vertical slice for one screen or feature">Slice</button>
-                    <button type="button" class="usim-dm-seg-btn" data-perspective="free" title="Manual 2D canvas using saved usim-map.yaml positions">Free</button>
+                <div class="usim-dm-topbar-group is-sticky-right">
+                    <button type="button" id="dm-zoom-out" class="usim-dm-btn" title="Zoom out">−</button>
+                    <span id="dm-zoom-label" class="usim-dm-zoom-label">100%</span>
+                    <button type="button" id="dm-zoom-in" class="usim-dm-btn" title="Zoom in">+</button>
+                    <button type="button" id="dm-fit-btn" class="usim-dm-btn" title="Fit map to view">Fit</button>
+                    <button type="button" id="dm-autolayout-btn" class="usim-dm-btn" title="Reset column positions">Auto</button>
+                    <button type="button" id="dm-theme-toggle" class="usim-dm-btn is-ghost" title="Toggle Dark/Light theme">🌙</button>
+                    <button type="button" id="dm-refresh-btn" class="usim-dm-btn" title="Rescan application">↻</button>
+
+                    <div class="usim-dm-divider"></div>
+
+                    <span id="dm-dirty-badge" class="usim-dm-pill is-dirty" hidden>● Unsaved</span>
+                    <span id="dm-save-status" class="usim-dm-save-status" aria-live="polite" hidden></span>
+                    <button type="button" id="dm-save-btn" class="usim-dm-btn is-primary" title="Save layout to usim-map.yaml (Ctrl+S)" disabled>💾 Save</button>
                 </div>
             </div>
 
-            <div class="usim-dm-topbar-group usim-dm-filters" id="dm-filters">
-                <button type="button" class="usim-dm-filter is-active" data-layer="screen">Screens</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="request">Requests</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="dto" data-auxiliary="true" title="Toggle DTOs (shown as contract badges in Layered view)">DTOs</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="service">Services</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="provider" data-auxiliary="true" title="Toggle Providers (shown as wiring badges in Layered view)">Providers</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="repository">Repositories</button>
-                <button type="button" class="usim-dm-filter is-active" data-layer="datastore">Data Stores</button>
-            </div>
-
-            <div class="usim-dm-topbar-group">
-                <div class="usim-dm-segmented" id="dm-vendor-mode" role="group" aria-label="Vendor visibility">
-                    <span class="usim-dm-seg-label">Vendor</span>
-                    <button type="button" class="usim-dm-seg-btn is-active" data-vendor-mode="hidden" title="Hide vendor classes">Hidden</button>
-                    <button type="button" class="usim-dm-seg-btn" data-vendor-mode="referenced" title="Show only vendor classes referenced by your app">Referenced</button>
-                    <button type="button" class="usim-dm-seg-btn" data-vendor-mode="all" title="Show all vendor classes">All</button>
+            <div class="usim-dm-topbar-row is-secondary">
+                <div class="usim-dm-topbar-group usim-dm-filters" id="dm-filters">
+                    <button type="button" class="usim-dm-filter is-active" data-layer="screen">Screens</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="request">Requests</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="dto" data-auxiliary="true" title="Toggle DTOs (shown as contract badges in Layered view)">DTOs</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="service">Services</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="provider" data-auxiliary="true" title="Toggle Providers (shown as wiring badges in Layered view)">Providers</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="repository">Repositories</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="datastore">Data Stores</button>
                 </div>
 
-                <div class="usim-dm-divider"></div>
+                <div class="usim-dm-topbar-group">
+                    <div class="usim-dm-segmented" id="dm-vendor-mode" role="group" aria-label="Vendor visibility">
+                        <span class="usim-dm-seg-label">Vendor</span>
+                        <button type="button" class="usim-dm-seg-btn is-active" data-vendor-mode="hidden" title="Hide vendor classes">Hidden</button>
+                        <button type="button" class="usim-dm-seg-btn" data-vendor-mode="referenced" title="Show only vendor classes referenced by your app">Referenced</button>
+                        <button type="button" class="usim-dm-seg-btn" data-vendor-mode="all" title="Show all vendor classes">All</button>
+                    </div>
 
-                <button type="button" id="dm-toggle-folders" class="usim-dm-filter is-active" title="Group elements by folder as UML packages">📁 Folders</button>
-                <button type="button" id="dm-collapse-all" class="usim-dm-btn is-compact" title="Collapse all folder packages">⊟</button>
-                <button type="button" id="dm-expand-all" class="usim-dm-btn is-compact" title="Expand all folder packages">⊞</button>
-                <button type="button" id="dm-toggle-testing" class="usim-dm-filter" title="Show/hide Testing folders">🧪 Testing</button>
-                <button type="button" id="dm-toggle-spotlight" class="usim-dm-filter is-active" title="Dim unrelated elements on selection">🔦 Focus</button>
+                    <div class="usim-dm-divider"></div>
 
-                <div class="usim-dm-divider"></div>
-
-                <button type="button" id="dm-zoom-out" class="usim-dm-btn" title="Zoom out">−</button>
-                <span id="dm-zoom-label" class="usim-dm-zoom-label">100%</span>
-                <button type="button" id="dm-zoom-in" class="usim-dm-btn" title="Zoom in">+</button>
-                <button type="button" id="dm-fit-btn" class="usim-dm-btn" title="Fit map to view">Fit</button>
-                <button type="button" id="dm-autolayout-btn" class="usim-dm-btn" title="Reset column positions">Auto</button>
-                <button type="button" id="dm-theme-toggle" class="usim-dm-btn is-ghost" title="Toggle Dark/Light theme">🌙</button>
-                <button type="button" id="dm-refresh-btn" class="usim-dm-btn" title="Rescan application">↻</button>
-                <button type="button" id="dm-save-btn" class="usim-dm-btn is-primary" disabled>💾 Save usim-map.yaml</button>
+                    <button type="button" id="dm-toggle-folders" class="usim-dm-filter is-active" title="Group elements by folder as UML packages">📁 Folders</button>
+                    <button type="button" id="dm-collapse-all" class="usim-dm-btn is-compact" title="Collapse all folder packages">⊟</button>
+                    <button type="button" id="dm-expand-all" class="usim-dm-btn is-compact" title="Expand all folder packages">⊞</button>
+                    <button type="button" id="dm-toggle-testing" class="usim-dm-filter" title="Show/hide Testing folders">🧪 Testing</button>
+                    <button type="button" id="dm-toggle-spotlight" class="usim-dm-filter is-active" title="Dim unrelated elements on selection">🔦 Focus</button>
+                    <button type="button" id="dm-toggle-snap" class="usim-dm-filter is-active" title="Snap nodes to 24px grid in Free mode (hold Alt to bypass)" hidden>🧲 Snap</button>
+                </div>
             </div>
         </header>
 

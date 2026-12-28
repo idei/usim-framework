@@ -83,7 +83,18 @@ test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', 
                 'screen:Idei\\Usim\\Screens\\Auth\\Login' => ['x' => 222, 'y' => 333],
             ],
             'edge_labels' => [],
-            'manual_edges' => [],
+            'edge_ports' => [
+                'manual:p1' => ['source_port' => 'bottom-1', 'target_port' => 'top-2'],
+            ],
+            'manual_edges' => [
+                [
+                    'id' => 'manual:p1',
+                    'from' => 'screen:Idei\\Usim\\Screens\\Auth\\Login',
+                    'to' => 'service:Idei\\Usim\\Services\\Auth\\LoginService',
+                    'label' => 'authenticates',
+                    'kind' => 'manual',
+                ],
+            ],
             'manual_stores' => [],
         ])->assertOk()
             ->assertJson(['saved' => true, 'map_file' => 'usim-map.yaml']);
@@ -92,11 +103,15 @@ test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', 
 
         $graphResp = $this->getJson('/_usim/design/api/map')->assertOk();
         $loginNode = collect($graphResp->json('nodes'))->firstWhere('id', 'screen:Idei\\Usim\\Screens\\Auth\\Login');
+        $manualEdge = collect($graphResp->json('edges'))->firstWhere('id', 'manual:p1');
 
         expect($loginNode['x'])->toBe(222)->and($loginNode['y'])->toBe(333)
             ->and($graphResp->json('viewport.zoom'))->toBe(1.1)
             ->and($graphResp->json('view.vendor_mode'))->toBe('all')
-            ->and($graphResp->json('groups')['group:vendor:screen:Auth']['collapsed'])->toBeTrue();
+            ->and($graphResp->json('groups')['group:vendor:screen:Auth']['collapsed'])->toBeTrue()
+            ->and($graphResp->json('edge_ports')['manual:p1'])->toBe(['source_port' => 'bottom-1', 'target_port' => 'top-2'])
+            ->and($manualEdge['source_port'])->toBe('bottom-1')
+            ->and($manualEdge['target_port'])->toBe('top-2');
     } finally {
         if ($backup === null) {
             $fs->delete($mapPath);

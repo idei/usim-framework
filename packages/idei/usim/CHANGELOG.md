@@ -6,6 +6,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v4.8.5)
+- **Fix Vertical Slice DTO/Provider Card Text Clipping (`design-map.css`, `design-map.js`)**:
+  - Removed the rigid `height: 128px` on `.usim-dm-node.is-slice-aux-card` (replaced with `min-height: 128px`) and added `flex-shrink: 0` on all text children inside aux cards (`.usim-dm-node-head`, `.usim-dm-node-title`, `.usim-dm-node-sub`, `.usim-dm-slice-aux-item`, `.usim-dm-slice-aux-more`, `.usim-dm-slice-aux-footer`) with explicit `line-height` values so Flexbox never compresses text vertically.
+  - Added `computeSliceAuxCardHeight(itemCount, hasFooter)` and computed dynamic uniform card heights per panel in `computeVerticalSliceLayout()`, applying `card.style.height = `${node.height}px`` during DOM rendering so cards, panel containers, and SVG connectors stay aligned.
+- **Fix `Free` Mode Persistence, Auto-Save, Viewport Preservation & Topbar Visibility (`design-map.blade.php`, `design-map.css`, `design-map.js`)**:
+  - Reorganized the Architecture Map topbar into two compact rows with a sticky right action cluster (`.usim-dm-topbar-group.is-sticky-right`) containing zoom controls, `● Unsaved`, save status (`Saving…` / `✓ Saved` / `Save failed`), and `💾 Save` so the save control stays visible across 1280–1920px viewports.
+  - Added debounced auto-save (`AUTO_SAVE_DELAY_MS = 700`), serialized in-flight saves (`isSaving`/`pendingSave`/`changeSeq`), and `flushPendingSave()` guards before rescanning (`↻`), returning from Screen Designer (`← Back to Architecture Map`), and backend scaffolding (`POST /scaffold`), plus a `beforeunload` warning when unsaved changes remain.
+  - Tracked `state.freeViewport` separately from structured perspectives' `fitToView()` so switching to `Free` restores the saved viewport when `has_saved_map` is true, and synced `state.manualStores` coordinates when dragging manual datastore nodes or groups.
+
+### Changed (v4.8.5)
+- **Free Mode 24px Snap-to-Grid & 8 Connection Ports (`design-map.js`, `design-map.css`, `DesignMapStore`, `DesignMapController`)**:
+  - Added `GRID_SIZE = 24` and `snapToGrid()` (enabled by default in `Free` mode, toggleable via `🧲 Snap` persisted in `localStorage` key `usim_dm_snap_to_grid`, bypassed while holding `Alt`) across node drags, expanded/collapsed group drags, and auto-layout; synchronized `.usim-dm-stage` radial-gradient dot grid `backgroundSize`/`backgroundPosition` with `state.viewport`.
+  - Added 8 uniform node connection ports (`top-1`, `top-2`, `right-1`, `right-2`, `bottom-1`, `bottom-2`, `left-1`, `left-2`), outward-normal cubic Bézier routing (`computePortEdgePath()`), collision-minimizing port assignment (`assignEdgePorts()`), subtle hover/connect-mode port handles (`.usim-dm-node-port`), Free-mode edge Inspector `Source Port` / `Target Port` selectors, and `edge_ports` persistence in `usim-map.yaml`.
+
 ### Fixed (v4.8.4)
 - **Eliminate Phantom Vendor `Auth` Swimlane & Vendor-Only Synthetic Nodes in Architecture Map (`DesignMapScanner`, `design-map.js`)**:
   - Annotated synthetic built-in datastores (`datastore:db:default`, `datastore:store:{files,session,memory}`) and `provider:usim_repositories` with `meta.synthetic` and `meta.vendor_only` so `Vendor: Hidden` suppresses synthetic infrastructure nodes that have no linked app classes.

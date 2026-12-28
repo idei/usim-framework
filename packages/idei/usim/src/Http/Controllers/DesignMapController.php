@@ -58,6 +58,7 @@ final class DesignMapController
             'groups' => $request->input('groups', []),
             'nodes' => $request->input('nodes', []),
             'edge_labels' => $request->input('edge_labels', []),
+            'edge_ports' => $request->input('edge_ports', []),
             'manual_edges' => $request->input('manual_edges', []),
             'manual_stores' => $request->input('manual_stores', []),
         ];

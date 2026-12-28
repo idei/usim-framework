@@ -5,6 +5,244 @@
     const NODE_HEIGHT = 76;
     const GROUP_CARD_WIDTH = 240;
     const GROUP_CARD_HEIGHT = 82;
+    const GRID_SIZE = 24;
+    const NODE_PORTS = [
+        { id: 'top-1', side: 'top', fx: 0.33, fy: 0, nx: 0, ny: -1 },
+        { id: 'top-2', side: 'top', fx: 0.67, fy: 0, nx: 0, ny: -1 },
+        { id: 'right-1', side: 'right', fx: 1, fy: 0.33, nx: 1, ny: 0 },
+        { id: 'right-2', side: 'right', fx: 1, fy: 0.67, nx: 1, ny: 0 },
+        { id: 'bottom-1', side: 'bottom', fx: 0.33, fy: 1, nx: 0, ny: 1 },
+        { id: 'bottom-2', side: 'bottom', fx: 0.67, fy: 1, nx: 0, ny: 1 },
+        { id: 'left-1', side: 'left', fx: 0, fy: 0.33, nx: -1, ny: 0 },
+        { id: 'left-2', side: 'left', fx: 0, fy: 0.67, nx: -1, ny: 0 },
+    ];
+    const NODE_PORT_MAP = new Map(NODE_PORTS.map((p) => [p.id, p]));
+    const SIDE_PORTS = {
+        top: ['top-1', 'top-2'],
+        right: ['right-1', 'right-2'],
+        bottom: ['bottom-1', 'bottom-2'],
+        left: ['left-1', 'left-2'],
+    };
+    const SIDE_OVERFLOW = {
+        right: { neg: 'top-2', pos: 'bottom-2' },
+        left: { neg: 'top-1', pos: 'bottom-1' },
+        top: { neg: 'left-1', pos: 'right-1' },
+        bottom: { neg: 'left-2', pos: 'right-2' },
+    };
+
+    function snapToGrid(value, gridSize = GRID_SIZE) {
+        const size = Number(gridSize) || GRID_SIZE;
+        return Math.round(Number(value) / size) * size;
+    }
+
+    function computeSliceAuxCardHeight(itemCount, hasFooter = false) {
+        const count = Math.max(0, Number(itemCount) || 0);
+        const visible = Math.min(count, 4);
+        const listH = count > 0 ? (4 + visible * 16 + (count > 4 ? 16 : 0)) : 0;
+        const footerH = hasFooter ? 26 : 0;
+        return Math.max(128, 84 + listH + footerH);
+    }
+
+    function getNodePortPosition(node, portId) {
+        const port = NODE_PORT_MAP.get(portId) || NODE_PORTS[2];
+        const w = Number(node.width) || NODE_WIDTH;
+        const h = Number(node.height) || NODE_HEIGHT;
+        const x = Number(node.x) || 0;
+        const y = Number(node.y) || 0;
+        return {
+            id: port.id,
+            side: port.side,
+            x: Math.round(x + w * port.fx),
+            y: Math.round(y + h * port.fy),
+            nx: port.nx,
+            ny: port.ny,
+        };
+    }
+
+    function computePortEdgePath(fromNode, toNode, sourcePortId, targetPortId) {
+        const p1 = getNodePortPosition(fromNode, sourcePortId);
+        const p2 = getNodePortPosition(toNode, targetPortId);
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const offset = Math.max(44, Math.min(180, dist * 0.42));
+        const cp1x = p1.x + p1.nx * offset;
+        const cp1y = p1.y + p1.ny * offset;
+        const cp2x = p2.x + p2.nx * offset;
+        const cp2y = p2.y + p2.ny * offset;
+        const d = `M ${p1.x} ${p1.y} C ${Math.round(cp1x)} ${Math.round(cp1y)}, ${Math.round(cp2x)} ${Math.round(cp2y)}, ${p2.x} ${p2.y}`;
+        const mx = Math.round(0.125 * p1.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * p2.x);
+        const my = Math.round(0.125 * p1.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * p2.y);
+        return { d, mx, my, sourcePort: p1.id, targetPort: p2.id };
+    }
+
+    function determineEdgeSides(fromNode, toNode) {
+        const w1 = Number(fromNode.width) || NODE_WIDTH;
+        const h1 = Number(fromNode.height) || NODE_HEIGHT;
+        const w2 = Number(toNode.width) || NODE_WIDTH;
+        const h2 = Number(toNode.height) || NODE_HEIGHT;
+        const fx = Number(fromNode.x) || 0;
+        const fy = Number(fromNode.y) || 0;
+        const tx = Number(toNode.x) || 0;
+        const ty = Number(toNode.y) || 0;
+        const cx1 = fx + w1 / 2;
+        const cy1 = fy + h1 / 2;
+        const cx2 = tx + w2 / 2;
+        const cy2 = ty + h2 / 2;
+        const dx = cx2 - cx1;
+        const dy = cy2 - cy1;
+
+        const gapDown = ty - (fy + h1);
+        const gapUp = fy - (ty + h2);
+        const gapRight = tx - (fx + w1);
+        const gapLeft = fx - (tx + w2);
+
+        if (gapDown > 12 && Math.abs(dx) < Math.max(w1, w2) * 0.85) {
+            return { sourceSide: 'bottom', targetSide: 'top' };
+        }
+        if (gapUp > 12 && Math.abs(dx) < Math.max(w1, w2) * 0.85) {
+            return { sourceSide: 'top', targetSide: 'bottom' };
+        }
+        if (gapRight >= -20) {
+            return { sourceSide: 'right', targetSide: 'left' };
+        }
+        if (gapLeft >= -20) {
+            return { sourceSide: 'left', targetSide: 'right' };
+        }
+        if (Math.abs(dy) * 2.2 > Math.abs(dx)) {
+            return dy >= 0
+                ? { sourceSide: 'bottom', targetSide: 'top' }
+                : { sourceSide: 'top', targetSide: 'bottom' };
+        }
+        return dx >= 0
+            ? { sourceSide: 'right', targetSide: 'left' }
+            : { sourceSide: 'left', targetSide: 'right' };
+    }
+
+    function assignEdgePorts(displayNodes, displayEdges, portOverrides = {}) {
+        const nodeMap = new Map((displayNodes || []).map((n) => [n.id, n]));
+        const overrides = portOverrides && typeof portOverrides === 'object' ? portOverrides : {};
+        const assignments = new Map();
+        const usedCounts = new Map();
+        const buckets = new Map();
+
+        const getPortCount = (nodeId, portId) => usedCounts.get(`${nodeId}:${portId}`) || 0;
+        const incPortCount = (nodeId, portId) => {
+            const key = `${nodeId}:${portId}`;
+            usedCounts.set(key, (usedCounts.get(key) || 0) + 1);
+        };
+        const getCenter = (node) => ({
+            x: (Number(node.x) || 0) + (Number(node.width) || NODE_WIDTH) / 2,
+            y: (Number(node.y) || 0) + (Number(node.height) || NODE_HEIGHT) / 2,
+        });
+        const addToBucket = (nodeId, side, entry) => {
+            const key = `${nodeId}:${side}`;
+            if (!buckets.has(key)) buckets.set(key, { nodeId, side, items: [] });
+            buckets.get(key).items.push(entry);
+        };
+
+        (displayEdges || []).forEach((edge) => {
+            const fromNode = nodeMap.get(edge.from);
+            const toNode = nodeMap.get(edge.to);
+            if (!fromNode || !toNode) return;
+
+            const ov = overrides[edge.id] || {};
+            const pinnedSource = NODE_PORT_MAP.has(ov.source_port)
+                ? ov.source_port
+                : (NODE_PORT_MAP.has(edge.source_port) ? edge.source_port : null);
+            const pinnedTarget = NODE_PORT_MAP.has(ov.target_port)
+                ? ov.target_port
+                : (NODE_PORT_MAP.has(edge.target_port) ? edge.target_port : null);
+
+            const rec = { sourcePort: pinnedSource, targetPort: pinnedTarget };
+            assignments.set(edge.id, rec);
+
+            if (pinnedSource) incPortCount(fromNode.id, pinnedSource);
+            if (pinnedTarget) incPortCount(toNode.id, pinnedTarget);
+
+            if (pinnedSource && pinnedTarget) return;
+
+            const { sourceSide, targetSide } = determineEdgeSides(fromNode, toNode);
+            const fc = getCenter(fromNode);
+            const tc = getCenter(toNode);
+
+            if (!pinnedSource) {
+                addToBucket(fromNode.id, sourceSide, {
+                    edgeId: edge.id,
+                    isSource: true,
+                    selfCenter: fc,
+                    otherCenter: tc,
+                });
+            }
+            if (!pinnedTarget) {
+                addToBucket(toNode.id, targetSide, {
+                    edgeId: edge.id,
+                    isSource: false,
+                    selfCenter: tc,
+                    otherCenter: fc,
+                });
+            }
+        });
+
+        buckets.forEach(({ nodeId, side, items }) => {
+            const isVerticalSide = side === 'top' || side === 'bottom';
+            const axis = isVerticalSide ? 'x' : 'y';
+            items.sort((a, b) => {
+                const diff = a.otherCenter[axis] - b.otherCenter[axis];
+                if (Math.abs(diff) > 0.5) return diff;
+                return String(a.edgeId).localeCompare(String(b.edgeId));
+            });
+
+            const [p1, p2] = SIDE_PORTS[side];
+            const setPort = (item, portId) => {
+                const rec = assignments.get(item.edgeId);
+                if (!rec) return;
+                if (item.isSource) rec.sourcePort = portId;
+                else rec.targetPort = portId;
+                incPortCount(nodeId, portId);
+            };
+
+            if (items.length === 1) {
+                const item = items[0];
+                const c1 = getPortCount(nodeId, p1);
+                const c2 = getPortCount(nodeId, p2);
+                let chosen = p1;
+                if (c2 < c1) chosen = p2;
+                else if (c1 === c2 && item.otherCenter[axis] > item.selfCenter[axis] + 24) chosen = p2;
+                setPort(item, chosen);
+                return;
+            }
+
+            if (items.length === 2) {
+                setPort(items[0], p1);
+                setPort(items[1], p2);
+                return;
+            }
+
+            const overflow = SIDE_OVERFLOW[side];
+            let remaining = items.slice();
+
+            if (remaining.length >= 3 && overflow) {
+                const first = remaining[0];
+                if (first.otherCenter[axis] < first.selfCenter[axis] - 20 && getPortCount(nodeId, overflow.neg) === 0) {
+                    setPort(first, overflow.neg);
+                    remaining = remaining.slice(1);
+                }
+            }
+            if (remaining.length >= 3 && overflow) {
+                const last = remaining[remaining.length - 1];
+                if (last.otherCenter[axis] > last.selfCenter[axis] + 20 && getPortCount(nodeId, overflow.pos) === 0) {
+                    setPort(last, overflow.pos);
+                    remaining = remaining.slice(0, -1);
+                }
+            }
+
+            remaining.forEach((item, idx) => {
+                const targetPort = idx < Math.ceil(remaining.length / 2) ? p1 : p2;
+                setPort(item, targetPort);
+            });
+        });
+
+        return assignments;
+    }
     const COLUMN_X = {
         screen: 60,
         request: 430,
@@ -117,7 +355,11 @@
         return true;
     }
 
-    function computeEdgePath(fromNode, toNode) {
+    function computeEdgePath(fromNode, toNode, options = {}) {
+        if (options && options.sourcePort && options.targetPort) {
+            return computePortEdgePath(fromNode, toNode, options.sourcePort, options.targetPort);
+        }
+
         const w1 = Number(fromNode.width) || NODE_WIDTH;
         const h1 = Number(fromNode.height) || NODE_HEIGHT;
         const w2 = Number(toNode.width) || NODE_WIDTH;
@@ -1670,12 +1912,10 @@
         const panelPadX = 16;
         const cardGap = 14;
         const SLICE_DTO_WIDTH = 270;
-        const SLICE_DTO_HEIGHT = 128;
         const SLICE_PROV_WIDTH = 290;
-        const SLICE_PROV_HEIGHT = 128;
 
         const contractsPanels = [];
-        const placePanelCards = (list, panelX, panelWidth, cardW, cardH, buildExtra) => {
+        const placePanelCards = (list, extras, panelX, panelWidth, cardW, cardH) => {
             const innerW = Math.max(cardW, panelWidth - panelPadX * 2);
             const cols = Math.max(1, Math.floor((innerW + cardGap) / (cardW + cardGap)));
             const actualW = Math.min(cardW, Math.max(210, Math.floor((innerW - (cols - 1) * cardGap) / cols)));
@@ -1690,7 +1930,7 @@
                     height: cardH,
                     isSliceAuxCard: true,
                     contracts: { dtos: [], providers: [] },
-                    ...buildExtra(n),
+                    ...extras[idx],
                 };
                 displayNodes.push(copy);
                 displayById.set(copy.id, copy);
@@ -1729,12 +1969,23 @@
             sliceBindings: getSliceBindingsForProvider(prov),
         });
 
+        const dtoExtras = dtoNodes.map((n) => buildDtoExtra(n));
+        const provExtras = providerNodes.map((n) => buildProvExtra(n));
+        const dtoCardH = dtoExtras.reduce(
+            (max, ex) => Math.max(max, computeSliceAuxCardHeight(ex.sliceFields.length, ex.sliceUsers.length > 0)),
+            128,
+        );
+        const provCardH = provExtras.reduce(
+            (max, ex) => Math.max(max, computeSliceAuxCardHeight(ex.sliceBindings.length, false)),
+            128,
+        );
+
         if (dtoNodes.length > 0 && providerNodes.length > 0) {
             const panelGap = 20;
             const leftW = Math.floor((totalWidth - panelGap) / 2);
             const rightW = totalWidth - panelGap - leftW;
-            const dtoH = placePanelCards(dtoNodes, railX, leftW, SLICE_DTO_WIDTH, SLICE_DTO_HEIGHT, buildDtoExtra);
-            const provH = placePanelCards(providerNodes, railX + leftW + panelGap, rightW, SLICE_PROV_WIDTH, SLICE_PROV_HEIGHT, buildProvExtra);
+            const dtoH = placePanelCards(dtoNodes, dtoExtras, railX, leftW, SLICE_DTO_WIDTH, dtoCardH);
+            const provH = placePanelCards(providerNodes, provExtras, railX + leftW + panelGap, rightW, SLICE_PROV_WIDTH, provCardH);
             const panelH = Math.max(dtoH, provH);
             contractsPanels.push({
                 kind: 'dto',
@@ -1757,7 +2008,7 @@
                 height: panelH,
             });
         } else if (dtoNodes.length > 0) {
-            const dtoH = placePanelCards(dtoNodes, railX, totalWidth, SLICE_DTO_WIDTH, SLICE_DTO_HEIGHT, buildDtoExtra);
+            const dtoH = placePanelCards(dtoNodes, dtoExtras, railX, totalWidth, SLICE_DTO_WIDTH, dtoCardH);
             contractsPanels.push({
                 kind: 'dto',
                 title: '📦 Data Contracts (DTOs)',
@@ -1769,7 +2020,7 @@
                 height: dtoH,
             });
         } else if (providerNodes.length > 0) {
-            const provH = placePanelCards(providerNodes, railX, totalWidth, SLICE_PROV_WIDTH, SLICE_PROV_HEIGHT, buildProvExtra);
+            const provH = placePanelCards(providerNodes, provExtras, railX, totalWidth, SLICE_PROV_WIDTH, provCardH);
             contractsPanels.push({
                 kind: 'provider',
                 title: '🔌 Dependency Wiring (Providers)',
@@ -1938,6 +2189,13 @@
 
     globalScope.UsimDesignMapGraph = {
         LAYER_DEFINITIONS,
+        GRID_SIZE,
+        NODE_PORTS,
+        snapToGrid,
+        computeSliceAuxCardHeight,
+        getNodePortPosition,
+        computePortEdgePath,
+        assignEdgePorts,
         computeEdgePath,
         computeOrthogonalEdgePath,
         filterGraph,
@@ -1960,6 +2218,7 @@
 
     const boot = globalScope.USIM_DESIGN_MAP_BOOT;
     const SVG_NS = 'http://www.w3.org/2000/svg';
+    const AUTO_SAVE_DELAY_MS = 700;
 
     function readStoredPerspective() {
         try {
@@ -1975,13 +2234,29 @@
         } catch (_err) { /* ignore */ }
     }
 
+    function readStoredSnapToGrid() {
+        try {
+            const val = globalScope.localStorage?.getItem('usim_dm_snap_to_grid');
+            if (val === '0' || val === 'false') return false;
+        } catch (_err) { /* ignore */ }
+        return true;
+    }
+
+    function writeStoredSnapToGrid(val) {
+        try {
+            globalScope.localStorage?.setItem('usim_dm_snap_to_grid', val ? '1' : '0');
+        } catch (_err) { /* ignore */ }
+    }
+
     const state = {
         nodes: [],
         edges: [],
         edgeLabelOverrides: {},
+        edgePorts: {},
         manualEdges: [],
         manualStores: [],
         viewport: { x: 40, y: 40, zoom: 0.9 },
+        freeViewport: null,
         view: {
             vendor_mode: 'hidden',
             group_by_folder: true,
@@ -1989,6 +2264,7 @@
             spotlight: true,
         },
         perspective: readStoredPerspective(),
+        snapToGrid: readStoredSnapToGrid(),
         collapsedLanes: {},
         sliceTarget: null,
         showSliceDtoLinks: false,
@@ -2000,10 +2276,14 @@
         selectedNodeId: null,
         selectedGroupId: null,
         selectedEdgeId: null,
-        lastDisplay: { displayNodes: [], displayEdges: [], groups: [], lanes: [], columns: [], contractsRail: null, contractsPanels: [], nodeToDisplayId: new Map(), contracts: null, layerSkipEdgeIds: new Set() },
+        lastDisplay: { displayNodes: [], displayEdges: [], groups: [], lanes: [], columns: [], contractsRail: null, contractsPanels: [], nodeToDisplayId: new Map(), contracts: null, layerSkipEdgeIds: new Set(), portAssignments: new Map() },
         tool: 'select',
         connectFromId: null,
+        connectFromPort: null,
         dirty: false,
+        isSaving: false,
+        pendingSave: false,
+        changeSeq: 0,
         activeScaffoldKind: null,
         hasSavedMap: false,
     };
@@ -2011,6 +2291,7 @@
     const el = {
         search: document.getElementById('dm-search'),
         dirtyBadge: document.getElementById('dm-dirty-badge'),
+        saveStatus: document.getElementById('dm-save-status'),
         perspectiveMode: document.getElementById('dm-perspective-mode'),
         filters: document.getElementById('dm-filters'),
         vendorMode: document.getElementById('dm-vendor-mode'),
@@ -2019,6 +2300,7 @@
         expandAll: document.getElementById('dm-expand-all'),
         toggleTesting: document.getElementById('dm-toggle-testing'),
         toggleSpotlight: document.getElementById('dm-toggle-spotlight'),
+        toggleSnap: document.getElementById('dm-toggle-snap'),
         zoomOut: document.getElementById('dm-zoom-out'),
         zoomIn: document.getElementById('dm-zoom-in'),
         zoomLabel: document.getElementById('dm-zoom-label'),
@@ -2056,6 +2338,9 @@
     };
 
     let toastTimer = null;
+    let autoSaveTimer = null;
+    let savedStatusTimer = null;
+    let activeSavePromise = null;
     let suppressNextClick = false;
     function showToast(msg, type = 'info', durationMs = 3800) {
         if (!el.toast) return;
@@ -2110,16 +2395,75 @@
         toastTimer = setTimeout(() => { el.toast.hidden = true; }, 7500);
     }
 
-    function markDirty() {
+    function setSaveStatus(mode, text = '') {
+        clearTimeout(savedStatusTimer);
+        if (!el.saveStatus) return;
+        if (mode === 'idle') {
+            el.saveStatus.hidden = true;
+            el.saveStatus.textContent = '';
+            el.saveStatus.className = 'usim-dm-save-status';
+            return;
+        }
+        el.saveStatus.textContent = text;
+        el.saveStatus.className = `usim-dm-save-status is-${mode}`;
+        el.saveStatus.hidden = false;
+        if (mode === 'saved') {
+            savedStatusTimer = setTimeout(() => {
+                if (!state.dirty && !state.isSaving) {
+                    el.saveStatus.hidden = true;
+                }
+            }, 2500);
+        }
+    }
+
+    function scheduleAutoSave() {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => {
+            autoSaveTimer = null;
+            saveMapLayout({ silent: true });
+        }, AUTO_SAVE_DELAY_MS);
+    }
+
+    function syncManualStorePosition(node) {
+        if (!node || !node.manual) return;
+        const store = state.manualStores.find((s) => s.id === node.id);
+        if (store) {
+            store.x = Math.round(node.x);
+            store.y = Math.round(node.y);
+        }
+    }
+
+    function markDirty(options = {}) {
+        state.changeSeq += 1;
         state.dirty = true;
-        el.dirtyBadge.hidden = false;
-        el.saveBtn.disabled = false;
+        if (el.dirtyBadge) el.dirtyBadge.hidden = false;
+        if (el.saveBtn && !state.isSaving) el.saveBtn.disabled = false;
+        if (el.saveStatus && el.saveStatus.classList.contains('is-saved')) {
+            setSaveStatus('idle');
+        }
+        if (options.autoSave !== false) {
+            scheduleAutoSave();
+        }
     }
 
     function clearDirty() {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
         state.dirty = false;
-        el.dirtyBadge.hidden = true;
-        el.saveBtn.disabled = true;
+        if (el.dirtyBadge) el.dirtyBadge.hidden = true;
+        if (el.saveBtn) el.saveBtn.disabled = true;
+    }
+
+    async function flushPendingSave() {
+        if (autoSaveTimer !== null) {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
+        }
+        if (state.dirty) {
+            await saveMapLayout({ silent: true });
+        } else if (activeSavePromise) {
+            await activeSavePromise;
+        }
     }
 
     async function apiFetch(path, options = {}) {
@@ -2146,6 +2490,10 @@
         el.toggleFolders?.classList.toggle('is-active', Boolean(state.view.group_by_folder));
         el.toggleTesting?.classList.toggle('is-active', Boolean(state.view.show_testing));
         el.toggleSpotlight?.classList.toggle('is-active', Boolean(state.view.spotlight));
+        if (el.toggleSnap) {
+            el.toggleSnap.hidden = state.perspective !== 'free';
+            el.toggleSnap.classList.toggle('is-active', Boolean(state.snapToGrid));
+        }
         el.stage?.classList.toggle('is-structured-view', state.perspective !== 'free');
         if (el.sliceBanner) {
             el.sliceBanner.hidden = state.perspective !== 'slice';
@@ -2162,9 +2510,21 @@
                 Object.assign(updatedGroupPos, positions);
             },
         });
-        Object.entries(updatedGroupPos).forEach(([gid, pos]) => {
-            state.groups[gid] = { ...(state.groups[gid] || {}), x: pos.x, y: pos.y };
-        });
+        if (state.snapToGrid) {
+            state.nodes.forEach((n) => {
+                n.x = snapToGrid(n.x);
+                n.y = snapToGrid(n.y);
+                syncManualStorePosition(n);
+            });
+            Object.entries(updatedGroupPos).forEach(([gid, pos]) => {
+                state.groups[gid] = { ...(state.groups[gid] || {}), x: snapToGrid(pos.x), y: snapToGrid(pos.y) };
+            });
+        } else {
+            state.nodes.forEach((n) => syncManualStorePosition(n));
+            Object.entries(updatedGroupPos).forEach(([gid, pos]) => {
+                state.groups[gid] = { ...(state.groups[gid] || {}), x: pos.x, y: pos.y };
+            });
+        }
     }
 
     function applyGraphData(data, preserveViewport = false) {
@@ -2206,17 +2566,26 @@
                 state.edgeLabelOverrides[e.id] = e.label;
             }
         });
+        state.edgePorts = data.edge_ports && typeof data.edge_ports === 'object'
+            ? { ...data.edge_ports }
+            : {};
 
         if (!state.hasSavedMap) {
             runFolderAutoLayout();
         }
 
-        if (!preserveViewport && data.viewport) {
-            state.viewport = {
+        if (data.viewport) {
+            const loadedVp = {
                 x: Number(data.viewport.x) || 0,
                 y: Number(data.viewport.y) || 0,
                 zoom: Number(data.viewport.zoom) || 1,
             };
+            if (state.hasSavedMap) {
+                state.freeViewport = { ...loadedVp };
+            }
+            if (!preserveViewport) {
+                state.viewport = { ...loadedVp };
+            }
         }
 
         syncViewControls();
@@ -2257,6 +2626,11 @@
         el.world.classList.toggle('is-lod-low', zoom < 0.58);
         el.world.classList.toggle('is-lod-far', zoom < 0.35);
         el.zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+        if (el.stage && el.stage.style) {
+            const step = Math.max(6, GRID_SIZE * zoom);
+            el.stage.style.backgroundSize = `${step}px ${step}px`;
+            el.stage.style.backgroundPosition = `${state.viewport.x}px ${state.viewport.y}px`;
+        }
     }
 
     function fitToView() {
@@ -2934,6 +3308,24 @@
             el.groupsLayer.appendChild(frame);
         });
 
+        const portAssignments = !isStructured
+            ? assignEdgePorts(display.displayNodes, display.displayEdges, state.edgePorts)
+            : new Map();
+        display.portAssignments = portAssignments;
+        const usedPortsByNode = new Map();
+        portAssignments.forEach((rec, _eid) => {
+            const edge = display.displayEdges.find((e) => e.id === _eid);
+            if (!edge) return;
+            if (rec.sourcePort) {
+                if (!usedPortsByNode.has(edge.from)) usedPortsByNode.set(edge.from, new Set());
+                usedPortsByNode.get(edge.from).add(rec.sourcePort);
+            }
+            if (rec.targetPort) {
+                if (!usedPortsByNode.has(edge.to)) usedPortsByNode.set(edge.to, new Set());
+                usedPortsByNode.get(edge.to).add(rec.targetPort);
+            }
+        });
+
         // Edges
         Array.from(el.edgesSvg.querySelectorAll('.usim-dm-edge-group')).forEach((g) => g.remove());
         display.displayEdges.forEach((edge) => {
@@ -2973,7 +3365,7 @@
                     gutterOffset: edge.gutterOffset || 0,
                     auxLaneY: edge.auxLaneY,
                 })
-                : computeEdgePath(fromNode, toNode);
+                : computeEdgePath(fromNode, toNode, portAssignments.get(edge.id));
             const hit = document.createElementNS(SVG_NS, 'path');
             hit.setAttribute('class', 'usim-dm-edge-hit');
             hit.setAttribute('d', d);
@@ -3120,6 +3512,7 @@
 
                 if (node.isSliceAuxCard && node.type === 'dto') {
                     card.style.width = `${node.width}px`;
+                    card.style.height = `${node.height}px`;
                     card.classList.add('is-slice-aux-card', 'is-slice-dto-card');
                     const fields = Array.isArray(node.sliceFields) ? node.sliceFields : [];
                     if (fields.length > 0) {
@@ -3147,6 +3540,7 @@
                     }
                 } else if (node.isSliceAuxCard && node.type === 'provider') {
                     card.style.width = `${node.width}px`;
+                    card.style.height = `${node.height}px`;
                     card.classList.add('is-slice-aux-card', 'is-slice-provider-card');
                     const bindings = Array.isArray(node.sliceBindings) ? node.sliceBindings : [];
                     if (bindings.length > 0) {
@@ -3259,7 +3653,36 @@
                 }
             }
 
+            if (!isStructured) {
+                appendNodePorts(card, node, usedPortsByNode.get(node.id));
+            }
             el.nodesLayer.appendChild(card);
+        });
+    }
+
+    function appendNodePorts(card, node, usedPorts) {
+        NODE_PORTS.forEach((p) => {
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            dot.className = 'usim-dm-node-port';
+            if (usedPorts && usedPorts.has(p.id)) {
+                dot.classList.add('is-connected');
+            }
+            dot.dataset.port = p.id;
+            dot.title = `Port ${p.id}`;
+            dot.style.left = `${Math.round(p.fx * 100)}%`;
+            dot.style.top = `${Math.round(p.fy * 100)}%`;
+            dot.addEventListener('pointerdown', (ev) => {
+                ev.stopPropagation();
+            });
+            dot.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (state.tool !== 'connect') {
+                    setTool('connect');
+                }
+                handleConnectClick(node, p.id);
+            });
+            card.appendChild(dot);
         });
     }
 
@@ -3290,17 +3713,31 @@
             if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
             if (!drag.moved) return;
 
-            frame.style.left = `${Math.round(drag.origX + dx)}px`;
-            frame.style.top = `${Math.round(drag.origY + dy)}px`;
-            drag.memberSnapshots.forEach((snap) => {
-                snap.node.x = Math.round(snap.origX + dx);
-                snap.node.y = Math.round(snap.origY + dy);
-                const card = el.nodesLayer.querySelector(`[data-node-id="${CSS.escape(snap.node.id)}"]`);
-                if (card) {
-                    card.style.left = `${snap.node.x}px`;
-                    card.style.top = `${snap.node.y}px`;
-                }
-            });
+            const useSnap = state.snapToGrid && !e.altKey;
+            if (drag.memberSnapshots.length > 0) {
+                const first = drag.memberSnapshots[0];
+                const nextFirstX = useSnap ? snapToGrid(first.origX + dx) : Math.round(first.origX + dx);
+                const nextFirstY = useSnap ? snapToGrid(first.origY + dy) : Math.round(first.origY + dy);
+                const effDx = nextFirstX - first.origX;
+                const effDy = nextFirstY - first.origY;
+                frame.style.left = `${Math.round(drag.origX + effDx)}px`;
+                frame.style.top = `${Math.round(drag.origY + effDy)}px`;
+                drag.memberSnapshots.forEach((snap) => {
+                    snap.node.x = Math.round(snap.origX + effDx);
+                    snap.node.y = Math.round(snap.origY + effDy);
+                    syncManualStorePosition(snap.node);
+                    const card = el.nodesLayer.querySelector(`[data-node-id="${CSS.escape(snap.node.id)}"]`);
+                    if (card) {
+                        card.style.left = `${snap.node.x}px`;
+                        card.style.top = `${snap.node.y}px`;
+                    }
+                });
+            } else {
+                const nextX = useSnap ? snapToGrid(drag.origX + dx) : Math.round(drag.origX + dx);
+                const nextY = useSnap ? snapToGrid(drag.origY + dy) : Math.round(drag.origY + dy);
+                frame.style.left = `${nextX}px`;
+                frame.style.top = `${nextY}px`;
+            }
             updateEdgesForDisplayIds(new Set(group.memberIds));
         });
 
@@ -3351,8 +3788,9 @@
             if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
             if (!drag.moved) return;
 
-            pkgNode.x = Math.round(drag.origX + dx);
-            pkgNode.y = Math.round(drag.origY + dy);
+            const useSnap = state.snapToGrid && !e.altKey;
+            pkgNode.x = useSnap ? snapToGrid(drag.origX + dx) : Math.round(drag.origX + dx);
+            pkgNode.y = useSnap ? snapToGrid(drag.origY + dy) : Math.round(drag.origY + dy);
             card.style.left = `${pkgNode.x}px`;
             card.style.top = `${pkgNode.y}px`;
             updateEdgesForDisplayIds(new Set([pkgNode.id]));
@@ -3417,12 +3855,14 @@
                 drag.moved = true;
             }
             if (drag.moved) {
+                const useSnap = state.snapToGrid && !e.altKey;
                 const origNode = state.nodes.find((n) => n.id === node.id);
-                node.x = Math.round(drag.origX + dx);
-                node.y = Math.round(drag.origY + dy);
+                node.x = useSnap ? snapToGrid(drag.origX + dx) : Math.round(drag.origX + dx);
+                node.y = useSnap ? snapToGrid(drag.origY + dy) : Math.round(drag.origY + dy);
                 if (origNode) {
                     origNode.x = node.x;
                     origNode.y = node.y;
+                    syncManualStorePosition(origNode);
                 }
                 card.style.left = `${node.x}px`;
                 card.style.top = `${node.y}px`;
@@ -3468,13 +3908,23 @@
                 d.y = n.y;
             }
         });
+        const prevAssignments = state.lastDisplay.portAssignments || new Map();
+        const portAssignments = assignEdgePorts(state.lastDisplay.displayNodes, state.lastDisplay.displayEdges, state.edgePorts);
+        state.lastDisplay.portAssignments = portAssignments;
+
         el.edgesSvg.querySelectorAll('.usim-dm-edge-group').forEach((g) => {
             const edge = state.lastDisplay.displayEdges.find((e) => e.id === g.dataset.edgeId);
-            if (!edge || (!touchedIds.has(edge.from) && !touchedIds.has(edge.to))) return;
+            if (!edge) return;
+            const nextPort = portAssignments.get(edge.id);
+            const prevPort = prevAssignments.get(edge.id);
+            const portChanged = prevPort && nextPort && (
+                prevPort.sourcePort !== nextPort.sourcePort || prevPort.targetPort !== nextPort.targetPort
+            );
+            if (!touchedIds.has(edge.from) && !touchedIds.has(edge.to) && !portChanged) return;
             const fromNode = displayMap.get(edge.from);
             const toNode = displayMap.get(edge.to);
             if (!fromNode || !toNode) return;
-            const { d, mx, my } = computeEdgePath(fromNode, toNode);
+            const { d, mx, my } = computeEdgePath(fromNode, toNode, nextPort);
             const hit = g.querySelector('.usim-dm-edge-hit');
             const path = g.querySelector('.usim-dm-edge-path');
             if (hit) hit.setAttribute('d', d);
@@ -3491,15 +3941,18 @@
         });
     }
 
-    function handleConnectClick(node) {
+    function handleConnectClick(node, portId = null) {
         if (!state.connectFromId) {
             state.connectFromId = node.id;
-            el.hintBar.textContent = `Source: ${node.label} — click a target node to connect (Esc to cancel)`;
+            state.connectFromPort = NODE_PORT_MAP.has(portId) ? portId : null;
+            const portHint = state.connectFromPort ? ` [${state.connectFromPort}]` : '';
+            el.hintBar.textContent = `Source: ${node.label}${portHint} — click a target node or port to connect (Esc to cancel)`;
             el.hintBar.hidden = false;
             return;
         }
         if (state.connectFromId === node.id) {
             state.connectFromId = null;
+            state.connectFromPort = null;
             el.hintBar.hidden = true;
             return;
         }
@@ -3516,6 +3969,19 @@
                 kind: 'manual',
                 manual: true,
             };
+            const targetPort = NODE_PORT_MAP.has(portId) ? portId : null;
+            if (state.connectFromPort || targetPort) {
+                const entry = {};
+                if (state.connectFromPort) {
+                    entry.source_port = state.connectFromPort;
+                    manualEdge.source_port = state.connectFromPort;
+                }
+                if (targetPort) {
+                    entry.target_port = targetPort;
+                    manualEdge.target_port = targetPort;
+                }
+                state.edgePorts[edgeId] = entry;
+            }
             state.manualEdges.push({ id: edgeId, from: manualEdge.from, to: manualEdge.to, label: cleanLabel, kind: 'manual' });
             state.edges.push(manualEdge);
             markDirty();
@@ -3524,6 +3990,7 @@
             state.selectedGroupId = null;
         }
         state.connectFromId = null;
+        state.connectFromPort = null;
         setTool('select');
         renderGraph();
         renderInspector();
@@ -3535,10 +4002,11 @@
         el.toolConnect.classList.toggle('is-active', tool === 'connect');
         el.stage.classList.toggle('is-connect-mode', tool === 'connect');
         if (tool === 'connect') {
-            el.hintBar.textContent = 'Connect mode: click a source node';
+            el.hintBar.textContent = 'Connect mode: click a source node or port';
             el.hintBar.hidden = false;
         } else {
             state.connectFromId = null;
+            state.connectFromPort = null;
             el.hintBar.hidden = true;
         }
     }
@@ -3729,6 +4197,46 @@
             });
             el.inspectorBody.appendChild(field);
 
+            if (state.perspective === 'free') {
+                const portOptsHtml = '<option value="">Auto</option>'
+                    + NODE_PORTS.map((p) => `<option value="${p.id}">${p.id}</option>`).join('');
+                const currentPorts = state.edgePorts[edge.id] || {};
+
+                const makePortField = (labelText, key) => {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'usim-dm-field';
+                    const lbl = document.createElement('label');
+                    lbl.textContent = labelText;
+                    const sel = document.createElement('select');
+                    sel.innerHTML = portOptsHtml;
+                    sel.value = currentPorts[key] || '';
+                    sel.addEventListener('change', () => {
+                        const entry = { ...(state.edgePorts[edge.id] || {}) };
+                        if (sel.value && NODE_PORT_MAP.has(sel.value)) {
+                            entry[key] = sel.value;
+                            edge[key] = sel.value;
+                        } else {
+                            delete entry[key];
+                            delete edge[key];
+                        }
+                        if (Object.keys(entry).length > 0) {
+                            state.edgePorts[edge.id] = entry;
+                        } else {
+                            delete state.edgePorts[edge.id];
+                        }
+                        markDirty();
+                        renderGraph();
+                    });
+                    wrap.append(lbl, sel);
+                    return wrap;
+                };
+
+                el.inspectorBody.append(
+                    makePortField('Source Port (Free mode)', 'source_port'),
+                    makePortField('Target Port (Free mode)', 'target_port'),
+                );
+            }
+
             if (edge.manual) {
                 const del = document.createElement('button');
                 del.type = 'button';
@@ -3737,6 +4245,7 @@
                 del.addEventListener('click', () => {
                     state.edges = state.edges.filter((e) => e.id !== edge.id);
                     state.manualEdges = state.manualEdges.filter((e) => e.id !== edge.id);
+                    delete state.edgePorts[edge.id];
                     state.selectedEdgeId = null;
                     markDirty();
                     renderGraph();
@@ -3999,30 +4508,74 @@
         return sec;
     }
 
-    async function saveMapLayout() {
+    async function saveMapLayout({ silent = false } = {}) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+
+        if (state.isSaving) {
+            state.pendingSave = true;
+            return activeSavePromise;
+        }
+
+        const myChangeSeq = state.changeSeq;
+        state.isSaving = true;
+        if (el.saveBtn) el.saveBtn.disabled = true;
+        if (el.dirtyBadge) el.dirtyBadge.hidden = true;
+        setSaveStatus('saving', 'Saving…');
+
         const positions = {};
         state.nodes.forEach((n) => {
             positions[n.id] = { x: Math.round(n.x), y: Math.round(n.y) };
         });
-        try {
-            const data = await apiFetch('/layout', {
-                method: 'POST',
-                body: JSON.stringify({
-                    viewport: state.viewport,
-                    view: state.view,
-                    groups: state.groups,
-                    nodes: positions,
-                    edge_labels: state.edgeLabelOverrides,
-                    manual_edges: state.manualEdges,
-                    manual_stores: state.manualStores,
-                }),
-            });
-            state.hasSavedMap = true;
-            clearDirty();
-            showToast(`Saved ${data.map_file || 'usim-map.yaml'}.`, 'success');
-        } catch (err) {
-            showToast(err.message, 'error');
-        }
+        const viewportToSave = state.perspective === 'free'
+            ? { ...state.viewport }
+            : (state.freeViewport ? { ...state.freeViewport } : { ...state.viewport });
+
+        activeSavePromise = (async () => {
+            try {
+                const data = await apiFetch('/layout', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        viewport: viewportToSave,
+                        view: state.view,
+                        groups: state.groups,
+                        nodes: positions,
+                        edge_labels: state.edgeLabelOverrides,
+                        edge_ports: state.edgePorts,
+                        manual_edges: state.manualEdges,
+                        manual_stores: state.manualStores,
+                    }),
+                });
+                state.hasSavedMap = true;
+                if (state.perspective === 'free') {
+                    state.freeViewport = { ...state.viewport };
+                }
+                if (state.changeSeq === myChangeSeq) {
+                    clearDirty();
+                    setSaveStatus('saved', '✓ Saved');
+                } else {
+                    state.pendingSave = true;
+                }
+                if (!silent) {
+                    showToast(`Saved ${data.map_file || 'usim-map.yaml'}.`, 'success');
+                }
+            } catch (err) {
+                state.dirty = true;
+                if (el.dirtyBadge) el.dirtyBadge.hidden = false;
+                if (el.saveBtn) el.saveBtn.disabled = false;
+                setSaveStatus('error', 'Save failed');
+                showToast(err.message, 'error');
+            } finally {
+                state.isSaving = false;
+                activeSavePromise = null;
+                if (state.pendingSave) {
+                    state.pendingSave = false;
+                    saveMapLayout({ silent: true });
+                }
+            }
+        })();
+
+        return activeSavePromise;
     }
 
     function openScaffoldModal(kind) {
@@ -4209,6 +4762,7 @@
 
         el.scaffoldSubmit.disabled = true;
         try {
+            await flushPendingSave();
             const data = await apiFetch('/scaffold', {
                 method: 'POST',
                 body: JSON.stringify({ kind, params }),
@@ -4285,6 +4839,10 @@
         if (finished.moved) {
             try { el.stage.releasePointerCapture(e.pointerId); } catch (_err) { /* ignore */ }
             el.stage.classList.remove('is-panning');
+            if (state.perspective === 'free') {
+                state.freeViewport = { ...state.viewport };
+                markDirty();
+            }
             setTimeout(() => { suppressNextClick = false; }, 0);
             return;
         }
@@ -4318,6 +4876,10 @@
         state.viewport.y = mouseY - (mouseY - state.viewport.y) * ratio;
         state.viewport.zoom = nextZoom;
         applyViewportTransform();
+        if (state.perspective === 'free') {
+            state.freeViewport = { ...state.viewport };
+            markDirty();
+        }
     }, { passive: false });
 
     // ─── Toolbar & Modal Wiring ──────────────────────────────────────────────
@@ -4348,7 +4910,15 @@
         syncViewControls();
         renderGraph();
         renderInspector();
-        fitToView();
+        if (next === 'free' && state.hasSavedMap && state.freeViewport) {
+            state.viewport = { ...state.freeViewport };
+            applyViewportTransform();
+        } else {
+            fitToView();
+            if (next === 'free') {
+                state.freeViewport = { ...state.viewport };
+            }
+        }
     });
     el.vendorMode?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-vendor-mode]');
@@ -4406,10 +4976,35 @@
         markDirty();
         renderGraph();
     });
+    el.toggleSnap?.addEventListener('click', () => {
+        state.snapToGrid = !state.snapToGrid;
+        writeStoredSnapToGrid(state.snapToGrid);
+        syncViewControls();
+    });
 
-    el.zoomIn.addEventListener('click', () => { state.viewport.zoom = Math.min(2.2, state.viewport.zoom * 1.15); applyViewportTransform(); });
-    el.zoomOut.addEventListener('click', () => { state.viewport.zoom = Math.max(0.25, state.viewport.zoom / 1.15); applyViewportTransform(); });
-    el.fitBtn.addEventListener('click', () => fitToView());
+    el.zoomIn.addEventListener('click', () => {
+        state.viewport.zoom = Math.min(2.2, state.viewport.zoom * 1.15);
+        applyViewportTransform();
+        if (state.perspective === 'free') {
+            state.freeViewport = { ...state.viewport };
+            markDirty();
+        }
+    });
+    el.zoomOut.addEventListener('click', () => {
+        state.viewport.zoom = Math.max(0.25, state.viewport.zoom / 1.15);
+        applyViewportTransform();
+        if (state.perspective === 'free') {
+            state.freeViewport = { ...state.viewport };
+            markDirty();
+        }
+    });
+    el.fitBtn.addEventListener('click', () => {
+        fitToView();
+        if (state.perspective === 'free') {
+            state.freeViewport = { ...state.viewport };
+            markDirty();
+        }
+    });
     el.autoLayoutBtn.addEventListener('click', () => {
         if (state.perspective === 'free') {
             runFolderAutoLayout();
@@ -4427,7 +5022,10 @@
         html.setAttribute('data-theme', next);
         el.themeToggle.textContent = next === 'light' ? '☀️' : '🌙';
     });
-    el.refreshBtn.addEventListener('click', () => loadGraph(true).catch((err) => showToast(err.message, 'error')));
+    el.refreshBtn.addEventListener('click', async () => {
+        await flushPendingSave();
+        loadGraph(true).catch((err) => showToast(err.message, 'error'));
+    });
     el.saveBtn.addEventListener('click', () => saveMapLayout());
     el.toolSelect.addEventListener('click', () => setTool('select'));
     el.toolConnect.addEventListener('click', () => setTool('connect'));
@@ -4435,9 +5033,10 @@
         btn.addEventListener('click', () => openScaffoldModal(btn.getAttribute('data-create')));
     });
 
-    el.designerBack.addEventListener('click', () => {
+    el.designerBack.addEventListener('click', async () => {
         el.designerModal.hidden = true;
         el.designerFrame.src = 'about:blank';
+        await flushPendingSave();
         loadGraph(true).catch(() => {});
     });
     el.scaffoldClose.addEventListener('click', () => { el.scaffoldModal.hidden = true; });
@@ -4556,6 +5155,13 @@
         if (!msg || typeof msg !== 'object' || msg.type !== 'usim:open-editor-url') return;
         if (typeof msg.url === 'string' && parseSafeEditorScheme(msg.url)) {
             launchEditorUrl(msg.url);
+        }
+    });
+
+    globalScope.addEventListener('beforeunload', (e) => {
+        if (state.dirty || state.isSaving || autoSaveTimer !== null) {
+            e.preventDefault();
+            e.returnValue = '';
         }
     });
 

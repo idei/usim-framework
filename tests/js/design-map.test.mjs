@@ -760,3 +760,384 @@ test('UX #4: Vertical Slice separates DTO/Provider panels, routes skip-column ed
     assert.equal(doc.getElementById('dm-world').classList.contains('is-show-dto-links'), true);
     assert.equal(dtoToggle.classList.contains('is-active'), true);
 });
+
+test('Issue #1: Vertical Slice DTO and Provider cards size dynamically with flex-shrink: 0 CSS', async () => {
+    const css = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/css/design-map.css'), 'utf8');
+    const auxCardBlock = css.match(/\.usim-dm-node\.is-slice-aux-card\s*\{[^}]*\}/);
+    assert.ok(auxCardBlock, 'Aux card CSS block should exist');
+    assert.ok(!/[^-]height:\s*128px/.test(auxCardBlock[0]), 'Aux card must not have rigid height: 128px');
+    assert.ok(auxCardBlock[0].includes('min-height: 128px'), 'Aux card should define min-height: 128px');
+    assert.ok(css.includes('.usim-dm-slice-aux-item') && css.includes('flex-shrink: 0'));
+    assert.ok(css.includes('.usim-dm-slice-aux-footer') && css.includes('flex-shrink: 0'));
+
+    const G = loadGraphHelpers();
+    assert.equal(G.computeSliceAuxCardHeight(0, false), 128);
+    const articleHeight = G.computeSliceAuxCardHeight(7, true);
+    assert.ok(articleHeight >= 180, `Expected 7-field DTO + footer height >= 180, got ${articleHeight}`);
+    const providerHeight = G.computeSliceAuxCardHeight(5, false);
+    assert.ok(providerHeight >= 160, `Expected 5-binding Provider height >= 160, got ${providerHeight}`);
+
+    const nodes = [
+        { id: 'scr:art', type: 'screen', origin: 'app', folder: 'Editorial', label: 'ArticleManager', meta: {} },
+        { id: 'req:art', type: 'request', origin: 'app', folder: 'Editorial', label: 'ArticleRequest', meta: {} },
+        { id: 'svc:art', type: 'service', origin: 'app', folder: 'Editorial', label: 'ArticleService', meta: {} },
+        { id: 'repo:art', type: 'repository', origin: 'app', folder: 'Editorial', label: 'ArticleRepo', meta: { fqcn: 'App\\Repos\\ArticleRepo', implements: ['App\\Contracts\\I0', 'App\\Contracts\\I1', 'App\\Contracts\\I2', 'App\\Contracts\\I3', 'App\\Contracts\\I4'] } },
+        {
+            id: 'dto:art',
+            type: 'dto',
+            origin: 'app',
+            folder: 'Editorial',
+            label: 'ArticleDTO',
+            meta: {
+                properties: [
+                    { name: 'id', type: 'int' },
+                    { name: 'title', type: 'string' },
+                    { name: 'slug', type: 'string' },
+                    { name: 'status', type: 'string' },
+                    { name: 'excerpt', type: 'string' },
+                    { name: 'body', type: 'string' },
+                    { name: 'publishedAt', type: '?string' },
+                ],
+            },
+        },
+        {
+            id: 'prov:app',
+            type: 'provider',
+            origin: 'app',
+            folder: '',
+            label: 'AppServiceProvider',
+            meta: {
+                bindings: [0, 1, 2, 3, 4].map((i) => ({ abstract: `App\\Contracts\\I${i}`, concrete: `App\\Repos\\ArticleRepo` })),
+            },
+        },
+    ];
+    const edges = [
+        { id: 'e1', from: 'scr:art', to: 'req:art', kind: 'validates', label: 'validates' },
+        { id: 'e2', from: 'req:art', to: 'svc:art', kind: 'calls', label: 'calls' },
+        { id: 'e3', from: 'svc:art', to: 'repo:art', kind: 'persists', label: 'persists' },
+        { id: 'ed1', from: 'req:art', to: 'dto:art', kind: 'uses_dto', label: 'dto' },
+        { id: 'ed2', from: 'svc:art', to: 'dto:art', kind: 'uses_dto', label: 'dto' },
+        { id: 'ep1', from: 'prov:app', to: 'repo:art', kind: 'binds', label: 'binds' },
+    ];
+
+    const res = G.computeVerticalSliceLayout(nodes, edges, { kind: 'domain', domain: 'Editorial' }, { vendorMode: 'hidden' });
+    const dtoCard = res.displayNodes.find((n) => n.id === 'dto:art');
+    const provCard = res.displayNodes.find((n) => n.id === 'prov:app');
+    assert.equal(dtoCard.height, articleHeight);
+    assert.equal(provCard.height, providerHeight);
+    assert.ok(res.contractsPanels[0].height >= 58 + articleHeight + 18);
+
+    // Verify DOM sets explicit card.style.height
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="slice"></button></div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes,
+            edges,
+            summary: {},
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'hidden', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+    doc.getElementById('dm-stage').getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+    const script = doc.createElement('script');
+    script.textContent = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    doc.querySelector('[data-perspective="slice"]').click();
+    assert.equal(doc.querySelector('[data-node-id="dto:art"]').style.height, `${articleHeight}px`);
+    assert.equal(doc.querySelector('[data-node-id="prov:app"]').style.height, `${providerHeight}px`);
+});
+
+test('Issue #2: Free mode supports 24px snap-to-grid (Alt bypass), grid sync, and 8 smart connection ports', async () => {
+    const G = loadGraphHelpers();
+    assert.equal(G.GRID_SIZE, 24);
+    assert.equal(G.snapToGrid(13), 24);
+    assert.equal(G.snapToGrid(11), 0);
+    assert.equal(G.snapToGrid(59), 48);
+    assert.equal(G.NODE_PORTS.length, 8);
+
+    // Vertically stacked nodes use bottom -> top ports
+    const vNodes = [
+        { id: 'a', x: 120, y: 48, width: 230, height: 76 },
+        { id: 'b', x: 120, y: 240, width: 230, height: 76 },
+    ];
+    const vAssign = G.assignEdgePorts(vNodes, [{ id: 'ev', from: 'a', to: 'b' }]);
+    assert.ok(vAssign.get('ev').sourcePort.startsWith('bottom-'));
+    assert.ok(vAssign.get('ev').targetPort.startsWith('top-'));
+
+    // Side-by-side nodes with 2 edges split cleanly across right-1 and right-2
+    const hNodes = [
+        { id: 'src', x: 48, y: 192, width: 230, height: 76 },
+        { id: 't1', x: 432, y: 72, width: 230, height: 76 },
+        { id: 't2', x: 432, y: 312, width: 230, height: 76 },
+    ];
+    const hEdges = [
+        { id: 'e1', from: 'src', to: 't1' },
+        { id: 'e2', from: 'src', to: 't2' },
+    ];
+    const hAssign = G.assignEdgePorts(hNodes, hEdges);
+    assert.equal(hAssign.get('e1').sourcePort, 'right-1');
+    assert.equal(hAssign.get('e2').sourcePort, 'right-2');
+
+    // Pinned overrides win over automatic assignment
+    const pinned = G.assignEdgePorts(hNodes, hEdges, { e1: { source_port: 'top-2', target_port: 'left-2' } });
+    assert.equal(pinned.get('e1').sourcePort, 'top-2');
+    assert.equal(pinned.get('e1').targetPort, 'left-2');
+
+    // Outward normal path for bottom -> top pulls cp1 downward and cp2 upward
+    const portPath = G.computePortEdgePath(vNodes[0], vNodes[1], 'bottom-1', 'top-1');
+    const match = portPath.d.match(/^M (\d+) (\d+) C (\d+) (\d+), (\d+) (\d+), (\d+) (\d+)$/);
+    assert.ok(match, `Expected cubic Bezier path, got: ${portPath.d}`);
+    assert.ok(Number(match[4]) > Number(match[2]), 'cp1y must extend downward from bottom port');
+    assert.ok(Number(match[6]) < Number(match[8]), 'cp2y must extend upward from top port');
+
+    // Interactive DOM check: 8 port dots rendered, grid synced, drag snaps to 24px and Alt bypasses snap
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span><span id="dm-save-status" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="layered"></button><button data-perspective="free"></button></div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button><button id="dm-toggle-snap"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.localStorage.setItem('usim_dm_perspective', 'free');
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async (url, opts) => {
+        if (opts && opts.method === 'POST') {
+            return { ok: true, json: async () => ({ saved: true, map_file: 'usim-map.yaml' }) };
+        }
+        return {
+            ok: true,
+            json: async () => ({
+                nodes: [
+                    { id: 'n1', type: 'screen', origin: 'app', folder: '', label: 'A', x: 96, y: 96, meta: {} },
+                    { id: 'n2', type: 'service', origin: 'app', folder: '', label: 'B', x: 96, y: 288, meta: {} },
+                ],
+                edges: [{ id: 'e1', from: 'n1', to: 'n2', kind: 'calls', label: 'calls', default_label: 'calls' }],
+                summary: {},
+                has_saved_map: true,
+                viewport: { x: 12, y: 18, zoom: 1 },
+                view: { vendor_mode: 'hidden', group_by_folder: false, show_testing: false, spotlight: true },
+                groups: {},
+                edge_ports: {},
+            }),
+        };
+    };
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+    const script = doc.createElement('script');
+    script.textContent = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Grid dot background matches viewport
+    assert.equal(stage.style.backgroundSize, '24px 24px');
+    assert.equal(stage.style.backgroundPosition, '12px 18px');
+
+    // 8 ports per node rendered
+    const cardA = doc.querySelector('[data-node-id="n1"]');
+    assert.equal(cardA.querySelectorAll('.usim-dm-node-port').length, 8);
+    cardA.setPointerCapture = () => {};
+    cardA.releasePointerCapture = () => {};
+
+    const makePtr = (type, x, y, altKey = false) => {
+        const ev = new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, altKey });
+        Object.defineProperty(ev, 'pointerId', { value: 7 });
+        return ev;
+    };
+
+    // Normal drag by (19, 13) -> snaps from (96, 96) to (120, 120)
+    cardA.dispatchEvent(makePtr('pointerdown', 100, 100));
+    cardA.dispatchEvent(makePtr('pointermove', 119, 113, false));
+    cardA.dispatchEvent(makePtr('pointerup', 119, 113, false));
+    assert.equal(cardA.style.left, '120px');
+    assert.equal(cardA.style.top, '120px');
+
+    // Alt drag by (11, 7) -> bypasses snap from (120, 120) to (131, 127)
+    cardA.dispatchEvent(makePtr('pointerdown', 100, 100));
+    cardA.dispatchEvent(makePtr('pointermove', 111, 107, true));
+    cardA.dispatchEvent(makePtr('pointerup', 111, 107, true));
+    assert.equal(cardA.style.left, '131px');
+    assert.equal(cardA.style.top, '127px');
+
+    // Flush auto-save timer cleanly by clicking Save
+    doc.getElementById('dm-save-btn').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+});
+
+test('Issue #3: 2-row topbar keeps Save sticky, auto-saves Free changes, preserves viewport, syncs manualStores, and guards unload/back', async () => {
+    const blade = fs.readFileSync(path.resolve('packages/idei/usim/resources/views/design-map.blade.php'), 'utf8');
+    assert.ok(blade.includes('usim-dm-topbar-row is-primary'));
+    assert.ok(blade.includes('usim-dm-topbar-row is-secondary'));
+    assert.ok(blade.includes('usim-dm-topbar-group is-sticky-right'));
+    assert.ok(blade.includes('id="dm-save-status"'));
+    assert.ok(blade.includes('id="dm-toggle-snap"'));
+
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span><span id="dm-save-status" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="layered"></button><button data-perspective="free"></button></div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button><button id="dm-toggle-snap"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+
+    const savedPayloads = [];
+    const callOrder = [];
+    win.localStorage.setItem('usim_dm_perspective', 'layered');
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async (url, opts) => {
+        if (opts && opts.method === 'POST' && String(url).includes('/layout')) {
+            callOrder.push('save');
+            savedPayloads.push(JSON.parse(opts.body));
+            return { ok: true, json: async () => ({ saved: true, map_file: 'usim-map.yaml' }) };
+        }
+        callOrder.push('load');
+        return {
+            ok: true,
+            json: async () => ({
+                nodes: [
+                    {
+                        id: 'datastore:manual:erp',
+                        type: 'datastore',
+                        origin: 'app',
+                        folder: '',
+                        label: 'Legacy ERP',
+                        subtitle: 'erp',
+                        x: 240,
+                        y: 120,
+                        manual: true,
+                        meta: { store_kind: 'database', connection: 'erp', offline: true, ephemeral: false, tables: [], manual: true },
+                    },
+                ],
+                edges: [],
+                summary: { datastore: 1, edges: 0 },
+                has_saved_map: true,
+                viewport: { x: 123, y: 45, zoom: 1.25 },
+                view: { vendor_mode: 'hidden', group_by_folder: false, show_testing: false, spotlight: true },
+                groups: {},
+                edge_ports: {},
+            }),
+        };
+    };
+
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+    const script = doc.createElement('script');
+    script.textContent = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Switching Layered -> Free must restore saved viewport (123, 45, 1.25) instead of fitToView()
+    doc.querySelector('[data-perspective="free"]').click();
+    assert.equal(doc.getElementById('dm-world').style.transform, 'translate(123px, 45px) scale(1.25)');
+    assert.equal(doc.getElementById('dm-toggle-snap').hidden, false);
+
+    // Drag manual store node -> updates manualStores & marks dirty (beforeunload warns)
+    const erpCard = doc.querySelector('[data-node-id="datastore:manual:erp"]');
+    erpCard.setPointerCapture = () => {};
+    erpCard.releasePointerCapture = () => {};
+    const makePtr = (type, x, y) => {
+        const ev = new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+        Object.defineProperty(ev, 'pointerId', { value: 9 });
+        return ev;
+    };
+    erpCard.dispatchEvent(makePtr('pointerdown', 100, 100));
+    erpCard.dispatchEvent(makePtr('pointermove', 160, 160));
+    erpCard.dispatchEvent(makePtr('pointerup', 160, 160));
+
+    const unloadEv = new win.Event('beforeunload', { cancelable: true });
+    win.dispatchEvent(unloadEv);
+    assert.equal(unloadEv.defaultPrevented, true, 'beforeunload should prevent navigation when dirty');
+
+    // Back from Designer MUST flush pending save BEFORE reloading graph
+    callOrder.length = 0;
+    doc.getElementById('dm-designer-back').click();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(callOrder.slice(0, 2), ['save', 'load']);
+    assert.ok(savedPayloads.length >= 1);
+    const savedManual = savedPayloads[0].manual_stores.find((s) => s.id === 'datastore:manual:erp');
+    assert.equal(savedManual.x, savedPayloads[0].nodes['datastore:manual:erp'].x);
+    assert.equal(savedManual.y, savedPayloads[0].nodes['datastore:manual:erp'].y);
+
+    // Status shows Saved and beforeunload no longer blocks
+    assert.ok(doc.getElementById('dm-save-status').textContent.includes('Saved'));
+    const cleanUnloadEv = new win.Event('beforeunload', { cancelable: true });
+    win.dispatchEvent(cleanUnloadEv);
+    assert.equal(cleanUnloadEv.defaultPrevented, false);
+
+    // Auto-save fires automatically after zoom pan without clicking Save
+    const beforeCount = savedPayloads.length;
+    doc.getElementById('dm-zoom-in').click();
+    await new Promise((resolve) => setTimeout(resolve, 820));
+    assert.ok(savedPayloads.length > beforeCount, 'Debounced auto-save should persist Free viewport zoom changes');
+});

@@ -563,3 +563,55 @@ PHP);
         ->and($defaultDb['meta']['synthetic'] ?? null)->toBeTrue()
         ->and($defaultDb['meta']['vendor_only'] ?? null)->toBeBool();
 });
+
+test('DesignMapStore persists, normalizes, and merges edge_ports onto auto and manual edges', function (): void {
+    $fs = new Filesystem;
+    $tmpDir = storage_path('framework/testing/design-map-ports-'.uniqid());
+    $mapPath = $tmpDir.'/usim-map.yaml';
+
+    try {
+        $store = new DesignMapStore($fs, $mapPath);
+        $store->save([
+            'viewport' => ['x' => 10, 'y' => 20, 'zoom' => 1.0],
+            'nodes' => [],
+            'edge_labels' => [],
+            'edge_ports' => [
+                'auto:a-->b:calls' => ['source_port' => 'bottom-2', 'target_port' => 'top-1'],
+                'manual:1' => ['source_port' => 'right-2', 'target_port' => 'invalid-port'],
+                'bad:edge' => ['source_port' => 'center', 'target_port' => 'nope'],
+            ],
+            'manual_edges' => [
+                ['id' => 'manual:1', 'from' => 'node:a', 'to' => 'node:b', 'label' => 'syncs', 'kind' => 'manual'],
+            ],
+            'manual_stores' => [],
+        ]);
+
+        $loaded = $store->load();
+        expect($loaded['edge_ports'])->toBe([
+            'auto:a-->b:calls' => ['source_port' => 'bottom-2', 'target_port' => 'top-1'],
+            'manual:1' => ['source_port' => 'right-2'],
+        ]);
+
+        $merged = $store->mergeWithGraph([
+            'nodes' => [
+                ['id' => 'node:a', 'type' => 'screen', 'label' => 'A', 'x' => 0, 'y' => 0, 'meta' => []],
+                ['id' => 'node:b', 'type' => 'service', 'label' => 'B', 'x' => 240, 'y' => 240, 'meta' => []],
+            ],
+            'edges' => [
+                ['id' => 'auto:a-->b:calls', 'from' => 'node:a', 'to' => 'node:b', 'kind' => 'calls', 'label' => 'calls', 'default_label' => 'calls', 'manual' => false],
+            ],
+            'summary' => [],
+        ], $loaded);
+
+        $autoEdge = collect($merged['edges'])->firstWhere('id', 'auto:a-->b:calls');
+        $manualEdge = collect($merged['edges'])->firstWhere('id', 'manual:1');
+
+        expect($autoEdge['source_port'])->toBe('bottom-2')
+            ->and($autoEdge['target_port'])->toBe('top-1')
+            ->and($manualEdge['source_port'])->toBe('right-2')
+            ->and(isset($manualEdge['target_port']))->toBeFalse()
+            ->and($merged['edge_ports'])->toBe($loaded['edge_ports']);
+    } finally {
+        $fs->deleteDirectory($tmpDir);
+    }
+});

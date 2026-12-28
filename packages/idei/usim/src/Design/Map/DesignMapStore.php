@@ -14,6 +14,18 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class DesignMapStore
 {
+    /** @var list<string> */
+    private const VALID_PORTS = [
+        'top-1',
+        'top-2',
+        'right-1',
+        'right-2',
+        'bottom-1',
+        'bottom-2',
+        'left-1',
+        'left-2',
+    ];
+
     public function __construct(
         private readonly Filesystem $filesystem = new Filesystem,
         private readonly ?string $mapPath = null,
@@ -47,6 +59,7 @@ final class DesignMapStore
      *     groups: array<string, array{collapsed?: bool, x?: float, y?: float}>,
      *     nodes: array<string, array{x: float, y: float}>,
      *     edge_labels: array<string, string>,
+     *     edge_ports: array<string, array{source_port?: string, target_port?: string}>,
      *     manual_edges: list<array{id: string, from: string, to: string, label: string, kind: string}>,
      *     manual_stores: list<array{id: string, label: string, subtitle: string, store_kind: string, connection: string, offline: bool, ephemeral: bool, x: float, y: float}>
      * }
@@ -60,6 +73,7 @@ final class DesignMapStore
             'groups' => [],
             'nodes' => [],
             'edge_labels' => [],
+            'edge_ports' => [],
             'manual_edges' => [],
             'manual_stores' => [],
         ];
@@ -84,6 +98,7 @@ final class DesignMapStore
         $groups = $this->normalizeGroups($parsed['groups'] ?? null);
         $nodes = $this->normalizeNodes($parsed['nodes'] ?? null);
         $edgeLabels = $this->normalizeEdgeLabels($parsed['edge_labels'] ?? null);
+        $edgePorts = $this->normalizeEdgePorts($parsed['edge_ports'] ?? null);
         $manualEdges = $this->normalizeManualEdges($parsed['manual_edges'] ?? null);
         $manualStores = $this->normalizeManualStores($parsed['manual_stores'] ?? null);
 
@@ -94,6 +109,7 @@ final class DesignMapStore
             'groups' => $groups,
             'nodes' => $nodes,
             'edge_labels' => $edgeLabels,
+            'edge_ports' => $edgePorts,
             'manual_edges' => $manualEdges,
             'manual_stores' => $manualStores,
         ];
@@ -111,6 +127,7 @@ final class DesignMapStore
             'groups' => $this->normalizeGroups($payload['groups'] ?? null),
             'nodes' => $this->normalizeNodes($payload['nodes'] ?? null),
             'edge_labels' => $this->normalizeEdgeLabels($payload['edge_labels'] ?? null),
+            'edge_ports' => $this->normalizeEdgePorts($payload['edge_ports'] ?? null),
             'manual_edges' => $this->normalizeManualEdges($payload['manual_edges'] ?? null),
             'manual_stores' => $this->normalizeManualStores($payload['manual_stores'] ?? null),
         ];
@@ -118,6 +135,7 @@ final class DesignMapStore
         ksort($normalized['groups']);
         ksort($normalized['nodes']);
         ksort($normalized['edge_labels']);
+        ksort($normalized['edge_ports']);
 
         $yaml = Yaml::dump($normalized, 4, 2);
         $path = $this->resolvePath();
@@ -136,6 +154,7 @@ final class DesignMapStore
      *     groups?: array<string, array{collapsed?: bool, x?: float, y?: float}>,
      *     nodes: array<string, array{x: float, y: float}>,
      *     edge_labels: array<string, string>,
+     *     edge_ports?: array<string, array{source_port?: string, target_port?: string}>,
      *     manual_edges: list<array{id: string, from: string, to: string, label: string, kind: string}>,
      *     manual_stores: list<array{id: string, label: string, subtitle: string, store_kind: string, connection: string, offline: bool, ephemeral: bool, x: float, y: float}>
      * }  $saved
@@ -145,6 +164,7 @@ final class DesignMapStore
      *     viewport: array{x: float, y: float, zoom: float},
      *     view: array{vendor_mode: string, group_by_folder: bool, show_testing: bool, spotlight: bool},
      *     groups: array<string, array{collapsed?: bool, x?: float, y?: float}>,
+     *     edge_ports: array<string, array{source_port?: string, target_port?: string}>,
      *     summary: array<string, int>,
      *     map_file: string,
      *     has_saved_map: bool
@@ -198,11 +218,20 @@ final class DesignMapStore
             $nodeIds[$store['id']] = true;
         }
 
+        $edgePorts = $saved['edge_ports'] ?? [];
         $edges = $scanned['edges'];
         foreach ($edges as &$edge) {
             $id = is_string($edge['id'] ?? null) ? $edge['id'] : '';
             if (isset($saved['edge_labels'][$id])) {
                 $edge['label'] = $saved['edge_labels'][$id];
+            }
+            if (isset($edgePorts[$id])) {
+                if (isset($edgePorts[$id]['source_port'])) {
+                    $edge['source_port'] = $edgePorts[$id]['source_port'];
+                }
+                if (isset($edgePorts[$id]['target_port'])) {
+                    $edge['target_port'] = $edgePorts[$id]['target_port'];
+                }
             }
         }
         unset($edge);
@@ -211,7 +240,7 @@ final class DesignMapStore
             if (! isset($nodeIds[$manualEdge['from']], $nodeIds[$manualEdge['to']])) {
                 continue;
             }
-            $edges[] = [
+            $edgeItem = [
                 'id' => $manualEdge['id'],
                 'from' => $manualEdge['from'],
                 'to' => $manualEdge['to'],
@@ -220,6 +249,15 @@ final class DesignMapStore
                 'default_label' => $manualEdge['label'],
                 'manual' => true,
             ];
+            if (isset($edgePorts[$manualEdge['id']])) {
+                if (isset($edgePorts[$manualEdge['id']]['source_port'])) {
+                    $edgeItem['source_port'] = $edgePorts[$manualEdge['id']]['source_port'];
+                }
+                if (isset($edgePorts[$manualEdge['id']]['target_port'])) {
+                    $edgeItem['target_port'] = $edgePorts[$manualEdge['id']]['target_port'];
+                }
+            }
+            $edges[] = $edgeItem;
         }
 
         $summary = [];
@@ -235,6 +273,7 @@ final class DesignMapStore
             'viewport' => $saved['viewport'],
             'view' => $saved['view'] ?? $this->defaultView(),
             'groups' => $saved['groups'] ?? [],
+            'edge_ports' => $edgePorts,
             'summary' => $summary,
             'map_file' => $this->relativePath(),
             'has_saved_map' => $this->filesystem->exists($this->resolvePath()),
@@ -376,6 +415,37 @@ final class DesignMapStore
         }
 
         return $labels;
+    }
+
+    /**
+     * @return array<string, array{source_port?: string, target_port?: string}>
+     */
+    private function normalizeEdgePorts(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $ports = [];
+        foreach ($raw as $id => $entry) {
+            if (! is_string($id) || trim($id) === '' || ! is_array($entry)) {
+                continue;
+            }
+            $clean = [];
+            $source = is_string($entry['source_port'] ?? null) ? trim($entry['source_port']) : '';
+            $target = is_string($entry['target_port'] ?? null) ? trim($entry['target_port']) : '';
+            if (in_array($source, self::VALID_PORTS, true)) {
+                $clean['source_port'] = $source;
+            }
+            if (in_array($target, self::VALID_PORTS, true)) {
+                $clean['target_port'] = $target;
+            }
+            if ($clean !== []) {
+                $ports[trim($id)] = $clean;
+            }
+        }
+
+        return $ports;
     }
 
     /**
