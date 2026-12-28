@@ -20,6 +20,13 @@ class SpatieScreenAuthorizer implements ScreenAuthorizerInterface
             return false;
         }
 
+        if (DeviceDelegatedContext::isDelegatedPersonalRequest()) {
+            $delegatedDevice = DeviceDelegatedContext::activeDevice();
+            if ($delegatedDevice === null || ! $delegatedDevice->allowsDelegatedScope($permission)) {
+                return false;
+            }
+        }
+
         if ($this->isActorRoot($actor)) {
             return true;
         }

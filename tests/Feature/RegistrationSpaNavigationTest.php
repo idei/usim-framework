@@ -5,7 +5,7 @@ use Idei\Usim\Screens\Auth\Profile;
 use Idei\Usim\Screens\Auth\Register;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
-use App\UI\Screens\Registered;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
@@ -106,14 +106,18 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
             $registeredContainer = $comp;
             $registeredContainer['_key'] = $key;
         } elseif (($comp['parent'] ?? null) != $slotContainerId && isset($comp['name'])) {
-            if (str_starts_with($comp['name'], 'registered_')) {
+            if (
+                str_starts_with($comp['name'], 'lbl_registered_')
+                || str_starts_with($comp['name'], 'cnt_registered_')
+                || str_starts_with($comp['name'], 'btn_registered_')
+            ) {
                 $registeredChildren[] = $comp;
             }
         }
     }
 
     expect($registeredContainer)->not->toBeNull();
-    expect($registeredChildren)->toHaveCount(5);
+    expect($registeredChildren)->toHaveCount(9);
 
     /** @var TestCase $this */
     $user = User::where('email', $email)->firstOrFail();

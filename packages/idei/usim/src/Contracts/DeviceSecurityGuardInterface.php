@@ -2,10 +2,12 @@
 
 namespace Idei\Usim\Contracts;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 
 /**
- * Contract for device authentication, pairing validation, and kiosk security enforcement.
+ * Contract for device authentication, API keys, personal delegated identity,
+ * pairing validation, and kiosk security enforcement.
  */
 interface DeviceSecurityGuardInterface
 {
@@ -15,9 +17,14 @@ interface DeviceSecurityGuardInterface
     public function resolveDevice(?Request $request = null): ?PairableActorInterface;
 
     /**
-     * Resolve a device actor given an access token string.
+     * Resolve a device actor given an access token or IoT API key string.
      */
     public function resolveDeviceByToken(string $token): ?PairableActorInterface;
+
+    /**
+     * Resolve the human owner user for a personal delegated device.
+     */
+    public function resolveOwnerUser(PairableActorInterface $device): ?Authenticatable;
 
     /**
      * Determine if the device associated with the request is currently paired and active.

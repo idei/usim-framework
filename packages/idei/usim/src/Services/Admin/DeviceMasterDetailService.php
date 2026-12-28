@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Services\Admin;
 
+use Idei\Usim\Contracts\DeviceApiKeyServiceInterface;
 use Idei\Usim\Contracts\ItemList\Listable;
 use Idei\Usim\Contracts\MasterDetail\CreatableDetail;
 use Idei\Usim\Contracts\MasterDetail\DeletableDetail;
@@ -12,14 +13,18 @@ use Idei\Usim\Contracts\MasterDetail\UpdatableDetail;
 use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
+use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\DTOs\Admin\DeviceDetailDTO;
 use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\DTOs\Persistence\DeviceRecord;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
+use Idei\Usim\Enums\DeviceProvisioningMode;
+use Idei\Usim\Enums\DeviceScope;
 use Idei\Usim\Enums\Style;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Support\DevicePairingManager;
+use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -40,16 +45,24 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
 
     private readonly DevicePairingManager $pairingManager;
 
+    private readonly UserRepositoryInterface $users;
+
+    private readonly DeviceApiKeyServiceInterface $apiKeyService;
+
     public function __construct(
         ?DeviceRepositoryInterface $devices = null,
         ?UnitRepositoryInterface $units = null,
         ?RoleRepositoryInterface $roles = null,
         ?DevicePairingManager $pairingManager = null,
+        ?UserRepositoryInterface $users = null,
+        ?DeviceApiKeyServiceInterface $apiKeyService = null,
     ) {
         $this->devices = $devices ?? app(DeviceRepositoryInterface::class);
         $this->units = $units ?? app(UnitRepositoryInterface::class);
         $this->roles = $roles ?? app(RoleRepositoryInterface::class);
         $this->pairingManager = $pairingManager ?? app(DevicePairingManager::class);
+        $this->users = $users ?? app(UserRepositoryInterface::class);
+        $this->apiKeyService = $apiKeyService ?? app(DeviceApiKeyServiceInterface::class);
     }
 
     /**
@@ -86,11 +99,26 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
     public function createDetail(object $dto): DeviceDetailDTO
     {
         $deviceDto = $this->assertDeviceDto($dto);
+        $scope = DeviceScope::fromMixed($deviceDto->scope)->value;
+        $mode = DeviceProvisioningMode::fromMixed($deviceDto->provisioningMode)->value;
+        $isPersonal = $scope === DeviceScope::PERSONAL->value;
+        $policy = UsimConfig::devicesPolicy();
+
+        $delegatedScopes = $isPersonal
+            ? $policy->filterAllowedPersonalScopes(
+                $deviceDto->delegatedScopes !== [] ? $deviceDto->delegatedScopes : $policy->defaultPersonalScopes
+            )
+            : [];
 
         $saved = $this->devices->upsert(new DeviceRecord(
             name: trim($deviceDto->name),
             unitIds: $deviceDto->unitIds,
-            roles: $deviceDto->roles,
+            roles: $isPersonal ? [] : $deviceDto->roles,
+            provisioningMode: $mode,
+            scope: $scope,
+            ownerUserId: $isPersonal ? $deviceDto->ownerUserId : null,
+            delegatedScopes: $delegatedScopes,
+            pairedByUserId: $isPersonal ? $this->currentActorId() : null,
         ));
 
         return $this->toDetailDto($saved);
@@ -105,19 +133,54 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
             return null;
         }
 
+        $scope = DeviceScope::fromMixed($deviceDto->scope)->value;
+        $mode = DeviceProvisioningMode::fromMixed($deviceDto->provisioningMode)->value;
+        $isPersonal = $scope === DeviceScope::PERSONAL->value;
+        $policy = UsimConfig::devicesPolicy();
+
+        $delegatedScopes = $isPersonal
+            ? $policy->filterAllowedPersonalScopes(
+                $deviceDto->delegatedScopes !== []
+                    ? $deviceDto->delegatedScopes
+                    : ($existing->delegatedScopes !== [] ? $existing->delegatedScopes : $policy->defaultPersonalScopes)
+            )
+            : [];
+
         $saved = $this->devices->upsert(new DeviceRecord(
             name: trim($deviceDto->name),
             unitIds: $deviceDto->unitIds,
-            roles: $deviceDto->roles,
+            roles: $isPersonal ? [] : $deviceDto->roles,
             pairingPin: $existing->pairingPin,
             deviceToken: $existing->deviceToken,
             hasSanctumTokens: $existing->hasSanctumTokens,
             specs: $existing->specs,
             attributes: $existing->attributes,
             id: $existing->id,
+            provisioningMode: $mode,
+            scope: $scope,
+            ownerUserId: $isPersonal ? $deviceDto->ownerUserId : null,
+            apiKeyPrefix: $existing->apiKeyPrefix,
+            apiKeyHash: $existing->apiKeyHash,
+            apiKeyExpiresAt: $existing->apiKeyExpiresAt,
+            apiKeyLastUsedAt: $existing->apiKeyLastUsedAt,
+            delegatedScopes: $delegatedScopes,
+            pairedByUserId: $isPersonal ? ($existing->pairedByUserId ?? $this->currentActorId()) : null,
         ));
 
         return $this->toDetailDto($saved);
+    }
+
+    /**
+     * @return array{plain_text_key: string, prefix: string, expires_at: ?string, device: DeviceRecord}
+     */
+    public function generateApiKey(int|string $id, ?int $expiresInDays = null): array
+    {
+        return $this->apiKeyService->rotate($id, $expiresInDays);
+    }
+
+    public function revokeApiKey(int|string $id): bool
+    {
+        return $this->apiKeyService->revoke($id);
     }
 
     public function deleteDetail(int|string $id): bool
@@ -242,14 +305,90 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
         return $options !== [] ? [$options[0]['value']] : [];
     }
 
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    public function getScopeOptions(): array
+    {
+        $options = [
+            [
+                'value' => DeviceScope::INSTITUTIONAL->value,
+                'label' => t('screens.admin.devices_manager.scopes.institutional'),
+            ],
+        ];
+
+        if (UsimConfig::devicesPolicy()->isPersonalDevicesAvailable()) {
+            $options[] = [
+                'value' => DeviceScope::PERSONAL->value,
+                'label' => t('screens.admin.devices_manager.scopes.personal'),
+            ];
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    public function getProvisioningModeOptions(): array
+    {
+        $policy = UsimConfig::devicesPolicy();
+        $options = [];
+
+        if ($policy->isPairingAvailable()) {
+            $options[] = [
+                'value' => DeviceProvisioningMode::PAIRING->value,
+                'label' => t('screens.admin.devices_manager.provisioning_modes.pairing'),
+            ];
+        }
+
+        if ($policy->isApiKeysAvailable()) {
+            $options[] = [
+                'value' => DeviceProvisioningMode::API_KEY->value,
+                'label' => t('screens.admin.devices_manager.provisioning_modes.api_key'),
+            ];
+        }
+
+        if ($options === []) {
+            $options[] = [
+                'value' => DeviceProvisioningMode::PAIRING->value,
+                'label' => t('screens.admin.devices_manager.provisioning_modes.pairing'),
+            ];
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    public function getOwnerUserOptions(): array
+    {
+        $options = [];
+        foreach ($this->users->all(sortBy: 'name', sortDirection: 'asc') as $user) {
+            $label = $user->username !== null && $user->username !== ''
+                ? "{$user->name} (@{$user->username})"
+                : "{$user->name} ({$user->email})";
+            $options[] = [
+                'value' => (string) $user->identifier(),
+                'label' => $label,
+            ];
+        }
+
+        return $options;
+    }
+
     protected function toListItem(DeviceRecord $device): ListItemDTO
     {
         $isPaired = $device->isPaired();
         $unitsSummary = $this->formatUnits($device);
-        $rolesSummary = $this->formatRoles($device);
+        $rolesSummary = $device->isPersonal()
+            ? t('screens.admin.devices_manager.scopes.personal_short')
+            : $this->formatRoles($device);
+        $modeTag = $device->isApiKeyMode() ? 'API Key' : '';
 
         $subtitleParts = array_values(array_filter(
-            [$unitsSummary, $rolesSummary],
+            [$unitsSummary, $rolesSummary, $modeTag],
             static fn (string $part): bool => $part !== '' && $part !== '-'
         ));
 
@@ -268,6 +407,12 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
 
     protected function toDetailDto(DeviceRecord $device): DeviceDetailDTO
     {
+        $ownerLabel = '';
+        if ($device->ownerUserId !== null) {
+            $owner = $this->users->find($device->ownerUserId);
+            $ownerLabel = $owner !== null ? $owner->name : (string) $device->ownerUserId;
+        }
+
         return new DeviceDetailDTO(
             id: $device->identifier(),
             name: $device->name,
@@ -276,7 +421,23 @@ class DeviceMasterDetailService implements CreatableDetail, DeletableDetail, Det
             isPaired: $device->isPaired(),
             pairingPin: $device->pairingPin,
             unitsSummary: $this->formatUnits($device),
+            scope: $device->scope,
+            provisioningMode: $device->provisioningMode,
+            ownerUserId: $device->ownerUserId,
+            ownerLabel: $ownerLabel,
+            apiKeyPrefix: $device->apiKeyPrefix,
+            apiKeyExpiresAt: $device->apiKeyExpiresAt,
+            apiKeyLastUsedAt: $device->apiKeyLastUsedAt,
+            hasActiveApiKey: $device->hasActiveApiKey(),
+            delegatedScopes: $device->delegatedScopes,
         );
+    }
+
+    private function currentActorId(): int|string|null
+    {
+        $id = Auth::id();
+
+        return is_int($id) || is_string($id) ? $id : null;
     }
 
     protected function formatUnits(DeviceRecord $device): string

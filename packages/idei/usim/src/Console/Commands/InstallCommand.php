@@ -8,6 +8,9 @@ use Idei\Usim\Console\Commands\Concerns\InstallsDatabaseScaffolding;
 use Idei\Usim\Console\Commands\Concerns\InstallsLangStubs;
 use Idei\Usim\Console\Commands\Concerns\InstallsTranslationManagerScaffolding;
 use Idei\Usim\Console\Commands\Concerns\RegistersPackageHelperAutoload;
+use Idei\Usim\Console\Commands\Support\Install\InstallPlan;
+use Idei\Usim\Console\Commands\Support\LocalWebSessionLauncher;
+use Idei\Usim\Design\DesignSessionManager;
 use Idei\Usim\Console\Commands\Support\InstallAppScaffoldingManager;
 use Idei\Usim\Console\Commands\Support\InstallContextResolver;
 use Idei\Usim\Console\Commands\Support\InstallEnvironmentManager;
@@ -37,10 +40,29 @@ class InstallCommand extends Command
     protected $signature = 'usim:install
                             {--force : Overwrite existing files}
                             {--skip-icons : Skip publishing standard USIM SVG icons}
-                            {--user-mode= : User & unit workflow preset (institutional|collaborative)}
+                            {--user-mode= : User & unit workflow preset (none|single|institutional|collaborative)}
+                            {--with-approval : Require manual approval after registration (enables Registered waiting screen)}
+                            {--without-approval : Grant immediate access after registration without waiting screen}
+                            {--with-devices : Enable hardware devices / IoT module and roles}
+                            {--without-devices : Disable hardware devices / IoT module and roles}
+                            {--with-device-api-keys : Enable hashed API keys for headless IoT devices}
+                            {--without-device-api-keys : Disable IoT device API keys}
+                            {--with-personal-devices : Enable personal devices bound to human users (VR, accessibility, elder care)}
+                            {--without-personal-devices : Disable personal delegated devices}
+                            {--with-i18n-management : Enable language & translation management screens and translator role}
+                            {--without-i18n-management : Disable language & translation management screens (keeps runtime locale switching)}
+                            {--with-invitations : Enable single-use user invitation codes}
+                            {--without-invitations : Disable user invitation codes}
                             {--with-username : Enable @username identification and login}
                             {--without-username : Disable @username identification}
-                            {--membership-policy= : Collaborative unit join policy (invitation|direct)}';
+                            {--membership-policy= : Collaborative unit join policy (invitation|direct)}
+                            {--roles= : Additional roles to seed (e.g. editor:articles.edit+home.access,viewer)}
+                            {--permissions= : Additional permissions to seed (comma-separated)}
+                            {--web : Launch the local interactive Web Installer & Actors/Devices Modeler}
+                            {--url= : Base URL override when using --web}
+                            {--port= : Localhost port override when using --web}
+                            {--no-open : Print the signed Web Installer URL without opening the browser}
+                            {--no-serve : Do not auto-start a temporary local server when using --web}';
 
     protected $description = 'Install the USIM framework scaffolding';
 
@@ -67,6 +89,8 @@ class InstallCommand extends Command
     protected InstallStubPublisher $installStubPublisher;
 
     protected InstallUserPolicyConfigurator $installUserPolicyConfigurator;
+
+    protected ?InstallPlan $resolvedInstallPlan = null;
 
     protected bool $force;
 
@@ -129,6 +153,10 @@ class InstallCommand extends Command
 
     public function handle(): int
     {
+        if ((bool) $this->option('web')) {
+            return $this->launchWebInstaller();
+        }
+
         $this->force = (bool) $this->option('force');
         $this->skipIcons = (bool) $this->option('skip-icons');
         $this->initializeNamespaces();
@@ -188,6 +216,46 @@ class InstallCommand extends Command
         $this->info('USIM installed successfully!');
         $this->newLine();
         $this->printPostInstallInstructions();
+
+        return self::SUCCESS;
+    }
+
+    protected function launchWebInstaller(): int
+    {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->error('usim:install --web is restricted to local development environments (`APP_ENV=local`).');
+
+            return self::FAILURE;
+        }
+
+        /** @var DesignSessionManager $sessions */
+        $sessions = app(DesignSessionManager::class);
+        $token = $sessions->createToken();
+        $baseUrl = LocalWebSessionLauncher::resolveBaseUrl($this->option('url'), $this->option('port'));
+        $url = rtrim($baseUrl, '/').'/_usim/install?'.http_build_query(['token' => $token]);
+
+        $target = LocalWebSessionLauncher::parseLocalServerTarget($baseUrl);
+        $alreadyListening = $target !== null && LocalWebSessionLauncher::isServerListening($target['host'], $target['port']);
+        $shouldAutoServe = ! (bool) $this->option('no-serve') && ! app()->environment('testing');
+
+        if (! $alreadyListening && $target !== null && $shouldAutoServe) {
+            return LocalWebSessionLauncher::serveUntilInterrupted(
+                command: $this,
+                bindHost: $target['bind_host'],
+                probeHost: $target['host'],
+                port: $target['port'],
+                url: $url,
+                title: 'USIM Web Installer & Access Modeler',
+            );
+        }
+
+        $this->info('USIM Web Installer & Access Modeler');
+        $this->line("  URL: <fg=cyan>{$url}</>");
+        $this->line('  <fg=gray>Local-only session token expires in 4 hours.</>');
+
+        if (! (bool) $this->option('no-open') && ! app()->environment('testing')) {
+            LocalWebSessionLauncher::tryOpenBrowser($url);
+        }
 
         return self::SUCCESS;
     }
@@ -355,9 +423,8 @@ class InstallCommand extends Command
             },
             configureRoot: function () use (&$envPath): void {
                 $this->configureRootStep($envPath, fn (string $message) => throw new \RuntimeException($message));
-                $selection = $this->installUserPolicyConfigurator->resolveFromCommand($this, $this->input->isInteractive());
-                if ($selection !== null) {
-                    $this->installUserPolicyConfigurator->apply($selection, $envPath);
+                if ($this->resolvedInstallPlan !== null) {
+                    $this->installUserPolicyConfigurator->applyEnv($this->resolvedInstallPlan, $envPath);
                 }
             },
             registerHelpers: function (): void {
@@ -368,6 +435,32 @@ class InstallCommand extends Command
             },
             discoverScreens: function (): void {
                 $this->runDiscoverScreens();
+            },
+            resolveInstallPlan: function (): void {
+                $this->resolvedInstallPlan = $this->installUserPolicyConfigurator->resolvePlanFromCommand(
+                    $this,
+                    $this->input->isInteractive()
+                );
+
+                if ($this->resolvedInstallPlan === null) {
+                    $this->line('  <fg=blue>→</> Non-interactive install without explicit feature flags; keeping default config/usim.php blueprint.');
+
+                    return;
+                }
+
+                $this->installUserPolicyConfigurator->applyConfig($this->resolvedInstallPlan);
+
+                $roleNames = implode(', ', array_keys($this->resolvedInstallPlan->roles));
+                $this->line(sprintf(
+                    '  <fg=green>✓</> Unit mode: %s (Spatie permission.teams=true) | Approval: %s | Devices: %s | i18n Admin: %s | Invitations: %s | @username: %s',
+                    $this->resolvedInstallPlan->unitMode,
+                    $this->resolvedInstallPlan->registrationApproval ? 'yes (Registered)' : 'no (direct)',
+                    $this->resolvedInstallPlan->devicesEnabled ? 'yes' : 'no',
+                    $this->resolvedInstallPlan->i18nManagementEnabled ? 'yes' : 'no',
+                    $this->resolvedInstallPlan->invitationsEnabled ? 'yes' : 'no',
+                    $this->resolvedInstallPlan->usernameEnabled ? 'yes' : 'no',
+                ));
+                $this->line("  <fg=green>✓</> Roles configured: {$roleNames}");
             },
         );
     }

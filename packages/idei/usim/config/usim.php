@@ -1,12 +1,12 @@
 <?php
 
 use App\UI\Screens\Home;
-use App\UI\Screens\Registered;
 use Idei\Usim\Models\UsimDevice;
 use Idei\Usim\Models\UsimUser;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\Device\KioskScreen;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Services\ImagePlaceholders\SvgImagePlaceholderGenerator;
 
 return [
@@ -288,6 +288,27 @@ return [
     | Pueden ser exclusivos de una unidad o compartidos.
     */
     'devices_enabled' => (bool) env('USIM_DEVICES_ENABLED', true),
+    'devices_policy' => [
+        'pairing_enabled' => (bool) env('USIM_DEVICES_PAIRING_ENABLED', true),
+        'api_keys_enabled' => (bool) env('USIM_DEVICES_API_KEYS_ENABLED', true),
+        'personal_devices_enabled' => (bool) env('USIM_DEVICES_PERSONAL_ENABLED', true),
+        'allow_self_pairing' => (bool) env('USIM_DEVICES_ALLOW_SELF_PAIRING', true),
+        'allow_assisted_pairing' => (bool) env('USIM_DEVICES_ALLOW_ASSISTED_PAIRING', true),
+        'api_key_prefix' => (string) env('USIM_DEVICES_API_KEY_PREFIX', 'usim_iot_'),
+        'max_personal_devices_per_user' => (int) env('USIM_DEVICES_MAX_PERSONAL_PER_USER', 10),
+        'default_personal_scopes' => [
+            'home.access',
+            'device.personal.activity',
+            'device.personal.request',
+        ],
+        'forbidden_personal_scopes' => [
+            'manage.roles',
+            'admin.*',
+            'auth.change_email',
+            'auth.change_password',
+            'auth.delete_account',
+        ],
+    ],
     'devices' => [
         // Example pre-approved device (uncomment and run `php artisan usim:sync devices`):
         // 'kiosk-lobby' => [

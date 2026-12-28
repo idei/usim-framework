@@ -47,6 +47,8 @@ class Profile extends Screen
 
     protected Button $btn_change_password;
 
+    protected Button $btn_personal_devices;
+
     public function __construct(
         protected UpdateProfileActionInterface $profileUpdateAction,
     ) {
@@ -76,6 +78,9 @@ class Profile extends Screen
     protected function startingUI(): Container
     {
         $this->btn_close_modal->visible($this->isOpenedAsModal());
+        if (isset($this->btn_personal_devices)) {
+            $this->btn_personal_devices->visible(PersonalDevicesDialog::isFeatureEnabled());
+        }
         $this->hydrateFromAuthenticatedUser();
 
         return $this->layoutContainer();
@@ -84,6 +89,9 @@ class Profile extends Screen
     protected function postLoadUI(): void
     {
         $this->btn_close_modal->visible($this->isOpenedAsModal());
+        if (isset($this->btn_personal_devices)) {
+            $this->btn_personal_devices->visible(PersonalDevicesDialog::isFeatureEnabled());
+        }
         $this->hydrateFromAuthenticatedUser();
     }
 
@@ -110,6 +118,16 @@ class Profile extends Screen
     public function onToggleChangePassword(): void
     {
         $dialogClass = ScreenRootRegistry::resolveScreenClass('auth/change-password-dialog') ?? ChangePasswordDialog::class;
+        $this->openModal($dialogClass);
+    }
+
+    public function onTogglePersonalDevices(): void
+    {
+        if (! PersonalDevicesDialog::isFeatureEnabled()) {
+            return;
+        }
+
+        $dialogClass = ScreenRootRegistry::resolveScreenClass('auth/personal-devices-dialog') ?? PersonalDevicesDialog::class;
         $this->openModal($dialogClass);
     }
 

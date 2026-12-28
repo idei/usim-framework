@@ -26,8 +26,14 @@ cd mi-app
 # 2. Instalar USIM (UsimServiceProvider se registra automáticamente)
 composer require idei/usim
 
-# 3. Ejecutar el instalador (interactivo: permite elegir modo institucional o colaborativo y @username)
+# 3. Ejecutar el instalador (interactivo: permite elegir modo sin grupos / institucional / colaborativo, aprobación, devices, i18n, invitaciones, @username, roles y permisos)
 php artisan usim:install
+
+# App simple sin grupos visibles (unidad implícita `main`, Spatie mantiene `teams=true`), sin devices ni i18n admin
+php artisan usim:install --user-mode=none --without-approval --without-devices --without-i18n-management --without-invitations
+
+# O lanzar el Instalador Web visual (local-only) con diagrama vivo de Actores, Devices y Casos de Uso
+php artisan usim:install --web
 
 # O directamente con preset colaborativo (unidad general + unidades por invitación + @username)
 php artisan usim:install --user-mode=collaborative --with-username --membership-policy=invitation
@@ -38,7 +44,7 @@ php artisan usim:install --user-mode=collaborative --with-username --membership-
 ### ¿Qué hace `php artisan usim:install` por ti?
 
 1. **Publica configuración, assets e íconos**: crea `config/usim.php` (con las unidades obligatorias de sistema `main`, `lobby` y una unidad genérica `general`), publica y configura `config/permission.php` con soporte de unidades (`teams => true`, `team_foreign_key => 'usim_unit_id'`), y publica JS/CSS y los **83 íconos SVG estándar** en `public/vendor/idei/usim/icons/` (usa `--skip-icons` si deseás omitir la publicación de íconos).
-2. **Instala únicamente las pantallas de entrada de tu app**: `Home` (una guía interactiva de arranque construida con componentes nativos de USIM), `Menu` y `Registered`. Desde **`v4.8.0`**, toda la suite **Auth** (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, `ChangePasswordDialog`, sus `UIRequest`s, servicios, `.layout.yaml` y traducciones EN/ES) se sirve en modo **Vendor-First** directamente desde `vendor/idei/usim` (igual que `Admin/*`, `Units/*`, `Device/*`, `WorkbenchLayout`, `MainLayout` y `usim::emails.*`), y puede extenderse bajo demanda mediante herencia con `php artisan usim:extend auth[:<screen>]` / `screen:<RelativePath> [--with-service]` o el botón **`✨ Extend in App`** en Studio / Architecture Map.
+2. **Instala únicamente las pantallas de entrada de tu app**: `Home` (una guía interactiva de arranque construida con componentes nativos de USIM) y `Menu`. Desde **`v4.8.0`–`v4.9.0`**, toda la suite **Auth** (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, `ChangePasswordDialog`) y la pantalla declarativa de espera **`Registered`** (`Idei\Usim\Screens\Registered` + `registered.layout.yaml`, habilitada solo cuando existe aprobación manual de registro) se sirven en modo **Vendor-First** directamente desde `vendor/idei/usim` (igual que `Admin/*`, `Units/*`, `Device/*`, `WorkbenchLayout`, `MainLayout` y `usim::emails.*`), y pueden extenderse bajo demanda mediante herencia con `php artisan usim:extend auth[:<screen>]` (incluye `auth:registered`) / `screen:<RelativePath> [--with-service]` o el botón **`✨ Extend in App`** en Studio / Architecture Map.
 3. **Equipa `app/Models/User.php` de forma quirúrgica (sin clonar métodos)**: añade el trait `Idei\Usim\Models\Concerns\InteractsWithUsim` y las interfaces de actor (`UsimUserInterface`, `AuthorizableActorInterface`, `CanResetPassword`).
    - Gracias al hook de ciclo de vida `initializeInteractsWithUsim()`, los campos `username`, `profile_image`, `terms_accepted_at` y `email_verified_at`, sus `casts`, las notificaciones y las relaciones (`usimUnits()`, `globalRoles()`, `HasRoles`, `HasApiTokens`) se inyectan dinámicamente desde el paquete. Tu modelo `User` permanece limpio para que agregues tus propios atributos y relaciones de dominio.
    - La verificación de email funciona inline mediante códigos OTP (`Input::verify(true)` + `Button::requiresVerification(true)` sobre eventos `/api/ui-event`) y el alta administrativa desde `UsersManager` utiliza códigos de invitación de un solo uso (`usim_user_invitations`).

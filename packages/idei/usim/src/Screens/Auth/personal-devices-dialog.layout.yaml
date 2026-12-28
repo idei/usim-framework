@@ -1,0 +1,84 @@
+name: personal_devices_wrapper
+appearance: card
+width: "min(560px, 92vw)"
+max_width: 560
+center_horizontal: true
+padding: l
+i18n: auto
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - personal_devices_header:
+        appearance: plain
+        padding: none
+        grid:
+          cols: [1fr, auto]
+          align: center
+          children:
+            - lbl_title:
+                size: xl
+                font_weight: bold
+            - btn_close_modal:
+                label: "✕"
+                style: secondary
+                variant: ghost
+                action: close_modal
+
+    - lbl_description:
+        size: small
+        style: muted
+
+    - cnt_devices_list:
+        appearance: subtle
+        padding: m
+        grid:
+          cols: [1fr]
+          gap: s
+          children:
+            - lbl_list_title:
+                font_weight: bold
+            - lbl_devices_list:
+                size: small
+            - cnt_revoke_row:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [1fr, auto]
+                  gap: s
+                  align: end
+                  children:
+                    - sel_revoke_device:
+                        width: full
+                    - btn_revoke_personal_device:
+                        style: danger
+                        size: medium
+                        action: revoke_personal_device
+
+    - cnt_pair_personal_form:
+        appearance: subtle
+        padding: m
+        grid:
+          cols: [1fr, 1fr]
+          gap: s
+          align: end
+          children:
+            - lbl_pair_title:
+                span: 2
+                font_weight: bold
+            - input_device_name:
+                span: 2
+                required: true
+                width: full
+            - input_pin:
+                span: 1
+                type: number
+                required: true
+                width: full
+            - btn_pair_personal_device:
+                span: 1
+                style: primary
+                action: pair_personal_device

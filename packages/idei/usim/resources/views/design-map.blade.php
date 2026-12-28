@@ -23,6 +23,7 @@
             <div class="usim-dm-topbar-row is-primary">
                 <div class="usim-dm-topbar-group">
                     <span class="usim-dm-brand">🗺 USIM Architecture Map</span>
+                    <a href="/_usim/install?mode=day2" id="dm-open-install-studio" class="usim-dm-btn" title="Configure features, roles, devices &amp; use cases">🧩 Access &amp; Features</a>
                     <input type="search" id="dm-search" class="usim-dm-input is-search" placeholder="Search classes, folders, tables…">
                     <div class="usim-dm-segmented" id="dm-perspective-mode" role="group" aria-label="View perspective">
                         <span class="usim-dm-seg-label">View</span>

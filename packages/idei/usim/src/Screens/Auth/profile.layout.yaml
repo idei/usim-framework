@@ -99,3 +99,11 @@ grid:
                 style: secondary
                 action: toggle_change_password
                 width: full
+
+            - btn_personal_devices:
+                span: 2
+                label: .actions.personal_devices
+                style: secondary
+                action: toggle_personal_devices
+                visible: false
+                width: full

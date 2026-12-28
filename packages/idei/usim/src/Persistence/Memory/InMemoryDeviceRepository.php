@@ -85,6 +85,41 @@ class InMemoryDeviceRepository implements DeviceRepositoryInterface
         return null;
     }
 
+    public function findByApiKeyHash(string $hash): ?DeviceRecord
+    {
+        $needle = trim($hash);
+        if ($needle === '') {
+            return null;
+        }
+
+        foreach ($this->devices as $record) {
+            if ($record->apiKeyHash !== null && hash_equals($record->apiKeyHash, $needle)) {
+                return $record;
+            }
+        }
+
+        return null;
+    }
+
+    public function findByOwnerUser(int|string $userId): array
+    {
+        $needle = trim((string) $userId);
+        if ($needle === '') {
+            return [];
+        }
+
+        $matches = [];
+        foreach ($this->devices as $record) {
+            if ($record->ownerUserId !== null && (string) $record->ownerUserId === $needle) {
+                $matches[] = $record;
+            }
+        }
+
+        usort($matches, static fn (DeviceRecord $a, DeviceRecord $b): int => strcmp($a->name, $b->name));
+
+        return $matches;
+    }
+
     public function first(): ?DeviceRecord
     {
         $all = $this->all();
@@ -117,6 +152,15 @@ class InMemoryDeviceRepository implements DeviceRepositoryInterface
             specs: $device->specs ?? $existing?->specs,
             attributes: $device->attributes !== [] ? $device->attributes : ($existing !== null ? $existing->attributes : []),
             id: $resolvedId,
+            provisioningMode: $device->provisioningMode !== '' ? $device->provisioningMode : ($existing !== null ? $existing->provisioningMode : 'pairing'),
+            scope: $device->scope !== '' ? $device->scope : ($existing !== null ? $existing->scope : 'institutional'),
+            ownerUserId: $device->ownerUserId,
+            apiKeyPrefix: $device->apiKeyPrefix ?? $existing?->apiKeyPrefix,
+            apiKeyHash: $device->apiKeyHash ?? $existing?->apiKeyHash,
+            apiKeyExpiresAt: $device->apiKeyExpiresAt ?? $existing?->apiKeyExpiresAt,
+            apiKeyLastUsedAt: $device->apiKeyLastUsedAt ?? $existing?->apiKeyLastUsedAt,
+            delegatedScopes: ActorCollectionEvaluator::normalizeStringList($device->delegatedScopes),
+            pairedByUserId: $device->pairedByUserId ?? $existing?->pairedByUserId,
         );
 
         $this->devices[$resolvedId] = $stored;
@@ -143,11 +187,119 @@ class InMemoryDeviceRepository implements DeviceRepositoryInterface
             specs: $existing->specs,
             attributes: $existing->attributes,
             id: $key,
+            provisioningMode: $existing->provisioningMode,
+            scope: $existing->scope,
+            ownerUserId: $existing->ownerUserId,
+            apiKeyPrefix: $existing->apiKeyPrefix,
+            apiKeyHash: $existing->apiKeyHash,
+            apiKeyExpiresAt: $existing->apiKeyExpiresAt,
+            apiKeyLastUsedAt: $existing->apiKeyLastUsedAt,
+            delegatedScopes: $existing->delegatedScopes,
+            pairedByUserId: $existing->pairedByUserId,
         );
 
         $this->devices[$key] = $updated;
 
         return $updated;
+    }
+
+    public function saveApiKeyCredentials(int|string $id, string $prefix, string $hash, ?string $expiresAt = null): ?DeviceRecord
+    {
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return null;
+        }
+
+        $key = (string) $existing->identifier();
+        $updated = new DeviceRecord(
+            name: $existing->name,
+            unitIds: $existing->unitIds,
+            unitSlugs: $existing->unitSlugs,
+            roles: $existing->roles,
+            pairingPin: $existing->pairingPin,
+            deviceToken: $existing->deviceToken,
+            hasSanctumTokens: false,
+            specs: $existing->specs,
+            attributes: $existing->attributes,
+            id: $key,
+            provisioningMode: 'api_key',
+            scope: $existing->scope,
+            ownerUserId: $existing->ownerUserId,
+            apiKeyPrefix: trim($prefix),
+            apiKeyHash: trim($hash),
+            apiKeyExpiresAt: $expiresAt !== null && trim($expiresAt) !== '' ? trim($expiresAt) : null,
+            apiKeyLastUsedAt: null,
+            delegatedScopes: $existing->delegatedScopes,
+            pairedByUserId: $existing->pairedByUserId,
+        );
+
+        $this->devices[$key] = $updated;
+
+        return $updated;
+    }
+
+    public function touchApiKeyLastUsed(int|string $id, ?string $timestamp = null): void
+    {
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return;
+        }
+
+        $key = (string) $existing->identifier();
+        $this->devices[$key] = new DeviceRecord(
+            name: $existing->name,
+            unitIds: $existing->unitIds,
+            unitSlugs: $existing->unitSlugs,
+            roles: $existing->roles,
+            pairingPin: $existing->pairingPin,
+            deviceToken: $existing->deviceToken,
+            hasSanctumTokens: false,
+            specs: $existing->specs,
+            attributes: $existing->attributes,
+            id: $key,
+            provisioningMode: $existing->provisioningMode,
+            scope: $existing->scope,
+            ownerUserId: $existing->ownerUserId,
+            apiKeyPrefix: $existing->apiKeyPrefix,
+            apiKeyHash: $existing->apiKeyHash,
+            apiKeyExpiresAt: $existing->apiKeyExpiresAt,
+            apiKeyLastUsedAt: $timestamp !== null && trim($timestamp) !== '' ? trim($timestamp) : now()->toIso8601String(),
+            delegatedScopes: $existing->delegatedScopes,
+            pairedByUserId: $existing->pairedByUserId,
+        );
+    }
+
+    public function revokeApiKey(int|string $id): bool
+    {
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return false;
+        }
+
+        $key = (string) $existing->identifier();
+        $this->devices[$key] = new DeviceRecord(
+            name: $existing->name,
+            unitIds: $existing->unitIds,
+            unitSlugs: $existing->unitSlugs,
+            roles: $existing->roles,
+            pairingPin: $existing->pairingPin,
+            deviceToken: $existing->deviceToken,
+            hasSanctumTokens: false,
+            specs: $existing->specs,
+            attributes: $existing->attributes,
+            id: $key,
+            provisioningMode: $existing->provisioningMode,
+            scope: $existing->scope,
+            ownerUserId: $existing->ownerUserId,
+            apiKeyPrefix: null,
+            apiKeyHash: null,
+            apiKeyExpiresAt: null,
+            apiKeyLastUsedAt: null,
+            delegatedScopes: $existing->delegatedScopes,
+            pairedByUserId: $existing->pairedByUserId,
+        );
+
+        return true;
     }
 
     public function clearPairingCredentials(int|string $id): bool
@@ -169,6 +321,15 @@ class InMemoryDeviceRepository implements DeviceRepositoryInterface
             specs: $existing->specs,
             attributes: $existing->attributes,
             id: $key,
+            provisioningMode: $existing->provisioningMode,
+            scope: $existing->scope,
+            ownerUserId: $existing->ownerUserId,
+            apiKeyPrefix: null,
+            apiKeyHash: null,
+            apiKeyExpiresAt: null,
+            apiKeyLastUsedAt: null,
+            delegatedScopes: $existing->delegatedScopes,
+            pairedByUserId: $existing->pairedByUserId,
         );
 
         return true;

@@ -7,6 +7,7 @@ return [
     'actions' => [
         'change_email' => 'Change email',
         'change_password' => 'Change Password',
+        'personal_devices' => 'My Personal Devices',
         'save' => 'Save Changes',
     ],
     'change_email' => [

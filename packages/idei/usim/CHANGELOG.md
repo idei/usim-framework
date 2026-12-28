@@ -6,6 +6,37 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.9.0)
+- **Vendor-First Declarative `Registered` Waiting Screen (`Idei\Usim\Screens\Registered`, `registered.layout.yaml`, `lang/{en,es}/screens/registered.php`)**:
+  - Replaced the imperative `App\UI\Screens\Registered` stub (`Registered.php.stub`) with a declarative, Layout Studio–compatible vendor-first screen (`Idei\Usim\Screens\Registered` + sibling `registered.layout.yaml` + package EN/ES translations including `message_single_unit` and `notice_single_unit` copy when units are disabled).
+  - Gated `Registered::isFeatureEnabled()` so the screen is hidden from menus and returns HTTP `404` whenever registration approval is not configured (`! usesLobby() && default_registering_role !== 'registered' && ! isset(roles['registered'])`).
+  - Registered `auth:registered` in `VendorScreenExtendGenerator` so apps can override the waiting screen on demand via `php artisan usim:extend auth:registered`.
+- **Extensible Modular Installer Architecture (`InstallFeatureDescriptor`, `InstallFeatureRegistry`, `InstallPlan`, `InstallConfigPatcher`)**:
+  - Added declarative `InstallFeatureRegistry` modeling built-in capabilities (`units`, `registration_approval`, `devices`, `i18n_management`, `invitations`, `username`) and supporting future capabilities registered programmatically or under `config('usim.install.features')`.
+  - Added immutable serializable `InstallPlan` DTO deriving `.env` variables, live config, clean `units.structure`, `roles`, and `permissions` strictly from active features (including optional custom `--roles=` and `--permissions=`), plus smart context-aware `@username` defaults (`true` by default for collaborative invitation-based units, `false` otherwise).
+  - Added tokenizer-based `InstallConfigPatcher` to surgically update `env()` defaults, `default_registering_role`, `units.structure`, `roles`, and `permissions` in published `config/usim.php` while preserving comments and valid PHP syntax; treated `permissions` as an owned key in `SeedAccessControl::loadUsimConfig()`.
+- **Implicit Single-Unit Mode & Feature Flags in `php artisan usim:install` (`InstallCommand`, `InstallUserPolicyConfigurator`, `InstallWorkflowBuilder`)**:
+  - Added `--user-mode=none|single|institutional|collaborative` (`none`/`single` sets `USIM_UNITS_ENABLED=false` with only system unit `main` while **always preserving `permission.teams = true`** in Spatie).
+  - Added `--with-approval`/`--without-approval`, `--with-devices`/`--without-devices`, `--with-device-api-keys`/`--without-device-api-keys`, `--with-personal-devices`/`--without-personal-devices`, `--with-i18n-management`/`--without-i18n-management`, `--with-invitations`/`--without-invitations`, `--roles=`, and `--permissions=` flags alongside interactive guided defaults.
+  - Added `policy.resolve-install-plan` step to `InstallWorkflowBuilder` immediately after `bootstrap.publish-icons` and before `scaffold.install-screens` so features and roles resolve before scaffolding, seeding, and discovery.
+- **Devices v2: Headless IoT API Keys & Personal Delegated Devices (`DevicesPolicyConfig`, `DeviceApiKeyService`, `PersonalDeviceService`, `DeviceDelegatedContext`, `AuthenticateUsimDevice`, `PersonalDevicesDialog`)**:
+  - Added defensive migration `0002_01_06_000002_add_v2_columns_to_devices_table.php` and full 3-driver repository parity (`eloquent`, `file`, `memory`) for `provisioning_mode` (`pairing` | `api_key`), `scope` (`institutional` | `personal`), `owner_user_id`, `api_key_prefix`, SHA-256 `api_key_hash`, `api_key_expires_at`, `api_key_last_used_at`, `delegated_scopes`, and `paired_by_user_id`.
+  - Added `DeviceApiKeyService` (issue, rotate, revoke, hashed authentication with expiry & `last_used_at` tracking) and `usim.device[:role_or_scope]` middleware (`AuthenticateUsimDevice`) supporting `X-API-Key`, `X-USIM-API-Key`, and `Authorization: Bearer` for headless IoT devices.
+  - Added `PersonalDeviceService` (self-pairing and caregiver/admin assisted pairing with `paired_by_user_id` audit trail, PIN pre-validation preventing orphan devices, per-user cap, and forbidden-scope filtering stripping `admin.*`, `manage.roles`, `auth.change_email`, `auth.change_password`, `auth.delete_account`).
+  - Added scoped delegated identity in `PrepareUIContext`, `DeviceSecurityGuard`, `DeviceDelegatedContext` (Octane-safe reset on `RequestReceived`), and `SpatieScreenAuthorizer` so personal devices act as their human owner strictly within `delegated_scopes` without allowing `root` to bypass forbidden/unscoped permissions.
+  - Enhanced `DevicesManager` (`sel_scope`, `sel_provisioning_mode`, `sel_owner_user`, API key generation/rotation/revocation panel), added vendor-first declarative `PersonalDevicesDialog` wired into `Profile` (and extendable via `usim:extend auth:personal-devices`), added `User::personalDevices()` in `InteractsWithUsim`, and updated `DevicePairingScreen` to redirect personal devices to `/home`.
+- **Local Web Installer & Live Actors/Devices/Use-Cases Modeler (`php artisan usim:install --web`, `/_usim/install`, `InstallStudioController`, `InstallPlanStateReader`, `LocalWebSessionLauncher`)**:
+  - Added local-only interactive web studio at `/_usim/install` (reusing `EnsureLocalDesignSession` with cookie `path: '/'`, streaming its CSS/JS directly from the package so it works on Day-0 before `vendor:publish`).
+  - Added 4 archetype presets (*Simple App*, *Collaborative Teams*, *Institutional + Approval*, *IoT & Assistive Devices*), preflight badges, live UML-style Actors / System Use-Cases / Devices diagram (highlighting `Registered` only when approval is active and dashed delegation links for Personal Devices), palette actions (`+ Actor`, `+ IoT Device`, `+ Personal Device`, `+ Use Case`, `Connect`), Inspector permission matrix, `.env` preview, and reproducible CLI command output.
+  - Added Day-2 **`🧩 Access & Features`** link in `/design` topbar opening `/_usim/install?mode=day2` to evolve features, roles, devices, and permissions post-install.
+  - Added `InstallPlan::toCliCommand()`, `toArtisanArguments()`, and `toUseCaseDiagram()`, plus shared `LocalWebSessionLauncher` for temporary localhost server auto-start.
+
+### Changed (v4.9.0)
+- **Zero-Copy `Registered` & Config Blueprint Updates (`InstallAppScaffoldingManager`, `config/usim.php`, `LoginScreenTest.php.stub`, `test-install-command.sh`)**:
+  - Stopped cloning `App\UI\Screens\Registered` and its `lang/*/screens/registered.php` stubs during `usim:install`; updated package/app `config/usim.php` and `LoginScreenTest.php.stub` to reference `Idei\Usim\Screens\Registered` (auto-skipping the approval redirect test when `Registered::isFeatureEnabled()` is `false`).
+- **Backwards Compatibility**:
+  - Kept `InstallUserPolicyConfigurator::resolveFromCommand()` / `apply()`, `--no-interaction` defaults without explicit flags, and 16-argument `InstallWorkflowBuilder::build()` calls 100% backwards-compatible.
+
 ### Fixed (v4.8.5)
 - **Fix Vertical Slice DTO/Provider Card Text Clipping (`design-map.css`, `design-map.js`)**:
   - Removed the rigid `height: 128px` on `.usim-dm-node.is-slice-aux-card` (replaced with `min-height: 128px`) and added `flex-shrink: 0` on all text children inside aux cards (`.usim-dm-node-head`, `.usim-dm-node-title`, `.usim-dm-node-sub`, `.usim-dm-slice-aux-item`, `.usim-dm-slice-aux-more`, `.usim-dm-slice-aux-footer`) with explicit `line-height` values so Flexbox never compresses text vertically.

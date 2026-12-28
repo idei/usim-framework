@@ -12,6 +12,7 @@ use Idei\Usim\Http\Requests\UIRequest;
 use Idei\Usim\Screens\Auth\Login as VendorLogin;
 use Idei\Usim\Screens\Auth\Profile as VendorProfile;
 use Idei\Usim\Screens\Auth\Register as VendorRegister;
+use Idei\Usim\Screens\Registered as VendorRegistered;
 use Idei\Usim\Support\ScreenRootRegistry;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
@@ -44,13 +45,41 @@ it('serves Auth screens vendor-first without publishing Auth stubs in app/', fun
     expect(File::exists(app_path('UI/Screens/Auth/Login.php')))->toBeFalse()
         ->and(File::exists(app_path('UI/Screens/Auth/Register.php')))->toBeFalse()
         ->and(File::exists(app_path('UI/Screens/Auth/Profile.php')))->toBeFalse()
+        ->and(File::exists(app_path('UI/Screens/Registered.php')))->toBeFalse()
         ->and(File::exists(app_path('Services/Auth/LoginService.php')))->toBeFalse()
         ->and(File::exists(app_path('Services/Auth/RegisterService.php')))->toBeFalse()
         ->and(File::exists(app_path('Http/Requests/Auth/LoginRequest.php')))->toBeFalse();
 
     expect(ScreenRootRegistry::resolveScreenClass('auth/login'))->toBe(VendorLogin::class)
         ->and(ScreenRootRegistry::resolveScreenClass('auth/register'))->toBe(VendorRegister::class)
-        ->and(ScreenRootRegistry::resolveScreenClass('auth/profile'))->toBe(VendorProfile::class);
+        ->and(ScreenRootRegistry::resolveScreenClass('auth/profile'))->toBe(VendorProfile::class)
+        ->and(ScreenRootRegistry::resolveScreenClass('registered'))->toBe(VendorRegistered::class);
+});
+
+it('extends vendor Registered screen and registered.layout.yaml via usim:extend auth:registered and cleanly undoes', function (): void {
+    $tempHistoryDir = sys_get_temp_dir().'/usim_extend_registered_hist_'.uniqid();
+    File::ensureDirectoryExists($tempHistoryDir);
+    $history = new ExtendHistoryManager(new Filesystem, $tempHistoryDir.'/extend.json');
+    app()->instance(ExtendHistoryManager::class, $history);
+
+    $screenPath = app_path('UI/Screens/Registered.php');
+    $yamlPath = app_path('UI/Screens/registered.layout.yaml');
+
+    try {
+        $this->artisan('usim:extend auth:registered')->assertSuccessful();
+
+        expect(File::exists($screenPath))->toBeTrue()
+            ->and(File::exists($yamlPath))->toBeTrue()
+            ->and(File::get($screenPath))->toContain('extends BaseRegistered')
+            ->and(File::get($yamlPath))->toContain('registered_wrapper');
+
+        $this->artisan('usim:extend --undo')->assertSuccessful();
+
+        expect(File::exists($screenPath))->toBeFalse()
+            ->and(File::exists($yamlPath))->toBeFalse();
+    } finally {
+        File::deleteDirectory($tempHistoryDir);
+    }
 });
 
 it('does not scaffold Auth screen, request, or service stubs during InstallAppScaffoldingManager::installAuthScaffolding', function (): void {

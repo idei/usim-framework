@@ -46,6 +46,12 @@ return [
                 'description' => 'Permission to access Auth Change Password Dialog.',
             ],
         ],
+        'personal_devices_dialog' => [
+            'access' => [
+                'name' => 'Access Auth Personal Devices Dialog',
+                'description' => 'Permission to access Auth Personal Devices Dialog.',
+            ],
+        ],
     ],
     'admin' => [
         'translate_manager' => [

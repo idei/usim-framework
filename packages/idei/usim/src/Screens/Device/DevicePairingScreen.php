@@ -7,10 +7,12 @@ namespace Idei\Usim\Screens\Device;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Label;
 use Idei\Usim\Components\Timer;
+use Idei\Usim\Contracts\DelegatedDeviceActorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\DevicePairingManager;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
@@ -146,6 +148,14 @@ class DevicePairingScreen extends Screen
         }
 
         $this->toast('¡Dispositivo vinculado exitosamente!', 'success');
+
+        if ($device instanceof DelegatedDeviceActorInterface && $device->isPersonalDevice()) {
+            $homeClass = ScreenRootRegistry::resolveScreenClass('home');
+            $this->redirect($homeClass !== null ? $homeClass::getRoutePath() : '/');
+
+            return;
+        }
+
         $this->redirect(KioskScreen::getRoutePath());
     }
 }

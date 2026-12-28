@@ -16,6 +16,7 @@ use Idei\Usim\Screens\Admin\UnitsManager;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Screens\Device\DevicePairingScreen;
 use Idei\Usim\Screens\Device\KioskScreen;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
 use Idei\Usim\Screens\Units\CreateUnitDialog;
@@ -75,6 +76,7 @@ it('blocks disabled Units, i18n management, and Devices screens from both menus 
         AdminDevicePairingScreen::class,
         DevicePairingScreen::class,
         KioskScreen::class,
+        Registered::class,
     ];
 
     foreach ($disabledScreens as $screenClass) {

@@ -36,7 +36,6 @@ for required_file in \
     "app/UI/Navigation/Menus/MainMenu.php" \
     "app/UI/Screens/Home.php" \
     "app/UI/Screens/Menu.php" \
-    "app/UI/Screens/Registered.php" \
     "resources/legal/terms.en.md" \
     "resources/legal/terms.es.md"
 do
@@ -48,6 +47,11 @@ done
 
 if [ -f "app/UI/Screens/Auth/Login.php" ]; then
     echo "❌ Error: app/UI/Screens/Auth/Login.php no debería publicarse (Auth es vendor-first)."
+    exit 1
+fi
+
+if [ -f "app/UI/Screens/Registered.php" ]; then
+    echo "❌ Error: app/UI/Screens/Registered.php no debería publicarse (Registered es vendor-first)."
     exit 1
 fi
 

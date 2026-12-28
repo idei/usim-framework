@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Models\Concerns;
 
+use Idei\Usim\Models\UsimDevice;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Notifications\ResetPasswordNotification;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
@@ -76,6 +78,22 @@ trait InteractsWithUsim
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new ResetPasswordNotification((string) $token));
+    }
+
+    /**
+     * Personal devices linked to this human user (e.g. VR headsets, accessibility or elder-care devices).
+     *
+     * @return HasMany<UsimDevice, $this>
+     */
+    public function personalDevices(): HasMany
+    {
+        $configured = config('usim.models.device', UsimDevice::class);
+        /** @var class-string<UsimDevice> $deviceModel */
+        $deviceModel = is_string($configured) && class_exists($configured)
+            ? $configured
+            : UsimDevice::class;
+
+        return $this->hasMany($deviceModel, 'owner_user_id');
     }
 
     /**

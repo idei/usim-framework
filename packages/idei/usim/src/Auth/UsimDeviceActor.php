@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Idei\Usim\Auth;
 
 use Idei\Usim\Contracts\AuthorizableActorInterface;
-use Idei\Usim\Contracts\PairableActorInterface;
+use Idei\Usim\Contracts\DelegatedDeviceActorInterface;
 use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\DTOs\Persistence\DeviceRecord;
 use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
- * Lightweight POPO Authenticatable + PairableActorInterface adapter for non-Eloquent DeviceRecord runtimes.
+ * Lightweight POPO Authenticatable + DelegatedDeviceActorInterface adapter
+ * for non-Eloquent DeviceRecord runtimes.
  */
-final class UsimDeviceActor implements Authenticatable, AuthorizableActorInterface, PairableActorInterface
+final class UsimDeviceActor implements Authenticatable, AuthorizableActorInterface, DelegatedDeviceActorInterface
 {
     public string $name;
 
@@ -34,6 +35,39 @@ final class UsimDeviceActor implements Authenticatable, AuthorizableActorInterfa
     public function isRoot(): bool
     {
         return false;
+    }
+
+    public function getDeviceIdentifier(): int|string
+    {
+        return $this->record->identifier();
+    }
+
+    public function getDeviceName(): string
+    {
+        return $this->record->name;
+    }
+
+    public function isPersonalDevice(): bool
+    {
+        return $this->record->isPersonal();
+    }
+
+    public function getOwnerUserId(): int|string|null
+    {
+        return $this->record->ownerUserId;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getDelegatedScopes(): array
+    {
+        return $this->record->delegatedScopes;
+    }
+
+    public function allowsDelegatedScope(string $permission): bool
+    {
+        return $this->record->allowsDelegatedScope($permission);
     }
 
     public function getAuthIdentifierName(): string

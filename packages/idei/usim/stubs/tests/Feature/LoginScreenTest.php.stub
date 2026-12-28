@@ -2,7 +2,7 @@
 // @usim: feature="admin", type="test"
 use {{ userModel }};
 use Idei\Usim\Screens\Auth\Login;
-use {{ screensNamespace }}\Registered;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Screens\Admin\UsersManager;
 
 beforeEach(function () {
@@ -105,6 +105,10 @@ it('authenticates configured test user with multiple units and returns redirect 
 });
 
 it('authenticates registered user and redirects directly to Registered screen contract', function () {
+    if (! Registered::isFeatureEnabled()) {
+        $this->markTestSkipped('Registration approval (Registered screen) is disabled in current config.');
+    }
+
     /** @var \Tests\TestCase $this */
     $lobbyUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'lobby']);
     $roleRegistered = \Spatie\Permission\Models\Role::findOrCreate('registered', 'web');

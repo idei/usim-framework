@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Idei\Usim\Http\Controllers\DesignMapController;
 use Idei\Usim\Http\Controllers\DesignStudioController;
+use Idei\Usim\Http\Controllers\InstallStudioController;
 use Idei\Usim\Http\Middleware\EnsureLocalDesignSession;
 use Illuminate\Support\Facades\Route;
 
@@ -33,4 +34,18 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
         Route::post('/api/map/layout', [DesignMapController::class, 'saveLayout'])->name('api.map.layout');
         Route::post('/api/map/open-code', [DesignMapController::class, 'openCode'])->name('api.map.open-code');
         Route::post('/api/map/scaffold', [DesignMapController::class, 'scaffold'])->name('api.map.scaffold');
+    });
+
+// Local-only USIM Web Installer & Day-2 Access/Features Modeler (never loaded in production/staging)
+Route::middleware(['web', EnsureLocalDesignSession::class])
+    ->prefix('_usim/install')
+    ->name('usim.install.')
+    ->group(function (): void {
+        Route::get('/', [InstallStudioController::class, 'show'])->name('show');
+        Route::get('/assets/{file}', [InstallStudioController::class, 'asset'])
+            ->where('file', '[A-Za-z0-9._-]+')
+            ->name('asset');
+        Route::get('/api/state', [InstallStudioController::class, 'state'])->name('api.state');
+        Route::post('/api/preview', [InstallStudioController::class, 'preview'])->name('api.preview');
+        Route::post('/api/apply', [InstallStudioController::class, 'apply'])->name('api.apply');
     });

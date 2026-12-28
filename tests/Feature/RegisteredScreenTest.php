@@ -1,9 +1,9 @@
 <?php
 
 use App\Models\User;
-use Idei\Usim\Services\Auth\AuthSessionService;
-use App\UI\Screens\Registered;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Screens\Registered;
+use Idei\Usim\Services\Auth\AuthSessionService;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -12,7 +12,7 @@ beforeEach(function () {
     $this->useFullPackageUsimConfig();
 });
 
-it('loads registered screen with expected components and message for registered user', function () {
+it('loads declarative vendor-first registered screen with expected components and message for registered user', function () {
     $role = Role::findOrCreate('registered');
     $perm = Permission::findOrCreate('registered.access');
     $role->givePermissionTo($perm);
@@ -36,22 +36,25 @@ it('loads registered screen with expected components and message for registered 
 
     $ui = uiScenario($this, Registered::class, ['reset' => true]);
 
-    $messageComponent = $ui->component('registered_message');
-    expect($messageComponent->expect('type')->toBe('label'))->not->toBeNull();
+    $messageComponent = $ui->component('lbl_registered_message');
+    expect($messageComponent->expect('type')->toBe('newlabel'))->not->toBeNull();
 
     $messageText = (string) ($messageComponent->data()['text'] ?? '');
     expect($messageText)->toContain($appName);
     expect(mb_strtolower($messageText))->toContain('ha sido satisfactoriamente registrado en el sistema');
     expect(mb_strtolower($messageText))->toContain('pronto será asignado a una unidad con un rol');
 
-    $cardComponent = $ui->component('registered_card');
-    expect($cardComponent->data()['description'] ?? '')->toContain($appName);
+    $cardComponent = $ui->component('cnt_registered_card');
+    expect($cardComponent->data()['type'] ?? null)->toBe('container');
 
-    $titleComponent = $ui->component('registered_title');
+    $titleComponent = $ui->component('lbl_registered_title');
     expect($titleComponent->data()['text'] ?? '')->not->toBeEmpty();
 
-    $greetingComponent = $ui->component('registered_greeting');
+    $greetingComponent = $ui->component('lbl_registered_greeting');
     expect($greetingComponent->data()['text'] ?? '')->toContain('Juan Perez');
+
+    $noticeComponent = $ui->component('lbl_registered_notice');
+    expect($noticeComponent->data()['text'] ?? '')->not->toBeEmpty();
 
     $ui->assertNoIssues();
 });
@@ -81,7 +84,7 @@ it('handles onGoToProfile action and opens profile modal', function () {
 
     $ui = uiScenario($this, Registered::class, ['reset' => true]);
 
-    $response = $ui->action('registered_card', 'go_to_profile');
+    $response = $ui->click('btn_registered_profile');
     $response->assertOk();
 
     $payload = $response->json();
@@ -110,7 +113,7 @@ it('renders registered screen message in Spanish', function () {
     $appName = (string) config('usim.app_name', config('app.name', 'USIM Framework'));
 
     $ui = uiScenario($this, Registered::class, ['reset' => true]);
-    $text = (string) ($ui->component('registered_message')->data()['text'] ?? '');
+    $text = (string) ($ui->component('lbl_registered_message')->data()['text'] ?? '');
     expect($text)->toBe("Ha sido satisfactoriamente registrado en el sistema {$appName} y pronto será asignado a una unidad con un rol.");
 });
 
@@ -134,8 +137,59 @@ it('renders registered screen message in English', function () {
     $appName = (string) config('usim.app_name', config('app.name', 'USIM Framework'));
 
     $ui = uiScenario($this, Registered::class, ['reset' => true]);
-    $text = (string) ($ui->component('registered_message')->data()['text'] ?? '');
+    $text = (string) ($ui->component('lbl_registered_message')->data()['text'] ?? '');
     expect($text)->toBe("You have been successfully registered in the system {$appName} and will soon be assigned to a unit with a role.");
+});
+
+it('renders single-unit role-approval wording without mentioning unit or lobby when units are disabled', function () {
+    config([
+        'usim.units' => ['enabled' => false],
+        'usim.default_registering_role' => 'registered',
+    ]);
+
+    $role = Role::findOrCreate('registered');
+    $perm = Permission::findOrCreate('registered.access');
+    $role->givePermissionTo($perm);
+    $unit = UsimUnit::firstOrCreate(['slug' => 'main']);
+    if (config('permission.teams')) {
+        setPermissionsTeamId($unit->id);
+    }
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    /** @var \Tests\TestCase $this */
+    /** @var User $user */
+    $user = User::factory()->create(['name' => 'Single Unit User']);
+    $user->assignRole('registered');
+    $this->actingAs($user);
+
+    app()->setLocale('es');
+    $appName = (string) config('usim.app_name', config('app.name', 'USIM Framework'));
+
+    $ui = uiScenario($this, Registered::class, ['reset' => true]);
+    $message = (string) ($ui->component('lbl_registered_message')->data()['text'] ?? '');
+    $notice = (string) ($ui->component('lbl_registered_notice')->data()['text'] ?? '');
+
+    expect($message)->toBe("Ha sido satisfactoriamente registrado en el sistema {$appName} y pronto un administrador le asignará un rol.")
+        ->and(mb_strtolower($message))->not->toContain('unidad')
+        ->and(mb_strtolower($notice))->not->toContain('unidad');
+});
+
+it('disables Registered screen with HTTP 404 when registration approval is not configured', function () {
+    $roles = config('usim.roles', []);
+    unset($roles['registered']);
+    config([
+        'usim.units' => ['enabled' => false],
+        'usim.default_registering_role' => 'user',
+        'usim.roles' => $roles,
+    ]);
+
+    expect(Registered::isFeatureEnabled())->toBeFalse()
+        ->and(Registered::shouldShowInMenu())->toBeFalse();
+
+    $access = Registered::checkAccess();
+    expect($access['allowed'])->toBeFalse()
+        ->and($access['action'])->toBe('abort')
+        ->and($access['params']['code'] ?? null)->toBe(404);
 });
 
 it('resolves post login redirect to registered screen route for registered user', function () {
@@ -151,8 +205,7 @@ it('resolves post login redirect to registered screen route for registered user'
     $user->assignRole('registered');
 
     $sessionService = app(AuthSessionService::class);
-    $redirectUrl = $sessionService->resolvePostLoginRedirect($user);
+    $sessionService->resolvePostLoginRedirect($user);
 
     expect(config('usim.roles.registered.home_screen'))->toBe(Registered::class);
 });
-

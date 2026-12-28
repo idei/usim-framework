@@ -12,6 +12,18 @@ return [
         'empty_description' => 'Select a device from the left panel to edit its units, roles, or pairing status, or register a new device.',
         'pairing_title' => 'PIN Pairing',
         'pairing_instruction' => 'Enter the 4-digit PIN displayed on the device screen to authorize and link it.',
+        'api_key_title' => 'IoT API Key',
+    ],
+
+    'scopes' => [
+        'institutional' => 'Institutional / Shared',
+        'personal' => 'Personal (Bound to User)',
+        'personal_short' => 'Personal',
+    ],
+
+    'provisioning_modes' => [
+        'pairing' => 'PIN Pairing (Interactive)',
+        'api_key' => 'API Key (Headless IoT)',
     ],
 
     'actions' => [
@@ -23,6 +35,9 @@ return [
         'delete' => 'Delete',
         'pair_device' => 'Pair with PIN',
         'unpair' => 'Unpair',
+        'generate_api_key' => 'Generate API Key',
+        'rotate_api_key' => 'Rotate API Key',
+        'revoke_api_key' => 'Revoke API Key',
     ],
 
     'detail' => [
@@ -45,6 +60,16 @@ return [
             'label' => 'Device name',
             'placeholder' => 'e.g. Main Hall Smart TV',
         ],
+        'scope' => [
+            'label' => 'Device scope',
+        ],
+        'provisioning_mode' => [
+            'label' => 'Provisioning mode',
+        ],
+        'owner_user' => [
+            'label' => 'Owner user',
+            'placeholder' => 'Select the human user for this personal device',
+        ],
         'units' => [
             'label' => 'Assigned units',
         ],
@@ -65,6 +90,8 @@ return [
         'ready' => 'Select a device to manage or register a new one',
         'creating' => 'Registering new device',
         'selected' => ':name · :status · :units',
+        'api_key_active' => 'Active API key prefix: :prefix… (secret is stored hashed)',
+        'api_key_none' => 'No active API key issued yet.',
     ],
 
     'confirm_delete' => [
@@ -84,6 +111,9 @@ return [
         'paired_success' => 'Device has been paired successfully!',
         'unpaired' => 'Device unpaired successfully.',
         'cannot_delete_paired' => 'Unpair the device before deleting it.',
+        'api_key_generated' => 'IoT API key generated successfully.',
+        'api_key_generated_once' => 'Copy this API key now (shown only once): :key',
+        'api_key_revoked' => 'IoT API key revoked successfully.',
     ],
 
     'unit_institutional' => '🏛️ Institutional (All)',

@@ -27,13 +27,13 @@ class InstallAppScaffoldingManager
         callable $installTranslationManagerScaffolding,
         callable $installActorsManagerScaffolding
     ): void {
-        // Workbench shell screens (`SidebarMenu`, `StatusBar`) and built-in layouts
-        // (`WorkbenchLayout`, `MainLayout`) are served vendor-first directly from `vendor/idei/usim`
-        // so framework upgrades roll out via `composer update` without copying shell boilerplate.
+        // Workbench shell screens (`SidebarMenu`, `StatusBar`), built-in layouts
+        // (`WorkbenchLayout`, `MainLayout`), Auth screens, and `Registered` are served
+        // vendor-first directly from `vendor/idei/usim` so framework upgrades roll out
+        // via `composer update` without copying shell boilerplate.
         $this->installNavigation('Menus/MainMenu.php.stub', 'MainMenu.php', 'Menus', $context, $publishStub, $line);
         $this->installScreen('HomeStub.php.stub', 'Home.php', null, $context, $publishStub, $line);
         $this->installScreen('MenuStub.php.stub', 'Menu.php', null, $context, $publishStub, $line);
-        $this->installScreen('Registered.php.stub', 'Registered.php', null, $context, $publishStub, $line);
 
         $installActorsManagerScaffolding();
         $installTranslationManagerScaffolding();

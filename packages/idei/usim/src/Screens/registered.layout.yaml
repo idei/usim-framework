@@ -1,0 +1,63 @@
+name: registered_wrapper
+appearance: plain
+width: "min(680px, 94vw)"
+max_width: 680
+center_horizontal: true
+padding: l
+
+grid:
+  cols: [1fr]
+  gap: m
+  default_span: 1
+
+  children:
+    - lbl_registered_icon:
+        text: "⏳"
+        size: xl
+        text_align: center
+
+    - lbl_registered_title:
+        text: .title
+        size: xl
+        font_weight: bold
+        style: primary
+        text_align: center
+
+    - lbl_registered_greeting:
+        text: .greeting
+        size: large
+        style: muted
+        text_align: center
+
+    - cnt_registered_card:
+        appearance: card
+        padding: l
+        grid:
+          cols: [1fr]
+          gap: m
+          children:
+            - lbl_registered_card_title:
+                text: .card_title
+                size: large
+                font_weight: bold
+
+            - lbl_registered_message:
+                text: .message
+                size: medium
+
+            - lbl_registered_notice:
+                text: .notice
+                size: small
+                style: muted
+
+            - cnt_registered_actions:
+                appearance: plain
+                padding: none
+                grid:
+                  cols: [auto]
+                  justify: end
+                  children:
+                    - btn_registered_profile:
+                        label: .btn_profile
+                        style: primary
+                        action: go_to_profile

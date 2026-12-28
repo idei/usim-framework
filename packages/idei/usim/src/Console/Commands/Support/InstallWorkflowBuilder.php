@@ -21,6 +21,7 @@ class InstallWorkflowBuilder
      * @param  callable(): void  $registerHelpers
      * @param  callable(): void  $upsertAccessAndLanguages
      * @param  callable(): void  $discoverScreens
+     * @param  (callable(): void)|null  $resolveInstallPlan
      * @return array<int, array{key:string,label:string,run:callable():void}>
      */
     public function build(
@@ -39,14 +40,26 @@ class InstallWorkflowBuilder
         callable $configureRoot,
         callable $registerHelpers,
         callable $upsertAccessAndLanguages,
-        callable $discoverScreens
+        callable $discoverScreens,
+        ?callable $resolveInstallPlan = null,
     ): array {
-        return [
+        $steps = [
             ['key' => 'safety.check-environment', 'label' => 'Checking environment safety', 'run' => $checkEnvironment],
             ['key' => 'database.check-readiness', 'label' => 'Checking database migration readiness', 'run' => $checkDatabaseReadiness],
             ['key' => 'bootstrap.publish-config', 'label' => 'Publishing USIM config', 'run' => $publishConfig],
             ['key' => 'bootstrap.publish-assets', 'label' => 'Publishing USIM assets', 'run' => $publishAssets],
             ['key' => 'bootstrap.publish-icons', 'label' => 'Publishing USIM SVG icons', 'run' => $publishIcons],
+        ];
+
+        if ($resolveInstallPlan !== null) {
+            $steps[] = [
+                'key' => 'policy.resolve-install-plan',
+                'label' => 'Configuring features, units, roles & permissions',
+                'run' => $resolveInstallPlan,
+            ];
+        }
+
+        return array_merge($steps, [
             ['key' => 'scaffold.install-screens', 'label' => 'Installing core screens', 'run' => $installCoreScreens],
             ['key' => 'scaffold.install-auth', 'label' => 'Installing auth scaffolding', 'run' => $installAuthScaffolding],
             ['key' => 'scaffold.install-views', 'label' => 'Installing views', 'run' => $installViews],
@@ -58,6 +71,6 @@ class InstallWorkflowBuilder
             ['key' => 'autoload.register-helpers', 'label' => 'Registering package helper autoload', 'run' => $registerHelpers],
             ['key' => 'database.upsert-usim-access', 'label' => 'Upserting permissions, roles, users and languages', 'run' => $upsertAccessAndLanguages],
             ['key' => 'discover.screens', 'label' => 'Discovering screens', 'run' => $discoverScreens],
-        ];
+        ]);
     }
 }

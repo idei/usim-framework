@@ -100,6 +100,16 @@ final class VendorScreenExtendGenerator
             'label' => 'Auth Legal Terms',
             'description' => 'Override LegalTerms screen in app/UI/Screens/Auth/LegalTerms.php.',
         ],
+        'auth:registered' => [
+            'relative' => 'Registered',
+            'label' => 'Auth Registered (Waiting Screen)',
+            'description' => 'Override Registered waiting screen and registered.layout.yaml in app/UI/Screens/Registered.php.',
+        ],
+        'auth:personal-devices' => [
+            'relative' => 'Auth/PersonalDevicesDialog',
+            'label' => 'Auth Personal Devices Dialog',
+            'description' => 'Override PersonalDevicesDialog modal screen and layout YAML for self-paired personal devices.',
+        ],
     ];
 
     public function __construct(

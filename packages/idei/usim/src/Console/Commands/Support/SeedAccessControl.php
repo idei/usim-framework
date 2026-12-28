@@ -782,7 +782,7 @@ class SeedAccessControl
         $merged = array_replace_recursive($packageConfig, $publishedConfig);
 
         if ($publishedConfig !== []) {
-            foreach (['roles', 'users', 'devices'] as $ownedKey) {
+            foreach (['roles', 'permissions', 'users', 'devices'] as $ownedKey) {
                 if (array_key_exists($ownedKey, $publishedConfig)) {
                     $merged[$ownedKey] = $publishedConfig[$ownedKey];
                 }

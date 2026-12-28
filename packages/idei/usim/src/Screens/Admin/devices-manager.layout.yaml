@@ -34,10 +34,13 @@ grid:
           gap: m
           default_span: 2
           children:
-            - lbl_pairing_status: { span: 2, variant: badge, style: warning, visible: false }
-            - input_name:         { span: 2, required: true, autocomplete: off, width: full }
-            - chk_units:          { span: 1, layout: vertical }
-            - chk_roles:          { span: 1, required: true, layout: vertical }
+            - lbl_pairing_status:    { span: 2, variant: badge, style: warning, visible: false }
+            - input_name:            { span: 2, required: true, autocomplete: off, width: full }
+            - sel_scope:             { span: 1, width: full, on_change: scope_changed }
+            - sel_provisioning_mode: { span: 1, width: full, on_change: provisioning_mode_changed }
+            - sel_owner_user:        { span: 2, width: full, visible: false }
+            - chk_units:             { span: 1, layout: vertical }
+            - chk_roles:             { span: 1, required: true, layout: vertical }
             - cnt_pairing_section:
                 span: 2
                 appearance: subtle
@@ -52,6 +55,21 @@ grid:
                     - lbl_pairing_instruction: { span: 2, style: info, size: small }
                     - input_pin:               { span: 1, type: number, autocomplete: off, width: full }
                     - btn_pair_device:         { span: 1, style: primary, icon: link, action: pair_device }
+            - cnt_api_key_section:
+                span: 2
+                appearance: subtle
+                padding: m
+                visible: false
+                grid:
+                  cols: [auto, auto]
+                  gap: s
+                  align: center
+                  children:
+                    - lbl_api_key_title:     { span: 2, font_weight: bold }
+                    - lbl_api_key_status:    { span: 2, size: small, style: secondary }
+                    - lbl_generated_api_key: { span: 2, size: small, style: info, visible: false }
+                    - btn_generate_api_key:  { span: 1, style: primary, icon: key, action: generate_api_key }
+                    - btn_revoke_api_key:    { span: 1, style: danger, icon: trash, action: revoke_api_key, visible: false }
             - cnt_form_actions:
                 span: 2
                 grid:

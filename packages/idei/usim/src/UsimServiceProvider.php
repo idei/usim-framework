@@ -38,6 +38,8 @@ use Idei\Usim\Console\Commands\UsimSyncCommand;
 use Idei\Usim\Contracts\AuthSessionServiceInterface;
 use Idei\Usim\Contracts\ComponentIdGeneratorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
+use Idei\Usim\Contracts\DeviceApiKeyServiceInterface;
+use Idei\Usim\Contracts\PersonalDeviceServiceInterface;
 use Idei\Usim\Contracts\EmailVerificationCodeServiceInterface;
 use Idei\Usim\Contracts\ImagePlaceholderGeneratorInterface;
 use Idei\Usim\Contracts\LoginActionInterface;
@@ -124,7 +126,11 @@ use Idei\Usim\Services\Units\RepositoryUnitContextResolver;
 use Idei\Usim\Services\Units\UnitsSyncService;
 use Idei\Usim\Support\ComponentDiffer;
 use Idei\Usim\Support\ComponentIdGenerator;
+use Idei\Usim\Support\DeviceDelegatedContext;
 use Idei\Usim\Support\DeviceSecurityGuard;
+use Idei\Usim\Services\Device\DeviceApiKeyService;
+use Idei\Usim\Services\Device\PersonalDeviceService;
+use Idei\Usim\Http\Middleware\AuthenticateUsimDevice;
 use Idei\Usim\Support\FileScreenDiscoveryScanner;
 use Idei\Usim\Support\MethodParameterResolver;
 use Idei\Usim\Support\ScreenLifecycleOrchestrator;
@@ -489,6 +495,14 @@ class UsimServiceProvider extends ServiceProvider
             return $app->make(DeviceSecurityGuard::class);
         });
 
+        $this->app->scoped(DeviceApiKeyServiceInterface::class, static function ($app): DeviceApiKeyServiceInterface {
+            return $app->make(DeviceApiKeyService::class);
+        });
+
+        $this->app->scoped(PersonalDeviceServiceInterface::class, static function ($app): PersonalDeviceServiceInterface {
+            return $app->make(PersonalDeviceService::class);
+        });
+
         $this->app->tag([
             RoleSyncHandler::class,
             UnitSyncHandler::class,
@@ -616,8 +630,13 @@ class UsimServiceProvider extends ServiceProvider
         if (class_exists(RequestReceived::class)) {
             $events->listen(RequestReceived::class, function () {
                 UIIdGenerator::reset();
+                DeviceDelegatedContext::clear();
             });
         }
+
+        /** @var Router $router */
+        $router = $this->app->make(Router::class);
+        $router->aliasMiddleware('usim.device', AuthenticateUsimDevice::class);
 
         $this->publishes([
             __DIR__.'/../config/usim.php' => config_path('usim.php'),

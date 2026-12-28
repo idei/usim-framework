@@ -84,6 +84,35 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
         return $byColumn !== null ? $this->toRecord($byColumn) : null;
     }
 
+    public function findByApiKeyHash(string $hash): ?DeviceRecord
+    {
+        $needle = trim($hash);
+        if ($needle === '') {
+            return null;
+        }
+
+        /** @var UsimDevice|null $found */
+        $found = $this->newQuery()->where('api_key_hash', $needle)->first();
+
+        return $found !== null ? $this->toRecord($found) : null;
+    }
+
+    public function findByOwnerUser(int|string $userId): array
+    {
+        $needle = is_int($userId) ? $userId : trim($userId);
+        if ($needle === '') {
+            return [];
+        }
+
+        $records = [];
+        /** @var UsimDevice $model */
+        foreach ($this->newQuery()->where('owner_user_id', $needle)->orderBy('name')->get() as $model) {
+            $records[] = $this->toRecord($model);
+        }
+
+        return $records;
+    }
+
     public function first(): ?DeviceRecord
     {
         /** @var UsimDevice|null $first */
@@ -107,6 +136,14 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
             }
 
             $model->name = $name;
+            $model->provisioning_mode = $device->provisioningMode !== '' ? $device->provisioningMode : 'pairing';
+            $model->scope = $device->scope !== '' ? $device->scope : 'institutional';
+            $model->owner_user_id = is_numeric($device->ownerUserId) ? (int) $device->ownerUserId : null;
+            $model->delegated_scopes = $device->delegatedScopes;
+            $model->paired_by_user_id = is_numeric($device->pairedByUserId)
+                ? (int) $device->pairedByUserId
+                : $model->paired_by_user_id;
+
             if ($device->specs !== null || ! $model->exists) {
                 $model->specs = $device->specs;
             }
@@ -115,6 +152,18 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
             }
             if ($device->deviceToken !== null) {
                 $model->device_token = $device->deviceToken;
+            }
+            if ($device->apiKeyPrefix !== null) {
+                $model->api_key_prefix = $device->apiKeyPrefix;
+            }
+            if ($device->apiKeyHash !== null) {
+                $model->api_key_hash = $device->apiKeyHash;
+            }
+            if ($device->apiKeyExpiresAt !== null) {
+                $model->api_key_expires_at = \Illuminate\Support\Carbon::parse($device->apiKeyExpiresAt);
+            }
+            if ($device->apiKeyLastUsedAt !== null) {
+                $model->api_key_last_used_at = \Illuminate\Support\Carbon::parse($device->apiKeyLastUsedAt);
             }
             $model->save();
 
@@ -154,6 +203,60 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
         return $this->toRecord($fresh);
     }
 
+    public function saveApiKeyCredentials(int|string $id, string $prefix, string $hash, ?string $expiresAt = null): ?DeviceRecord
+    {
+        $model = $this->findModel($id);
+        if ($model === null) {
+            return null;
+        }
+
+        $model->provisioning_mode = 'api_key';
+        $model->api_key_prefix = trim($prefix);
+        $model->api_key_hash = trim($hash);
+        $model->api_key_expires_at = $expiresAt !== null && trim($expiresAt) !== ''
+            ? \Illuminate\Support\Carbon::parse($expiresAt)
+            : null;
+        $model->api_key_last_used_at = null;
+        $model->save();
+
+        $rawKey = $model->getKey();
+        /** @var UsimDevice $fresh */
+        $fresh = (is_int($rawKey) || is_string($rawKey))
+            ? ($this->findModel($rawKey) ?? $model)
+            : $model;
+
+        return $this->toRecord($fresh);
+    }
+
+    public function touchApiKeyLastUsed(int|string $id, ?string $timestamp = null): void
+    {
+        $model = $this->findModel($id);
+        if ($model === null) {
+            return;
+        }
+
+        $model->api_key_last_used_at = $timestamp !== null && trim($timestamp) !== ''
+            ? \Illuminate\Support\Carbon::parse($timestamp)
+            : now();
+        $model->save();
+    }
+
+    public function revokeApiKey(int|string $id): bool
+    {
+        $model = $this->findModel($id);
+        if ($model === null) {
+            return false;
+        }
+
+        $model->api_key_prefix = null;
+        $model->api_key_hash = null;
+        $model->api_key_expires_at = null;
+        $model->api_key_last_used_at = null;
+        $model->save();
+
+        return true;
+    }
+
     public function clearPairingCredentials(int|string $id): bool
     {
         $model = $this->findModel($id);
@@ -164,6 +267,10 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
         $model->tokens()->delete();
         $model->device_token = null;
         $model->pairing_pin = null;
+        $model->api_key_prefix = null;
+        $model->api_key_hash = null;
+        $model->api_key_expires_at = null;
+        $model->api_key_last_used_at = null;
         $model->save();
 
         return true;
@@ -287,6 +394,10 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
         $roles = ActorCollectionEvaluator::normalizeStringList($roleSource->pluck('name')->all());
         $rawId = $model->getKey();
 
+        $delegatedScopes = ActorCollectionEvaluator::normalizeStringList(
+            is_array($model->delegated_scopes) ? $model->delegated_scopes : []
+        );
+
         return new DeviceRecord(
             name: (string) $model->name,
             unitIds: $unitIds,
@@ -297,6 +408,15 @@ class EloquentDeviceRepository implements DeviceRepositoryInterface
             hasSanctumTokens: $model->tokens->isNotEmpty(),
             specs: is_array($model->specs) ? $model->specs : null,
             id: is_numeric($rawId) ? (int) $rawId : (is_string($rawId) ? $rawId : null),
+            provisioningMode: is_string($model->provisioning_mode) && $model->provisioning_mode !== '' ? $model->provisioning_mode : 'pairing',
+            scope: is_string($model->scope) && $model->scope !== '' ? $model->scope : 'institutional',
+            ownerUserId: $model->owner_user_id,
+            apiKeyPrefix: is_string($model->api_key_prefix) && $model->api_key_prefix !== '' ? $model->api_key_prefix : null,
+            apiKeyHash: is_string($model->api_key_hash) && $model->api_key_hash !== '' ? $model->api_key_hash : null,
+            apiKeyExpiresAt: $model->api_key_expires_at?->toIso8601String(),
+            apiKeyLastUsedAt: $model->api_key_last_used_at?->toIso8601String(),
+            delegatedScopes: $delegatedScopes,
+            pairedByUserId: $model->paired_by_user_id,
         );
     }
 

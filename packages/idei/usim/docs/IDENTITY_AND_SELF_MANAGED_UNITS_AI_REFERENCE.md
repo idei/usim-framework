@@ -9,11 +9,17 @@ Technical contract and strict guardrails for AI agents configuring, extending, o
 Always pass `--no-interaction` in automated/agentic workflows:
 
 ```bash
-# Collaborative preset (general unit + direct registration + self-managed units by invitation + @username)
+# Simple single-unit app (no visible groups, keeps permission.teams=true + system unit `main`)
+php artisan usim:install --user-mode=none --without-approval --without-devices --without-i18n-management --without-invitations --no-interaction
+
+# Single-unit app with manual role approval (enables vendor-first Registered waiting screen) and custom roles
+php artisan usim:install --user-mode=none --with-approval --roles="editor:articles.edit+home.access" --permissions="reports.export" --no-interaction
+
+# Collaborative preset (general unit + direct registration + self-managed units by invitation + @username default true)
 php artisan usim:install --user-mode=collaborative --with-username --membership-policy=invitation --no-interaction
 
 # Institutional preset (predefined units + lobby approval) with optional @username
-php artisan usim:install --user-mode=institutional --with-username --no-interaction
+php artisan usim:install --user-mode=institutional --with-approval --with-username --no-interaction
 
 # Legacy retrocompatible install (no flags + --no-interaction -> InstallUserPolicyConfigurator returns null)
 php artisan usim:install --no-interaction
@@ -24,7 +30,7 @@ php artisan usim:discover
 php artisan usim:sync
 ```
 
-- `Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator` writes `.env` keys (`USIM_USERNAME_ENABLED`, `USIM_UNITS_PREDEFINED`, `USIM_REGISTRATION_MODE`, `USIM_SELF_MANAGED_UNITS_ENABLED`, `USIM_UNIT_MEMBERSHIP_POLICY`), patches published `config/usim.php`, and updates live runtime config.
+- Since **`v4.9.0`**, `InstallFeatureRegistry` (extensible via `config('usim.install.features')`), `InstallPlan`, and `InstallConfigPatcher` drive `InstallUserPolicyConfigurator` in the `policy.resolve-install-plan` workflow step (before scaffolding), writing `.env` keys, patching `config/usim.php` (`units.structure`, `roles`, `permissions`, `default_registering_role`, and `env()` defaults), and updating live runtime config while preserving `permission.teams = true`.
 
 ---
 

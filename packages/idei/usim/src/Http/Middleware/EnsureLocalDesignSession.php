@@ -55,7 +55,7 @@ final class EnsureLocalDesignSession
                     name: DesignSessionManager::COOKIE_NAME,
                     value: $token,
                     minutes: 240,
-                    path: '/_usim/design',
+                    path: '/',
                     secure: $request->isSecure(),
                     httpOnly: true,
                     sameSite: 'strict',

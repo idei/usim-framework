@@ -3,7 +3,7 @@
 // @usim: feature="admin", type="test"
 use App\Models\User;
 use Idei\Usim\Screens\Auth\Login;
-use App\UI\Screens\Registered;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\UsersManager;
 use Idei\Usim\Support\RoleAndPermissionSyncService;

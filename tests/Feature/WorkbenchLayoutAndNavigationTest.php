@@ -870,7 +870,6 @@ it('keeps Workbench shell vendor-first and scaffolds only app entry screens via 
             $tempRoot.'/UI/Navigation/Menus/MainMenu.php',
             $tempRoot.'/UI/Screens/Home.php',
             $tempRoot.'/UI/Screens/Menu.php',
-            $tempRoot.'/UI/Screens/Registered.php',
         ];
 
         foreach ($expectedFiles as $path) {
@@ -888,6 +887,7 @@ it('keeps Workbench shell vendor-first and scaffolds only app entry screens via 
 
         // Vendor-first shell files must NOT be cloned into consumer apps by default
         $vendorFirstFiles = [
+            $tempRoot.'/UI/Screens/Registered.php',
             $tempRoot.'/UI/Layouts/MainLayout.php',
             $tempRoot.'/UI/Layouts/WorkbenchLayout.php',
             $tempRoot.'/UI/Layouts/workbench-layout.layout.yaml',

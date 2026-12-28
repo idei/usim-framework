@@ -37,15 +37,24 @@ php artisan usim:install
 O de forma directa y reproducible por CLI:
 
 ```bash
+# App simple sin grupos visibles (single-unit implícita sobre `main`, mantiene Spatie teams=true)
+php artisan usim:install \
+  --user-mode=none \
+  --without-approval \
+  --without-devices \
+  --without-i18n-management \
+  --without-invitations
+
 # Modo colaborativo completo (unidad general + unidades por invitación + @username)
 php artisan usim:install \
   --user-mode=collaborative \
   --with-username \
   --membership-policy=invitation
 
-# Modo institucional tradicional (unidades predefinidas + lobby) pero con @username habilitado
+# Modo institucional tradicional (unidades predefinidas + lobby + Registered) pero con @username habilitado
 php artisan usim:install \
   --user-mode=institutional \
+  --with-approval \
   --with-username
 ```
 

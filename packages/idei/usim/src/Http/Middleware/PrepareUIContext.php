@@ -3,10 +3,12 @@
 namespace Idei\Usim\Http\Middleware;
 
 use Closure;
+use Idei\Usim\Contracts\DelegatedDeviceActorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Contracts\PairableActorInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
 use Idei\Usim\Layout\AbstractLayout;
+use Idei\Usim\Support\DeviceDelegatedContext;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -27,7 +29,8 @@ class PrepareUIContext
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // 0. Resetear estado de layout para evitar fugas entre requests
+        // 0. Resetear estado de layout y contexto delegado para evitar fugas entre requests
+        DeviceDelegatedContext::clear();
         if (class_exists(AbstractLayout::class)) {
             AbstractLayout::setCurrent(null);
         }
@@ -97,6 +100,15 @@ class PrepareUIContext
                 // Ignore decrypt failure
             }
         }
+        if (empty($storeTokenValue)) {
+            foreach (['X-API-Key', 'X-USIM-API-Key'] as $apiKeyHeader) {
+                $headerApiKey = $request->header($apiKeyHeader);
+                if (\is_string($headerApiKey) && trim($headerApiKey) !== '') {
+                    $storeTokenValue = trim($headerApiKey);
+                    break;
+                }
+            }
+        }
         if (empty($storeTokenValue) && $request->bearerToken()) {
             $storeTokenValue = $request->bearerToken();
         }
@@ -116,6 +128,18 @@ class PrepareUIContext
             if ($device !== null) {
                 if ($device->isPaired()) {
                     $deviceSecurity->authenticateDevice($device, $request);
+
+                    if ($device instanceof DelegatedDeviceActorInterface && $device->isPersonalDevice()) {
+                        $owner = $deviceSecurity->resolveOwnerUser($device);
+                        if ($owner !== null) {
+                            DeviceDelegatedContext::set($device, $owner);
+                            $this->setWebGuardUser($owner);
+                            $request->setUserResolver(static fn () => $owner);
+                        } else {
+                            $this->clearWebGuardUser();
+                            $request->setUserResolver(fn () => null);
+                        }
+                    }
                 } else {
                     $this->clearWebGuardUser();
                     $request->setUserResolver(fn () => null);

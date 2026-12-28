@@ -65,6 +65,15 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 
 ---
 
+## What Is New in v4.9
+
+- **Vendor-First Declarative `Registered` Screen:** Moved `Registered` to `Idei\Usim\Screens\Registered` with a declarative `registered.layout.yaml` (editable in Layout Studio), EN/ES package translations (including single-unit role-approval wording), automatic `isFeatureEnabled()` HTTP `404` gating when registration approval is off, and on-demand override via `php artisan usim:extend auth:registered`.
+- **Modular `usim:install` with Implicit Single-Unit Mode (`InstallFeatureRegistry` + `InstallPlan`):** `php artisan usim:install` now supports `--user-mode=none|single|institutional|collaborative` (keeping Spatie `permission.teams = true` with invisible system unit `main` when groups are disabled), `--with/--without-approval`, `--with/--without-devices`, `--with/--without-device-api-keys`, `--with/--without-personal-devices`, `--with/--without-i18n-management`, `--with/--without-invitations`, `--with/--without-username` (defaulting to `true` for collaborative invitation units and `false` otherwise), `--roles=`, and `--permissions=`, plus extensible custom features under `config('usim.install.features')`.
+- **Devices v2 — IoT API Keys & Personal Delegated Devices:** Adds hashed API key provisioning (issue/rotate/revoke/expiry/`last_used_at`) and the `usim.device[:role_or_scope]` middleware for headless IoT devices alongside PIN pairing. Adds user-bound personal devices (VR, accessibility, elder care) with self-pairing (`PersonalDevicesDialog` from `Profile`) and caregiver/admin assisted pairing (`DevicesManager`), enforcing scoped delegated identity (`DeviceDelegatedContext` + `SpatieScreenAuthorizer`) so forbidden scopes (`admin.*`, `manage.roles`, `auth.change_email`, etc.) are denied even when owned by `root`.
+- **Local Web Installer & Live Actors/Devices/Use-Cases Modeler (`php artisan usim:install --web`):** Launch a local-only Day-0 installer & Day-2 Access/Features modeler at `/_usim/install` (also linked from `/design` as **`🧩 Access & Features`**) with 4 archetype presets, live UML-style Actors/Devices/Use-Cases diagram, palette, Inspector, `.env` preview, and reproducible CLI command export.
+
+---
+
 ## What Is New in v4.8
 
 - **Vendor-First Auth Suite (`UIRequest` + DTOs + Zero-Copy `usim:install`):** All Auth screens (`Login`, `Register`, `Profile`, `ForgotPassword`, `ResetPassword`, `LegalTerms`, `ChangeEmailDialog`, `ChangePasswordDialog`), their `.layout.yaml` definitions, `UIRequest`s, services, contracts, and EN/ES translations now ship directly from `vendor/idei/usim` using typed `UIRequest`s and DTOs instead of legacy `array $params` callbacks. `usim:install` no longer clones Auth stubs into `app/`.

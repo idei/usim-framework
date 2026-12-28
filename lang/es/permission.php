@@ -46,6 +46,12 @@ return [
                 'description' => 'Permite acceder a la pantalla Auth Change Password Dialog.',
             ],
         ],
+        'personal_devices_dialog' => [
+            'access' => [
+                'name' => 'Acceder a Auth Personal Devices Dialog',
+                'description' => 'Permite acceder a la pantalla Auth Personal Devices Dialog.',
+            ],
+        ],
     ],
     'admin' => [
         'translate_manager' => [

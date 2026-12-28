@@ -8,11 +8,11 @@ use App\UI\Screens\Demo\DemoUi;
 use App\UI\Screens\Demo\HelloWorld;
 use App\UI\Screens\HolaContexto;
 use App\UI\Screens\Home;
-use App\UI\Screens\Registered;
 use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
 use Idei\Usim\Screens\Admin\RolesManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Registered;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
 

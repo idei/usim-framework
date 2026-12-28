@@ -9,6 +9,7 @@ use App\Models\User;
 use Idei\Usim\Screen;
 use Idei\Usim\Support\Config\ConfigReader;
 use Idei\Usim\Support\Config\DeviceConfig;
+use Idei\Usim\Support\Config\DevicesPolicyConfig;
 use Idei\Usim\Support\Config\I18nConfig;
 use Idei\Usim\Support\Config\IdentityConfig;
 use Idei\Usim\Support\Config\LanguageConfig;
@@ -147,6 +148,19 @@ final class UsimConfig
     public static function devicesEnabled(): bool
     {
         return (bool) config('usim.devices_enabled', true);
+    }
+
+    /**
+     * Resolve live `usim.devices_policy` configuration (Octane- and test-mutation-safe).
+     */
+    public static function devicesPolicy(): DevicesPolicyConfig
+    {
+        $raw = config('usim.devices_policy');
+
+        return DevicesPolicyConfig::fromConfig(
+            devicesEnabled: self::devicesEnabled(),
+            policyData: \is_array($raw) ? $raw : [],
+        );
     }
 
     /**

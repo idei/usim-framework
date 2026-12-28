@@ -12,6 +12,18 @@ return [
         'empty_description' => 'Selecciona un dispositivo en el panel izquierdo para gestionar sus unidades, roles o vinculación, o registra uno nuevo.',
         'pairing_title' => 'Vinculación por PIN',
         'pairing_instruction' => 'Ingresa el PIN de 4 dígitos que aparece en la pantalla del dispositivo para vincularlo.',
+        'api_key_title' => 'API Key para IoT',
+    ],
+
+    'scopes' => [
+        'institutional' => 'Institucional / Compartido',
+        'personal' => 'Personal (Asociado a Usuario)',
+        'personal_short' => 'Personal',
+    ],
+
+    'provisioning_modes' => [
+        'pairing' => 'Vinculación por PIN (Interactivo)',
+        'api_key' => 'API Key (IoT Headless)',
     ],
 
     'actions' => [
@@ -23,6 +35,9 @@ return [
         'delete' => 'Eliminar',
         'pair_device' => 'Vincular con PIN',
         'unpair' => 'Desvincular',
+        'generate_api_key' => 'Generar API Key',
+        'rotate_api_key' => 'Rotar API Key',
+        'revoke_api_key' => 'Revocar API Key',
     ],
 
     'detail' => [
@@ -45,6 +60,16 @@ return [
             'label' => 'Nombre del dispositivo',
             'placeholder' => 'Ej: Smart TV Sala Principal',
         ],
+        'scope' => [
+            'label' => 'Alcance del dispositivo',
+        ],
+        'provisioning_mode' => [
+            'label' => 'Modo de aprovisionamiento',
+        ],
+        'owner_user' => [
+            'label' => 'Usuario propietario',
+            'placeholder' => 'Selecciona la persona dueña de este dispositivo',
+        ],
         'units' => [
             'label' => 'Unidades asignadas',
         ],
@@ -65,6 +90,8 @@ return [
         'ready' => 'Selecciona un dispositivo para gestionar o registra uno nuevo',
         'creating' => 'Registrando nuevo dispositivo',
         'selected' => ':name · :status · :units',
+        'api_key_active' => 'API Key activa con prefijo: :prefix… (almacenada hasheada)',
+        'api_key_none' => 'Aún no se emitió una API Key para este dispositivo.',
     ],
 
     'confirm_delete' => [
@@ -84,6 +111,9 @@ return [
         'paired_success' => '¡El dispositivo ha sido vinculado exitosamente!',
         'unpaired' => 'Dispositivo desvinculado exitosamente.',
         'cannot_delete_paired' => 'Desvincula el dispositivo antes de eliminarlo.',
+        'api_key_generated' => 'API Key IoT generada exitosamente.',
+        'api_key_generated_once' => 'Copia esta API Key ahora (solo se muestra una vez): :key',
+        'api_key_revoked' => 'API Key IoT revocada exitosamente.',
     ],
 
     'unit_institutional' => '🏛️ Institucional (Todos)',
