@@ -822,3 +822,206 @@ test('Bug #6: performSave clears undo/redo stacks and disk rollback requires con
     assert.equal(calls.some((c) => c.url.includes('/undo')), true);
     instance.destroy();
 });
+
+test('Bug #3: performSave refreshes preview after clearing drafts, stale preview responses are ignored, and Ctrl+S blurs active inspector input', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>
+        <div id="design-studio-app" class="usim-ds-shell">
+            <select id="ds-screen-select"></select>
+            <input type="checkbox" id="ds-include-vendor">
+            <button id="ds-undo-btn" disabled></button>
+            <button id="ds-redo-btn" disabled></button>
+            <button id="ds-disk-undo-btn" disabled></button>
+            <button id="ds-save-btn" disabled></button>
+            <button id="ds-modal-save-btn" disabled></button>
+            <input type="checkbox" id="ds-sync-props" checked>
+            <input type="checkbox" id="ds-sync-handlers" checked>
+            <input type="checkbox" id="ds-sync-request" checked>
+            <div id="ds-diff-modal" hidden></div>
+            <div id="ds-diff-lines"></div>
+            <div id="ds-sync-summary"></div>
+            <div id="ds-toast" hidden></div>
+            <span id="ds-inspector-type"></span>
+            <div id="ds-inspector-body"></div>
+            <div id="design-canvas-mount"></div>
+            <div id="ds-palette-panel"></div>
+            <div id="ds-outline-panel"></div>
+            <div id="ds-slots-tabs"></div>
+            <div id="ds-validation-bar" hidden></div>
+        </div>
+    </body></html>`, { runScripts: 'dangerously', url: 'http://localhost/_usim/design' });
+
+    const win = dom.window;
+    const doc = win.document;
+    const renderedLabels = [];
+    win.UIRenderer = class MockRenderer {
+        constructor(ui) {
+            this.ui = ui;
+        }
+        render() {
+            renderedLabels.push(this.ui?.btn?.label || '');
+        }
+        destroy() {}
+    };
+
+    const screen = {
+        id: 'Demo/Sample',
+        slug: 'demo-sample',
+        label: 'Demo/Sample',
+        screen_class: 'App\\UI\\Screens\\Demo\\Sample',
+        editable: true,
+        source: 'app',
+    };
+
+    let previewCalls = [];
+    let diskLabel = 'Old Label';
+    win.fetch = async (url, opts) => {
+        const u = String(url);
+        if (u.includes('/screens?')) {
+            return { ok: true, status: 200, json: async () => ({ screens: [screen], has_undo: false }) };
+        }
+        if (u.includes('/document?')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    screen,
+                    ast: {
+                        name: 'wrapper',
+                        root: {
+                            _uid: 'n1',
+                            name: 'wrapper',
+                            type: 'container',
+                            is_container: true,
+                            is_root: true,
+                            props: {},
+                            grid: { cols: ['1fr'], gap: 'm' },
+                            children: [
+                                { _uid: 'n2', name: 'btn_ok', type: 'button', is_container: false, is_root: false, props: { label: '.ok.label' }, grid: null, children: [] },
+                            ],
+                        },
+                        slots: {},
+                    },
+                    palette: [{ type: 'button', label: 'Button', inspector: [{ key: 'label', label: 'Label', control: 'text' }] }],
+                    yaml: 'name: wrapper\n',
+                    canonical_yaml: 'name: wrapper\n',
+                    sync_plan: null,
+                    has_undo: false,
+                    i18n: {
+                        prefix: 'screens.demo.sample',
+                        locales: [{ code: 'en', name: 'English' }],
+                        active_locale: 'en',
+                        translatable_props: ['label'],
+                        entries: {
+                            'screens.demo.sample.ok.label': {
+                                full_key: 'screens.demo.sample.ok.label',
+                                relative: '.ok.label',
+                                values: { en: diskLabel },
+                                files: { en: 'lang/en/screens/demo/sample.php' },
+                                missing: [],
+                                usage: { count: 1, files: [] },
+                            },
+                        },
+                    },
+                    preview_ui: { btn: { label: diskLabel } },
+                }),
+            };
+        }
+        if (u.includes('/preview')) {
+            const payload = JSON.parse(opts.body);
+            const draft = payload.translations?.['screens.demo.sample.ok.label']?.en;
+            const label = draft ?? diskLabel;
+            previewCalls.push({ label, draft, translations: payload.translations });
+            return { ok: true, status: 200, json: async () => ({ preview_ui: { btn: { label } }, yaml: 'name: wrapper\n', validation_errors: [] }) };
+        }
+        if (u.includes('/save')) {
+            const payload = JSON.parse(opts.body);
+            if (payload.translations?.['screens.demo.sample.ok.label']?.en) {
+                diskLabel = payload.translations['screens.demo.sample.ok.label'].en;
+            }
+            return { ok: true, status: 200, json: async () => ({ saved: true, history_id: 'h1', updated_files: ['sample.php'], yaml: 'name: wrapper\n', has_undo: true }) };
+        }
+        return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) };
+    };
+
+    const studioCode = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-studio.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = studioCode;
+    doc.head.appendChild(script);
+
+    const instance = win.UsimDesignStudio.mount({
+        initialScreen: 'Demo/Sample',
+        token: 'tok',
+        apiBase: '/_usim/design/api',
+        csrfToken: 'csrf',
+    });
+    await flushMicrotasks();
+
+    // Select btn_ok and type a new translation value WITHOUT manually blurring first
+    const outlineItem = Array.from(doc.querySelectorAll('#ds-outline-panel [data-uid], #ds-outline-panel button, #ds-outline-panel div'))
+        .find((el) => el.textContent?.includes('btn_ok'));
+    outlineItem.click();
+    await flushMicrotasks();
+
+    const localeInput = doc.querySelector('.usim-ds-i18n-locale-row input[type="text"]');
+    assert.ok(localeInput);
+    localeInput.focus();
+    localeInput.value = 'Saved Label';
+
+    // Override focus/change timing in jsdom: blur() alone in jsdom doesn't always fire 'change' unless dispatched,
+    // so verify Ctrl+S actually invokes blur() on the active inspector input.
+    let blurred = false;
+    const origBlur = localeInput.blur.bind(localeInput);
+    localeInput.blur = () => {
+        blurred = true;
+        localeInput.dispatchEvent(new win.Event('change', { bubbles: true }));
+        origBlur();
+    };
+
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+    await flushMicrotasks();
+    assert.equal(blurred, true, 'Ctrl+S must blur the focused inspector input to commit edits');
+    assert.equal(doc.getElementById('ds-diff-modal').hidden, false, 'Ctrl+S should open Diff modal after committing edit');
+
+    const previewCountBeforeSave = previewCalls.length;
+    doc.getElementById('ds-modal-save-btn').click();
+    await flushMicrotasks();
+
+    assert.ok(previewCalls.length > previewCountBeforeSave, 'performSave must trigger a fresh /preview refresh');
+    const lastPreview = previewCalls[previewCalls.length - 1];
+    assert.deepEqual(lastPreview.translations, {}, 'Post-save preview should send empty translationDrafts');
+    assert.equal(lastPreview.label, 'Saved Label', 'Post-save preview must render the newly saved disk label');
+    assert.equal(renderedLabels[renderedLabels.length - 1], 'Saved Label');
+
+    // Verify stale out-of-order /preview responses are discarded
+    let resolveSlow;
+    let callIdx = 0;
+    win.fetch = async (url) => {
+        if (String(url).includes('/preview')) {
+            callIdx += 1;
+            if (callIdx === 1) {
+                return await new Promise((resolve) => { resolveSlow = resolve; });
+            }
+            return { ok: true, status: 200, json: async () => ({ preview_ui: { btn: { label: 'Newer' } }, yaml: 'name: wrapper\n', validation_errors: [] }) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    // Trigger first (slow) preview
+    localeInput.value = 'Slow Old';
+    localeInput.dispatchEvent(new win.Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(callIdx, 1, 'First slow preview should be in-flight');
+
+    // Trigger second (fast) preview while first is still pending
+    localeInput.value = 'Newer';
+    localeInput.dispatchEvent(new win.Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(callIdx, 2, 'Second newer preview should have fired');
+    assert.equal(renderedLabels[renderedLabels.length - 1], 'Newer');
+
+    // Resolve the stale first response AFTER the newer response already rendered
+    resolveSlow({ ok: true, status: 200, json: async () => ({ preview_ui: { btn: { label: 'Stale Old' } }, yaml: 'name: wrapper\n', validation_errors: [] }) });
+    await flushMicrotasks();
+    assert.equal(renderedLabels[renderedLabels.length - 1], 'Newer', 'Out-of-order stale preview must not overwrite canvas');
+    instance.destroy();
+});

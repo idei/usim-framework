@@ -79,7 +79,7 @@ final class DesignLangPatcher
         foreach ($grouped as $path => $bucket) {
             $existed = $this->filesystem->exists($path);
             $currentContent = $existed ? $this->filesystem->get($path) : '';
-            $data = $existed ? PhpArrayFileExporter::load($path) : [];
+            $data = $existed ? PhpArrayFileExporter::load($path, fresh: true) : [];
 
             foreach ($bucket['edits'] as $edit) {
                 $segments = explode('.', $edit['inner']);

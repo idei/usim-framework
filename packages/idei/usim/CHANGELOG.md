@@ -6,6 +6,25 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Fixed (v4.8.4)
+- **Eliminate Phantom Vendor `Auth` Swimlane & Vendor-Only Synthetic Nodes in Architecture Map (`DesignMapScanner`, `design-map.js`)**:
+  - Annotated synthetic built-in datastores (`datastore:db:default`, `datastore:store:{files,session,memory}`) and `provider:usim_repositories` with `meta.synthetic` and `meta.vendor_only` so `Vendor: Hidden` suppresses synthetic infrastructure nodes that have no linked app classes.
+  - Added `isSyntheticVendorOnly()` and `isNodeHiddenByVendorMode()` and passed `{ vendorMode, showTesting }` into `resolveNodeDomain()`, `computeContractsMetadata()`, `computeLayeredMatrixLayout()`, and `listAvailableDomains()` so vendor callers (e.g., `Idei\Usim\Services\Auth\*`) never leak an `Auth` domain onto app/shared datastores when `vendor_mode === 'hidden'`.
+  - Added `pickDefaultSliceDomain()` to prioritize `'Core'` explicitly over alphabetically earlier domains when opening Vertical Slice, and added `ensureValidSliceTarget()` to revalidate the slice target whenever `vendor_mode` or `show_testing` toggles.
+- **Fix i18n Canvas Desync After Save (`DesignSaveOrchestrator`, `PhpArrayFileExporter`, `DesignTranslationCatalog`, `DesignLangPatcher`, `DesignStudioController`, `design-studio.js`)**:
+  - Added `invalidatePhpCaches()` in `DesignSaveOrchestrator` calling `clearstatcache(true, $path)`, `opcache_invalidate($path, true)`, and clearing Laravel's in-memory translator loaded cache (`$translator->setLoaded([])`) on both `save()` and `undoLast()`; also invalidated OPcache on `PhpArrayFileExporter::write()` / `load(..., fresh: true)` and `DesignStudioController::codeTarget()`.
+  - Added monotonic `previewSeq` and `AbortController` cancellation (`cancelPendingPreview()`) in `design-studio.js` so stale out-of-order `/preview` responses never overwrite newer canvas state.
+  - Added `commitActiveInspectorInput()` before opening the Diff modal, triggering `Ctrl+S`, and saving; `performSave()` now cancels pending previews and awaits a fresh `refreshPreviewNow()` after clearing `translationDrafts`.
+
+### Changed (v4.8.4)
+- **Vertical Slice UX Redesign (`design-map.js`, `design-map.css`)**:
+  - Routed forward skip-column edges (`|toCol - fromCol| > 1`) through an upper corridor (`bypassY`) in inter-column gutters so lines never cross over intermediate cards (e.g., `1. Presentation → 3. Application` clears `2. Boundary`).
+  - Split the bottom rail into two distinct labeled panels (shown only when non-empty): **`📦 Data Contracts (DTOs)`** (listing fields and a `Used by:` layer footer) and **`🔌 Dependency Wiring (Providers)`** (showing readable `Interface → Implementation` bindings filtered to visible slice nodes).
+  - Hid auxiliary DTO/Provider wires by default in Vertical Slice to eliminate overlapping labels; hovering a DTO/Provider card or clicking/hovering a card's `📦 N DTO` / `🔌 N DI` badge reveals staggered dashed links (`auxLaneY`), alongside a `📦 Show DTO links` toggle button.
+  - Updated the Slice banner with plain-language counts (`classes · DTOs · providers · links`) and an `L → R` flow tooltip.
+- **Documentation (`USIM_ARCHITECTURE_MAP_*`, `USIM_DESIGN_STUDIO_*`, `usim_context_prompt.md`)**:
+  - Updated human and AI reference guides to document `vendor_only` synthetic node suppression, `Core`-first Vertical Slice selection & revalidation, skip-column upper corridor routing, split DTO/Provider panels with hover/click reveal & `Show DTO links` toggle, and OPcache/translator invalidation + sequenced post-save preview refreshes.
+
 ### Fixed (v4.8.3)
 - **Local Editor CLI Execution & Honest Deep-Link Toasts (`DesignEditorLinker`, `DesignMapController`, `design-studio.js`, `design-map.js`, `design-studio.css`, `design-map.css`)**:
   - Updated `DesignEditorLinker::open()` in `auto` mode to look up local editor CLI binaries (`code`, `code-insiders`, `cursor`, `windsurf`, `antigravity`, `phpstorm`, `idea`, `subl`) via `ExecutableFinder` (handling Windows `PATH`/`PATHEXT`) and invoke them directly with `Process` argv arrays so paths with spaces and Windows drive letters are safe; quoted compound `{path}:{line}:{column}` placeholders in `runShellCli()`.

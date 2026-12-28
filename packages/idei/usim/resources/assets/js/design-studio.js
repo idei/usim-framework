@@ -420,6 +420,8 @@
             redoStack: [],
             dragPayload: null,
             previewTimer: null,
+            previewSeq: 0,
+            previewAbortController: null,
             previewRenderer: null,
             imageAssetsCache: {},
             i18n: {
@@ -844,6 +846,7 @@
 
     async function loadDocument(screenId) {
         if (!screenId) return;
+        cancelPendingPreview();
         const isolateQuery = isolateIds ? '&isolate_ids=1' : '';
         const data = await apiFetch(`/document?screen=${encodeURIComponent(screenId)}&slot=main&show_hidden=${state.showHidden ? '1' : '0'}${isolateQuery}`);
         state.currentScreen = data.screen;
@@ -893,6 +896,27 @@
         syncToolbarButtons();
     }
 
+    function cancelPendingPreview() {
+        clearTimeout(state.previewTimer);
+        state.previewTimer = null;
+        state.previewSeq += 1;
+        if (state.previewAbortController) {
+            try {
+                state.previewAbortController.abort();
+            } catch (_err) {
+                // ignore abort errors
+            }
+            state.previewAbortController = null;
+        }
+    }
+
+    function commitActiveInspectorInput() {
+        const active = document.activeElement;
+        if (active && el.inspectorBody && el.inspectorBody.contains(active) && typeof active.blur === 'function') {
+            active.blur();
+        }
+    }
+
     function schedulePreviewRefresh() {
         clearTimeout(state.previewTimer);
         state.previewTimer = setTimeout(refreshPreviewNow, 90);
@@ -900,6 +924,22 @@
 
     async function refreshPreviewNow() {
         if (!state.currentScreen || !state.ast) return;
+        clearTimeout(state.previewTimer);
+        state.previewTimer = null;
+
+        if (state.previewAbortController) {
+            try {
+                state.previewAbortController.abort();
+            } catch (_err) {
+                // ignore abort errors
+            }
+            state.previewAbortController = null;
+        }
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        state.previewAbortController = controller;
+        const seq = ++state.previewSeq;
+
         try {
             const payload = {
                 screen: state.currentScreen.id,
@@ -915,7 +955,9 @@
             const data = await apiFetch('/preview', {
                 method: 'POST',
                 body: JSON.stringify(payload),
+                ...(controller ? { signal: controller.signal } : {}),
             });
+            if (seq !== state.previewSeq) return;
             state.draftYaml = data.yaml || '';
             state.diff = data.diff || null;
             state.syncPlan = data.sync_plan || null;
@@ -927,7 +969,12 @@
             renderValidationBar();
             syncToolbarButtons();
         } catch (err) {
+            if (err?.name === 'AbortError' || seq !== state.previewSeq) return;
             showToast(err.message, 'error');
+        } finally {
+            if (state.previewAbortController === controller) {
+                state.previewAbortController = null;
+            }
         }
     }
 
@@ -2067,6 +2114,7 @@
     }
 
     async function openDiffModal() {
+        commitActiveInspectorInput();
         await refreshPreviewNow();
         el.diffLines.innerHTML = '';
 
@@ -2157,6 +2205,8 @@
 
     async function performSave() {
         if (!state.currentScreen?.editable) return;
+        commitActiveInspectorInput();
+        cancelPendingPreview();
         try {
             const data = await apiFetch('/save', {
                 method: 'POST',
@@ -2200,6 +2250,7 @@
             if (el.diffModal) el.diffModal.hidden = true;
             syncToolbarButtons();
             renderInspector();
+            await refreshPreviewNow();
             const count = (data.updated_files || []).length;
             let message = count > 0 ? `Saved ${count} file(s) successfully (${data.history_id}).` : 'No file changes to save.';
             if (data.worker_reload === 'requested') {
@@ -2585,6 +2636,7 @@
             el.redoBtn?.click();
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
             e.preventDefault();
+            commitActiveInspectorInput();
             if (el.saveBtn && !el.saveBtn.disabled) openDiffModal();
         }
     }, { signal });
@@ -2593,7 +2645,7 @@
         abortController.abort();
         disabledObserver?.disconnect();
         closeInlineEditor();
-        clearTimeout(state.previewTimer);
+        cancelPendingPreview();
         clearTimeout(toastTimer);
         if (state.previewRenderer && typeof state.previewRenderer.destroy === 'function') {
             try {

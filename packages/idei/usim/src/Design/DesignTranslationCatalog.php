@@ -241,7 +241,7 @@ final class DesignTranslationCatalog
 
             $val = null;
             if ($this->filesystem->exists($target['path'])) {
-                $data = PhpArrayFileExporter::load($target['path']);
+                $data = PhpArrayFileExporter::load($target['path'], fresh: true);
                 $raw = Arr::get($data, $target['inner']);
                 if (is_string($raw)) {
                     $val = $raw;
@@ -280,7 +280,7 @@ final class DesignTranslationCatalog
             if (! $this->filesystem->exists($candidate)) {
                 continue;
             }
-            $data = PhpArrayFileExporter::load($candidate);
+            $data = PhpArrayFileExporter::load($candidate, fresh: true);
             $inner = implode('.', array_slice($segments, $i));
             $raw = Arr::get($data, $inner);
             if (is_string($raw)) {
@@ -456,7 +456,7 @@ final class DesignTranslationCatalog
                         continue;
                     }
 
-                    $data = PhpArrayFileExporter::load($candidate);
+                    $data = PhpArrayFileExporter::load($candidate, fresh: true);
                     $remaining = array_slice($segments, $i);
                     $subtree = $remaining === [] ? $data : Arr::get($data, implode('.', $remaining));
                     if (is_array($subtree) && $subtree !== []) {
@@ -851,7 +851,7 @@ final class DesignTranslationCatalog
                 continue;
             }
 
-            $data = PhpArrayFileExporter::load($target['path']);
+            $data = PhpArrayFileExporter::load($target['path'], fresh: true);
             $segments = explode('.', $target['inner']);
             $cursor = $data;
 

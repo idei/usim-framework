@@ -519,3 +519,244 @@ test('Bug #1: DesignMap openCode shows interactive Launching toast on url fallba
     assert.ok(toast.querySelector('a.usim-dm-toast-action[href^="vscode://"]'));
     assert.ok(Array.from(toast.querySelectorAll('button.usim-dm-toast-action')).some((b) => b.textContent === 'Copy path'));
 });
+
+test('Bugs #1 & #2: resolveNodeDomain ignores hidden vendor callers, filterGraph hides vendor-only synthetic nodes, and Core is preferred for Slice', async () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 'svc:vendor_auth', type: 'service', origin: 'vendor', folder: 'Auth', label: 'RegisterService', meta: {} },
+        { id: 'repo:vendor_user', type: 'repository', origin: 'vendor', folder: 'Eloquent', label: 'EloquentUserRepository', meta: {} },
+        { id: 'scr:core', type: 'screen', origin: 'app', folder: 'Core', label: 'Home', meta: {} },
+        { id: 'scr:ed', type: 'screen', origin: 'app', folder: 'Editorial', label: 'ArticleManager', meta: {} },
+        { id: 'prov:usim_repositories', type: 'provider', origin: 'app', folder: '', label: 'USIM Persistence Config', meta: { virtual: true, synthetic: true, vendor_only: true } },
+        { id: 'datastore:db:default', type: 'datastore', origin: 'app', folder: '', label: 'Database (sqlite)', meta: { synthetic: true } },
+        { id: 'datastore:store:files', type: 'datastore', origin: 'app', folder: '', label: 'File Storage', meta: { synthetic: true } },
+    ];
+    const edges = [
+        { id: 'e1', from: 'svc:vendor_auth', to: 'datastore:db:default', kind: 'queries', label: 'users' },
+        { id: 'e2', from: 'prov:usim_repositories', to: 'repo:vendor_user', kind: 'binds', label: 'users · eloquent' },
+        { id: 'e3', from: 'scr:ed', to: 'datastore:store:files', kind: 'storage', label: 'files' },
+    ];
+
+    // With vendorMode: 'hidden', Database (sqlite) must NOT inherit 'Auth' from vendor caller
+    assert.equal(G.resolveNodeDomain(nodes[5], nodes, edges, { vendorMode: 'all' }), 'Auth');
+    assert.equal(G.resolveNodeDomain(nodes[5], nodes, edges, { vendorMode: 'hidden' }), 'Shared Infrastructure');
+
+    // Synthetic vendor-only nodes hidden in 'hidden' mode, kept when an app node uses them or vendorMode !== 'hidden'
+    assert.equal(G.isSyntheticVendorOnly(nodes[4], nodes, edges), true);
+    assert.equal(G.isSyntheticVendorOnly(nodes[5], nodes, edges), true);
+    assert.equal(G.isSyntheticVendorOnly(nodes[6], nodes, edges), false);
+
+    const allLayers = new Set(['screen', 'request', 'dto', 'service', 'provider', 'repository', 'datastore']);
+    const hidden = G.filterGraph(nodes, edges, allLayers, '', { vendorMode: 'hidden', showTesting: false });
+    const hiddenIds = hidden.nodes.map((n) => n.id);
+    assert.ok(!hiddenIds.includes('provider:usim_repositories'));
+    assert.ok(!hiddenIds.includes('datastore:db:default'));
+    assert.ok(hiddenIds.includes('datastore:store:files'));
+
+    // Layered matrix must NOT create a phantom Auth lane when vendorMode is hidden
+    const layered = G.computeLayeredMatrixLayout(hidden.nodes, hidden.edges, {
+        vendorMode: 'hidden',
+        showTesting: false,
+        allNodes: nodes,
+        allEdges: edges,
+    });
+    assert.ok(!layered.lanes.some((l) => l.key === 'Auth'));
+
+    // Default Slice domain prioritizes Core explicitly over alphabetically earlier domains
+    assert.equal(G.pickDefaultSliceDomain(['Auth', 'Core', 'Editorial']), 'Core');
+    assert.equal(G.pickDefaultSliceDomain(['Alpha', 'Editorial']), 'Alpha');
+    assert.equal(G.pickDefaultSliceDomain(['Shared Infrastructure']), 'Shared Infrastructure');
+
+    // Switching vendor_mode from all -> hidden while viewing vendor Auth slice revalidates target to Core
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode">
+            <button data-perspective="layered"></button>
+            <button data-perspective="slice"></button>
+        </div>
+        <div id="dm-filters"></div>
+        <div id="dm-vendor-mode">
+            <button data-vendor-mode="hidden"></button>
+            <button data-vendor-mode="all"></button>
+        </div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes,
+            edges,
+            summary: {},
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'all', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Switch to Slice view (default when all visible still prefers Core if available)
+    doc.querySelector('[data-perspective="slice"]').click();
+    const select = doc.querySelector('.usim-dm-slice-select');
+    assert.equal(select.value, 'domain:Core');
+
+    // Select vendor Auth domain, then switch Vendor -> Hidden: must jump back to Core
+    select.value = 'domain:Auth';
+    select.dispatchEvent(new win.Event('change', { bubbles: true }));
+    assert.equal(doc.querySelector('.usim-dm-slice-select').value, 'domain:Auth');
+
+    doc.querySelector('[data-vendor-mode="hidden"]').click();
+    assert.equal(doc.querySelector('.usim-dm-slice-select').value, 'domain:Core');
+    assert.ok(!Array.from(doc.querySelectorAll('.usim-dm-slice-select option')).some((o) => o.value === 'domain:Auth'));
+});
+
+test('UX #4: Vertical Slice separates DTO/Provider panels, routes skip-column edges above cards, hides aux edges by default, and shows readable banner', async () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 'scr:art', type: 'screen', origin: 'app', folder: 'Editorial', label: 'ArticleManager', meta: { fqcn: 'App\\UI\\Screens\\Editorial\\ArticleManager' } },
+        { id: 'req:art', type: 'request', origin: 'app', folder: 'Editorial', label: 'SaveArticleManagerRequest', meta: {} },
+        { id: 'svc:art', type: 'service', origin: 'app', folder: 'Editorial', label: 'ArticleService', meta: { fqcn: 'App\\Services\\Editorial\\ArticleService' } },
+        { id: 'repo:art', type: 'repository', origin: 'app', folder: 'Editorial', label: 'ArticleRepository', meta: { fqcn: 'App\\Repositories\\Editorial\\ArticleRepository', implements: ['App\\Contracts\\ArticleRepositoryInterface'] } },
+        { id: 'dto:art', type: 'dto', origin: 'app', folder: 'Editorial', label: 'ArticleDTO', meta: { properties: [{ name: 'id', type: 'int' }, { name: 'title', type: 'string' }] } },
+        { id: 'prov:app', type: 'provider', origin: 'app', folder: '', label: 'AppServiceProvider', meta: { bindings: [{ abstract: 'App\\Contracts\\ArticleRepositoryInterface', concrete: 'App\\Repositories\\Editorial\\ArticleRepository' }, { abstract: 'App\\Contracts\\UnrelatedInterface', concrete: 'App\\Services\\UnrelatedService' }] } },
+    ];
+    const edges = [
+        { id: 'e:val', from: 'scr:art', to: 'req:art', kind: 'validates', label: 'validates' },
+        { id: 'e:call', from: 'scr:art', to: 'svc:art', kind: 'calls', label: 'calls' },
+        { id: 'e:pers', from: 'svc:art', to: 'repo:art', kind: 'persists', label: 'persists via' },
+        { id: 'e:dto1', from: 'req:art', to: 'dto:art', kind: 'uses_dto', label: 'uses DTO' },
+        { id: 'e:dto2', from: 'svc:art', to: 'dto:art', kind: 'uses_dto', label: 'uses DTO' },
+        { id: 'e:dto3', from: 'repo:art', to: 'dto:art', kind: 'uses_dto', label: 'uses DTO' },
+        { id: 'e:prov', from: 'prov:app', to: 'repo:art', kind: 'binds', label: 'binds' },
+    ];
+
+    const res = G.computeVerticalSliceLayout(nodes, edges, { kind: 'domain', domain: 'Editorial' }, { vendorMode: 'hidden' });
+
+    // Separate DTO and Provider panels
+    assert.equal(res.contractsPanels.length, 2);
+    assert.equal(res.contractsPanels[0].kind, 'dto');
+    assert.equal(res.contractsPanels[1].kind, 'provider');
+    assert.ok(res.contractsPanels[0].x + res.contractsPanels[0].width < res.contractsPanels[1].x);
+
+    // Rich DTO fields + ordered sliceUsers footer, and filtered Provider bindings
+    const dtoCard = res.displayNodes.find((n) => n.id === 'dto:art');
+    assert.deepEqual(Array.from(dtoCard.sliceFields), ['int $id', 'string $title']);
+    assert.deepEqual(Array.from(dtoCard.sliceUsers), ['Request', 'Service', 'Repository']);
+
+    const provCard = res.displayNodes.find((n) => n.id === 'prov:app');
+    assert.equal(provCard.sliceBindings.length, 1);
+    assert.equal(provCard.sliceBindings[0].label, 'ArticleRepositoryInterface → ArticleRepository');
+
+    // Skip-column edge (Screen -> Service) gets bypassY strictly above intermediate Request card
+    const callEdge = res.displayEdges.find((e) => e.id === 'e:call');
+    const reqCard = res.displayNodes.find((n) => n.id === 'req:art');
+    assert.ok(Number.isFinite(callEdge.bypassY), 'Skip-column edge should have bypassY');
+    assert.ok(callEdge.bypassY < reqCard.y, `bypassY (${callEdge.bypassY}) must be strictly above intermediate card (${reqCard.y})`);
+
+    const scrCard = res.displayNodes.find((n) => n.id === 'scr:art');
+    const svcCard = res.displayNodes.find((n) => n.id === 'svc:art');
+    const bypassPath = G.computeOrthogonalEdgePath(scrCard, svcCard, { bypassY: callEdge.bypassY, gutterOffset: callEdge.gutterOffset });
+    assert.equal(bypassPath.my, callEdge.bypassY);
+
+    // Auxiliary edges get staggered auxLaneY
+    const dtoEdges = res.displayEdges.filter((e) => e.isDtoEdge);
+    assert.equal(new Set(dtoEdges.map((e) => e.auxLaneY)).size, dtoEdges.length);
+
+    // Verify DOM rendering: separate panels, readable stats, Show DTO links toggle, aux classes
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="layered"></button><button data-perspective="slice"></button></div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes,
+            edges,
+            summary: {},
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'hidden', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    doc.querySelector('[data-perspective="slice"]').click();
+    assert.ok(doc.getElementById('dm-world').classList.contains('is-perspective-slice'));
+    assert.equal(doc.getElementById('dm-world').classList.contains('is-show-dto-links'), false);
+    assert.equal(doc.querySelectorAll('.usim-dm-contracts-panel').length, 2);
+    assert.ok(doc.querySelector('.usim-dm-contracts-panel.is-kind-dto'));
+    assert.ok(doc.querySelector('.usim-dm-contracts-panel.is-kind-provider'));
+    assert.ok(doc.querySelector('.usim-dm-slice-aux-footer').textContent.includes('Request · Service · Repository'));
+    assert.ok(doc.querySelector('.usim-dm-slice-stats').textContent.includes('4 classes · 1 DTO · 1 provider · 3 links'));
+    assert.ok(doc.querySelector('.usim-dm-slice-flow-tip'));
+
+    // Toggle Show DTO links
+    const dtoToggle = doc.getElementById('dm-slice-dto-links-toggle');
+    assert.ok(dtoToggle);
+    dtoToggle.click();
+    assert.equal(doc.getElementById('dm-world').classList.contains('is-show-dto-links'), true);
+    assert.equal(dtoToggle.classList.contains('is-active'), true);
+});

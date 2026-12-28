@@ -157,6 +157,8 @@ final class DesignSaveOrchestrator
             );
         }
 
+        $this->invalidatePhpCaches(array_keys($writes));
+
         $this->history->record(
             screen: "usim:design {$screenMeta['id']}",
             files: $fileRecords,
@@ -205,6 +207,7 @@ final class DesignSaveOrchestrator
         }
 
         $result = $this->history->revertEntry($entry, dryRun: false);
+        $this->invalidatePhpCaches(array_values(array_merge($result['restored'], $result['deleted'])));
         $this->history->pop();
 
         try {
@@ -218,5 +221,38 @@ final class DesignSaveOrchestrator
             'message' => "Reverted {$entry['screen']} ({$entry['id']}).",
             'restored_files' => $result['restored'],
         ];
+    }
+
+    /**
+     * Invalidate filesystem stat cache, OPcache, and Laravel's in-memory translator
+     * cache for modified PHP files so subsequent reads immediately see disk state.
+     *
+     * @param  list<string>  $paths
+     */
+    private function invalidatePhpCaches(array $paths): void
+    {
+        $hasPhp = false;
+        foreach ($paths as $path) {
+            clearstatcache(true, $path);
+            if (str_ends_with(strtolower($path), '.php')) {
+                $hasPhp = true;
+                if (function_exists('opcache_invalidate')) {
+                    @opcache_invalidate($path, true);
+                }
+            }
+        }
+
+        if ($hasPhp) {
+            try {
+                if (app()->bound('translator')) {
+                    $translator = app('translator');
+                    if (method_exists($translator, 'setLoaded')) {
+                        $translator->setLoaded([]);
+                    }
+                }
+            } catch (\Throwable) {
+                // Non-fatal in isolated environments
+            }
+        }
     }
 }

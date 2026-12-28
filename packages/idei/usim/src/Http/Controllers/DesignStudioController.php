@@ -435,6 +435,10 @@ final class DesignStudioController
                 if ($patched !== null) {
                     $snap = $this->history->captureSnapshot($screen['screen_path']);
                     $this->filesystem->put($screen['screen_path'], $patched);
+                    clearstatcache(true, $screen['screen_path']);
+                    if (function_exists('opcache_invalidate')) {
+                        @opcache_invalidate($screen['screen_path'], true);
+                    }
                     $record = $this->history->buildFileRecord(
                         label: basename($screen['screen_path']),
                         path: $screen['screen_path'],

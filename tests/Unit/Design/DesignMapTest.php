@@ -512,3 +512,54 @@ PHP);
     );
     expect($vendorDtoIds)->toBe([]);
 });
+
+test('DesignMapScanner marks synthetic datastores and virtual config provider as vendor_only when unused by app code', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-synth-app-'.uniqid());
+    $tmpVendor = storage_path('framework/testing/design-map-synth-vendor-'.uniqid());
+
+    $fs->ensureDirectoryExists($tmpApp.'/Repositories/Editorial');
+    $fs->ensureDirectoryExists($tmpVendor.'/Persistence/Eloquent');
+
+    $fs->put($tmpApp.'/Repositories/Editorial/JsonArticleRepository.php', <<<'PHP'
+<?php
+namespace App\Repositories\Editorial;
+use Illuminate\Support\Facades\Storage;
+class JsonArticleRepository {
+    public function read(): string { return (string) Storage::disk('local')->get('articles.json'); }
+}
+PHP);
+
+    $fs->put($tmpVendor.'/Persistence/Eloquent/EloquentUserRepository.php', <<<'PHP'
+<?php
+namespace Idei\Usim\Persistence\Eloquent;
+class EloquentUserRepository {
+    public function find(): void {}
+}
+PHP);
+
+    try {
+        $scanner = new DesignMapScanner($fs, $tmpApp, null, $tmpVendor);
+        $graph = $scanner->scan();
+        $nodes = collect($graph['nodes']);
+
+        $fileStore = $nodes->firstWhere('id', 'datastore:store:files');
+        expect($fileStore)->not->toBeNull()
+            ->and($fileStore['meta']['synthetic'] ?? null)->toBeTrue()
+            ->and($fileStore['meta']['vendor_only'] ?? null)->toBeFalse();
+    } finally {
+        $fs->deleteDirectory($tmpApp);
+        $fs->deleteDirectory($tmpVendor);
+    }
+
+    // Real scan also annotates synthetic metadata cleanly on built-in nodes
+    $realNodes = collect((new DesignMapScanner)->scan()['nodes']);
+    $usimProvider = $realNodes->firstWhere('id', 'provider:usim_repositories');
+    $defaultDb = $realNodes->firstWhere('id', 'datastore:db:default');
+    expect($usimProvider)->not->toBeNull()
+        ->and($usimProvider['meta']['synthetic'] ?? null)->toBeTrue()
+        ->and($usimProvider['meta']['vendor_only'] ?? null)->toBeBool();
+    expect($defaultDb)->not->toBeNull()
+        ->and($defaultDb['meta']['synthetic'] ?? null)->toBeTrue()
+        ->and($defaultDb['meta']['vendor_only'] ?? null)->toBeBool();
+});

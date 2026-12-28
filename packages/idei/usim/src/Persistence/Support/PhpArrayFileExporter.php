@@ -14,10 +14,17 @@ final class PhpArrayFileExporter
     /**
      * @return array<string, mixed>
      */
-    public static function load(string $path): array
+    public static function load(string $path, bool $fresh = false): array
     {
         if (! is_file($path)) {
             return [];
+        }
+
+        if ($fresh) {
+            clearstatcache(true, $path);
+            if (function_exists('opcache_invalidate')) {
+                @opcache_invalidate($path, true);
+            }
         }
 
         $loaded = require $path;
@@ -41,6 +48,10 @@ final class PhpArrayFileExporter
 
         $content = "<?php\n\nreturn ".self::export($payload).";\n";
         File::put($path, $content);
+        clearstatcache(true, $path);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($path, true);
+        }
     }
 
     /**

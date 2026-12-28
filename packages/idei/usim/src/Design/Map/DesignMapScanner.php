@@ -182,15 +182,19 @@ final class DesignMapScanner
         $providers = [];
 
         $hasDefaultDb = false;
+        $hasAppDefaultDb = false;
         /** @var list<string> $defaultTables */
         $defaultTables = [];
         /** @var array<string, list<string>> $secondaryConnections */
         $secondaryConnections = [];
         $hasFileStore = false;
+        $hasAppFileStore = false;
         /** @var list<string> $fileStoreDetails */
         $fileStoreDetails = [];
         $hasSessionStore = false;
+        $hasAppSessionStore = false;
         $hasMemoryStore = false;
+        $hasAppMemoryStore = false;
 
         // Pass 1: Classify classes into nodes
         foreach ($parsedClasses as $cls) {
@@ -214,6 +218,7 @@ final class DesignMapScanner
                 if ($origin === 'app') {
                     if ($conn === 'default') {
                         $hasDefaultDb = true;
+                        $hasAppDefaultDb = true;
                         $defaultTables[] = $table;
                     } else {
                         $secondaryConnections[$conn] ??= [];
@@ -339,15 +344,19 @@ final class DesignMapScanner
                 if ($origin === 'app') {
                     if (in_array('eloquent', $meta['drivers'], true)) {
                         $hasDefaultDb = true;
+                        $hasAppDefaultDb = true;
                     }
                     if (in_array('file', $meta['drivers'], true)) {
                         $hasFileStore = true;
+                        $hasAppFileStore = true;
                     }
                     if (in_array('session', $meta['drivers'], true)) {
                         $hasSessionStore = true;
+                        $hasAppSessionStore = true;
                     }
                     if (in_array('memory', $meta['drivers'], true)) {
                         $hasMemoryStore = true;
+                        $hasAppMemoryStore = true;
                     }
                 }
             }
@@ -356,21 +365,25 @@ final class DesignMapScanner
                 foreach ($cls['db_connections'] as $conn) {
                     if ($conn === 'default') {
                         $hasDefaultDb = true;
+                        $hasAppDefaultDb = true;
                     } else {
                         $secondaryConnections[$conn] ??= [];
                     }
                 }
                 if ($cls['uses_db_default']) {
                     $hasDefaultDb = true;
+                    $hasAppDefaultDb = true;
                 }
                 if ($cls['storage_disks'] !== [] || $cls['uses_file_io']) {
                     $hasFileStore = true;
+                    $hasAppFileStore = true;
                     foreach ($cls['storage_disks'] as $disk) {
                         $fileStoreDetails[] = "disk:{$disk}";
                     }
                 }
                 if ($cls['uses_session']) {
                     $hasSessionStore = true;
+                    $hasAppSessionStore = true;
                 }
             }
 
@@ -428,6 +441,7 @@ final class DesignMapScanner
 
         // Virtual USIM persistence config provider node (only when scanning the real app dir)
         $usimRepoBindings = [];
+        $usimRepoHasAppTarget = false;
         /** @var list<array{key: string, driver: string, concrete_node_id: string}> $activeUsimRepoLinks */
         $activeUsimRepoLinks = [];
         if ($this->appDir === null) {
@@ -444,12 +458,19 @@ final class DesignMapScanner
                         'line' => 0,
                     ];
 
+                    $concreteOrigin = 'vendor';
                     $mapEntry = self::USIM_REPO_MAP[$repoKey] ?? null;
                     if ($mapEntry !== null) {
                         $driverKey = $normalizedDriver === 'php' ? 'file' : $normalizedDriver;
                         $concreteFqcn = $mapEntry[$driverKey] ?? (class_exists($driver) ? ltrim($driver, '\\') : null);
                         if (is_string($concreteFqcn) && isset($fqcnToNodeId[$concreteFqcn])) {
                             $concreteNodeId = $fqcnToNodeId[$concreteFqcn];
+                            $concreteOrigin = is_string($nodesById[$concreteNodeId]['origin'] ?? null)
+                                ? $nodesById[$concreteNodeId]['origin']
+                                : 'vendor';
+                            if ($concreteOrigin === 'app') {
+                                $usimRepoHasAppTarget = true;
+                            }
                             $interfaceToNodeId[$mapEntry['interface']] = $concreteNodeId;
                             $activeUsimRepoLinks[] = [
                                 'key' => $repoKey,
@@ -461,13 +482,25 @@ final class DesignMapScanner
 
                     if ($normalizedDriver === 'eloquent') {
                         $hasDefaultDb = true;
+                        if ($concreteOrigin === 'app') {
+                            $hasAppDefaultDb = true;
+                        }
                     } elseif ($normalizedDriver === 'file' || $normalizedDriver === 'php') {
                         $hasFileStore = true;
                         $fileStoreDetails[] = "usim:{$repoKey}";
+                        if ($concreteOrigin === 'app') {
+                            $hasAppFileStore = true;
+                        }
                     } elseif ($normalizedDriver === 'session') {
                         $hasSessionStore = true;
+                        if ($concreteOrigin === 'app') {
+                            $hasAppSessionStore = true;
+                        }
                     } elseif ($normalizedDriver === 'memory') {
                         $hasMemoryStore = true;
+                        if ($concreteOrigin === 'app') {
+                            $hasAppMemoryStore = true;
+                        }
                     }
                 }
             }
@@ -491,6 +524,8 @@ final class DesignMapScanner
                 'y' => 0.0,
                 'meta' => [
                     'virtual' => true,
+                    'synthetic' => true,
+                    'vendor_only' => ! $usimRepoHasAppTarget,
                     'origin' => 'app',
                     'read_only' => false,
                     'bindings' => $usimRepoBindings,
@@ -537,6 +572,8 @@ final class DesignMapScanner
                 'x' => 0.0,
                 'y' => 0.0,
                 'meta' => [
+                    'synthetic' => true,
+                    'vendor_only' => ! $hasAppDefaultDb,
                     'store_kind' => 'database',
                     'connection' => $connName,
                     'driver' => $driver,
@@ -609,6 +646,8 @@ final class DesignMapScanner
                 'x' => 0.0,
                 'y' => 0.0,
                 'meta' => [
+                    'synthetic' => true,
+                    'vendor_only' => ! $hasAppFileStore,
                     'store_kind' => 'file',
                     'driver' => 'file',
                     'offline' => false,
@@ -636,6 +675,8 @@ final class DesignMapScanner
                 'x' => 0.0,
                 'y' => 0.0,
                 'meta' => [
+                    'synthetic' => true,
+                    'vendor_only' => ! $hasAppSessionStore,
                     'store_kind' => 'session',
                     'driver' => $sessionDriver,
                     'offline' => false,
@@ -661,6 +702,8 @@ final class DesignMapScanner
                 'x' => 0.0,
                 'y' => 0.0,
                 'meta' => [
+                    'synthetic' => true,
+                    'vendor_only' => ! $hasAppMemoryStore,
                     'store_kind' => 'memory',
                     'driver' => 'memory',
                     'offline' => false,
