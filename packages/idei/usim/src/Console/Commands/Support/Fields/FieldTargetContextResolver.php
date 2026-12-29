@@ -368,10 +368,12 @@ final class FieldTargetContextResolver
      */
     private function detectRequestClass(array $ast, ?string $screenClass = null): ?string
     {
-        foreach ($ast['method_param_types']['onSaveDetail'] ?? [] as $paramType) {
-            $clean = ltrim($paramType, '?');
-            if (str_ends_with($clean, 'Request') && str_starts_with($clean, 'App\\')) {
-                return $clean;
+        foreach (['onSaveDetail', 'onSavePersonalData'] as $handlerName) {
+            foreach ($ast['method_param_types'][$handlerName] ?? [] as $paramType) {
+                $clean = ltrim($paramType, '?');
+                if (str_ends_with($clean, 'Request') && str_starts_with($clean, 'App\\')) {
+                    return $clean;
+                }
             }
         }
 

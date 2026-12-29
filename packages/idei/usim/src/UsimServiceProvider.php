@@ -46,6 +46,7 @@ use Idei\Usim\Contracts\LoginActionInterface;
 use Idei\Usim\Contracts\PasswordResetActionInterface;
 use Idei\Usim\Contracts\RegisterActionInterface;
 use Idei\Usim\Contracts\UpdateProfileActionInterface;
+use Idei\Usim\Contracts\UserDetailExtensionInterface;
 use Idei\Usim\Contracts\Repositories\DeviceRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\JobRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\LanguageRepositoryInterface;
@@ -488,6 +489,16 @@ class UsimServiceProvider extends ServiceProvider
 
             return $app->make(ProfileUpdateAction::class);
         });
+
+        if (
+            class_exists('App\\Services\\Account\\UserProfileUsersManagerExtension')
+            && is_subclass_of('App\\Services\\Account\\UserProfileUsersManagerExtension', UserDetailExtensionInterface::class)
+        ) {
+            $this->app->bindIf(
+                UserDetailExtensionInterface::class,
+                'App\\Services\\Account\\UserProfileUsersManagerExtension',
+            );
+        }
 
         $this->registerAuthRequestOverrides();
 

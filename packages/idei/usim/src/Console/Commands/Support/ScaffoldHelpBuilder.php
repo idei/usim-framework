@@ -135,7 +135,20 @@ HELP;
         return <<<'HELP'
 <comment>Examples:</comment>
   <info>Extend User with a decoupled 1:1 UserProfile table, model, DTO, service & Account/PersonalData screen:</info>
-    php artisan usim:extend user --fields="document_number:string,birth_date:date?,phone:tel?" --discover
+    php artisan usim:extend user --fields="cuil:string(13):unique,birth_date:date?,phone:tel?" --discover
+
+  <info>Full lifecycle wiring in a single command (Register + UsersManager + UIRequest + Pest tests):</info>
+    php artisan usim:extend user \
+      --fields="cuil:string(13):unique,birth_date:date?" \
+      --on-register="cuil" \
+      --in-users-manager="cuil:readonly" \
+      --with-request \
+      --test \
+      --discover
+
+  <info>Day-2 wiring into Auth/Register or Admin/UsersManager:</info>
+    php artisan usim:extend auth:register --profile-fields="cuil" --test --discover
+    php artisan usim:extend admin:users-manager --profile-fields="cuil:readonly" --discover
 
   <info>Include admin Master-Detail CRUD, onboarding guard & Pest test:</info>
     php artisan usim:extend user --fields="document_number:string,marital_status:string?" --admin-crud --onboarding --test

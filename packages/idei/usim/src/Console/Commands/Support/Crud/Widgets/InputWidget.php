@@ -89,8 +89,9 @@ final class InputWidget extends AbstractCrudWidget
         $isReadOnly = $forceReadOnly || $field->readonly;
         $required = (! $field->nullable && ! $isReadOnly) ? 'true' : 'false';
         $readonly = $isReadOnly ? ', readonly: true' : '';
+        $maxLength = $field->maxLength !== null ? ", maxlength: {$field->maxLength}" : '';
 
-        return "- {$field->componentName}: { span: {$field->span}, type: {$this->htmlInputType}, required: {$required}, width: full{$readonly} }";
+        return "- {$field->componentName}: { span: {$field->span}, type: {$this->htmlInputType}, required: {$required}, width: full{$maxLength}{$readonly} }";
     }
 
     public function buildSampleSeedValueExpr(CrudFieldDescriptor $field, int $index): string

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
+use Idei\Usim\Console\Commands\Support\Fields\ModelAndMigrationFieldPatcher;
 use Idei\Usim\Contracts\ItemList\Listable;
 use Idei\Usim\Enums\Style;
+use Illuminate\Filesystem\Filesystem;
 
 it('parses all supported scalar, nullable, and relational field types including whitespace and aliases', function (): void {
     $parser = new FieldSpecificationParser;
@@ -145,6 +147,67 @@ dataset('invalid_field_specifications', [
     'unknown relation modifier' => ['items:hasMany(Catalog/ItemService)', 'Unsupported parameterized modifier'],
     'only id field' => ['id:int', 'at least one field other than [id]'],
 ]);
+
+it('parses length, unique, and index modifiers and emits expected YAML and migration expressions', function (): void {
+    $parser = new FieldSpecificationParser;
+    $registry = $parser->registry();
+    $migrationHelper = new ModelAndMigrationFieldPatcher(new Filesystem);
+
+    $fields = $parser->parse('cuil:string(13):unique,code:string(32)?:index,sku:string(20):unique:index,contactEmail:email(120):unique,tag:string(10):index?');
+    $byProp = [];
+    foreach ($fields as $field) {
+        $byProp[$field->property] = $field;
+    }
+
+    expect($byProp['cuil']->maxLength)->toBe(13)
+        ->and($byProp['cuil']->unique)->toBeTrue()
+        ->and($byProp['cuil']->index)->toBeFalse()
+        ->and($byProp['cuil']->nullable)->toBeFalse()
+        ->and($byProp['cuil']->validationRules)->toBe('required|string|max:13');
+
+    expect($byProp['code']->maxLength)->toBe(32)
+        ->and($byProp['code']->nullable)->toBeTrue()
+        ->and($byProp['code']->index)->toBeTrue()
+        ->and($byProp['code']->unique)->toBeFalse();
+
+    expect($byProp['sku']->maxLength)->toBe(20)
+        ->and($byProp['sku']->unique)->toBeTrue()
+        ->and($byProp['sku']->index)->toBeTrue();
+
+    expect($byProp['contactEmail']->widget)->toBe('email')
+        ->and($byProp['contactEmail']->maxLength)->toBe(120)
+        ->and($byProp['contactEmail']->unique)->toBeTrue()
+        ->and($byProp['contactEmail']->validationRules)->toBe('required|email|max:120');
+
+    expect($byProp['tag']->nullable)->toBeTrue()
+        ->and($byProp['tag']->index)->toBeTrue();
+
+    expect($registry->get($byProp['cuil']->widget)->buildYamlBlock($byProp['cuil'], forceReadOnly: false))
+        ->toContain('maxlength: 13');
+
+    expect($migrationHelper->schemaColumnExpression($byProp['cuil']))
+        ->toBe("\$table->string('cuil', 13)->unique()");
+    expect($migrationHelper->schemaColumnExpression($byProp['code']))
+        ->toBe("\$table->string('code', 32)->nullable()->index()");
+    expect($migrationHelper->schemaColumnExpression($byProp['tag'], 'code'))
+        ->toBe("\$table->string('tag', 10)->nullable()->index()->after('code')");
+});
+
+dataset('invalid_field_lengths_and_modifiers', [
+    'zero length' => ['cuil:string(0)', 'Invalid length [0]'],
+    'non-numeric length' => ['cuil:string(abc)', 'Invalid length [abc]'],
+    'too large length' => ['cuil:string(70000)', 'Invalid length [70000]'],
+    'duplicate modifier' => ['cuil:string(13):unique:unique', 'Duplicate field modifier'],
+    'empty modifier' => ['cuil:string(13):', 'Empty field modifier'],
+    'nullable in non-final modifier' => ['cuil:string(13):unique?:index', 'Invalid nullable syntax'],
+]);
+
+it('rejects invalid length and constraint modifiers', function (string $spec, string $expectedMessage): void {
+    $parser = new FieldSpecificationParser;
+
+    expect(static fn (): array => $parser->parse($spec))
+        ->toThrow(InvalidArgumentException::class, $expectedMessage);
+})->with('invalid_field_lengths_and_modifiers');
 
 it('rejects malformed --fields specifications with clear exceptions', function (string $spec, string $expectedMessage): void {
     $parser = new FieldSpecificationParser;

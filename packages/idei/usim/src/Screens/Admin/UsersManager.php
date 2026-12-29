@@ -20,6 +20,7 @@ use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screens\MasterDetailScreen;
 use Idei\Usim\Services\Admin\UserMasterDetailService;
 use Idei\Usim\Support\UsimConfig;
+use Idei\Usim\ValueObjects\Size;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -41,6 +42,8 @@ class UsersManager extends MasterDetailScreen
     protected Textarea $txt_pending_invitations;
 
     protected Container $cnt_identity_row;
+
+    protected Container $cnt_extended_profile;
 
     protected Container $cnt_profile_image;
 
@@ -168,6 +171,10 @@ class UsersManager extends MasterDetailScreen
             ->value($otherMemberships !== [] ? implode("\n", $otherMemberships) : '');
 
         $this->btn_save->label($this->resolveSaveButtonLabel($dto));
+        if (isset($this->cnt_extended_profile)) {
+            $this->renderExtendedProfileFields($dto->profile);
+        }
+        $this->afterHydrateDetail($dto);
         $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
         $this->updateStatusSummary($dto);
     }
@@ -180,6 +187,20 @@ class UsersManager extends MasterDetailScreen
 
         $this->cnt_identity_row->visible(false);
         $this->cnt_profile_image->visible(false);
+        if (isset($this->cnt_extended_profile)) {
+            $hasDeclarativeChild = false;
+            foreach ($this->cnt_extended_profile->getChildren() as $child) {
+                $childName = $child->getName();
+                if ($childName === null || ! str_starts_with($childName, 'input_ext_')) {
+                    $hasDeclarativeChild = true;
+                    break;
+                }
+            }
+            if (! $hasDeclarativeChild) {
+                $this->cnt_extended_profile->clear();
+            }
+            $this->cnt_extended_profile->visible(false);
+        }
 
         $this->input_name->visible(false)->required(false)->value('');
         $this->input_email->visible(false)->value('');
@@ -201,6 +222,7 @@ class UsersManager extends MasterDetailScreen
         $this->refreshPendingInvitationsSummary();
 
         $this->btn_save->label($this->t('.actions.generate_invitation'));
+        $this->afterResetDetail();
         $this->updateStatusSummary(null);
     }
 
@@ -231,6 +253,9 @@ class UsersManager extends MasterDetailScreen
 
         if ($this->state_detail_mode === 'empty') {
             $this->lbl_lobby_banner->visible(false);
+            if (isset($this->cnt_extended_profile)) {
+                $this->cnt_extended_profile->visible(false);
+            }
             $this->updateStatusSummary(null);
         }
     }
@@ -259,7 +284,7 @@ class UsersManager extends MasterDetailScreen
             return;
         }
 
-        $this->handleUpdateSave($roles);
+        $this->handleUpdateSave($roles, $params);
     }
 
     /**
@@ -472,8 +497,9 @@ class UsersManager extends MasterDetailScreen
 
     /**
      * @param  list<string>  $roles
+     * @param  array<string, mixed>  $params
      */
-    private function handleUpdateSave(array $roles): void
+    private function handleUpdateSave(array $roles, array $params = []): void
     {
         if ($this->state_selected_id === null) {
             return;
@@ -521,12 +547,14 @@ class UsersManager extends MasterDetailScreen
         $this->lst_items->refreshFromService();
 
         if ($updated instanceof UserDetailDTO && $updated->id !== null) {
-            $this->state_selected_id = $updated->id;
-            $this->lst_items->select([$updated->id]);
-            $this->hydrateDetailFields($updated);
-            $this->syncMasterDetailVisibility($updated);
-            event(new UsimEvent('user_updated', ['user_id' => $updated->id]));
-            $this->notifyCrudMutation('updated', $updated->id, $updated);
+            $this->afterSaveDetail($updated, $params);
+            $hydrated = $this->service->findDetail($updated->id) ?? $updated;
+            $this->state_selected_id = $hydrated->id ?? $updated->id;
+            $this->lst_items->select([$this->state_selected_id]);
+            $this->hydrateDetailFields($hydrated);
+            $this->syncMasterDetailVisibility($hydrated);
+            event(new UsimEvent('user_updated', ['user_id' => $this->state_selected_id]));
+            $this->notifyCrudMutation('updated', $this->state_selected_id, $hydrated);
         } else {
             $this->enterEmptyDetailState();
         }
@@ -688,6 +716,75 @@ class UsersManager extends MasterDetailScreen
         }
 
         return $this->t('.fields.roles.label');
+    }
+
+    /**
+     * Hook for extended subclasses to hydrate custom profile fields after core fields load.
+     */
+    protected function afterHydrateDetail(UserDetailDTO $dto): void
+    {
+        // Subclasses may override
+    }
+
+    /**
+     * Hook for extended subclasses to reset custom profile fields when clearing/creating.
+     */
+    protected function afterResetDetail(): void
+    {
+        // Subclasses may override
+    }
+
+    /**
+     * Hook for extended subclasses to persist custom profile fields after core user updates save.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    protected function afterSaveDetail(UserDetailDTO $dto, array $params): void
+    {
+        // Subclasses may override
+    }
+
+    /**
+     * Render dynamic read-only extended profile fields inside `cnt_extended_profile`
+     * when a `UserDetailExtensionInterface` implementation supplies metadata.
+     *
+     * @param  array<string, array{label: string, value: string, type?: string}>  $profile
+     */
+    protected function renderExtendedProfileFields(array $profile): void
+    {
+        $hasDynamicChildren = false;
+        foreach ($this->cnt_extended_profile->getChildren() as $child) {
+            $name = $child->getName();
+            if ($name === null || ! str_starts_with($name, 'input_ext_')) {
+                // Declarative YAML override owns cnt_extended_profile; do not clear or duplicate fields.
+                $this->cnt_extended_profile->visible(true);
+
+                return;
+            }
+            $hasDynamicChildren = true;
+        }
+
+        if ($hasDynamicChildren) {
+            $this->cnt_extended_profile->clear();
+        }
+
+        if ($profile === []) {
+            $this->cnt_extended_profile->visible(false);
+
+            return;
+        }
+
+        $this->cnt_extended_profile->visible(true);
+        foreach ($profile as $key => $meta) {
+            $input = new Input('input_ext_'.$key);
+            $input
+                ->label($meta['label'])
+                ->type($meta['type'] ?? 'text')
+                ->readonly(true)
+                ->width(Size::full())
+                ->value($meta['value']);
+            $this->cnt_extended_profile->add($input);
+        }
     }
 
     protected function resolveUsernameLabel(): string

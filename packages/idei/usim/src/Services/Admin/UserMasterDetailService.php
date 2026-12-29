@@ -14,6 +14,7 @@ use Idei\Usim\Contracts\Repositories\RoleRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UnitRepositoryInterface;
 use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
+use Idei\Usim\Contracts\UserDetailExtensionInterface;
 use Idei\Usim\DTOs\Admin\UserDetailDTO;
 use Idei\Usim\DTOs\DetailMutationResult;
 use Idei\Usim\DTOs\ListItemDTO;
@@ -58,18 +59,22 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     private readonly ?RegisterActionInterface $explicitRegisterAction;
 
+    private readonly ?UserDetailExtensionInterface $explicitDetailExtension;
+
     public function __construct(
         ?UserRepositoryInterface $users = null,
         ?UnitRepositoryInterface $units = null,
         ?RoleRepositoryInterface $roles = null,
         ?UnitContextResolverInterface $unitContextResolver = null,
         ?RegisterActionInterface $registerService = null,
+        ?UserDetailExtensionInterface $detailExtension = null,
     ) {
         $this->users = $users ?? app(UserRepositoryInterface::class);
         $this->units = $units ?? app(UnitRepositoryInterface::class);
         $this->roles = $roles ?? app(RoleRepositoryInterface::class);
         $this->unitContextResolver = $unitContextResolver ?? app(UnitContextResolverInterface::class);
         $this->explicitRegisterAction = $registerService;
+        $this->explicitDetailExtension = $detailExtension;
     }
 
     /**
@@ -79,9 +84,40 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     public function list(string $search = '', array $context = []): Collection
     {
         $hasOperationalUnits = UsimConfig::unitsPolicy()->enabled && $this->units->hasOperationalUnits();
-        $items = [];
+        $trimmed = trim($search);
+        $records = $this->users->all(search: $trimmed, sortBy: 'name', sortDirection: 'asc');
 
-        foreach ($this->users->all(search: trim($search), sortBy: 'name', sortDirection: 'asc') as $user) {
+        $extension = $trimmed !== '' ? $this->resolveDetailExtension() : null;
+        if ($extension !== null) {
+            $seen = [];
+            foreach ($records as $record) {
+                $seen[(string) $record->identifier()] = true;
+            }
+
+            $added = false;
+            foreach ($extension->searchUserIds($trimmed) as $extraId) {
+                $key = (string) $extraId;
+                if ($key === '' || isset($seen[$key])) {
+                    continue;
+                }
+                $found = $this->users->find($extraId);
+                if ($found !== null) {
+                    $records[] = $found;
+                    $seen[$key] = true;
+                    $added = true;
+                }
+            }
+
+            if ($added) {
+                usort(
+                    $records,
+                    static fn (UserRecord $a, UserRecord $b): int => strtolower($a->name) <=> strtolower($b->name),
+                );
+            }
+        }
+
+        $items = [];
+        foreach ($records as $user) {
             $items[] = $this->toListItem($user, $hasOperationalUnits);
         }
 
@@ -391,8 +427,12 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $detailUnit = $this->resolveDetailUnit($hasOperationalUnits);
         $activeSlug = $detailUnit !== null ? (string) $detailUnit->slug : null;
 
+        $extension = $this->resolveDetailExtension();
+        $userId = $user->id ?? $user->identifier();
+        $profile = ($extension !== null && $userId !== '') ? $extension->detailFieldsFor($userId) : [];
+
         return new UserDetailDTO(
-            id: $user->id ?? $user->identifier(),
+            id: $userId,
             profileImage: $user->profileImage,
             name: $user->name,
             email: $user->email,
@@ -410,6 +450,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             activeUnitName: $detailUnit?->resolvedDisplayName(),
             unitsWithRoles: $user->unitRoles,
             username: $user->username,
+            profile: $profile,
         );
     }
 
@@ -647,6 +688,22 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $authId = Auth::id();
 
         return $authId !== null && (string) $authId === (string) $user->identifier();
+    }
+
+    private function resolveDetailExtension(): ?UserDetailExtensionInterface
+    {
+        if ($this->explicitDetailExtension !== null) {
+            return $this->explicitDetailExtension;
+        }
+
+        if (app()->bound(UserDetailExtensionInterface::class)) {
+            $candidate = app(UserDetailExtensionInterface::class);
+            if ($candidate instanceof UserDetailExtensionInterface) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     private function resolveRegisterAction(): RegisterActionInterface

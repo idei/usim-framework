@@ -349,15 +349,22 @@ php artisan usim:screen Support/AiChat --jobs --i18n --test --discover
 php artisan usim:jobs Editorial/BlogManager --job=GenerateBlogCoverJob --ai --test
 php artisan usim:jobs --undo
 
-# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+), extensión 1:1 (`usim:extend`, v4.5.0+), Diseñador Visual In-App (`usim:design`, v4.6.0–v4.7.0+) y Architecture Map (`/design`, v4.7.0+)
+# C3) Evolución Día 2 de campos (`usim:field`, v4.5.0+), extensión 1:1 unificada (`usim:extend`, v4.5.0+–v4.10.0+), Diseñador Visual In-App (`usim:design`, v4.6.0–v4.7.0+) y Architecture Map (`/design`, v4.7.0+)
 php artisan usim:field list Catalog/ProductManager
 php artisan usim:field add Catalog/ProductManager "barcode:string?,weight:float?" --after=sku --migration
 php artisan usim:field add Catalog/ProductManager "featured:bool" --before=active --dry-run
 php artisan usim:field remove Catalog/ProductManager legacy_code --dry-run
 php artisan usim:field --undo
 
-php artisan usim:extend user --fields="document_number:string,birth_date:date?,phone:tel?" --admin-crud --onboarding --test --discover
+# Extensión 1:1 de usuarios (v4.10.0+): modificadores de longitud/restricción + cableado a Register y UsersManager + UIRequest + tests OTP
+php artisan usim:extend user \
+  --fields="cuil:string(13):unique,birth_date:date?" \
+  --on-register="cuil" \
+  --in-users-manager="cuil:readonly" \
+  --with-request --test --discover
 php artisan usim:field add Account/PersonalData "nationality:string?" --after=birth_date --migration
+php artisan usim:extend auth:register --profile-fields="cuil" --test --discover
+php artisan usim:extend admin:users-manager --profile-fields="cuil:readonly" --discover
 php artisan usim:extend --undo
 
 php artisan usim:design --list
@@ -385,14 +392,15 @@ php artisan usim:discover
 php artisan usim:sync
 ```
 
-### Evolución Día 2 (`usim:field`) y Extensión de Usuarios (`usim:extend`, `v4.5.0+`)
+### Evolución Día 2 (`usim:field`) y Extensión de Usuarios (`usim:extend`, `v4.5.0+`–`v4.10.0+`)
 
 - **Agregar o quitar campos en módulos existentes sin olvidar ningún archivo (`usim:field`)**:
   - `php artisan usim:field add <Screen> "<campos>" [--after=<campo>|--before=<campo>] [--migration] [--dry-run]` actualiza sincronizadamente `.layout.yaml`, `Screen.php`, `DTO`, `UIRequest`, `Repository`, `Model` (`$fillable`/`casts`), migración aditiva (`->after(...)`) y diccionarios `lang/{en,es}`.
   - `php artisan usim:field remove <Screen> <campos> [--migration] [--dry-run]` limpia el campo en todo el stack y solo genera migración `dropColumn` si se solicita explícitamente `--migration`.
   - `php artisan usim:field list <Screen>` muestra los campos actuales detectados; `php artisan usim:field --undo` revierte atómicamente la última operación.
-- **Extender `User` con datos de negocio/personales sin ensuciar la tabla `users` (`usim:extend user`)**:
-  - Cuando tu app necesita campos propios de negocio (documento, estado civil, sexo, teléfono, legajo), `php artisan usim:extend user --fields="..."` genera una tabla 1:1 desacoplada `user_profiles`, el modelo `UserProfile`, la relación `User::profile(): HasOne` (sin tocar `InteractsWithUsim`), DTO/Repo/Service y la pantalla de autoservicio `Account/PersonalData` (más `--admin-crud` y `--onboarding` opcionales), 100% compatible luego con `usim:field`.
+- **Extender `User` con datos de negocio/personales sin ensuciar la tabla `users` (`usim:extend user`, `v4.10.0+`)**:
+  - Soporta modificadores en `--fields` (`string(13):unique`, `:index`), `--with-request` (`UpdatePersonalDataRequest` con `Rule::unique(...)->ignore(Auth::id(), 'user_id')`), `--on-register="cuil"` (override LSP-safe de `Auth/Register`, `RegisterRequest`, i18n parcial y test OTP con `verifyEmail()`), e `--in-users-manager="cuil:readonly"` (extensión Vendor-First `UserDetailExtensionInterface` + búsqueda integrada en `UsersManager`), todo reversible con un solo `usim:extend --undo`.
+  - En Día 2 puedes cablear campos existentes hacia las otras superficies con `php artisan usim:extend auth:register --profile-fields="cuil" --test --discover` y `php artisan usim:extend admin:users-manager --profile-fields="cuil:readonly" --discover`. Ver **[USER_EXTENSION_AI_REFERENCE.md](USER_EXTENSION_AI_REFERENCE.md)**.
 - **Diseñador visual local de layouts (`php artisan usim:design` + In-App Overlay, `v4.6.0`–`v4.7.0+`)**:
   - **Modo In-App Overlay (recomendado en `APP_ENV=local`)**: haz clic en el botón flotante **`⚡ Design`** o pulsa **`Alt+Shift+D`** sobre cualquier pantalla real (incluidos modales abiertos) para editar su `.layout.yaml` en un drawer lateral redimensionable con **Paleta arrastrable, Outline, Inspector, Undo/Redo, Diff & Save** y **rollback LIFO** (`php artisan usim:design --undo`).
   - **Saltos directos al código y edición de textos `lang/`**: haz **doble clic** en un botón/campo para saltar al handler `onXxx()` (creándolo si falta), propiedad PHP o línea `.layout.yaml` en VS Code (con autodetección automática de CLI remota en devcontainers / Remote-SSH / WSL vía `USIM_EDITOR_OPEN_MODE=auto`); presiona **`F2`** (o usa el Inspector) para editar claves `lang/{locale}/` en vivo sin tocar la BD.

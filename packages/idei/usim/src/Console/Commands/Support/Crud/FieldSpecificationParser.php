@@ -198,6 +198,11 @@ final class FieldSpecificationParser
         return $segments;
     }
 
+    private const SUPPORTED_MODIFIERS = [
+        'unique',
+        'index',
+    ];
+
     /**
      * @param  array<string, true>  $seenProperties
      */
@@ -206,7 +211,7 @@ final class FieldSpecificationParser
         string $defaultServicesNamespace,
         array &$seenProperties,
     ): ?CrudFieldDescriptor {
-        [$rawName, $rawType] = $this->splitNameAndType($segment);
+        [$rawName, $rawType, $rawModifiers] = $this->splitNameTypeAndModifiers($segment);
 
         $this->assertValidPropertyName($rawName, $segment);
 
@@ -222,15 +227,72 @@ final class FieldSpecificationParser
         }
         $seenProperties[$dedupeKey] = true;
 
-        [$cleanType, $nullable] = $this->extractNullability($rawType, $rawName);
+        $modifierNullable = false;
+        $unique = false;
+        $index = false;
+        $seenModifiers = [];
+        $modifierCount = count($rawModifiers);
+
+        foreach ($rawModifiers as $idx => $rawMod) {
+            $trimmedMod = trim($rawMod);
+            if ($trimmedMod === '') {
+                throw new InvalidArgumentException(
+                    "Empty field modifier in [{$segment}] (unexpected extra ':'; supported modifiers: ".implode(', ', self::SUPPORTED_MODIFIERS).').'
+                );
+            }
+
+            $modEndsWithNullable = str_ends_with($trimmedMod, '?');
+            if ($modEndsWithNullable) {
+                if ($idx !== $modifierCount - 1) {
+                    throw new InvalidArgumentException(
+                        "Invalid nullable syntax [{$trimmedMod}] for field [{$rawName}]. Place '?' at the end of the type or final modifier."
+                    );
+                }
+                $trimmedMod = trim(substr($trimmedMod, 0, -1));
+                $modifierNullable = true;
+            }
+
+            $cleanMod = strtolower($trimmedMod);
+            if (! in_array($cleanMod, self::SUPPORTED_MODIFIERS, true)) {
+                throw new InvalidArgumentException(
+                    "Unsupported field modifier [{$trimmedMod}] in [{$segment}] (unexpected extra ':'; supported modifiers: ".implode(', ', self::SUPPORTED_MODIFIERS).').'
+                );
+            }
+
+            if (isset($seenModifiers[$cleanMod])) {
+                throw new InvalidArgumentException(
+                    "Duplicate field modifier [{$cleanMod}] in [{$segment}] (unexpected extra ':')."
+                );
+            }
+            $seenModifiers[$cleanMod] = true;
+
+            if ($cleanMod === 'unique') {
+                $unique = true;
+            } elseif ($cleanMod === 'index') {
+                $index = true;
+            }
+        }
+
+        [$cleanType, $typeNullable] = $this->extractNullability($rawType, $rawName);
+        if ($typeNullable && $modifierNullable) {
+            throw new InvalidArgumentException(
+                "Invalid type expression [{$segment}] for field [{$rawName}]. Use at most one trailing '?' (e.g. 'text?')."
+            );
+        }
+
+        $nullable = $typeNullable || $modifierNullable;
         $cleanType = $this->normalizeAspectTokenAlias($cleanType);
         $snake = Str::snake($rawName);
 
-        if (str_contains($cleanType, '(') || str_contains($cleanType, ')')) {
-            return $this->parseParameterizedDescriptor($rawName, $snake, $cleanType, $nullable, $defaultServicesNamespace);
+        $descriptor = (str_contains($cleanType, '(') || str_contains($cleanType, ')'))
+            ? $this->parseParameterizedDescriptor($rawName, $snake, $cleanType, $nullable, $defaultServicesNamespace)
+            : $this->parseScalarDescriptor($rawName, $snake, strtolower($cleanType), $nullable, $defaultServicesNamespace);
+
+        if ($unique || $index) {
+            return $descriptor->withModifiers(unique: $unique, index: $index);
         }
 
-        return $this->parseScalarDescriptor($rawName, $snake, strtolower($cleanType), $nullable, $defaultServicesNamespace);
+        return $descriptor;
     }
 
     /**
@@ -250,9 +312,9 @@ final class FieldSpecificationParser
     }
 
     /**
-     * @return array{0: string, 1: string}
+     * @return array{0: string, 1: string, 2: list<string>}
      */
-    private function splitNameAndType(string $segment): array
+    private function splitNameTypeAndModifiers(string $segment): array
     {
         $colonPositions = [];
         $depth = 0;
@@ -270,26 +332,40 @@ final class FieldSpecificationParser
         }
 
         if ($colonPositions === []) {
-            return [trim($segment), 'string'];
+            return [trim($segment), 'string', []];
         }
 
-        if (count($colonPositions) > 1) {
-            throw new InvalidArgumentException(
-                "Malformed field definition [{$segment}]: unexpected extra ':' delimiter."
-            );
+        $firstColon = $colonPositions[0];
+        $rawName = trim(substr($segment, 0, $firstColon));
+
+        if (count($colonPositions) === 1) {
+            $rawType = trim(substr($segment, $firstColon + 1));
+            if ($rawType === '') {
+                throw new InvalidArgumentException(
+                    "Missing field type after ':' in field definition [{$segment}]. Supported types: {$this->supportedTypesSummary()}."
+                );
+            }
+
+            return [$rawName, $rawType, []];
         }
 
-        $colonPos = $colonPositions[0];
-        $rawName = trim(substr($segment, 0, $colonPos));
-        $rawType = trim(substr($segment, $colonPos + 1));
-
+        $secondColon = $colonPositions[1];
+        $rawType = trim(substr($segment, $firstColon + 1, $secondColon - $firstColon - 1));
         if ($rawType === '') {
             throw new InvalidArgumentException(
                 "Missing field type after ':' in field definition [{$segment}]. Supported types: {$this->supportedTypesSummary()}."
             );
         }
 
-        return [$rawName, $rawType];
+        $modifiers = [];
+        $totalColons = count($colonPositions);
+        for ($idx = 1; $idx < $totalColons; $idx++) {
+            $start = $colonPositions[$idx] + 1;
+            $end = $idx + 1 < $totalColons ? $colonPositions[$idx + 1] : $length;
+            $modifiers[] = trim(substr($segment, $start, $end - $start));
+        }
+
+        return [$rawName, $rawType, $modifiers];
     }
 
     private function assertValidPropertyName(string $name, string $segment): void
@@ -351,6 +427,35 @@ final class FieldSpecificationParser
 
         $modifier = strtolower($matches[1]);
         $argument = trim($matches[2]);
+
+        $scalarWidget = $this->widgets->findByFieldToken($modifier);
+        if ($scalarWidget instanceof Widgets\InputWidget) {
+            if (! ctype_digit($argument) || (int) $argument < 1 || (int) $argument > 65535) {
+                throw new InvalidArgumentException(
+                    "Invalid length [{$argument}] for field [{$rawName}]. Expected a positive integer between 1 and 65535."
+                );
+            }
+
+            $maxLength = (int) $argument;
+            $baseDescriptor = $scalarWidget->buildDescriptorFromSpec(
+                property: $rawName,
+                snakeName: $snake,
+                rawToken: $modifier,
+                nullable: $nullable,
+                parameterArg: null,
+                defaultServicesNamespace: $defaultServicesNamespace,
+            );
+
+            $rules = $baseDescriptor->validationRules;
+            if (preg_match('/\bmax:\d+\b/', $rules) === 1) {
+                $rules = (string) preg_replace('/\bmax:\d+\b/', "max:{$maxLength}", $rules, 1);
+            } else {
+                $rules .= "|max:{$maxLength}";
+            }
+
+            return $baseDescriptor->withModifiers(maxLength: $maxLength, validationRules: $rules);
+        }
+
         $widget = $this->widgets->findByParameterizedToken($modifier);
 
         if ($widget === null) {

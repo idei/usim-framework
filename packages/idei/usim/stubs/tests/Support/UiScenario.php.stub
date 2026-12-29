@@ -3,10 +3,13 @@
 namespace Tests\Support;
 
 use {{ userModel }};
+use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\MailFake;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
 use Tests\TestCase;
@@ -184,6 +187,39 @@ final class UiScenario
             storageMode: $includeStorageHeader ? self::STORAGE_HEADER : self::STORAGE_NONE,
             syncComponentId: $componentId
         );
+    }
+
+    /**
+     * Complete the inline email OTP verification flow for a verifiable Input component.
+     * Automatically enables `Mail::fake()` if mail is not already faked.
+     */
+    public function verifyEmail(string $inputName, string $email): self
+    {
+        if (! (Mail::getFacadeRoot() instanceof MailFake)) {
+            Mail::fake();
+        }
+
+        $this->action($inputName, 'email_verification_requested', ['email' => $email])->assertOk();
+
+        $code = null;
+        foreach (Mail::sent(EmailVerificationCodeMail::class) as $mail) {
+            if ($mail instanceof EmailVerificationCodeMail && $mail->hasTo($email)) {
+                $code = $mail->code;
+            }
+        }
+
+        if ($code === null) {
+            throw new RuntimeException("No EmailVerificationCodeMail was sent to [{$email}].");
+        }
+
+        $this->action($inputName, 'email_verification_submitted', [
+            'email' => $email,
+            'code' => $code,
+        ])->assertOk();
+
+        $this->component($inputName)->expect('verification_state')->toBe('verified');
+
+        return $this;
     }
 
     public function timeout(int $callerServiceId, string $action, array $parameters = []): TestResponse

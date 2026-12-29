@@ -602,6 +602,11 @@ Cuando el usuario diga "publica el paquete" o una frase equivalente, sigue estos
   - Resetea siempre `setPermissionsTeamId(null)` antes de crear roles globales y al salir de contextos de equipo; `SpatieScreenAuthorizer` limpia las relaciones cacheadas `roles`/`permissions` al cambiar de unidad.
   - Manten paridad en los 3 drivers (`eloquent`, `file`, `memory`) y cero `@phpstan-ignore` en PHPStan nivel 9.
 
+## Cuando el usuario pida agregar o extender campos de usuario
+
+- Si el usuario pide agregar campos personales/de negocio al usuario, registro, perfil o gestion de usuarios (ej. "agrega CUIL/DNI/telefono al usuario o al registro"), lee inmediatamente `packages/idei/usim/docs/USER_EXTENSION_AI_REFERENCE.md` (o `vendor/idei/usim/docs/USER_EXTENSION_AI_REFERENCE.md` en apps consumidoras) antes de inspeccionar archivos internos de `vendor/`.
+- Nunca agregues columnas de dominio directamente a `users` ni edites `vendor/idei/usim/` salvo pedido explicito; usa `usim:extend user` (`--fields="...:string(N):unique"`, `--on-register`, `--in-users-manager`, `--with-request`, `--test`, `--discover`).
+
 ## General
 
 Al final de cada respuesta dime "Ready!" para que sepa que terminaste de responder.

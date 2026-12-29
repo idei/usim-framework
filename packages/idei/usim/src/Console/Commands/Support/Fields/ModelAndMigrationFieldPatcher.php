@@ -422,6 +422,10 @@ PHP;
     public function schemaColumnExpression(CrudFieldDescriptor $field, ?string $afterColumn = null): string
     {
         $col = $field->snakeName;
+        $stringDef = $field->maxLength !== null
+            ? "\$table->string('{$col}', {$field->maxLength})"
+            : "\$table->string('{$col}')";
+
         $base = match (true) {
             $field->widget === 'richtext' => "\$table->longText('{$col}')",
             $field->widget === 'textarea' => "\$table->text('{$col}')",
@@ -432,17 +436,23 @@ PHP;
             $field->phpType === 'int' => "\$table->integer('{$col}')",
             $field->phpType === 'float' => "\$table->decimal('{$col}', 12, 2)",
             $field->phpType === 'array' => "\$table->json('{$col}')",
-            default => "\$table->string('{$col}')",
+            default => $stringDef,
         };
 
         if ($field->nullable) {
             $base .= '->nullable()';
-        } elseif ($field->phpType === 'string' && ! in_array($field->widget, ['textarea', 'richtext', 'date', 'datetime', 'time'], true)) {
+        } elseif (! $field->unique && $field->phpType === 'string' && ! in_array($field->widget, ['textarea', 'richtext', 'date', 'datetime', 'time'], true)) {
             $base .= "->default('')";
-        } elseif ($field->phpType === 'int') {
+        } elseif (! $field->unique && $field->phpType === 'int') {
             $base .= '->default(0)';
-        } elseif ($field->phpType === 'float') {
+        } elseif (! $field->unique && $field->phpType === 'float') {
             $base .= '->default(0)';
+        }
+
+        if ($field->unique) {
+            $base .= '->unique()';
+        } elseif ($field->index) {
+            $base .= '->index()';
         }
 
         if ($afterColumn !== null && $afterColumn !== '') {

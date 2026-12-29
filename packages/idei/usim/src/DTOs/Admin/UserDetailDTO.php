@@ -14,6 +14,7 @@ final readonly class UserDetailDTO
     /**
      * @param  list<string>  $roles
      * @param  array<string, list<string>>  $unitsWithRoles
+     * @param  array<string, array{label: string, value: string, type?: string}>  $profile
      */
     public function __construct(
         public int|string|null $id = null,
@@ -32,5 +33,6 @@ final readonly class UserDetailDTO
         public array $unitsWithRoles = [],
         public bool $sendResetEmail = false,
         public ?string $username = null,
+        public array $profile = [],
     ) {}
 }

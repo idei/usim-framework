@@ -65,8 +65,18 @@ final class RequestPhpFieldPatcher
             }
 
             $compName = $field->isImage() ? $field->uploaderComponentName() : $field->componentName;
+            $ruleValue = $ruleExpr['rule'];
+            if (
+                $field->unique
+                && $context->modelTable !== null
+                && preg_match("/^'([^']+)'$/", $ruleValue, $rm) === 1
+                && ! str_contains($rm[1], 'unique:')
+            ) {
+                $ruleValue = "'{$rm[1]}|unique:{$context->modelTable},{$field->snakeName}'";
+            }
+
             $mapLines[] = "        '{$field->property}' => '{$compName}',";
-            $ruleLines[] = "            '{$field->property}' => {$ruleExpr['rule']},";
+            $ruleLines[] = "            '{$field->property}' => {$ruleValue},";
             $attrLines[] = "            '{$field->property}' => '{$field->humanLabel()}',";
             $dtoArgLines[] = $this->renderToDetailDtoArg($field);
         }

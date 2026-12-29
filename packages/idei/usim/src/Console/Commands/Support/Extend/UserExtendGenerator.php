@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Idei\Usim\Console\Commands\Support\Extend;
 
 use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
+use Idei\Usim\Console\Commands\Support\Crud\FieldSpecificationParser;
 use Idei\Usim\Console\Commands\Support\Crud\Widgets\CrudWidgetRegistry;
 use Idei\Usim\Console\Commands\Support\Fields\FieldPatchOutcome;
 use Idei\Usim\Console\Commands\Support\Fields\ModelAndMigrationFieldPatcher;
@@ -33,6 +34,7 @@ final class UserExtendGenerator
     /**
      * @param  list<CrudFieldDescriptor>  $fields
      * @param  list<string>  $locales
+     * @param  list<array{field: CrudFieldDescriptor, readonly: bool}>  $usersManagerFields
      * @return list<FieldPatchOutcome>
      */
     public function plan(
@@ -41,6 +43,8 @@ final class UserExtendGenerator
         bool $includeI18n,
         bool $includeOnboarding,
         bool $includeTest,
+        bool $withRequest = false,
+        array $usersManagerFields = [],
     ): array {
         $outcomes = [];
 
@@ -56,13 +60,27 @@ final class UserExtendGenerator
         $outcomes[] = $this->buildRepositoryInterface();
         $outcomes[] = $this->buildEloquentRepository($fields);
         $outcomes[] = $this->buildService();
-        $outcomes[] = $this->buildPersonalDataScreen($fields);
+
+        if ($withRequest) {
+            $outcomes[] = $this->buildUpdatePersonalDataRequest($fields);
+        }
+
+        $outcomes[] = $this->buildPersonalDataScreen($fields, $withRequest);
         $outcomes[] = $this->buildPersonalDataLayout($fields);
 
         if ($includeI18n) {
             foreach ($locales as $locale) {
                 $outcomes[] = $this->buildLangFile($fields, $locale);
             }
+        }
+
+        if ($usersManagerFields !== []) {
+            $surfacePatcher = new UserProfileSurfacePatcher(
+                $this->filesystem,
+                new FieldSpecificationParser($this->widgets),
+                $this->config,
+            );
+            $outcomes[] = $surfacePatcher->buildUsersManagerExtensionClassOutcome($usersManagerFields);
         }
 
         if ($includeOnboarding) {
@@ -536,7 +554,129 @@ PHP;
     /**
      * @param  list<CrudFieldDescriptor>  $fields
      */
-    private function buildPersonalDataScreen(array $fields): FieldPatchOutcome
+    private function buildUpdatePersonalDataRequest(array $fields): FieldPatchOutcome
+    {
+        $path = app_path('UI/Requests/Account/UpdatePersonalDataRequest.php');
+        $usesUnique = false;
+        $mapLines = [];
+        $ruleLines = [];
+        $attrLines = [];
+        $dtoArgLines = [];
+
+        foreach ($fields as $field) {
+            if (! $field->mutable || $field->readonly) {
+                continue;
+            }
+            $compName = $field->isImage() ? $field->uploaderComponentName() : $field->componentName;
+            $mapLines[] = "        '{$field->property}' => '{$compName}',";
+
+            $parts = array_values(array_filter(explode('|', $field->validationRules)));
+            $encoded = array_map(static fn (string $p): string => "'{$p}'", $parts);
+            if ($field->unique) {
+                $usesUnique = true;
+                $encoded[] = "Rule::unique('user_profiles', '{$field->snakeName}')->ignore(Auth::id(), 'user_id')";
+            }
+            $ruleExpr = '['.implode(', ', $encoded).']';
+            $ruleLines[] = "            '{$field->property}' => {$ruleExpr}, // Add custom App\\Rules\\* here if needed";
+            $attrLines[] = "            '{$field->property}' => t('screens.account.personal_data.fields.{$field->snakeName}.label'),";
+
+            $p = $field->property;
+            $dtoArgLines[] = match ($field->phpType) {
+                'int' => $field->nullable
+                    ? "            {$p}: \$this->filled('{$p}') ? (int) \$this->input('{$p}') : null,"
+                    : "            {$p}: (int) \$this->input('{$p}', 0),",
+                'float' => $field->nullable
+                    ? "            {$p}: \$this->filled('{$p}') ? (float) \$this->input('{$p}') : null,"
+                    : "            {$p}: (float) \$this->input('{$p}', 0.0),",
+                'bool' => "            {$p}: (bool) \$this->boolean('{$p}'),",
+                'array' => "            {$p}: is_array(\$this->input('{$p}')) ? array_values(\$this->input('{$p}')) : [],",
+                default => $field->nullable
+                    ? "            {$p}: \$this->filled('{$p}') ? (string) \$this->input('{$p}') : null,"
+                    : "            {$p}: (string) \$this->input('{$p}', ''),",
+            };
+        }
+
+        $imports = [
+            'App\\DTOs\\Account\\UserProfileDTO',
+            'Idei\\Usim\\Http\\Requests\\UIRequest',
+        ];
+        if ($usesUnique) {
+            $imports[] = 'Illuminate\\Support\\Facades\\Auth';
+            $imports[] = 'Illuminate\\Validation\\Rule';
+        }
+        sort($imports);
+        $importsBlock = implode("\n", array_map(static fn (string $f): string => "use {$f};", $imports));
+        $mapBlock = implode("\n", $mapLines);
+        $rulesBlock = implode("\n", $ruleLines);
+        $attrsBlock = implode("\n", $attrLines);
+        $dtoArgsBlock = implode("\n", $dtoArgLines);
+
+        $content = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace App\UI\Requests\Account;
+
+{$importsBlock}
+
+/**
+ * Validated request for `Account/PersonalData::onSavePersonalData()`.
+ * Shares domain validation rules (e.g. `App\\Rules\\*`) with `RegisterRequest`.
+ */
+class UpdatePersonalDataRequest extends UIRequest
+{
+    protected bool \$toastFirstError = true;
+
+    /**
+     * @var array<string, string>
+     */
+    protected array \$map = [
+{$mapBlock}
+    ];
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+{$rulesBlock}
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+{$attrsBlock}
+        ];
+    }
+
+    public function toDetailDto(): UserProfileDTO
+    {
+        return new UserProfileDTO(
+{$dtoArgsBlock}
+        );
+    }
+}
+PHP;
+
+        return new FieldPatchOutcome(
+            label: 'UIRequest',
+            path: $path,
+            status: $this->filesystem->exists($path) ? 'created' : 'created',
+            summary: 'App\\UI\\Requests\\Account\\UpdatePersonalDataRequest',
+            newContent: $content."\n",
+        );
+    }
+
+    /**
+     * @param  list<CrudFieldDescriptor>  $fields
+     */
+    private function buildPersonalDataScreen(array $fields, bool $withRequest = false): FieldPatchOutcome
     {
         $path = rtrim($this->config->screensPath, '/\\').'/Account/PersonalData.php';
         $imports = [
@@ -549,6 +689,9 @@ PHP;
             'Idei\\Usim\\Screen' => true,
             'Illuminate\\Support\\Facades\\Auth' => true,
         ];
+        if ($withRequest) {
+            $imports['App\\UI\\Requests\\Account\\UpdatePersonalDataRequest'] = true;
+        }
 
         $propLines = [
             '    protected NewLabel $lbl_title;',
@@ -591,6 +734,45 @@ PHP;
         $resetBlock = implode("\n", $resetLines);
         $clearBlock = implode("\n", $clearLines);
         $extractBlock = implode("\n", $extractLines);
+
+        if ($withRequest) {
+            $saveHandler = <<<'PHP'
+    public function onSavePersonalData(UpdatePersonalDataRequest $request): void
+    {
+        $this->clearDetailValidationErrors();
+        $userId = Auth::id();
+        if (! is_numeric($userId)) {
+            return;
+        }
+
+        $saved = $this->service->saveForUser((int) $userId, $request->toDetailDto());
+        $this->hydrateDetailFields($saved);
+        $this->toast(t('screens.account.personal_data.messages.saved'), 'success');
+    }
+PHP;
+        } else {
+            $saveHandler = <<<PHP
+    /**
+     * @param  array<string, mixed>  \$params
+     */
+    public function onSavePersonalData(array \$params): void
+    {
+        \$this->clearDetailValidationErrors();
+        \$userId = Auth::id();
+        if (! is_numeric(\$userId)) {
+            return;
+        }
+
+        \$dto = UserProfileDTO::fromArray([
+{$extractBlock}
+        ]);
+
+        \$saved = \$this->service->saveForUser((int) \$userId, \$dto);
+        \$this->hydrateDetailFields(\$saved);
+        \$this->toast(t('screens.account.personal_data.messages.saved'), 'success');
+    }
+PHP;
+        }
 
         $content = <<<PHP
 <?php
@@ -652,25 +834,7 @@ class PersonalData extends Screen
 {$clearBlock}
     }
 
-    /**
-     * @param  array<string, mixed>  \$params
-     */
-    public function onSavePersonalData(array \$params): void
-    {
-        \$this->clearDetailValidationErrors();
-        \$userId = Auth::id();
-        if (! is_numeric(\$userId)) {
-            return;
-        }
-
-        \$dto = UserProfileDTO::fromArray([
-{$extractBlock}
-        ]);
-
-        \$saved = \$this->service->saveForUser((int) \$userId, \$dto);
-        \$this->hydrateDetailFields(\$saved);
-        \$this->toast(t('screens.account.personal_data.messages.saved'), 'success');
-    }
+{$saveHandler}
 }
 PHP;
 

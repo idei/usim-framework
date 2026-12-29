@@ -65,6 +65,15 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 
 ---
 
+## What Is New in v4.10
+
+- **Unified `usim:extend` Lifecycle Wiring & `--fields` Modifiers:** `FieldSpecificationParser` now supports length (`string(13)`, `email(120)`, `tel(20)`, etc.) and trailing constraints (`:unique`, `:index`), omitting `->default('')` on non-nullable unique string columns and emitting `maxlength`, `max:N`, and `unique:<table>,<col>`. `php artisan usim:extend user` adds `--on-register=`, `--in-users-manager=`, `--with-request` (`UpdatePersonalDataRequest` with `Rule::unique(...)->ignore(Auth::id(), 'user_id')`), and `--test` for `auth:register`, while Day-2 commands accept `--profile-fields=` on `auth:register` and `admin:users-manager` — all reversible with a single atomic `usim:extend --undo`.
+- **Vendor-First `UsersManager` Extension & Mirror Hooks:** Introduces optional `Idei\Usim\Contracts\UserDetailExtensionInterface` (`detailFieldsFor()`, `searchUserIds()`), `UserDetailDTO::$profile`, the dedicated `cnt_extended_profile` container slot, and mirror hooks (`afterHydrateDetail()`, `afterResetDetail()`, `afterSaveDetail()`) in `Idei\Usim\Screens\Admin\UsersManager`, plus automatic `bindIf()` registration for `App\Services\Account\UserProfileUsersManagerExtension` in `UsimServiceProvider`.
+- **Inline Email OTP Test Helper (`verifyEmail()`):** Added `verifyEmail(string $inputName, string $email)` to `Idei\Usim\Testing\ScreenTestHarness`, `tests/Support/UiScenario.php`, and `stubs/tests/Support/UiScenario.php.stub` to drive `Mail::fake()` + `EmailVerificationCodeMail` OTP verification in a single line.
+- **Low-Token AI Reference (`USER_EXTENSION_AI_REFERENCE.md`):** Added `docs/USER_EXTENSION_AI_REFERENCE.md` (linked from `docs/README.md`, `docs/usim_context_prompt.md`, and `.agents/rules/usim-framework-rules.md`) documenting the decision matrix, unified CLI playbook, LSP/i18n/DI contracts, and guardrails for extending user fields and registration.
+
+---
+
 ## What Is New in v4.9
 
 - **Vendor-First Declarative `Registered` Screen:** Moved `Registered` to `Idei\Usim\Screens\Registered` with a declarative `registered.layout.yaml` (editable in Layout Studio), EN/ES package translations (including single-unit role-approval wording), automatic `isFeatureEnabled()` HTTP `404` gating when registration approval is off, and on-demand override via `php artisan usim:extend auth:registered`.
@@ -167,6 +176,7 @@ Key guides included:
 
 - **[Getting Started Guide](docs/GETTING_STARTED.md)** — Fresh Laravel setup in 3 commands, `InteractsWithUsim`, built-in Vendor-First Admin & Units Suite, and `eloquent` / `file` / `memory` / hybrid persistence setup
 - **[Identity (`@username`) & Self-Managed RBAC Units Guide](docs/IDENTITY_AND_SELF_MANAGED_UNITS_GUIDE.md)** & **[AI Technical Reference](docs/IDENTITY_AND_SELF_MANAGED_UNITS_AI_REFERENCE.md)** — Orthogonal `@username` login/directory, `lobby` vs `direct` onboarding, self-managed Spatie Teams units (`MyUnitsManager`), unit-scoped custom roles, invitations, automatic admin succession, and Hybrid Unit Switcher
+- **[User Fields & Auth Registration Extension (AI Technical Reference)](docs/USER_EXTENSION_AI_REFERENCE.md)** — Unified `usim:extend user` playbook (`string(13):unique`, `--on-register`, `--in-users-manager`, `--with-request`, `auth:register` / `admin:users-manager --profile-fields`), `UserDetailExtensionInterface`, LSP/i18n contracts, and `verifyEmail()` OTP test helper
 - [Declarative Layouts & i18n](docs/DECLARATIVE_LAYOUTS_AND_I18N.md) — `.layout.yaml` syntax, CSS Grid, slots, `Spacing`, `Screen::layoutContainer()`, optional `startingUI()`, and two-level i18n (`t:` / `.key` & `i18n: auto`)
 - [Master-Detail CRUD Guide & Getting Started](docs/MASTER_DETAIL_CRUD_GUIDE.md) & [AI Technical Reference](docs/MASTER_DETAIL_CRUD_AI_REFERENCE.md) — `php artisan usim:crud`, Eloquent-agnostic `Screen ➔ Service ➔ Repository` + `DTO` architecture, `1:N` (`#[BelongsTo]`) & `M:N` (`#[BelongsToMany]`) relations, mock stacks (`json`/`session`/`memory`), and customizable stubs (`--tag=usim-crud-stubs`)
 - [Layouts Composition Guide](docs/LAYOUTS_COMPOSITION_GUIDE.md) — Practical catalog of grid, nested inline layouts, external `include:`, `embedToSlot()`, and `AbstractLayout` patterns

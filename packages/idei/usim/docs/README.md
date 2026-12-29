@@ -54,6 +54,7 @@ Eso publicará todas estas guías en `docs/usim/` para consulta local del equipo
 | Documento | Descripción |
 |---|---|
 | **[usim_context_prompt.md](usim_context_prompt.md)** | Prompt base para dar contexto de USIM a un chat/agente IA |
+| **[USER_EXTENSION_AI_REFERENCE.md](USER_EXTENSION_AI_REFERENCE.md)** | Contrato técnico y playbook de bajo consumo de tokens para extender campos de usuario (`usim:extend user --fields="cuil:string(13):unique" --on-register --in-users-manager --with-request`, `UserDetailExtensionInterface`, hooks de `Register`/`UsersManager`, i18n parcial y `verifyEmail()`) |
 | **[NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md](NAVIGATION_AUTO_DISCOVERY_AI_REFERENCE.md)** | Contrato técnico y guardrails para IA sobre autodescubrimiento de menús por carpeta (`config('usim.navigation')`, `UsimConfig::$navigation`, pipeline SOLID `Navigation\Discovery\*`, `MenuBuilder::autoDiscover()`/`extendGroup()` y `group_key`) |
 | **[MASTER_DETAIL_CRUD_AI_REFERENCE.md](MASTER_DETAIL_CRUD_AI_REFERENCE.md)** | Contrato técnico y guardrails para IA sobre `php artisan usim:crud` y `php artisan usim:dto`, `CrudWidgetRegistry` extensible, contratos `MasterDetail\*`, atributos `#[CrudField]`/`#[BelongsTo]`/`#[BelongsToMany]`, `InteractsWithMasterDetail` y resolución de stubs en cascada |
 | **[WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md](WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md)** | Contrato técnico detallado para IA sobre Layouts Unificados, `WorkbenchLayout`, `NavTree`, `Split` y `StatusBar` |

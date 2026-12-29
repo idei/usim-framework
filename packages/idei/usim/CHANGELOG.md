@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added (v4.10.0)
+- **Unified `usim:extend` Evolution (`UserProfileSurfacePatcher`, `UserDetailExtensionInterface`, `UpdatePersonalDataRequest`, `admin:users-manager`)**:
+  - Extended `--fields` DSL in `FieldSpecificationParser` / `CrudFieldDescriptor` / `InputWidget` / `ModelAndMigrationFieldPatcher` / `RequestPhpFieldPatcher` with length (`string(13)`, `email(120)`, `tel(20)`, etc.) and trailing constraints (`:unique`, `:index`), omitting `->default('')` on non-nullable unique string columns and emitting `maxlength` + `max:N` + `unique:<table>,<col>`.
+  - Added `--on-register=`, `--in-users-manager=`, `--with-request`, `--profile-fields=`, and `--test` support for `auth:register` and `admin:users-manager` in `usim:extend` (all recorded atomically in one `usim:extend --undo` transaction).
+  - Added optional `Idei\Usim\Contracts\UserDetailExtensionInterface` (`detailFieldsFor()`, `searchUserIds()`), `UserDetailDTO::$profile`, `cnt_extended_profile` container slot + mirror hooks (`afterHydrateDetail()`, `afterResetDetail()`, `afterSaveDetail()`) in `Idei\Usim\Screens\Admin\UsersManager`, and automatic DI binding for `App\Services\Account\UserProfileUsersManagerExtension` in `UsimServiceProvider`.
+  - Updated `FieldTargetContextResolver` to detect `UpdatePersonalDataRequest` from `onSavePersonalData(...)`.
+- **OTP Testing Helper (`verifyEmail()`)**:
+  - Added `verifyEmail(string $inputName, string $email)` to `Idei\Usim\Testing\ScreenTestHarness`, `tests/Support/UiScenario.php`, and `stubs/tests/Support/UiScenario.php.stub` to streamline inline email OTP verification tests via `Mail::fake()` and `EmailVerificationCodeMail`.
+- **AI Reference Documentation (`USER_EXTENSION_AI_REFERENCE.md`)**:
+  - Added `docs/USER_EXTENSION_AI_REFERENCE.md` (linked from `docs/README.md`, `docs/usim_context_prompt.md`, and `.agents/rules/usim-framework-rules.md`) providing a compact decision matrix, CLI playbook, extension hooks, and guardrails for extending user fields and registration.
+
 ### Added (v4.9.0)
 - **Vendor-First Declarative `Registered` Waiting Screen (`Idei\Usim\Screens\Registered`, `registered.layout.yaml`, `lang/{en,es}/screens/registered.php`)**:
   - Replaced the imperative `App\UI\Screens\Registered` stub (`Registered.php.stub`) with a declarative, Layout Studio–compatible vendor-first screen (`Idei\Usim\Screens\Registered` + sibling `registered.layout.yaml` + package EN/ES translations including `message_single_unit` and `notice_single_unit` copy when units are disabled).

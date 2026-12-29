@@ -240,7 +240,12 @@ When asked to implement something:
 
 If blocked by missing context, ask focused questions with minimal ambiguity.
 
-## 9) Ready-to-Use Task Block (Fill Before Sending)
+## 9) Extending User Fields & Registration (Progressive Disclosure, `v4.10.0+`)
+
+- When asked to add personal/business fields to users, registration, profile, or `UsersManager` (e.g. CUIL, DNI, phone), read `vendor/idei/usim/docs/USER_EXTENSION_AI_REFERENCE.md` immediately before inspecting `vendor/idei/usim/src/`.
+- Never add domain columns directly to `users` or edit `vendor/idei/usim/` unless explicitly requested; use `usim:extend user` (`--fields="...:string(N):unique"`, `--on-register`, `--in-users-manager`, `--with-request`, `--test`, `--discover`), `UserDetailExtensionInterface` / `UsersManager` mirror hooks, and `verifyEmail()` in OTP tests.
+
+## 10) Ready-to-Use Task Block (Fill Before Sending)
 
 Task objective:
 - `<describe feature or fix>`

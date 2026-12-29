@@ -63,6 +63,15 @@ grid:
                           children:
                             - lbl_profile_image: { text: .fields.profile_image.label, size: small, font_weight: semibold }
                             - img_profile_image: { storage: uploads/images, width: 56px, height: 56px, border_radius: 8px, object_fit: cover, border: true }
+            - cnt_extended_profile:
+                span: 3
+                appearance: subtle
+                padding: m
+                visible: false
+                grid:
+                  cols: [1fr, 1fr]
+                  gap: m
+                  children: []
             - input_invitation_label:      { span: 3, autocomplete: off, width: full, visible: false }
             - cnt_roles_box:
                 span: 1

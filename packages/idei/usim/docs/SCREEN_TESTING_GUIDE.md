@@ -62,6 +62,7 @@ Common methods on `UiScenario`:
 - `change(string $componentName, string $action, array $parameters = [], bool $includeStorageHeader = true): TestResponse`
 - `input(string $componentName, string $action, array $parameters = []): TestResponse`
 - `timeout(int $callerServiceId, string $action, array $parameters = []): TestResponse`
+- `verifyEmail(string $inputName, string $email): self` (completes inline email OTP verification via `Mail::fake()` + `EmailVerificationCodeMail`)
 - `issues(): array`
 - `assertNoIssues(): self`
 
@@ -122,6 +123,26 @@ $response = $ui->click('btn_submit', [
 
 $response->assertOk();
 expect($response->json('toast.type'))->toBe('success');
+```
+
+### Inline Email OTP verification (`Register` / `Profile`)
+
+Both `UiScenario` and `ScreenTestHarness` provide `verifyEmail(string $inputName, string $email)` (`v4.10.0+`) to complete inline email OTP verification in one call (automatically enabling `Mail::fake()` if mail is not already faked):
+
+```php
+$ui = uiScenario($this, Register::class, ['reset' => true]);
+$ui->verifyEmail('email', 'user@example.com');
+
+$response = $ui->click('btn_submit_register', [
+    'name' => 'Alice',
+    'email' => 'user@example.com',
+    'password' => 'StrongPass1!',
+    'accept_terms' => true,
+]);
+
+$response->assertOk();
+expect($response->json('toast.type'))->toBe('success');
+$ui->assertNoIssues();
 ```
 
 ### Notification + URL extraction from email

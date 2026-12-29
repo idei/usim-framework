@@ -112,6 +112,26 @@ final class VendorScreenExtendGenerator
         ],
     ];
 
+    /**
+     * @var array<string, array{
+     *     relative: string,
+     *     label: string,
+     *     description: string,
+     *     request?: string,
+     *     request_parent?: class-string,
+     *     service?: string,
+     *     service_parent?: class-string,
+     *     service_interface?: class-string
+     * }>
+     */
+    public const ADMIN_TARGETS = [
+        'admin:users-manager' => [
+            'relative' => 'Admin/UsersManager',
+            'label' => 'Admin Users Manager',
+            'description' => 'Override UsersManager screen and users-manager.layout.yaml in app/UI/Screens/Admin/UsersManager.php.',
+        ],
+    ];
+
     public function __construct(
         private readonly Filesystem $filesystem,
         private readonly UsimConfig $config,
@@ -123,6 +143,7 @@ final class VendorScreenExtendGenerator
 
         return $normalized === 'auth'
             || array_key_exists($normalized, self::AUTH_TARGETS)
+            || array_key_exists($normalized, self::ADMIN_TARGETS)
             || str_starts_with($normalized, 'screen:');
     }
 
@@ -172,6 +193,10 @@ final class VendorScreenExtendGenerator
             return [self::AUTH_TARGETS[$normalized]];
         }
 
+        if (isset(self::ADMIN_TARGETS[$normalized])) {
+            return [self::ADMIN_TARGETS[$normalized]];
+        }
+
         if (str_starts_with($normalized, 'screen:')) {
             $rawRel = trim(substr(trim($target), 7), '/\\');
             $rawRel = str_replace('\\', '/', $rawRel);
@@ -184,8 +209,8 @@ final class VendorScreenExtendGenerator
                 $rawRel = substr($rawRel, 7);
             }
 
-            // Match known Auth target for richer UIRequest / Service metadata
-            foreach (self::AUTH_TARGETS as $known) {
+            // Match known Auth/Admin target for richer UIRequest / Service metadata
+            foreach (array_merge(self::AUTH_TARGETS, self::ADMIN_TARGETS) as $known) {
                 if (strcasecmp($known['relative'], $rawRel) === 0) {
                     return [$known];
                 }

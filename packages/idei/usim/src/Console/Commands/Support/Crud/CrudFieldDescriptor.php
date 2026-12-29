@@ -41,7 +41,48 @@ final readonly class CrudFieldDescriptor
         public ?string $style = null,
         public ?bool $inList = null,
         public array $extra = [],
+        public ?int $maxLength = null,
+        public bool $unique = false,
+        public bool $index = false,
     ) {}
+
+    public function withModifiers(
+        ?int $maxLength = null,
+        bool $unique = false,
+        bool $index = false,
+        ?string $validationRules = null,
+    ): self {
+        return new self(
+            property: $this->property,
+            snakeName: $this->snakeName,
+            phpType: $this->phpType,
+            nullable: $this->nullable,
+            hasDefault: $this->hasDefault,
+            defaultValue: $this->defaultValue,
+            widget: $this->widget,
+            componentName: $this->componentName,
+            componentClass: $this->componentClass,
+            validationRules: $validationRules ?? $this->validationRules,
+            span: $this->span,
+            readonly: $this->readonly,
+            relatedServiceFqcn: $this->relatedServiceFqcn,
+            searchable: $this->searchable,
+            maxHeight: $this->maxHeight,
+            storage: $this->storage,
+            aspect: $this->aspect,
+            mutable: $this->mutable,
+            enumFqcn: $this->enumFqcn,
+            isBackedEnumProperty: $this->isBackedEnumProperty,
+            toolbar: $this->toolbar,
+            variant: $this->variant,
+            style: $this->style,
+            inList: $this->inList,
+            extra: $this->extra,
+            maxLength: $maxLength ?? $this->maxLength,
+            unique: $unique || $this->unique,
+            index: $index || $this->index,
+        );
+    }
 
     public function humanLabel(): string
     {

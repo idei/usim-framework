@@ -7,8 +7,11 @@ use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemCard;
 use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Enums\Style;
+use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Idei\Usim\Screen;
 use Idei\Usim\UIChangesCollector;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Testing\Fakes\MailFake;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -462,6 +465,49 @@ class ScreenTestHarness
         }
 
         return null;
+    }
+
+    /**
+     * Complete the inline email OTP verification flow for a verifiable Input component.
+     * Automatically enables `Mail::fake()` if mail is not already faked.
+     *
+     * @return self<TScreen>
+     */
+    public function verifyEmail(string $inputName, string $email): self
+    {
+        if (! (Mail::getFacadeRoot() instanceof MailFake)) {
+            Mail::fake();
+        }
+
+        $this->call('email_verification_requested', [
+            'input_name' => $inputName,
+            'email' => $email,
+        ]);
+
+        $code = null;
+        foreach (Mail::sent(EmailVerificationCodeMail::class) as $mail) {
+            if ($mail instanceof EmailVerificationCodeMail && $mail->hasTo($email)) {
+                $code = $mail->code;
+            }
+        }
+
+        Assert::assertNotNull($code, "No EmailVerificationCodeMail was sent to [{$email}].");
+
+        $this->call('email_verification_submitted', [
+            'input_name' => $inputName,
+            'email' => $email,
+            'code' => $code,
+        ]);
+
+        $component = $this->getComponent($inputName);
+        $state = method_exists($component, 'get') ? $component->get('verification_state') : null;
+        Assert::assertSame(
+            'verified',
+            $state,
+            "Expected component [{$inputName}] verification_state to be [verified], got [".var_export($state, true).'].',
+        );
+
+        return $this;
     }
 
     /**
