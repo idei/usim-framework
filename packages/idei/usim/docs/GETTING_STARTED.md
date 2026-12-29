@@ -8,8 +8,8 @@ Esta guía te lleva paso a paso desde una aplicación **Laravel limpia** hasta u
 
 | Dependencia | Versión |
 |---|---|
-| PHP | `^8.5` |
-| Laravel | `10.x` / `11.x` / `12.x` / `13.x` |
+| PHP | `~8.5.0` (8.5.x; por el momento no 8.6.x) |
+| Laravel | `13.x` |
 | Composer | `2.x` |
 
 ---
@@ -19,14 +19,14 @@ Esta guía te lleva paso a paso desde una aplicación **Laravel limpia** hasta u
 En una aplicación Laravel recién creada, solo necesitas **3 pasos**:
 
 ```bash
-# 1. Crear proyecto Laravel (si aún no tienes uno)
-composer create-project laravel/laravel mi-app
-cd mi-app
+# 1. Crear un proyecto USIM completo con Laravel 13+ y PHP 8.5.x (recomendado)
+composer create-project idei/usim-project Project
+cd Project
 
-# 2. Instalar USIM (UsimServiceProvider se registra automáticamente)
-composer require idei/usim
+# (Alternativa en una app Laravel 13+ existente)
+# composer require idei/usim
 
-# 3. Ejecutar el instalador (interactivo: permite elegir modo sin grupos / institucional / colaborativo, aprobación, devices, i18n, invitaciones, @username, roles y permisos)
+# 2. Ejecutar el instalador (interactivo: permite elegir modo sin grupos / institucional / colaborativo, aprobación, devices, i18n, invitaciones, @username, roles y permisos)
 php artisan usim:install
 
 # App simple sin grupos visibles (unidad implícita `main`, Spatie mantiene `teams=true`), sin devices ni i18n admin

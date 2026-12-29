@@ -4,7 +4,7 @@
 
 Este proyecto implementa **USIM (UI Services Implementation Model)**, un innovador framework backend-driven que permite construir interfaces de usuario dinámicas donde el backend controla completamente la estructura y lógica de la UI.
 
-La plataforma está construida con **Laravel 11** y PHP 8.3+, siguiendo las mejores prácticas de desarrollo backend moderno. USIM elimina la necesidad de escribir código frontend, permitiendo que los desarrolladores backend construyan aplicaciones completas usando únicamente PHP.
+La plataforma está construida con **Laravel 13+** y **PHP 8.5.x** (por el momento no 8.6.x), siguiendo las mejores prácticas de desarrollo backend moderno. Para iniciar un proyecto nuevo usa `composer create-project idei/usim-project Project`. USIM elimina la necesidad de escribir código frontend, permitiendo que los desarrolladores backend construyan aplicaciones completas usando únicamente PHP.
 
 ## 🚀 Framework USIM
 
@@ -588,7 +588,14 @@ Si tienes preguntas o encuentras problemas:
 
 ## Licencia
 
-Este proyecto está bajo la licencia MIT. Puedes usarlo libremente para tus proyectos personales y académicos.
+Copyright (c) 2026 **Instituto de Informática (IDEI), Facultad de Ciencias Exactas, Físicas y Naturales (FCEFyN) — Universidad Nacional de San Juan (UNSJ)**.
+
+USIM Framework se distribuye bajo un modelo de **doble licenciamiento**:
+
+- **Software Libre:** [GNU AGPLv3 (`AGPL-3.0-or-later`)](LICENSE.md) — uso gratuito para proyectos académicos, de investigación, públicos y de código abierto (incluyendo la obligación de copyleft en servicios en red/SaaS, Sección 13).
+- **Licencia Comercial / Convenio Institucional:** [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md) — disponible para integraciones propietarias o SaaS cerrado mediante acuerdo con el IDEI — FCEFyN — UNSJ (`idei.cefn@gmail.com`).
+- **Marcas y Logotipos:** [TRADEMARK.md](TRADEMARK.md) — los nombres *USIM*, *IDEI*, *FCEFyN*, *UNSJ* y sus emblemas no se licencian bajo AGPLv3.
+- **Contribuciones (CLA):** [CLA.md](CLA.md) — las contribuciones externas requieren aceptar el Acuerdo de Licencia de Colaborador.
 
 ## Créditos
 
@@ -605,5 +612,5 @@ Agradecimiento especial a [Spatie](https://spatie.be) por sus excelentes contrib
 
 > Construye aplicaciones completas usando solo PHP. Sin React, sin Vue, sin complejidad frontend.
 
-**Preparado por:** Equipo de Desarrollo IDEI  
-**Versión:** USIM 1.0
+**Preparado por:** Equipo de Desarrollo IDEI (FCEFyN — UNSJ)  
+**Versión:** USIM v5.0.0 (`AGPL-3.0-or-later` + Dual Licensing)

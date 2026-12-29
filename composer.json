@@ -7,9 +7,9 @@
         "laravel",
         "framework"
     ],
-    "license": "MIT",
+    "license": "AGPL-3.0-or-later",
     "require": {
-        "php": "^8.5",
+        "php": "~8.5.0",
         "fakerphp/faker": "^1.23",
         "idei/usim": "@dev",
         "laravel/framework": "^13.0",

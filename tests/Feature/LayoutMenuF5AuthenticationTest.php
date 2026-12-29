@@ -25,8 +25,14 @@ it('preserves authenticated user menu on F5 reload after login and reverts on lo
     $guestData = $guestResponse->json();
 
     $guestUserMenu = findComponentByName($guestData, 'user_menu');
+    $guestBtnLogin = findComponentByName($guestData, 'btn_login');
+    $guestBtnRegister = findComponentByName($guestData, 'btn_register');
     expect($guestUserMenu)->not->toBeNull();
-    expect($guestUserMenu['trigger']['label'])->toBe('⚙️');
+    expect($guestUserMenu['visible'] ?? true)->toBeFalse();
+    expect($guestBtnLogin)->not->toBeNull();
+    expect($guestBtnLogin['visible'] ?? true)->toBeTrue();
+    expect($guestBtnRegister)->not->toBeNull();
+    expect($guestBtnRegister['visible'] ?? true)->toBeTrue();
 
     // 2. Perform user login via UI event
     $user = User::factory()->create([
@@ -58,8 +64,14 @@ it('preserves authenticated user menu on F5 reload after login and reverts on lo
     $f5Data = $f5Response->json();
 
     $f5UserMenu = findComponentByName($f5Data, 'user_menu');
+    $f5BtnLogin = findComponentByName($f5Data, 'btn_login');
+    $f5BtnRegister = findComponentByName($f5Data, 'btn_register');
     expect($f5UserMenu)->not->toBeNull();
+    expect($f5UserMenu['visible'] ?? true)->toBeTrue();
     expect($f5UserMenu['trigger']['label'])->toContain('John Doe');
+    // Absent under WorkbenchLayout (SidebarMenu), or hidden under MainLayout (Menu)
+    expect($f5BtnLogin['visible'] ?? false)->toBeFalse();
+    expect($f5BtnRegister['visible'] ?? false)->toBeFalse();
 
     // Verify authenticated menu items
     $f5MenuItems = $f5UserMenu['items'] ?? [];
@@ -86,13 +98,15 @@ it('preserves authenticated user menu on F5 reload after login and reverts on lo
     $afterLogoutData = $afterLogoutResponse->json();
 
     $loggedOutUserMenu = findComponentByName($afterLogoutData, 'user_menu');
+    $loggedOutBtnLogin = findComponentByName($afterLogoutData, 'btn_login');
+    $loggedOutBtnRegister = findComponentByName($afterLogoutData, 'btn_register');
     expect($loggedOutUserMenu)->not->toBeNull();
-    expect($loggedOutUserMenu['trigger']['label'])->toBe('⚙️');
-
-    $loggedOutMenuItems = $loggedOutUserMenu['items'] ?? [];
-    $loggedOutLabels = implode(' ', array_column($loggedOutMenuItems, 'label'));
-    expect($loggedOutLabels)->toContain('Login');
-    expect($loggedOutLabels)->not->toContain('Logout');
+    expect($loggedOutUserMenu['visible'] ?? true)->toBeFalse();
+    expect($loggedOutUserMenu['items'] ?? [])->toBeEmpty();
+    expect($loggedOutBtnLogin)->not->toBeNull();
+    expect($loggedOutBtnLogin['visible'] ?? true)->toBeTrue();
+    expect($loggedOutBtnRegister)->not->toBeNull();
+    expect($loggedOutBtnRegister['visible'] ?? true)->toBeTrue();
 });
 
 it('clears client snapshots and active modals on establishSession and logout', function () {

@@ -43,15 +43,15 @@ it('recovers and updates Menu and navigates when cache expires before login subm
     // 1. Initial menu load (guest state)
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $userMenuId = UIIdGenerator::generateFromName(Menu::class, 'user_menu');
+    $btnLoginId = UIIdGenerator::generateFromName(Menu::class, 'btn_login');
+    $btnRegisterId = UIIdGenerator::generateFromName(Menu::class, 'btn_register');
     $initialMenu = $ui->component('user_menu')->data();
-    $initialTrigger = is_array($initialMenu['trigger'] ?? null) ? $initialMenu['trigger'] : [];
-    expect($initialTrigger['label'] ?? '')->toBe('⚙️');
+    $initialBtnLogin = $ui->component('btn_login')->data();
+    expect($initialMenu['visible'] ?? true)->toBeFalse();
+    expect($initialBtnLogin['visible'] ?? true)->toBeTrue();
 
-    // 2. Open Login modal
-    $openResponse = $ui->action('user_menu', 'showScreen', [
-        'screen' => Login::class,
-        'modal' => true,
-    ]);
+    // 2. Open Login modal from btn_login
+    $openResponse = $ui->click('btn_login', is_array($initialBtnLogin['parameters'] ?? null) ? $initialBtnLogin['parameters'] : []);
     $openResponse->assertOk();
     $openPayload = $openResponse->json();
     expect(hasModalComponents(is_array($openPayload) ? $openPayload : []))->toBeTrue();
@@ -85,11 +85,14 @@ it('recovers and updates Menu and navigates when cache expires before login subm
     // Verify user is authenticated
     $this->assertAuthenticatedAs($admin);
 
-    // Verify user_menu is updated in the diff with the user's name despite cache eviction
+    // Verify user_menu is visible and updated in the diff with the user's name despite cache eviction
     $updatedUserMenu = is_array($payload[$userMenuId] ?? null) ? $payload[$userMenuId] : null;
     expect($updatedUserMenu)->not->toBeNull();
+    expect($updatedUserMenu['visible'] ?? true)->toBeTrue();
     $updatedTrigger = is_array($updatedUserMenu['trigger'] ?? null) ? $updatedUserMenu['trigger'] : [];
     expect($updatedTrigger['label'] ?? '')->toContain('Resilient Login Tester');
+    expect($payload[$btnLoginId]['visible'] ?? true)->toBeFalse();
+    expect($payload[$btnRegisterId]['visible'] ?? true)->toBeFalse();
 
     // Verify user_menu options now include Logout and Profile, not Login/Register
     $menuItems = is_array($updatedUserMenu['items'] ?? null) ? $updatedUserMenu['items'] : [];

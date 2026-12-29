@@ -19,7 +19,7 @@ class Home extends Screen
 
         $container->add(
             UI::label('welcome_usim')->
-                html('welcome-usim', ['title' => $config->appName])
+                html('landing', ['title' => $config->appName])
                 ->width(Size::full())
         )->plain();
     }

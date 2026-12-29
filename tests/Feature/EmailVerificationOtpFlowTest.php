@@ -290,7 +290,7 @@ it('closes Login modal and navigates cleanly to ForgotPassword via SPA', functio
     \Idei\Usim\Support\UIStateManager::clearClientActiveModal();
 
     $ui = uiScenario($this, \App\UI\Screens\Menu::class, ['parent' => 'menu']);
-    $ui->action('user_menu', 'showScreen', [
+    $ui->action('btn_login', 'showScreen', [
         'screen' => \Idei\Usim\Screens\Auth\Login::class,
         'modal' => true,
     ])->assertOk();

@@ -5,6 +5,8 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 ## Table of Contents
 
 - [Requirements](#requirements)
+- [What Is New in v5.0](#what-is-new-in-v50)
+- [What Is New in v4.10](#what-is-new-in-v410)
 - [What Is New in v4.8](#what-is-new-in-v48)
 - [What Is New in v4.1](#what-is-new-in-v41)
 - [What Is New in v4.0](#what-is-new-in-v40)
@@ -53,15 +55,24 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 
 | Dependency | Version |
 |---|---|
-| PHP | `^8.5` |
-| Laravel | `10.x` / `11.x` / `12.x` / `13.x` |
+| PHP | `~8.5.0` (8.5.x; 8.6.x not yet targeted) |
+| Laravel | `13.x` |
 | laravel/sanctum | `^3.0` / `^4.0` |
 | spatie/laravel-permission | `^6.0` / `^7.0` / `^8.0` |
 | symfony/finder | `^6.0` / `^7.0` / `^8.0` |
 | symfony/yaml | `^6.0` / `^7.0` / `^8.0` |
 | nikic/php-parser | `^5.7` |
 | symfony/var-dumper | `^6.0` / `^7.0` / `^8.0` |
-| illuminate/contracts | `^10.0` / `^11.0` / `^12.0` / `^13.0` |
+| illuminate/contracts | `^13.0` |
+
+---
+
+## What Is New in v5.0
+
+- **Breaking — Relicensed to GNU AGPLv3 + Dual Commercial Licensing (`AGPL-3.0-or-later`):** Replaced `MIT` with `AGPL-3.0-or-later` under the institutional copyright of **Instituto de Informática (IDEI), Facultad de Ciencias Exactas, Físicas y Naturales (FCEFyN) — Universidad Nacional de San Juan (UNSJ)**. Added bilingual governance documents: [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), [TRADEMARK.md](TRADEMARK.md), and [CLA.md](CLA.md), and updated bilingual Terms & Conditions (`LegalTerms` + `stubs/resources/legal/terms.{es,en}.md`).
+- **Breaking — Minimum Platform Requirements (`PHP ~8.5.0`, `Laravel ^13.0`):** Narrowed PHP to `8.5.x` (8.6.x not yet supported) and raised `illuminate/console`, `illuminate/filesystem`, `illuminate/support`, and `illuminate/contracts` to `^13.0`.
+- **Official Project Creator (`idei/usim-project`):** Start new Laravel 13+ / PHP 8.5.x projects cleanly with `composer create-project idei/usim-project Project`.
+- **Right-Aligned Guest Auth Buttons (`MenuStub.php.stub`):** Guest `Login` and `Register` actions now appear as direct right-bar buttons (`btn_login`, `btn_register`) aligned to `flex-end` instead of inside the `user_menu` dropdown, which stays hidden until authenticated.
 
 ---
 
@@ -128,6 +139,15 @@ For the full release details, see `CHANGELOG.md`.
 ---
 
 ## Installation
+
+**Recommended (new project with Laravel 13+ and PHP 8.5.x):**
+
+```bash
+composer create-project idei/usim-project Project
+cd Project
+```
+
+**Or add to an existing Laravel 13+ application:**
 
 ```bash
 composer require idei/usim
@@ -1392,4 +1412,11 @@ All built-in Workbench Shell screens & layouts (`WorkbenchLayout`, `MainLayout`,
 
 ## License
 
-MIT
+Copyright (c) 2026 **Instituto de Informática (IDEI), Facultad de Ciencias Exactas, Físicas y Naturales (FCEFyN) — Universidad Nacional de San Juan (UNSJ)**.
+
+USIM Framework is distributed under a **Dual Licensing** model:
+
+- **Free Software:** [GNU AGPLv3 (`AGPL-3.0-or-later`)](LICENSE.md) — free for academic, research, public-sector, and open-source projects (including network/SaaS copyleft under Section 13).
+- **Commercial / Institutional License:** [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md) — available for proprietary or closed-source SaaS use via agreement with IDEI — FCEFyN — UNSJ (`idei.cefn@gmail.com`).
+- **Trademarks & Logos:** [TRADEMARK.md](TRADEMARK.md) — the *USIM*, *IDEI*, *FCEFyN*, and *UNSJ* names and logos are not licensed under AGPLv3.
+- **Contributions (CLA):** [CLA.md](CLA.md) — external contributions require accepting the Contributor License Agreement.

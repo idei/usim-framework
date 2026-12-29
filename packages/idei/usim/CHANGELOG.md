@@ -6,6 +6,28 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-29
+
+### Breaking Changes
+- **Relicensed to GNU AGPLv3 + Dual Commercial Licensing (`AGPL-3.0-or-later`)**:
+  - Replaced `MIT` with **`AGPL-3.0-or-later`** in `composer.json` and `LICENSE.md` under the institutional copyright of **Instituto de Informática (IDEI), Facultad de Ciencias Exactas, Físicas y Naturales (FCEFyN) — Universidad Nacional de San Juan (UNSJ)**.
+  - Added bilingual governance documents: `COMMERCIAL_LICENSE.md` (dual/commercial licensing for proprietary or closed SaaS use), `TRADEMARK.md` (brand & logo protection requiring forks to rename and drop institutional emblems), and `CLA.md` (Contributor License Agreement).
+- **Raised Minimum Platform Requirements (`composer.json`)**:
+  - Narrowed PHP constraint to **`~8.5.0`** (PHP 8.5.x; 8.6.x is not yet targeted).
+  - Raised `illuminate/console`, `illuminate/filesystem`, `illuminate/support`, and `illuminate/contracts` to **`^13.0`** (Laravel 13+).
+
+### Added
+- **Bilingual Legal & Terms Updates (`lang/{es,en}/screens/auth/legal_terms.php`, `stubs/resources/legal/terms.{es,en}.md`)**:
+  - Updated Terms & Conditions in Spanish and English (dated December 2026) with explicit IDEI — FCEFyN — UNSJ ownership, current `@username` & inline OTP registration terms, GNU AGPLv3 + Commercial Dual Licensing, trademark rules (`TRADEMARK.md`), and external contributor terms (`CLA.md`), using clean `<<<'MD'` nowdoc syntax in package language files.
+- **Official Project Creator Workflow**:
+  - Documented `composer create-project idei/usim-project Project` as the recommended starting command for fresh Laravel 13+ / PHP 8.5.x USIM projects.
+- **Right-Aligned Guest Auth Buttons (`stubs/screens/MenuStub.php.stub`, `stubs/tests/Feature/HomeMenuScreenTest.php.stub`)**:
+  - Added `btn_login` (`style('secondary')->size('small')`) and `btn_register` (`style('primary')->size('small')`) directly inside `menu_right_section` with `justifyContent(JustifyContent::END)`, hiding `user_menu` for guests and toggling visibility cleanly via `syncAuthControls()` across initial load, `postLoadUI()`, `onLoggedUser()`, and `resetToGuestState()`.
+
+### Changed
+- **Documentation & Upgrade Alignment (`README.md`, `docs/GETTING_STARTED.md`)**:
+  - Updated platform requirements, installation instructions, and license section to reflect `v5.0.0`, Laravel 13+, PHP 8.5.x, and `AGPL-3.0-or-later` dual licensing.
+
 ### Added (v4.10.0)
 - **Unified `usim:extend` Evolution (`UserProfileSurfacePatcher`, `UserDetailExtensionInterface`, `UpdatePersonalDataRequest`, `admin:users-manager`)**:
   - Extended `--fields` DSL in `FieldSpecificationParser` / `CrudFieldDescriptor` / `InputWidget` / `ModelAndMigrationFieldPatcher` / `RequestPhpFieldPatcher` with length (`string(13)`, `email(120)`, `tel(20)`, etc.) and trailing constraints (`:unique`, `:index`), omitting `->default('')` on non-nullable unique string columns and emitting `maxlength` + `max:N` + `unique:<table>,<col>`.

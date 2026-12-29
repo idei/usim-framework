@@ -20,6 +20,42 @@ it('loads legal terms screen with expected components and rendered markdown', fu
         ->and($closeBtn['action'])->toBe('close_legal_terms');
 });
 
+it('exposes AGPLv3 dual licensing, UNSJ ownership, trademark, and CLA terms in both locales', function () {
+    /** @var \Tests\TestCase $this */
+    $originalLocale = app()->getLocale();
+
+    try {
+        foreach (['es', 'en'] as $locale) {
+            app()->setLocale($locale);
+
+            $uiResponse = getScreenJson($this, LegalTerms::class, ['reset' => true]);
+            $uiResponse->assertOk();
+            $document = findComponentByName($uiResponse->json(), 'legal_terms_document');
+            $modalHtml = $document['html'] ?? '';
+
+            expect($modalHtml)
+                ->toContain('AGPL')
+                ->toContain('UNSJ')
+                ->toContain('TRADEMARK.md')
+                ->toContain('CLA.md')
+                ->not->toContain('MIT');
+
+            $pageResponse = $this->get('/terms');
+            $pageResponse->assertOk();
+            $pageHtml = $pageResponse->getContent();
+
+            expect($pageHtml)
+                ->toContain('AGPL')
+                ->toContain('UNSJ')
+                ->toContain('TRADEMARK.md')
+                ->toContain('CLA.md')
+                ->not->toContain('MIT');
+        }
+    } finally {
+        app()->setLocale($originalLocale);
+    }
+});
+
 it('handles closing legal terms screen by redirecting to home when not opened as modal', function () {
     /** @var \Tests\TestCase $this */
     $uiResponse = getScreenJson($this, LegalTerms::class);

@@ -25,8 +25,8 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
     // 1. Initial menu load (as in Home landing)
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
 
-    // 2. Open Register modal from user_menu
-    $openResponse = $ui->action('user_menu', 'showScreen', [
+    // 2. Open Register modal from btn_register
+    $openResponse = $ui->action('btn_register', 'showScreen', [
         'screen' => Register::class,
         'modal' => true,
     ]);
@@ -161,5 +161,9 @@ it('executes full SPA registration sequence with OTP verification and opens Prof
 
     $loggedOutUserMenu = $logoutPayload[$userMenuId] ?? null;
     expect($loggedOutUserMenu)->not->toBeNull();
-    expect($loggedOutUserMenu['trigger']['label'] ?? '')->toBe('⚙️');
+    expect($loggedOutUserMenu['visible'] ?? true)->toBeFalse();
+    $btnLoginId = \Idei\Usim\Support\UIIdGenerator::generateFromName(Menu::class, 'btn_login');
+    $btnRegisterId = \Idei\Usim\Support\UIIdGenerator::generateFromName(Menu::class, 'btn_register');
+    expect($logoutPayload[$btnLoginId]['visible'] ?? true)->toBeTrue();
+    expect($logoutPayload[$btnRegisterId]['visible'] ?? true)->toBeTrue();
 });

@@ -38,14 +38,17 @@ it('updates user menu on successful SPA login and handles login_failed without r
     // 1. Initial menu load (guest state)
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $userMenuId = UIIdGenerator::generateFromName(Menu::class, 'user_menu');
+    $btnLoginId = UIIdGenerator::generateFromName(Menu::class, 'btn_login');
+    $btnRegisterId = UIIdGenerator::generateFromName(Menu::class, 'btn_register');
     $initialMenu = $ui->component('user_menu')->data();
-    expect($initialMenu['trigger']['label'] ?? '')->toBe('⚙️');
+    $initialBtnLogin = $ui->component('btn_login')->data();
+    $initialBtnRegister = $ui->component('btn_register')->data();
+    expect($initialMenu['visible'] ?? true)->toBeFalse();
+    expect($initialBtnLogin['visible'] ?? true)->toBeTrue();
+    expect($initialBtnRegister['visible'] ?? true)->toBeTrue();
 
-    // 2. Open Login modal from user_menu
-    $openResponse = $ui->action('user_menu', 'showScreen', [
-        'screen' => Login::class,
-        'modal' => true,
-    ]);
+    // 2. Open Login modal from btn_login
+    $openResponse = $ui->click('btn_login', $initialBtnLogin['parameters'] ?? []);
     $openResponse->assertOk();
     expect(hasModalComponents($openResponse->json()))->toBeTrue();
 
@@ -85,10 +88,13 @@ it('updates user menu on successful SPA login and handles login_failed without r
     // Verification: User is authenticated
     $this->assertAuthenticatedAs($admin);
 
-    // Verification: user_menu is updated in the diff with the user's name
+    // Verification: user_menu is visible and updated in the diff with the user's name
     $updatedUserMenu = $payload[$userMenuId] ?? null;
     expect($updatedUserMenu)->not->toBeNull();
+    expect($updatedUserMenu['visible'] ?? true)->toBeTrue();
     expect($updatedUserMenu['trigger']['label'] ?? '')->toContain('Super Admin Tester');
+    expect($payload[$btnLoginId]['visible'] ?? true)->toBeFalse();
+    expect($payload[$btnRegisterId]['visible'] ?? true)->toBeFalse();
 
     // Verification: user_menu options now include Logout and Profile, not Login/Register
     $menuItems = $updatedUserMenu['items'] ?? [];

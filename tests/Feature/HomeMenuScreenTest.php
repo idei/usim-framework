@@ -30,7 +30,7 @@ it('returns home screen with expected core components', function () {
     $ui->assertNoIssues();
 });
 
-it('home screen renders the welcome-usim html fragment', function () {
+it('home screen renders the landing html fragment', function () {
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $data = $ui->component('welcome_usim')->data();
@@ -46,10 +46,84 @@ it('home screen fragment contains expected landing sections', function () {
 
     $html = $ui->component('welcome_usim')->data()['html'] ?? '';
 
-    expect($html)->toContain('class="hero"');
-    expect($html)->toContain('class="wf"');
+    expect($html)->toContain('class="wf"')
+        ->toContain('class="wf-hero"')
+        ->toContain('id="architecture"')
+        ->toContain('id="design-tools"')
+        ->toContain('id="commands"')
+        ->toContain('id="examples"')
+        ->toContain('id="getting-started"')
+        ->toContain('id="institutes"')
+        ->toContain('Idei-circular.png');
 
     $ui->assertNoIssues();
+});
+
+it('hides design tool links on landing in production and non-localhost requests', function () {
+    $originalEnv = app()->environment();
+    $originalOverlay = config('usim.design.overlay');
+    $originalAddr = request()->server->get('REMOTE_ADDR');
+
+    try {
+        // Production must never expose design links even from loopback IP
+        app()->detectEnvironment(static fn (): string => 'production');
+        config(['usim.design.overlay' => true]);
+        request()->server->set('REMOTE_ADDR', '127.0.0.1');
+
+        $prodHtml = view('landing', ['title' => 'USIM'])->render();
+        expect($prodHtml)
+            ->not->toContain('href="/design"')
+            ->not->toContain('href="/_usim/design"')
+            ->not->toContain('href="/_usim/install?mode=day2"')
+            ->not->toContain('href="/?usim_design=1"');
+
+        // Local env with non-localhost remote IP must also hide design links
+        app()->detectEnvironment(static fn (): string => 'local');
+        config(['usim.design.overlay' => true]);
+        request()->server->set('REMOTE_ADDR', '203.0.113.10');
+
+        $remoteHtml = view('landing', ['title' => 'USIM'])->render();
+        expect($remoteHtml)
+            ->not->toContain('href="/design"')
+            ->not->toContain('href="/_usim/design"')
+            ->not->toContain('href="/_usim/install?mode=day2"')
+            ->not->toContain('href="/?usim_design=1"');
+    } finally {
+        app()->detectEnvironment(static fn (): string => $originalEnv);
+        config(['usim.design.overlay' => $originalOverlay]);
+        if ($originalAddr === null) {
+            request()->server->remove('REMOTE_ADDR');
+        } else {
+            request()->server->set('REMOTE_ADDR', $originalAddr);
+        }
+    }
+});
+
+it('shows design tool links on landing in local localhost mode', function () {
+    $originalEnv = app()->environment();
+    $originalOverlay = config('usim.design.overlay');
+    $originalAddr = request()->server->get('REMOTE_ADDR');
+
+    try {
+        app()->detectEnvironment(static fn (): string => 'local');
+        config(['usim.design.overlay' => true]);
+        request()->server->set('REMOTE_ADDR', '127.0.0.1');
+
+        $html = view('landing', ['title' => 'USIM'])->render();
+        expect($html)
+            ->toContain('href="/design"')
+            ->toContain('href="/_usim/design"')
+            ->toContain('href="/_usim/install?mode=day2"')
+            ->toContain('href="/?usim_design=1"');
+    } finally {
+        app()->detectEnvironment(static fn (): string => $originalEnv);
+        config(['usim.design.overlay' => $originalOverlay]);
+        if ($originalAddr === null) {
+            request()->server->remove('REMOTE_ADDR');
+        } else {
+            request()->server->set('REMOTE_ADDR', $originalAddr);
+        }
+    }
 });
 
 it('home fragment theme follows global document theme contract', function () {
@@ -79,7 +153,7 @@ it('home screen fragment is non-empty regardless of locale', function () {
     $ui->assertNoIssues();
 });
 
-it('returns menu screen for guests with settings trigger and register option', function () {
+it('returns menu screen for guests with login and register buttons on the right bar', function () {
     $originalLocale = app()->getLocale();
 
     foreach (['es', 'en'] as $locale) {
@@ -90,17 +164,34 @@ it('returns menu screen for guests with settings trigger and register option', f
         $menuLang = (string) ($storage['store_lang'] ?? app()->getLocale());
 
         $mainMenu = $ui->component('main_menu')->data();
+        $rightSection = $ui->component('menu_right_section')->data();
         $userMenu = $ui->component('user_menu')->data();
+        $btnLogin = $ui->component('btn_login')->data();
+        $btnRegister = $ui->component('btn_register')->data();
         $themeToggle = $ui->component('theme_toggle')->data();
+        expect($rightSection['justify_content'] ?? null)->toBe('flex-end');
         $homeLabel = t('screens.menu.items.home', [], $menuLang);
         $aboutLabel = t('screens.about.menu_title', [], $menuLang);
         expect(menuItemsContainLabel($mainMenu['items'] ?? [], $homeLabel))->toBeTrue();
         expect(menuItemsContainLabel($mainMenu['items'] ?? [], $aboutLabel))->toBeTrue();
 
+        expect($btnLogin['type'] ?? null)->toBe('button');
+        expect($btnLogin['visible'] ?? true)->toBeTrue();
+        expect($btnLogin['action'] ?? null)->toBe('showScreen');
+        expect($btnLogin['parameters']['screen'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Login::class);
+        expect($btnLogin['parameters']['modal'] ?? null)->toBeTrue();
+        expect($btnLogin['label'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Login::getMenuLabel());
+
+        expect($btnRegister['type'] ?? null)->toBe('button');
+        expect($btnRegister['visible'] ?? true)->toBeTrue();
+        expect($btnRegister['action'] ?? null)->toBe('showScreen');
+        expect($btnRegister['parameters']['screen'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Register::class);
+        expect($btnRegister['parameters']['modal'] ?? null)->toBeTrue();
+        expect($btnRegister['label'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Register::getMenuLabel());
+
         expect($userMenu['type'] ?? null)->toBe('menudropdown');
-        expect($userMenu['trigger']['label'] ?? null)->toBe('⚙️');
-        expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.register', [], $menuLang)))->toBeTrue();
-        expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.logout', [], $menuLang)))->toBeFalse();
+        expect($userMenu['visible'] ?? true)->toBeFalse();
+        expect($userMenu['items'] ?? [])->toBeEmpty();
         expect($themeToggle['icon_color'] ?? null)->toBeNull();
         expect($themeToggle['icon_size'] ?? null)->toBeNull();
         expect($themeToggle['icon'] ?? '')->toContain('theme-icon-');
@@ -127,8 +218,14 @@ it('returns menu screen for authenticated users with user trigger and logout opt
 
         $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
         $userMenu = $ui->component('user_menu')->data();
+        $btnLogin = $ui->component('btn_login')->data();
+        $btnRegister = $ui->component('btn_register')->data();
+
+        expect($btnLogin['visible'] ?? true)->toBeFalse();
+        expect($btnRegister['visible'] ?? true)->toBeFalse();
 
         expect($userMenu['type'] ?? null)->toBe('menudropdown');
+        expect($userMenu['visible'] ?? true)->toBeTrue();
 
         $triggerLabel = (string) ($userMenu['trigger']['label'] ?? '');
         expect($triggerLabel)->toContain('Menu Tester');

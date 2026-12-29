@@ -6,7 +6,7 @@ use App\Http\Controllers\TermsController;
 use App\Http\Controllers\UsimScreenController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/welcome', 'welcome-usim')->name('welcome');
+Route::view('/welcome', 'landing')->name('welcome');
 
 if (config('app.env') === 'local') {
     // Rutas para el visor de logs - Solo en entorno local

@@ -17,7 +17,7 @@ it('opens register modal from guest menu', function () {
         app()->setLocale($locale);
         $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
 
-        $response = $ui->action('user_menu', 'showScreen', ['screen' => Register::class, 'modal' => true]);
+        $response = $ui->action('btn_register', 'showScreen', ['screen' => Register::class, 'modal' => true]);
         $response->assertOk();
 
         $payload = $response->json();
@@ -53,7 +53,7 @@ it('verifies email via OTP inside register modal and creates a verified user', f
         Mail::fake();
 
         $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
-        $openResponse = $ui->action('user_menu', 'showScreen', ['screen' => Register::class, 'modal' => true]);
+        $openResponse = $ui->action('btn_register', 'showScreen', ['screen' => Register::class, 'modal' => true]);
         $openResponse->assertOk();
 
         $email = "register.modal.{$locale}@example.com";
@@ -136,20 +136,20 @@ it('revokes auth token, emits clear_auth on logout, and allows canceling registe
     ])->getJson('/api/ui/menu?parent=menu');
     $openResponse->assertOk();
 
-    $userMenuId = null;
+    $registerBtnId = null;
     foreach ($openResponse->json() as $id => $component) {
-        if (is_array($component) && ($component['name'] ?? null) === 'user_menu') {
-            $userMenuId = (int) $id;
+        if (is_array($component) && ($component['name'] ?? null) === 'btn_register') {
+            $registerBtnId = (int) $id;
             break;
         }
     }
-    expect($userMenuId)->not->toBeNull();
+    expect($registerBtnId)->not->toBeNull();
 
     $modalOpen = $this->withHeaders([
         'X-UI-Client-Id' => $clientId,
         'X-USIM-Storage' => $storageHeader,
     ])->postJson('/api/ui-event', [
-        'component_id' => $userMenuId,
+        'component_id' => $registerBtnId,
         'event' => 'click',
         'action' => 'showScreen',
         'parameters' => ['screen' => Register::class, 'modal' => true],

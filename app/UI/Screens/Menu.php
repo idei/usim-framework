@@ -61,6 +61,10 @@ class Menu extends Screen
 
     protected Button $theme_toggle;
 
+    protected Button $btn_login;
+
+    protected Button $btn_register;
+
     protected ?Button $btn_reset = null;
 
     // The first value is the default aspect ratio, the other values are the available options for the user to choose from.
@@ -99,19 +103,32 @@ class Menu extends Screen
             ->action('toggleTheme')
             ->plain();
 
+        $this->btn_login = UI::button('btn_login')
+            ->style('secondary')
+            ->size('small');
+
+        $this->btn_register = UI::button('btn_register')
+            ->style('primary')
+            ->size('small');
+
         $units = $this->availableUnitsCollection();
         $this->unit_menu = $this->buildUnitMenu($units);
 
         $rightSection = UI::container('menu_right_section')
             ->plain()
             ->layout(LayoutType::HORIZONTAL)
+            ->justifyContent(JustifyContent::END)
             ->alignItems(AlignItems::CENTER)
             ->gap(Spacing::px(12))
+            ->padding(Spacing::px(0))
+            ->marginBottom(Spacing::px(0))
             ->marginLeft(Spacing::auto());
 
         $rightSection->add($this->theme_toggle);
         $rightSection->add($this->unit_menu);
         $rightSection->add($this->lang_menu);
+        $rightSection->add($this->btn_login);
+        $rightSection->add($this->btn_register);
         $rightSection->add($this->user_menu);
 
         if (UsimConfig::shouldShowResetButton()) {
@@ -129,6 +146,7 @@ class Menu extends Screen
         $container->add($this->main_menu);
         $container->add($rightSection);
         $this->updateThemeButton();
+        $this->syncAuthControls();
     }
 
     private function updateThemeButton(): void
@@ -422,6 +440,26 @@ class Menu extends Screen
         $this->updateUnitMenu();
         $this->populateMainMenu($this->main_menu);
         $this->populateUserMenu($this->user_menu);
+        $this->syncAuthControls();
+    }
+
+    private function syncAuthControls(?bool $isAuthenticated = null): void
+    {
+        $authenticated = $isAuthenticated ?? Auth::check();
+        $loginClass = ScreenRootRegistry::resolveScreenClass('auth/login') ?? Login::class;
+        $registerClass = ScreenRootRegistry::resolveScreenClass('auth/register') ?? Register::class;
+
+        $this->btn_login
+            ->label($loginClass::getMenuLabel())
+            ->action('showScreen', ['screen' => $loginClass, 'modal' => true])
+            ->visible(! $authenticated);
+
+        $this->btn_register
+            ->label($registerClass::getMenuLabel())
+            ->action('showScreen', ['screen' => $registerClass, 'modal' => true])
+            ->visible(! $authenticated);
+
+        $this->user_menu->visible($authenticated);
     }
 
     private function updateUserMenuTrigger(User $user): void
@@ -481,11 +519,7 @@ class Menu extends Screen
             ->position('bottom-right')
             ->width(Size::px(180));
 
-        $loginClass = ScreenRootRegistry::resolveScreenClass('auth/login') ?? Login::class;
-        $registerClass = ScreenRootRegistry::resolveScreenClass('auth/register') ?? Register::class;
         $profileClass = ScreenRootRegistry::resolveScreenClass('auth/profile') ?? Profile::class;
-        $builder->screenShow($loginClass, modal: true, when: ! Auth::check());
-        $builder->screenShow($registerClass, modal: true, when: ! Auth::check());
         $builder->screenShow($profileClass, modal: true, when: Auth::check());
 
         $builder->action(
@@ -548,6 +582,7 @@ class Menu extends Screen
         }
 
         $this->populateUserMenu($this->user_menu);
+        $this->syncAuthControls(isAuthenticated: true);
         $this->populateMainMenu($this->main_menu);
         $this->updateUnitMenu();
 
@@ -617,6 +652,7 @@ class Menu extends Screen
 
         $this->user_menu->trigger('⚙️');
         $this->populateUserMenu($this->user_menu);
+        $this->syncAuthControls(isAuthenticated: false);
         $this->populateMainMenu($this->main_menu);
 
         $this->showInto($homeScreen, force: true, updateBrowserUrl: true);
