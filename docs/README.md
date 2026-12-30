@@ -1,6 +1,6 @@
 # 📚 Documentación del Proyecto
 
-> **Última actualización:** 29 de diciembre de 2026 (`v5.0.0` — `AGPL-3.0-or-later` + Dual Licensing · Laravel 13+ · PHP 8.5.x)
+> **Última actualización:** 29 de diciembre de 2026 (`v5.1.0` — `AGPL-3.0-or-later` + Dual Licensing · Laravel 13+ · PHP 8.5.x)
 
 ## 📂 Estructura de Documentación
 
@@ -192,4 +192,4 @@ Al crear nueva documentación:
 
 **Preparado por:** Equipo de Desarrollo IDEI (FCEFyN — UNSJ)  
 **Última revisión:** 29 de diciembre de 2026  
-**Versión del Framework:** USIM v5.0.0 (`AGPL-3.0-or-later` + Dual Licensing)
+**Versión del Framework:** USIM v5.1.0 (`AGPL-3.0-or-later` + Dual Licensing)

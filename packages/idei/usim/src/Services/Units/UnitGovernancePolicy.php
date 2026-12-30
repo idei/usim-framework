@@ -19,6 +19,7 @@ final class UnitGovernancePolicy
     /** @var list<string> */
     private const array UNCONDITIONALLY_FORBIDDEN_PERMISSIONS = [
         'manage.roles',
+        'debug',
         'create.users',
         'remove.users',
     ];

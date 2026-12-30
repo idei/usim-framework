@@ -2,6 +2,8 @@
 
 return [
     'debug' => [
+        'name' => 'Depuración',
+        'description' => 'Permite inspeccionar y limpiar los archivos de logs de la aplicación y usar herramientas de diagnóstico.',
         'logs' => [
             'name' => 'Ver Registros del Sistema',
             'description' => 'Permite ver los registros de actividad y errores del sistema.',

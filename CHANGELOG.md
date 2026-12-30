@@ -5,6 +5,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.1.0] - 2026-12-29
+
+### Added
+- **`debug` Permission & Security Boundaries (`config/usim.php`, `packages/idei/usim/config/usim.php`, `lang/{en,es}/permission.php`)**:
+  - Added the core `debug` permission assigned by default exclusively to the `root` role (not `admin`), with bilingual `en`/`es` translations in both host app and package stubs.
+  - Explicitly blocked `debug` from being assigned to unit-scoped custom roles (`UnitGovernancePolicy`) and delegated personal devices (`DevicesPolicyConfig`).
+- **Vendor-First Debug Log Viewer Modal (`Idei\Usim\Screens\Debug\LogViewerDialog`, `ApplicationLogService`, `StatusBar`)**:
+  - Added a `btn_debug_logs` button in the right zone of `StatusBar` visible only when `self::requirePermission('debug')` passes, dynamically synchronized on load, login, logout, and unit switch.
+  - Added `ApplicationLogService` for path-traversal-safe discovery of `storage/logs/*.log` (sorting `laravel.log` first), bounded tail reads (2 MB window), Monolog & heuristic plain-log level classification (preserving stack traces under their parent level), XSS-safe colorized HTML rendering, level summary counters, and safe in-place truncation (`flock` + `ftruncate`, never unlinking open worker logs).
+  - Added `LogViewerDialog` modal with log file selector, level filter (`all`/`error`/`warning`/`notice`/`info`/`debug`), last-N lines selector (`50`/`100`/`200`/`500`/`1000`), auto-refresh switch + interval selector (`2s`/`5s`/`10s`/`30s`/`60s`) wired to `UI::timer`, manual refresh, inline clear confirmation banner (`cnt_clear_confirm`), and light/dark CSS themes published to `public/vendor/idei/usim/css/ui-components.css`.
+- **Tests (`tests/Unit/Debug/ApplicationLogServiceTest.php`, `tests/Feature/DebugLogViewerModalTest.php`)**:
+  - Added unit coverage for file discovery, path-traversal protection, Monolog/heuristic parsing, stack-trace inheritance, tail limiting, XSS escaping, and in-place truncation.
+  - Added feature coverage for guest/unauthorized 403/root/`debug` access control, filtering, file switching, auto-refresh timer updates, inline clear confirmation, `InstallPlan`, and security policy guards.
+
 ## [5.0.0] - 2026-12-29
 
 ### Breaking Changes

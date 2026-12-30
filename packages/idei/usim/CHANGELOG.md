@@ -6,6 +6,23 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-29
+
+### Added
+- **Vendor-First Debug Log Viewer (`Idei\Usim\Services\Debug\ApplicationLogService`, `Idei\Usim\Screens\Debug\LogViewerDialog`)**:
+  - Added `ApplicationLogService` with safe `.log` discovery inside `storage/logs/` (`laravel.log` prioritized, then newest mtime), strict path-traversal rejection, bounded 2 MB EOF tail reading (Octane-safe), Monolog and heuristic unstructured log classification (stack traces inherit parent level), XSS-escaped colorized HTML rendering, level summary counters, and in-place truncation (`flock` + `ftruncate`).
+  - Added `LogViewerDialog` modal screen (registered in `ComponentIdGenerator::BUILTIN_CONTEXTS` and gated strictly by `self::requirePermission('debug')` with `Visibility::PUBLIC` so `usim:discover` does not create a redundant screen-access permission).
+  - Includes dynamic file selector (`sel_log_file`), level filter (`sel_log_level`), last-N lines selector (`sel_log_lines`: 50/100/200/500/1000), auto-refresh switch (`chk_auto_refresh`) + interval selector (`sel_refresh_interval`: 2s/5s/10s/30s/60s) backed by `UI::timer('tmr_auto_refresh')`, manual refresh, and inline clear confirmation banner (`cnt_clear_confirm`).
+- **`StatusBar` Debug Logs Trigger (`Idei\Usim\Screens\StatusBar`)**:
+  - Added `btn_debug_logs` in the right section of `StatusBar`, visible only when `self::requirePermission('debug')` passes and kept in sync across `postLoadUI()`, `onLoggedUser()`, `onUserLoggedOut()`, `onUnitChanged()`, and `onUnitsWorkspaceUpdated()`.
+  - Opens `debug/log-viewer-dialog` resolved via `ScreenRootRegistry` with fallback to `LogViewerDialog::class`.
+- **`debug` Permission & Security Boundaries (`config/usim.php`, `InstallPlan`, `UnitGovernancePolicy`, `DevicesPolicyConfig`, `stubs/lang/{en,es}/permission.php`)**:
+  - Added the `debug` permission to default `permissions`, assigned initially only to `root`, mapped in `InstallPlan::buildArchitectureModel()`, and added EN/ES translations.
+  - Added `'debug'` to `UnitGovernancePolicy::UNCONDITIONALLY_FORBIDDEN_PERMISSIONS` and `DevicesPolicyConfig::DEFAULT_FORBIDDEN_PERSONAL_SCOPES` so neither self-managed unit admins nor personal delegated devices can grant/use it.
+- **Package Translations & Light/Dark Styling**:
+  - Added `lang/{en,es}/screens/debug/log_viewer_dialog.php` and `lang/{en,es}/screens/status_bar.php`.
+  - Added `.usim-statusbar-logs-btn` and `.usim-log-viewer-*` styles with calibrated light and dark palette contrast in `resources/assets/css/ui-components.css`.
+
 ## [5.0.0] - 2026-12-29
 
 ### Breaking Changes

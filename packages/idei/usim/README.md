@@ -5,6 +5,7 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 ## Table of Contents
 
 - [Requirements](#requirements)
+- [What Is New in v5.1](#what-is-new-in-v51)
 - [What Is New in v5.0](#what-is-new-in-v50)
 - [What Is New in v4.10](#what-is-new-in-v410)
 - [What Is New in v4.8](#what-is-new-in-v48)
@@ -64,6 +65,13 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 | nikic/php-parser | `^5.7` |
 | symfony/var-dumper | `^6.0` / `^7.0` / `^8.0` |
 | illuminate/contracts | `^13.0` |
+
+---
+
+## What Is New in v5.1
+
+- **Vendor-First Debug Log Viewer Modal (`LogViewerDialog` + `ApplicationLogService`):** Inspect and clear `storage/logs/*.log` directly from a `StatusBar` button (`btn_debug_logs`) with dynamic file selection, level filtering (`all`/`error`/`warning`/`notice`/`info`/`debug`), last-N lines tailing (`50`–`1000`), configurable auto-refresh polling (`2s`–`60s` via `UI::timer`), XSS-safe color-coded light/dark output, level summary counters, and safe in-place truncation (`flock` + `ftruncate`, never unlinking active worker logs).
+- **`debug` Permission & Security Boundaries:** Added the core `debug` permission assigned by default exclusively to `root` (with EN/ES translations), registered in `InstallPlan`, and explicitly forbidden in self-managed unit custom role delegation (`UnitGovernancePolicy`) and personal delegated devices (`DevicesPolicyConfig`).
 
 ---
 

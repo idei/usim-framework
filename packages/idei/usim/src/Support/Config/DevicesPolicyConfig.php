@@ -20,6 +20,7 @@ final readonly class DevicesPolicyConfig
     /** @var list<string> */
     public const DEFAULT_FORBIDDEN_PERSONAL_SCOPES = [
         'manage.roles',
+        'debug',
         'admin.*',
         'auth.change_email',
         'auth.change_password',

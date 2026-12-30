@@ -2349,14 +2349,385 @@ body[data-theme="dark"] .ui-container.usim-left-panel-shell {
     box-shadow: none;
 }
 
-.usim-statusbar-reset-btn {
+.usim-statusbar-reset-btn,
+.usim-statusbar-logs-btn {
     height: 22px !important;
     min-height: 22px !important;
     padding: 0 8px !important;
     font-size: 11px !important;
-    font-weight: 700 !important;
+    font-weight: 600 !important;
     border-radius: 4px !important;
     line-height: 1 !important;
+}
+
+.usim-statusbar-reset-btn {
+    font-weight: 700 !important;
+}
+
+/* ============================================================================
+ * Debug Log Viewer Modal
+ * ============================================================================ */
+
+.usim-log-viewer-modal {
+    box-sizing: border-box;
+    max-width: min(1120px, 94vw);
+}
+
+.ui-container.usim-log-viewer-header {
+    width: 100%;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--usim-color-border);
+}
+
+.ui-container.usim-log-viewer-toolbar {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    gap: 8px !important;
+    width: 100%;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-file {
+    flex: 2 1 240px;
+    min-width: 200px;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-level {
+    flex: 1 1 135px;
+    min-width: 120px;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-lines {
+    flex: 0 1 105px;
+    min-width: 90px;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-auto {
+    flex: 0 0 auto;
+    padding-bottom: 4px;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-interval {
+    flex: 0 1 85px;
+    min-width: 75px;
+}
+
+.usim-log-viewer-toolbar .usim-log-ctrl-btn {
+    flex: 0 0 auto;
+    height: 32px;
+    white-space: nowrap;
+}
+
+.ui-container.usim-log-viewer-confirm-bar {
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid rgba(186, 51, 43, 0.45);
+    background: rgba(186, 51, 43, 0.1);
+    box-sizing: border-box;
+    flex-wrap: wrap;
+}
+
+.usim-log-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.usim-log-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid var(--usim-color-border);
+    background: var(--usim-color-surface-muted);
+    color: var(--usim-color-text);
+}
+
+.usim-log-chip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    background: currentColor;
+}
+
+.usim-log-chip-error {
+    color: #b91c1c;
+    border-color: rgba(185, 28, 28, 0.35);
+    background: rgba(185, 28, 28, 0.08);
+}
+
+.usim-log-chip-warning {
+    color: #a16207;
+    border-color: rgba(161, 98, 7, 0.35);
+    background: rgba(161, 98, 7, 0.09);
+}
+
+.usim-log-chip-notice {
+    color: #6d28d9;
+    border-color: rgba(109, 40, 217, 0.35);
+    background: rgba(109, 40, 217, 0.08);
+}
+
+.usim-log-chip-info {
+    color: #0369a1;
+    border-color: rgba(3, 105, 161, 0.35);
+    background: rgba(3, 105, 161, 0.08);
+}
+
+.usim-log-chip-debug {
+    color: #047857;
+    border-color: rgba(4, 120, 87, 0.35);
+    background: rgba(4, 120, 87, 0.08);
+}
+
+.ui-container.usim-log-viewer-viewport {
+    width: 100%;
+    min-height: 300px;
+    max-height: 58vh;
+    overflow: auto;
+    border-radius: 6px;
+    border: 1px solid var(--usim-color-border);
+    background: #eef2f7;
+    box-sizing: border-box;
+}
+
+.usim-log-viewer-console {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 6px 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.usim-log-line {
+    padding: 2px 10px;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid rgba(15, 23, 36, 0.04);
+}
+
+.usim-log-continuation {
+    padding-left: 26px;
+    opacity: 0.88;
+}
+
+.usim-log-ts {
+    color: #64748b;
+}
+
+.usim-log-channel {
+    color: #475569;
+    font-weight: 600;
+}
+
+.usim-log-badge {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    vertical-align: middle;
+}
+
+.usim-log-level-error {
+    border-left-color: #dc2626;
+    background: rgba(220, 38, 38, 0.08);
+    color: #991b1b;
+}
+
+.usim-log-badge-error {
+    background: rgba(220, 38, 38, 0.16);
+    color: #991b1b;
+}
+
+.usim-log-level-warning {
+    border-left-color: #d97706;
+    background: rgba(217, 119, 6, 0.09);
+    color: #92400e;
+}
+
+.usim-log-badge-warning {
+    background: rgba(217, 119, 6, 0.18);
+    color: #92400e;
+}
+
+.usim-log-level-notice {
+    border-left-color: #7c3aed;
+    background: rgba(124, 58, 237, 0.07);
+    color: #5b21b6;
+}
+
+.usim-log-badge-notice {
+    background: rgba(124, 58, 237, 0.16);
+    color: #5b21b6;
+}
+
+.usim-log-level-info {
+    border-left-color: #0284c7;
+    background: rgba(2, 132, 199, 0.06);
+    color: #075985;
+}
+
+.usim-log-badge-info {
+    background: rgba(2, 132, 199, 0.15);
+    color: #075985;
+}
+
+.usim-log-level-debug {
+    border-left-color: #059669;
+    background: rgba(5, 150, 105, 0.06);
+    color: #065f46;
+}
+
+.usim-log-badge-debug {
+    background: rgba(5, 150, 105, 0.15);
+    color: #065f46;
+}
+
+.usim-log-level-other {
+    border-left-color: #94a3b8;
+    color: #334155;
+}
+
+.usim-log-viewer-empty {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--usim-color-text-muted);
+    font-size: 13px;
+}
+
+html[data-theme="dark"] .ui-container.usim-log-viewer-viewport,
+body[data-theme="dark"] .ui-container.usim-log-viewer-viewport {
+    background: #0d1320;
+    border-color: #26344d;
+}
+
+html[data-theme="dark"] .usim-log-line,
+body[data-theme="dark"] .usim-log-line {
+    border-bottom-color: rgba(148, 163, 184, 0.06);
+}
+
+html[data-theme="dark"] .usim-log-ts,
+body[data-theme="dark"] .usim-log-ts {
+    color: #7c8fa8;
+}
+
+html[data-theme="dark"] .usim-log-channel,
+body[data-theme="dark"] .usim-log-channel {
+    color: #9fb0c8;
+}
+
+html[data-theme="dark"] .usim-log-chip-error,
+body[data-theme="dark"] .usim-log-chip-error {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.35);
+    background: rgba(239, 68, 68, 0.14);
+}
+
+html[data-theme="dark"] .usim-log-chip-warning,
+body[data-theme="dark"] .usim-log-chip-warning {
+    color: #fcd34d;
+    border-color: rgba(251, 191, 36, 0.35);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+html[data-theme="dark"] .usim-log-chip-notice,
+body[data-theme="dark"] .usim-log-chip-notice {
+    color: #c4b5fd;
+    border-color: rgba(167, 139, 250, 0.35);
+    background: rgba(139, 92, 246, 0.14);
+}
+
+html[data-theme="dark"] .usim-log-chip-info,
+body[data-theme="dark"] .usim-log-chip-info {
+    color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.35);
+    background: rgba(14, 165, 233, 0.14);
+}
+
+html[data-theme="dark"] .usim-log-chip-debug,
+body[data-theme="dark"] .usim-log-chip-debug {
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(16, 185, 129, 0.14);
+}
+
+html[data-theme="dark"] .usim-log-level-error,
+body[data-theme="dark"] .usim-log-level-error {
+    border-left-color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+    color: #fecaca;
+}
+
+html[data-theme="dark"] .usim-log-badge-error,
+body[data-theme="dark"] .usim-log-badge-error {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fecaca;
+}
+
+html[data-theme="dark"] .usim-log-level-warning,
+body[data-theme="dark"] .usim-log-level-warning {
+    border-left-color: #fbbf24;
+    background: rgba(245, 158, 11, 0.11);
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .usim-log-badge-warning,
+body[data-theme="dark"] .usim-log-badge-warning {
+    background: rgba(245, 158, 11, 0.24);
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .usim-log-level-notice,
+body[data-theme="dark"] .usim-log-level-notice {
+    border-left-color: #a78bfa;
+    background: rgba(139, 92, 246, 0.11);
+    color: #ddd6fe;
+}
+
+html[data-theme="dark"] .usim-log-badge-notice,
+body[data-theme="dark"] .usim-log-badge-notice {
+    background: rgba(139, 92, 246, 0.24);
+    color: #ddd6fe;
+}
+
+html[data-theme="dark"] .usim-log-level-info,
+body[data-theme="dark"] .usim-log-level-info {
+    border-left-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.09);
+    color: #bae6fd;
+}
+
+html[data-theme="dark"] .usim-log-badge-info,
+body[data-theme="dark"] .usim-log-badge-info {
+    background: rgba(14, 165, 233, 0.22);
+    color: #bae6fd;
+}
+
+html[data-theme="dark"] .usim-log-level-debug,
+body[data-theme="dark"] .usim-log-level-debug {
+    border-left-color: #34d399;
+    background: rgba(16, 185, 129, 0.09);
+    color: #a7f3d0;
+}
+
+html[data-theme="dark"] .usim-log-badge-debug,
+body[data-theme="dark"] .usim-log-badge-debug {
+    background: rgba(16, 185, 129, 0.22);
+    color: #a7f3d0;
+}
+
+html[data-theme="dark"] .usim-log-level-other,
+body[data-theme="dark"] .usim-log-level-other {
+    border-left-color: #475569;
+    color: #cbd5e1;
 }
 
 .menu-item {

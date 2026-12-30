@@ -2,6 +2,24 @@
 
 El proyecto ahora cuenta con un sistema completo para visualizar y gestionar logs de la aplicación.
 
+## 🧩 Visor Modal Integrado en USIM (Vendor-First, v5.1.0+)
+
+Desde **USIM v5.1.0**, el paquete `idei/usim` incluye un visor modal de logs accesible desde cualquier pantalla con `WorkbenchLayout` / `StatusBar`:
+
+- **Control de acceso (`debug`)**:
+  - El botón **Logs** (`btn_debug_logs`) en la zona derecha de la barra de estado solo se muestra si el usuario autenticado posee el permiso `debug` (asignado inicialmente únicamente al rol `root`).
+  - La apertura del modal (`Idei\Usim\Screens\Debug\LogViewerDialog`) y cada evento UI se validan en backend con `self::requirePermission('debug')` (los invitados son redirigidos a `/auth/login` y los usuarios autenticados sin permiso reciben `403`).
+  - El permiso `debug` está bloqueado para delegación en roles personalizados de unidades autogestionadas (`UnitGovernancePolicy`) y en dispositivos personales delegados (`DevicesPolicyConfig`).
+- **Funcionalidades del modal (`LogViewerDialog` + `ApplicationLogService`)**:
+  - 📁 **Selector dinámico de archivos**: descubre todos los `.log` en `storage/logs/` (`laravel.log` primero, luego ordenados por última modificación), con protección estricta contra *path traversal*.
+  - 🏷️ **Filtro por nivel**: `all`, `error` (`EMERGENCY`/`ALERT`/`CRITICAL`/`ERROR`), `warning`, `notice`, `info` y `debug`, preservando los *stack traces* bajo el nivel de su entrada padre y aplicando clasificación heurística a logs no estructurados (`queue-worker.log`, `reverb.log`, `deprecations.log`).
+  - 🔢 **Últimas N líneas**: selector rápido (`50`, `100`, `200`, `500`, `1000`) con lectura acotada de los últimos 2 MB del archivo (segura para Octane/RoadRunner).
+  - 🔄 **Auto-actualización**: switch **Auto** + selector de intervalo (`2s`, `5s`, `10s`, `30s`, `60s`) respaldado por `UI::timer('tmr_auto_refresh')` (se pausa automáticamente cuando la pestaña está oculta) y botón de recarga manual.
+  - 🧹 **Limpiar log (sin eliminar)**: barra de confirmación *inline* que trunca el archivo *in-place* mediante `flock` + `ftruncate` para no romper descriptores abiertos de procesos en segundo plano (`queue-worker`, `reverb`).
+  - 🎨 **Colores por tipo y temas claro/oscuro**: salida monoespaciada escapada contra XSS con badges y chips de conteo por nivel adaptados a ambos temas de USIM.
+- **Extensión en la app**:
+  - `StatusBar` resuelve el modal mediante `ScreenRootRegistry::resolveScreenClass('debug/log-viewer-dialog')`, por lo que una aplicación puede sobrescribirlo creando su propia pantalla en esa ruta si lo necesita.
+
 ## 📋 Características
 
 - ✅ Visualización de logs desde el navegador web

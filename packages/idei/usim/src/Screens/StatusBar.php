@@ -13,6 +13,8 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Concerns\HandlesPackageShellActions;
+use Idei\Usim\Screens\Debug\LogViewerDialog;
+use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
@@ -39,6 +41,8 @@ class StatusBar extends Screen
     protected MenuDropdown $unit_menu;
 
     protected NewLabel $lbl_status_message;
+
+    protected Button $btn_debug_logs;
 
     protected ?Button $btn_reset = null;
 
@@ -128,6 +132,17 @@ class StatusBar extends Screen
             ->layoutSlot('status_bar_right', [], null, false);
         $right->add($rightSlot);
 
+        $this->btn_debug_logs = UI::button('btn_debug_logs')
+            ->label($this->translateOrFallback('screens.status_bar.debug_logs_button', 'Logs'))
+            ->icon('file')
+            ->style('secondary')
+            ->size('xs')
+            ->tooltip($this->translateOrFallback('screens.status_bar.debug_logs_tooltip', 'Inspect application logs'))
+            ->customClass('usim-statusbar-logs-btn')
+            ->action('open_debug_logs')
+            ->visible($this->canAccessDebugLogs());
+        $right->add($this->btn_debug_logs);
+
         if (UsimConfig::shouldShowResetButton()) {
             $resetBtn = UI::button('btn_reset')
                 ->label('R')
@@ -153,6 +168,33 @@ class StatusBar extends Screen
             $this->unit_menu->clearItems();
             $this->unit_menu->visible(false);
         }
+
+        $this->syncDebugLogsButton();
+    }
+
+    protected function canAccessDebugLogs(): bool
+    {
+        return self::requirePermission('debug');
+    }
+
+    protected function syncDebugLogsButton(): void
+    {
+        $this->btn_debug_logs->visible($this->canAccessDebugLogs());
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    public function onOpenDebugLogs(array $params = []): void
+    {
+        if (! $this->canAccessDebugLogs()) {
+            return;
+        }
+
+        $dialogClass = ScreenRootRegistry::resolveScreenClass('debug/log-viewer-dialog')
+            ?? LogViewerDialog::class;
+
+        $this->openModal($dialogClass);
     }
 
     /**
@@ -198,6 +240,8 @@ class StatusBar extends Screen
         if (Auth::check()) {
             $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
         }
+
+        $this->syncDebugLogsButton();
     }
 
     /**
@@ -208,6 +252,8 @@ class StatusBar extends Screen
         if (Auth::check()) {
             $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
         }
+
+        $this->syncDebugLogsButton();
     }
 
     /**
@@ -223,6 +269,8 @@ class StatusBar extends Screen
         if (Auth::check()) {
             $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
         }
+
+        $this->syncDebugLogsButton();
     }
 
     /**
@@ -233,5 +281,6 @@ class StatusBar extends Screen
         $this->unit_menu->clearItems();
         $this->unit_menu->visible(false);
         $this->lbl_status_message->text('');
+        $this->syncDebugLogsButton();
     }
 }

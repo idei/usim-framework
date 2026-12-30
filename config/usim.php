@@ -244,6 +244,7 @@ return [
                 'admin.users_manager.access',
                 'admin.roles_manager.access',
                 'manage.roles',
+                'debug',
             ],
         ],
         'admin' => [
@@ -278,6 +279,18 @@ return [
             'default_translations' => [
                 'en' => ['display_name' => 'Manage Roles', 'description' => 'Allows creating, editing, and deleting roles and their permissions.'],
                 'es' => ['display_name' => 'Gestionar Roles', 'description' => 'Permite crear, editar y eliminar roles y sus permisos.'],
+            ],
+        ],
+        'debug' => [
+            'default_translations' => [
+                'en' => [
+                    'display_name' => 'Debug',
+                    'description' => 'Allows inspecting and clearing application log files and using diagnostic tools.',
+                ],
+                'es' => [
+                    'display_name' => 'Depuración',
+                    'description' => 'Permite inspeccionar y limpiar los archivos de logs de la aplicación y usar herramientas de diagnóstico.',
+                ],
             ],
         ],
     ],

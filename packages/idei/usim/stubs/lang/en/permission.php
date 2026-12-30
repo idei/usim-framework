@@ -4,6 +4,8 @@
 
 return [
     'debug' => [
+        'name' => 'Debug',
+        'description' => 'Allows inspecting and clearing application log files and using diagnostic tools.',
         'logs' => [
             'name' => 'View System Logs',
             'description' => 'Allows viewing system activity and error logs.',

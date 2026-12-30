@@ -195,6 +195,7 @@ final readonly class InstallPlan
             $rootPermissions[] = 'admin.languages_manager.access';
         }
         $rootPermissions[] = 'manage.roles';
+        $rootPermissions[] = 'debug';
 
         $adminPermissions = [
             'admin.users_manager.access',
@@ -350,6 +351,18 @@ final readonly class InstallPlan
                 'default_translations' => [
                     'en' => ['display_name' => 'Remove Users', 'description' => 'Allows removing users from the system.'],
                     'es' => ['display_name' => 'Eliminar Usuarios', 'description' => 'Permite eliminar usuarios del sistema.'],
+                ],
+            ],
+            'debug' => [
+                'default_translations' => [
+                    'en' => [
+                        'display_name' => 'Debug',
+                        'description' => 'Allows inspecting and clearing application log files and using diagnostic tools.',
+                    ],
+                    'es' => [
+                        'display_name' => 'Depuración',
+                        'description' => 'Permite inspeccionar y limpiar los archivos de logs de la aplicación y usar herramientas de diagnóstico.',
+                    ],
                 ],
             ],
         ];
@@ -757,7 +770,7 @@ final readonly class InstallPlan
             }
         }
 
-        $mappedPermissions = ['home.access', 'registered.access', 'admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles', 'admin.units_manager.access', 'units.my_units_manager.access', 'admin.languages_manager.access', 'admin.translate_manager.access', 'admin.edit_translation_dialog.access', 'create.users', 'remove.users', 'admin.edit_user.access', 'admin.admin_device_pairing.access', 'device.edit_device.access', 'device.link.access', 'device.kiosk_screen.access', 'iot.telemetry', 'device.personal.activity'];
+        $mappedPermissions = ['home.access', 'registered.access', 'admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles', 'debug', 'admin.units_manager.access', 'units.my_units_manager.access', 'admin.languages_manager.access', 'admin.translate_manager.access', 'admin.edit_translation_dialog.access', 'create.users', 'remove.users', 'admin.edit_user.access', 'admin.admin_device_pairing.access', 'device.edit_device.access', 'device.link.access', 'device.kiosk_screen.access', 'iot.telemetry', 'device.personal.activity'];
 
         foreach (array_keys($this->permissions) as $perm) {
             if (in_array($perm, $mappedPermissions, true)) {
