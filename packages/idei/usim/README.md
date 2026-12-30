@@ -731,6 +731,8 @@ $this->changeTheme('dark');
 $this->changeLanguage('es');
 ```
 
+> **Locale-Aware Lazy Snapshot Invalidation**: USIM stamps each cached screen snapshot on the server with the locale in which it was built (`_locale`, internal metadata never sent to the client). When the active locale changes (via `$this->changeLanguage()` + `store_lang` / `PrepareUIContext`), cached UI trees rebuild lazily in the new locale on the next render **without wiping `state_*` variables or active modals**, and without requiring `?reset=true` or `UsimEvent('reset_screen')`.
+
 Labels can now render raw HTML or an existing Blade view:
 
 ```php

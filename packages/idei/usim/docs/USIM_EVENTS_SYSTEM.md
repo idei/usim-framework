@@ -371,7 +371,7 @@ sequenceDiagram
   - Si el usuario está autenticado pero no autorizado, devuelve `abort(403)`.
 
 #### 5. Inicialización de Contexto (`initializeEventContext`)
-- Reconstrucción del árbol de componentes: recupera el estado previo de la pantalla desde la caché (`UIStateRepositoryInterface`) y reconstruye el contenedor mediante `ScreenSnapshotManager::reconstructContainerFromJson()`.
+- Reconstrucción del árbol de componentes: recupera el estado previo de la pantalla desde la caché (`UIStateRepositoryInterface`) y reconstruye el contenedor mediante `ScreenSnapshotManager::reconstructContainerFromJson()`. Si el snapshot cacheado fue construido en un locale distinto al `app()->getLocale()` actual, se regenera automáticamente desde `buildBaseUI()` en el nuevo idioma **preservando las variables `state_*`**.
 - Hidratación de estado DOM entrante (`ComponentTreeStateSynchronizer::hydrateClientState()`), limpieza de claves dirty y captura del snapshot inicial: `$this->oldUI = $this->container->toJson()`.
 - **Inyección automática de Storage:** Mediante reflexión, localiza propiedades `protected` cuyo nombre empiece con `store_`. Si existen en `$incomingStorage`, inyecta su valor. Si la propiedad termina en `_crypt`, se desencripta automáticamente usando `decrypt()`.
 - **Inyección automática de Componentes:** `ComponentTreeStateSynchronizer::injectComponentReferences()` localiza propiedades protegidas tipadas con clases de componentes (por ejemplo, `protected ?Button $btn_submit;`) y las vincula al componente cuyo nombre coincida en el contenedor.

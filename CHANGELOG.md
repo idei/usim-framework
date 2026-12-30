@@ -5,6 +5,23 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.1.1] - 2026-12-30
+
+### Changed
+- **Locale-Aware Lazy Snapshot Invalidation (`ScreenSnapshotManager`, `Container`, `AbstractLayout`, `ComponentDiffer`)**:
+  - Stamped server-side `_locale` metadata onto cached root container snapshots (never serialized to frontend JSON payloads and guarded in `ComponentDiffer::INTERNAL_KEYS` and `Container::deserialize()`), and routed `AbstractLayout::persistLayoutState()` through `cacheScreenSnapshot()` so layout snapshots retain `_locale` consistently.
+  - Automatically invalidates and rebuilds cached UI trees lazily when `app()->getLocale()` differs from the snapshot's build locale while **preserving `state_*` variables** and restoring active modal stacks in the new locale.
+- **Streamlined Language Switching Without `?reset=true` (`App\UI\Screens\Menu`, `Idei\Usim\Screens\SidebarMenu`, `HandlesPackageShellActions`, stubs)**:
+  - Removed the redundant `event(new UsimEvent('reset_screen'))` broadcast and `?reset=true` query parameter from `onChangeLang()`, eliminating double screen reconstruction on language switches and keeping `?reset=true` dedicated to explicit UI state resets (`onResetApp`).
+  - Redirects cleanly to the current URL (`buildCurrentRedirectUrl()`), triggering a single reload where layout, active screen, shell menus, embedded screens, and active modals rebuild once in the new locale.
+
+### Fixed
+- **Dynamic `<html lang>` Synchronization (`app.blade.php`, `ui-renderer.js`, `public/vendor/idei/usim/js/ui-renderer.js`)**:
+  - Replaced the hardcoded `<html lang="es">` in `usim::app` with `<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">`.
+  - Synchronized `document.documentElement.lang` in `ui-renderer.js` on initial bootstrap, storage updates, screen load, and `change_language` directives.
+- **Tests (`tests/Feature/LanguageTest.php`)**:
+  - Added regression coverage for same-tab `en → es → en` round-trips without `reset=true` / `reset_screen`, `state_*` preservation on lazy locale invalidation, `_locale` non-leakage in client payloads, active modal restoration in the new locale, and dynamic `<html lang>` rendering.
+
 ## [5.1.0] - 2026-12-29
 
 ### Added

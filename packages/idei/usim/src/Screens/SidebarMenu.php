@@ -302,9 +302,7 @@ class SidebarMenu extends Screen
         $this->changeLanguage($lang);
         $this->populateSettingsMenu($this->settings_menu);
 
-        event(new UsimEvent('reset_screen'));
-
-        $this->redirect($this->buildResetRedirectUrl());
+        $this->redirect($this->buildCurrentRedirectUrl());
     }
 
     /**

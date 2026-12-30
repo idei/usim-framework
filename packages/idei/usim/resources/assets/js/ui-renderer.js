@@ -673,6 +673,30 @@ function applyPersistedThemeFromStorage(dispatchChangeEvent = false, source = 's
     return setGlobalUsimTheme(DEFAULT_USIM_THEME, source, dispatchChangeEvent, false);
 }
 
+function normalizeUsimLanguage(lang) {
+    if (typeof lang !== 'string') {
+        return null;
+    }
+
+    const normalized = lang.trim().toLowerCase().replace(/_/g, '-');
+    return normalized || null;
+}
+
+function setDocumentLanguage(lang) {
+    const normalized = normalizeUsimLanguage(lang);
+    if (!normalized || typeof document === 'undefined' || !document.documentElement) {
+        return null;
+    }
+
+    document.documentElement.lang = normalized;
+    return normalized;
+}
+
+function applyPersistedLanguageFromStorage() {
+    const persistedLang = getPersistedStoreValue('store_lang');
+    return setDocumentLanguage(persistedLang);
+}
+
 function normalizeTextLineBreaks(value) {
     const text = value === undefined || value === null ? '' : String(value);
     return text.replace(/\r\n?/g, '\n').replace(/\\n/g, '\n');
@@ -740,8 +764,9 @@ function renderSimpleMarkdownToSafeHtml(value) {
     return html;
 }
 
-// Apply theme as early as possible so CSS tokens are correct before initial UI render.
+// Apply theme and language as early as possible before initial UI render.
 applyPersistedThemeFromStorage(false, 'framework-bootstrap');
+applyPersistedLanguageFromStorage();
 
 window.USIM_THEME = {
     get() {
@@ -2114,8 +2139,9 @@ class UIRenderer {
             }
         });
 
-        // Ensure screens (e.g. Home) reflect the persisted theme even when backend does not send change_theme.
+        // Ensure screens (e.g. Home) reflect the persisted theme & language even when backend does not send explicit directives.
         applyPersistedThemeFromStorage(true, 'framework-storage-update');
+        applyPersistedLanguageFromStorage();
     }
 
     /**
@@ -2138,17 +2164,19 @@ class UIRenderer {
     }
 
     /**
-     * Persist language change sent by backend.
+     * Persist language change sent by backend and sync <html lang>.
      * The actual locale is applied server-side on the next request via PrepareUIContext middleware.
      *
      * @param {string} lang
      */
     handleLanguageChange(lang) {
-        if (typeof lang !== 'string' || !lang.trim()) {
+        const normalizedLang = normalizeUsimLanguage(lang);
+        if (!normalizedLang) {
             return;
         }
 
-        persistStoreValue('store_lang', lang.trim().toLowerCase());
+        persistStoreValue('store_lang', normalizedLang);
+        setDocumentLanguage(normalizedLang);
     }
 
     /**
@@ -3783,8 +3811,9 @@ async function loadScreenUI(screenName = null, forceReset = null) {
         // Use screen name from window global (set by Laravel) or parameter
         const screen = screenName || window.SCREEN_NAME || 'home';
 
-        // Apply persisted theme before rendering the screen.
+        // Apply persisted theme and language before rendering the screen.
         applyPersistedThemeFromStorage(false, 'framework-initial-load');
+        applyPersistedLanguageFromStorage();
 
         // Build query parameters string
         const urlParams = new URLSearchParams();

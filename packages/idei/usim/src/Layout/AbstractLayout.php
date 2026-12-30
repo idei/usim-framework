@@ -1328,8 +1328,11 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
     public function persistLayoutState(): void
     {
         if (isset($this->container)) {
-            UIStateManager::store(static::class, $this->container->toJson());
+            $this->cacheScreenSnapshot($this->container);
+
+            return;
         }
+
         UIStateManager::storeScreenState(static::class, $this->getStateVariables());
     }
 }

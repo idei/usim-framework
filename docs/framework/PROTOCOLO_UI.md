@@ -481,6 +481,9 @@ Solicita al cliente cambiar el idioma activo. En el backend, `Screen::changeLang
     "change_language": "es"
   }
   ```
+- **Comportamiento en cliente y caché de servidor:**
+  - El cliente web (`ui-renderer.js`) persiste `store_lang` en `sessionStorage` y sincroniza `<html lang="...">`.
+  - En el servidor, `ScreenSnapshotManager` valida de forma perezosa (*lazy*) el locale con el que fue construido cada snapshot cacheado (metadato interno `_locale`, nunca expuesto en el payload JSON). Al detectar un cambio de idioma, reconstruye el árbol UI en el nuevo locale **conservando las variables `state_*` y la pila de modales activos**, por lo que cambiar de idioma no requiere `UsimEvent('reset_screen')` ni `?reset=true`.
 
 #### 7.1.7 `update_modal`
 Actualiza dinámicamente los componentes o propiedades de un modal activo sin reiniciarlo ni cerrarlo.

@@ -189,25 +189,7 @@ class Menu extends Screen
         $this->changeLanguage($lang);
         $this->updateLangMenu();
 
-        event(new UsimEvent('reset_screen'));
-
-        $referer = request()->headers->get('referer');
-        if (empty($referer) || str_contains($referer, '/api/ui-event')) {
-            $referer = url('/');
-        }
-
-        $parts = parse_url($referer);
-        $path = $parts['path'] ?? '/';
-        $query = [];
-        $queryString = $parts['query'] ?? '';
-        if (! empty($queryString)) {
-            parse_str((string) $queryString, $query);
-        }
-        $query['reset'] = 'true';
-
-        $target = $path.'?'.http_build_query($query);
-
-        $this->redirect($target);
+        $this->redirect($this->buildCurrentRedirectUrl());
     }
 
     private function buildLangMenu(): MenuDropdown
@@ -750,6 +732,26 @@ class Menu extends Screen
         $value = $params[$key] ?? null;
 
         return is_string($value) ? $value : $default;
+    }
+
+    private function buildCurrentRedirectUrl(): string
+    {
+        $referer = request()->headers->get('referer');
+        if (empty($referer) || str_contains($referer, '/api/ui-event')) {
+            $currentRoute = UIStateManager::getClientCurrentScreenRoute();
+            $referer = ! empty($currentRoute) ? url($currentRoute) : url('/');
+        }
+
+        $parts = parse_url($referer);
+        $path = $parts['path'] ?? '/';
+        $query = [];
+        $queryString = $parts['query'] ?? '';
+        if (! empty($queryString)) {
+            parse_str((string) $queryString, $query);
+        }
+        unset($query['reset']);
+
+        return empty($query) ? $path : $path.'?'.http_build_query($query);
     }
 
     private function buildResetRedirectUrl(): string

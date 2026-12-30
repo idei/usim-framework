@@ -91,42 +91,26 @@ final class ScreenSnapshotManager
 
     /**
      * Reconstruct the current screen component tree from cache,
-     * regenerating it via buildBaseUI if missing or invalid.
+     * regenerating it via buildBaseUI if missing, invalid, or built in a different locale.
      */
     public function reconstructTree(Screen $screen, mixed ...$params): Container
     {
-        $jsonUI = $this->getCachedSnapshot($screen, ...$params);
+        ['ui' => $jsonUI, 'locale' => $locale] = $this->resolveCachedSnapshot($screen, ...$params);
 
-        return $this->reconstructContainerFromJson($jsonUI, $screen->getContextIdentifier());
+        $rootContainer = $this->reconstructContainerFromJson($jsonUI, $screen->getContextIdentifier());
+        $rootContainer->setSnapshotLocale($locale);
+
+        return $rootContainer;
     }
 
     /**
-     * Get stored UI state from cache, regenerating it if missing or invalid.
+     * Get stored UI state from cache, regenerating it if missing, invalid, or built in a different locale.
      *
      * @return array<int|string, array<string, mixed>>
      */
     public function getCachedSnapshot(Screen $screen, mixed ...$params): array
     {
-        $contextKey = $screen->getContextIdentifier();
-        $cachedUI = $this->stateRepository->get($contextKey);
-
-        if ($this->isTypedSnapshot($cachedUI) && $this->isValidSnapshot($cachedUI)) {
-            $this->restoreStateVariables($screen, $contextKey);
-
-            return $cachedUI;
-        }
-
-        if ($cachedUI !== null) {
-            $this->stateRepository->clear($contextKey);
-        }
-
-        $container = $this->buildRootContainer($screen, $contextKey);
-        $screen->callBuildBaseUI($container, ...$params);
-
-        $ui = $container->root(true)->toJson();
-        $this->cacheSnapshot($screen, $container);
-
-        return $ui;
+        return $this->resolveCachedSnapshot($screen, ...$params)['ui'];
     }
 
     /**
@@ -135,7 +119,15 @@ final class ScreenSnapshotManager
     public function cacheSnapshot(Screen $screen, Container $container): void
     {
         $contextKey = $screen->getContextIdentifier();
-        $this->stateRepository->store($contextKey, $container->toJson());
+        $snapshot = $container->toJson();
+        $rootId = $container->getId();
+        $snapshotLocale = $container->getSnapshotLocale() ?? $this->resolveCurrentLocale();
+
+        if (isset($snapshot[$rootId]) && is_array($snapshot[$rootId])) {
+            $snapshot[$rootId]['_locale'] = $snapshotLocale;
+        }
+
+        $this->stateRepository->store($contextKey, $snapshot);
 
         $state = $screen->getStateVariables();
         if (! empty($state)) {
@@ -241,6 +233,7 @@ final class ScreenSnapshotManager
         $container = UI::container($currentClassSlug, $contextKey)
             ->parent($screen->parent)
             ->modalLayerIndex($screen->modalLayerIndex)
+            ->setSnapshotLocale($this->resolveCurrentLocale())
             ->layout(LayoutType::VERTICAL)
             ->justifyContent('center')
             ->alignItems('center');
@@ -250,6 +243,98 @@ final class ScreenSnapshotManager
         }
 
         return $container;
+    }
+
+    /**
+     * Resolve cached UI snapshot alongside its locale, rebuilding cleanly on miss, corruption, or locale change.
+     *
+     * On a locale mismatch, `state_*` variables in `ui_screen_state:*` are intentionally preserved
+     * while the UI component tree is rebuilt in the active locale.
+     *
+     * @return array{ui: array<int|string, array<string, mixed>>, locale: string}
+     */
+    private function resolveCachedSnapshot(Screen $screen, mixed ...$params): array
+    {
+        $contextKey = $screen->getContextIdentifier();
+        $cachedUI = $this->stateRepository->get($contextKey);
+        $currentLocale = $this->resolveCurrentLocale();
+
+        if ($this->isTypedSnapshot($cachedUI) && $this->isValidSnapshot($cachedUI)) {
+            $snapshotLocale = $this->extractSnapshotLocale($cachedUI);
+            if ($snapshotLocale === $currentLocale) {
+                $this->restoreStateVariables($screen, $contextKey);
+
+                return [
+                    'ui' => $this->stripSnapshotMetadata($cachedUI),
+                    'locale' => $snapshotLocale,
+                ];
+            }
+
+            // Locale changed (or legacy untagged snapshot): keep state_* intact while rebuilding UI in the active locale.
+            $this->restoreStateVariables($screen, $contextKey);
+        } elseif ($cachedUI !== null) {
+            $this->stateRepository->clear($contextKey);
+        }
+
+        $container = $this->buildRootContainer($screen, $contextKey);
+        $screen->callBuildBaseUI($container, ...$params);
+
+        $ui = $container->root(true)->toJson();
+        $this->cacheSnapshot($screen, $container);
+
+        return [
+            'ui' => $ui,
+            'locale' => $container->getSnapshotLocale() ?? $currentLocale,
+        ];
+    }
+
+    private function resolveCurrentLocale(): string
+    {
+        $locale = app()->getLocale();
+        if (is_string($locale) && trim($locale) !== '') {
+            return strtolower(trim($locale));
+        }
+
+        $fallback = config('usim.i18n.fallback_locale', 'en');
+
+        return is_string($fallback) && trim($fallback) !== ''
+            ? strtolower(trim($fallback))
+            : 'en';
+    }
+
+    /**
+     * @param  array<int|string, array<string, mixed>>  $ui
+     */
+    private function extractSnapshotLocale(array $ui): ?string
+    {
+        foreach ($ui as $component) {
+            if (($component['root'] ?? false) === true) {
+                $locale = $component['_locale'] ?? null;
+
+                return is_string($locale) && trim($locale) !== ''
+                    ? strtolower(trim($locale))
+                    : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Strip internal snapshot-only metadata keys before returning UI payloads to callers.
+     *
+     * @param  array<int|string, array<string, mixed>>  $ui
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function stripSnapshotMetadata(array $ui): array
+    {
+        foreach ($ui as $id => $component) {
+            if (array_key_exists('_locale', $component)) {
+                unset($ui[$id]['_locale']);
+            }
+        }
+
+        return $ui;
     }
 
     /**

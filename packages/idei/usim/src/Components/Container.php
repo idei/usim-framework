@@ -72,6 +72,9 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
      */
     protected ?array $layoutSlotMeta = null;
 
+    /** Locale in which this root container tree was originally built (server-side snapshot metadata only). */
+    protected ?string $snapshotLocale = null;
+
     public function __construct(?string $name = null, ?string $context = null)
     {
         $this->name = $name;
@@ -234,6 +237,13 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
         $parent = $data['parent'] ?? null;
         $container->parent = is_int($parent) || is_string($parent) || $parent === null ? $parent : null;
 
+        if (isset($data['_locale'])) {
+            if (is_string($data['_locale']) && $data['_locale'] !== '') {
+                $container->snapshotLocale = $data['_locale'];
+            }
+            unset($data['_locale']);
+        }
+
         $container->config = array_merge($container->config, $data);
 
         return $container;
@@ -341,6 +351,26 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
         $this->config['_layer_index'] = $index;
 
         return $this;
+    }
+
+    /**
+     * Record the locale in which this container tree was built (never serialized to client JSON).
+     */
+    public function setSnapshotLocale(?string $locale): self
+    {
+        $this->snapshotLocale = ($locale !== null && trim($locale) !== '')
+            ? strtolower(trim($locale))
+            : null;
+
+        return $this;
+    }
+
+    /**
+     * Get the locale in which this container tree was built, if recorded.
+     */
+    public function getSnapshotLocale(): ?string
+    {
+        return $this->snapshotLocale;
     }
 
     /**

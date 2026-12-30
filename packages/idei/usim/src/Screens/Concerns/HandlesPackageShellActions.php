@@ -536,6 +536,26 @@ trait HandlesPackageShellActions
         return $this->resolveAppScreenClass('Home');
     }
 
+    protected function buildCurrentRedirectUrl(): string
+    {
+        $referer = request()->headers->get('referer');
+        if (empty($referer) || str_contains($referer, '/api/ui-event')) {
+            $currentRoute = UIStateManager::getClientCurrentScreenRoute();
+            $referer = ! empty($currentRoute) ? url($currentRoute) : url('/');
+        }
+
+        $parts = parse_url($referer);
+        $path = $parts['path'] ?? '/';
+        $query = [];
+        $queryString = $parts['query'] ?? '';
+        if (! empty($queryString)) {
+            parse_str((string) $queryString, $query);
+        }
+        unset($query['reset']);
+
+        return empty($query) ? $path : $path.'?'.http_build_query($query);
+    }
+
     protected function buildResetRedirectUrl(): string
     {
         $referer = request()->headers->get('referer');

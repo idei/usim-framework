@@ -238,7 +238,7 @@ Importante:
 
 - Instrucción emitida por `Screen::changeLanguage(string $language)`.
 - Payload: string con el código de idioma (ej. `"es"`, `"en"`).
-- El cliente debe cambiar reactivamente el idioma/locale en el frontend.
+- El cliente debe persistir `store_lang`, actualizar el idioma del documento (`<html lang>`) y recargar la ruta actual sin necesidad de `?reset=true`; en el servidor, `ScreenSnapshotManager` invalida de forma perezosa los snapshots construidos en otro locale conservando `state_*` y modales activos.
 
 `action`
 

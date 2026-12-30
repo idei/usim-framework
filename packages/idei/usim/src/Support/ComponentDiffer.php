@@ -18,6 +18,7 @@ class ComponentDiffer implements UIDifferInterface
     private const INTERNAL_KEYS = [
         '_storage_path',
         '_image_placeholder',
+        '_locale',
         'static_items',
     ];
 

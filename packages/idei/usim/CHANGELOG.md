@@ -6,6 +6,22 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-30
+
+### Changed
+- **Locale-Aware Lazy Snapshot Invalidation (`Idei\Usim\Support\Lifecycle\ScreenSnapshotManager`, `Container`, `AbstractLayout`, `ComponentDiffer`)**:
+  - Added internal `$snapshotLocale` tracking on `Container` (`setSnapshotLocale()` / `getSnapshotLocale()`) and stamped `_locale` strictly inside cached server snapshots (`ScreenSnapshotManager::cacheSnapshot()`), stripped defensively in `ScreenSnapshotManager::stripSnapshotMetadata()`, `Container::deserialize()`, and `ComponentDiffer::INTERNAL_KEYS` so it never leaks into client JSON payloads.
+  - Routed `AbstractLayout::persistLayoutState()` through `$this->cacheScreenSnapshot()` so persisted layout snapshots always retain `_locale` metadata.
+  - Updated `ScreenSnapshotManager::resolveCachedSnapshot()` to detect locale mismatches lazily on read, rebuilding the UI component tree in `app()->getLocale()` **without clearing `ui_screen_state:*` (`state_*`)**, and naturally invalidating inactive cached screens on next visit.
+- **Clean Language Switching Without `?reset=true` (`SidebarMenu`, `HandlesPackageShellActions`, `stubs/screens/{MenuStub,SidebarMenu,Concerns/HandlesShellActions}.php.stub`)**:
+  - Added `buildCurrentRedirectUrl()` (stripping any stale `reset` query parameter) alongside `buildResetRedirectUrl()`.
+  - Updated `onChangeLang()` in `SidebarMenu` and shell stubs to stop dispatching `event(new UsimEvent('reset_screen'))` and stop appending `?reset=true`, eliminating double rebuilds during the event POST + reload GET while preserving `state_*` and active modal stacks across language changes.
+
+### Fixed
+- **Dynamic `<html lang>` Synchronization (`resources/views/app.blade.php`, `resources/assets/js/ui-renderer.js`)**:
+  - Replaced hardcoded `<html lang="es">` with `<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">`.
+  - Added `normalizeUsimLanguage()`, `setDocumentLanguage()`, and `applyPersistedLanguageFromStorage()` in `ui-renderer.js` so `document.documentElement.lang` stays synchronized on bootstrap, storage sync, screen load, and `handleLanguageChange()`.
+
 ## [5.1.0] - 2026-12-29
 
 ### Added

@@ -613,4 +613,4 @@ Agradecimiento especial a [Spatie](https://spatie.be) por sus excelentes contrib
 > Construye aplicaciones completas usando solo PHP. Sin React, sin Vue, sin complejidad frontend.
 
 **Preparado por:** Equipo de Desarrollo IDEI (FCEFyN — UNSJ)  
-**Versión:** USIM v5.1.0 (`AGPL-3.0-or-later` + Dual Licensing)
+**Versión:** USIM v5.1.1 (`AGPL-3.0-or-later` + Dual Licensing)
