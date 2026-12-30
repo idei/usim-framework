@@ -258,3 +258,58 @@ it('restores ClientContextHolder cleanly after DesignPreviewCompiler compiles wi
 
     expect(ClientContextHolder::hasExplicitContext())->toBeFalse();
 });
+
+it('handles consecutive Octane RequestReceived sandboxes without breaking Carbon or flushed config', function () {
+    if (! class_exists(\Laravel\Octane\Events\RequestReceived::class)) {
+        $this->markTestSkipped('Laravel Octane is not installed.');
+    }
+
+    /** @var \Illuminate\Foundation\Application $baseApp */
+    $baseApp = app();
+
+    $sandbox1 = clone $baseApp;
+    $sandbox2 = null;
+
+    try {
+        \Laravel\Octane\CurrentApplication::set($sandbox1);
+
+        $req1 = \Illuminate\Http\Request::create('/', 'GET');
+        $event1 = new \Laravel\Octane\Events\RequestReceived($baseApp, $sandbox1, $req1);
+        $sandbox1->make('events')->dispatch($event1);
+        (new \Laravel\Octane\Listeners\FlushLocaleState)->handle($event1);
+
+        ClientContextHolder::set(ClientContext::fromArray([
+            'width_class' => 'compact',
+            'height_class' => 'compact',
+            'orientation' => 'landscape',
+        ]));
+        Screen::setCurrentIncomingStorage(['store_token' => 'user-a-token']);
+
+        // End of Request 1 in Octane Worker::handle() flushes the sandbox (removing 'config')
+        $sandbox1->flush();
+
+        // Request 2 arrives while Carbon's appGetter still points to the flushed $sandbox1
+        $sandbox2 = clone $baseApp;
+        \Laravel\Octane\CurrentApplication::set($sandbox2);
+
+        $req2 = \Illuminate\Http\Request::create('/home', 'GET');
+        $event2 = new \Laravel\Octane\Events\RequestReceived($baseApp, $sandbox2, $req2);
+
+        // Must NOT throw BindingResolutionException: Target class [config] does not exist.
+        $sandbox2->make('events')->dispatch($event2);
+        (new \Laravel\Octane\Listeners\FlushLocaleState)->handle($event2);
+
+        expect(ClientContextHolder::hasExplicitContext())->toBeFalse()
+            ->and(ClientContextHolder::current()->isExpandedWidth())->toBeTrue()
+            ->and(Screen::getCurrentIncomingStorage())->toBe([]);
+    } finally {
+        if ($sandbox2 instanceof \Illuminate\Foundation\Application) {
+            $sandbox2->flush();
+        }
+        \Laravel\Octane\CurrentApplication::set($baseApp);
+        $carbonProvider = $baseApp->getProvider(\Carbon\Laravel\ServiceProvider::class);
+        if ($carbonProvider instanceof \Carbon\Laravel\ServiceProvider) {
+            $carbonProvider->setAppGetter(static fn () => $baseApp);
+        }
+    }
+});

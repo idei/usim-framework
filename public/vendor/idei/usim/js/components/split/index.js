@@ -140,6 +140,7 @@ class UsimSplitComponent extends UIComponent {
 
         if (this._boundWindowResize && typeof window !== 'undefined') {
             window.removeEventListener('resize', this._boundWindowResize);
+            window.removeEventListener('usim:client-context-changed', this._boundWindowResize);
             this._boundWindowResize = null;
         }
 
@@ -329,6 +330,7 @@ class UsimSplitComponent extends UIComponent {
         };
 
         window.addEventListener('resize', this._boundWindowResize, { passive: true });
+        window.addEventListener('usim:client-context-changed', this._boundWindowResize);
     }
 
     _observeAndRouteChildContainers(root) {
@@ -494,7 +496,12 @@ class UsimSplitComponent extends UIComponent {
 
         const rect = this.element?.getBoundingClientRect ? this.element.getBoundingClientRect() : null;
         const containerWidth = rect && Number.isFinite(rect.width) ? rect.width : 0;
-        const viewportWidth = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
+        const simViewport = typeof window !== 'undefined' && window.USIM_CLIENT_CONTEXT?.getEffectiveViewportSize
+            ? window.USIM_CLIENT_CONTEXT.getEffectiveViewportSize()
+            : null;
+        const viewportWidth = simViewport && Number.isFinite(simViewport.width)
+            ? simViewport.width
+            : (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0);
 
         if (containerWidth <= 0) {
             if (viewportWidth > 0 && viewportWidth <= 768) {

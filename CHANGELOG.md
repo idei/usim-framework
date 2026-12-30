@@ -5,7 +5,7 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
-## [Unreleased] (Target: v5.2.0)
+## [5.2.0] - 2026-12-30
 
 ### Added
 - **Client-Agnostic Phase 1 — Two-Axis `ClientContext`, `local_*` Persistence, Safe Rotation & Layout Studio Orientation Preview**:
@@ -14,10 +14,18 @@ For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGE
   - Added virtual-keyboard-safe orientation tracker (`shared/client-context.js`), `_usim_client_context_changed` fast no-op/opt-in handler, lazy `_client_context` snapshot invalidation preserving `state_*` + editable form values + `MasterDetail` `editing` mode, `ComponentIdGenerator::resetContext()`, and `ComponentDiffer` `_replace: true` on type change.
   - Added Portrait ↔ Landscape toggle (`390×844` ↔ `844×390`, `768×1024` ↔ `1024×768`) and simulated `ClientContext` preview in USIM Layout Studio.
   - Extended `ScreenTestHarness`, `UiScenario`, `UiMemoryRenderer`, and added `tests/Unit/ClientContextTest.php`, `tests/Feature/ClientContextAndOrientationTest.php`, and `tests/js/client-context-and-local-storage.test.mjs`.
+- **Debug Client Context Simulator & Visual Device Frame (`StatusBar`, `ClientSimulatorDialog`, `shared/client-context.js`, `split/index.js`, `ui-renderer.js`, `ui-components.css`)**:
+  - Added `btn_debug_client_sim` (gated by `debug` permission) opening `ClientSimulatorDialog` with 1-click device presets, `X-USIM-Client-Context` controls, `theme`/`language`/`dir` (`LTR`/`RTL`), 10 hardware capability toggles, and a read-only JSON inspector with redacted `local_*` / `store_*` storage.
+  - Added `debug_client_context` directive (`set`/`clear`), tab-scoped `sessionStorage` isolation, auto-clear on logout or non-debug render, centered emulated phone/tablet viewport frame with mirrored compact responsive CSS rules, `UsimSplitComponent` compact drawer integration, `tests/Feature/DebugClientSimulatorModalTest.php`, and extended JS tests.
+
+### Changed
+- **Showcase Landing & About Screen (`v5.2.0`)**:
+  - Updated bilingual landing (`lang/{es,en}/landing.php`, `resources/views/landing.blade.php`) to `v5.2.0` (`X-USIM-Client-Context`, `local_*`, `system` theme, Layout Studio Portrait/Landscape preview).
+  - Modernized `App\UI\Screens\About` (`VERSION = '5.2.0'`), `resources/views/about/about.blade.php`, and bilingual `lang/{es,en}/screens/about.php` with a responsive layout, `v5.2.0` overview, and explicit credit to **Instituto de Informática (IDEI), FCEFyN — UNSJ**.
 
 ### Fixed
 - **Octane Hygiene & Frontend Overlays**:
-  - Closed request-scoped static leaks (`Screen`, `AbstractLayout`, `UsimEventDispatcher`, `TranslationResolver`, Octane locale reset), fixed `agent_context` emission with `AbstractLayout`, unified `abort` (`code` + `status_code`), fixed toast `z-index` (`>= 20000`) & `#modal-root` stacking context, fixed themed SVG `maskImage` updates, added `CarouselComponent.destroy()`, cleaned up `ImageCropEditor` `window` listeners, fixed `Uploader` Escape handling, and added `popstate` support for SPA `navigate`.
+  - Closed request-scoped static leaks (`Screen`, `AbstractLayout`, `UsimEventDispatcher`, `TranslationResolver`), switched `UsimServiceProvider`'s `RequestReceived` listener to a `static` closure forgetting `ClientContext::class` on `$event->sandbox` without invoking `$this->app->setLocale()` (preventing `Target class [config] does not exist` RoadRunner soft worker errors on consecutive requests, with regression test in `tests/Feature/ClientContextAndOrientationTest.php`), fixed `agent_context` emission with `AbstractLayout`, unified `abort` (`code` + `status_code`), fixed toast `z-index` (`>= 20000`) & `#modal-root` stacking context, fixed themed SVG `maskImage` updates, added `CarouselComponent.destroy()`, cleaned up `ImageCropEditor` `window` listeners, fixed `Uploader` Escape handling, and added `popstate` support for SPA `navigate`.
 
 ## [5.1.1] - 2026-12-30
 

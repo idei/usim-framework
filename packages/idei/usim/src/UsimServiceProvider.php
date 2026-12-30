@@ -646,8 +646,11 @@ class UsimServiceProvider extends ServiceProvider
         $events->listen(UsimEvent::class, UsimEventDispatcher::class);
 
         // Listener para resetear estado request-scoped en Octane/RoadRunner
+        // Nota: no invocar setLocale() aqui — este listener puede ejecutarse antes de
+        // Octane::FlushLocaleState (que reasigna Carbon y LogManager al nuevo sandbox)
+        // y Octane ya aisla/resetea config, translator y Carbon en cada request.
         if (class_exists(RequestReceived::class)) {
-            $events->listen(RequestReceived::class, function () {
+            $events->listen(RequestReceived::class, static function (RequestReceived $event): void {
                 UIIdGenerator::reset();
                 DeviceDelegatedContext::clear();
                 ClientContextHolder::clear();
@@ -658,10 +661,7 @@ class UsimServiceProvider extends ServiceProvider
                     AbstractLayout::resetRequestState();
                 }
 
-                $defaultLocale = config('usim.i18n.default_locale', config('app.locale', 'en'));
-                if (is_string($defaultLocale) && trim($defaultLocale) !== '') {
-                    $this->app->setLocale(trim($defaultLocale));
-                }
+                $event->sandbox->forgetInstance(ClientContext::class);
             });
         }
 

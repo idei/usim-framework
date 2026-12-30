@@ -1492,7 +1492,7 @@
             </div>
         </section>
 
-        {{-- ─── What's New (v4.5 – v4.10) ─── --}}
+        {{-- ─── What's New (v4.5 – v5.2) ─── --}}
         <section id="whats-new" class="wf-section" aria-labelledby="wf-new-title">
             <div class="wf-section-head">
                 <span class="wf-section-tag">{{ t('landing.whats_new.tag') }}</span>

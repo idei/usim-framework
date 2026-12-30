@@ -23,6 +23,7 @@ final class UiMemoryRenderer
         'clear_auth',
         'logout',
         'agent_context',
+        'debug_client_context',
     ];
 
     /** @var array<string, array<string, mixed>> */
@@ -49,6 +50,7 @@ final class UiMemoryRenderer
         'change_theme' => null,
         'change_language' => null,
         'agent_context' => null,
+        'debug_client_context' => null,
         'clear_auth' => false,
     ];
 
@@ -270,6 +272,10 @@ final class UiMemoryRenderer
 
         if (array_key_exists('agent_context', $payload)) {
             $this->meta['agent_context'] = $payload['agent_context'];
+        }
+
+        if (array_key_exists('debug_client_context', $payload)) {
+            $this->meta['debug_client_context'] = $payload['debug_client_context'];
         }
 
         if (array_key_exists('clear_auth', $payload)) {

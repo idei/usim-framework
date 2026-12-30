@@ -4,7 +4,7 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
-## [Unreleased]
+## [5.2.0] - 2026-12-30
 
 ### Added
 - **Two-Axis `ClientContext` Protocol (`Idei\Usim\DTOs\ClientContext`, `ClientContextHolder`, `ViewportSizeClass`, `Orientation`, `InputMode`, `shared/client-context.js`)**:
@@ -22,10 +22,16 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 - **Layout Studio Portrait ↔ Landscape Simulation & Testing Harness Extensions (`design.blade.php`, `design-studio.{js,css}`, `DesignStudioController`, `DesignPreviewCompiler`, `ScreenTestHarness`, `UiScenario`, `UiMemoryRenderer`)**:
   - Added Portrait ↔ Landscape toggle (`390×844` ↔ `844×390` Mobile, `768×1024` ↔ `1024×768` Tablet) and simulated `client_context` forwarding to `DesignPreviewCompiler::compileSlot()`.
   - Added `withClientContext()` / `rotate()` to `ScreenTestHarness`, `withClientContext()` / `switchClientContext()` / `withHeader()` / `meta()` to `UiScenario`, and full `RESERVED_KEYS` + cascading `parent: null` / `_replace: true` handling to `UiMemoryRenderer`.
+- **Vendor-First Debug Client Context Simulator & Visual Viewport Frame (`Idei\Usim\Screens\Debug\ClientSimulatorDialog`, `StatusBar`, `ComponentIdGenerator`, `shared/client-context.js`, `split/index.js`, `ui-renderer.js`, `ui-components.css`)**:
+  - Added `btn_debug_client_sim` in `StatusBar` strictly gated by `self::requirePermission('debug')` (with amber `.is-simulating` pill showing the active profile) and registered `ClientSimulatorDialog` in `ComponentIdGenerator::BUILTIN_CONTEXTS`.
+  - Added `ClientSimulatorDialog` modal with 1-click presets (`Real Device`, `Phone Portrait`, `Phone Landscape`, `Tablet`, `Desktop`, `Kiosk / TV`), `platform`/`width_class`/`height_class`/`orientation`/`input_mode`/`timezone` controls, `theme`/`language`/`dir` (`LTR`/`RTL`), `reduced_motion`/`high_contrast`, 10 simulated `capabilities.hardware` toggles, and a read-only JSON inspector for effective `X-USIM-Client-Context` + redacted `local_*` vs `store_*` storage (`•••redacted•••`).
+  - Added tab-scoped `sessionStorage` override (`usim_debug_client_context_override`), `debug_client_context` protocol directive (`set`/`clear`), automatic cleanup on logout (`clear_auth`) or non-debug `StatusBar` render, centered emulated device viewport frame (`390×844`, `580×380`, `768×1024`, `820×460`, `844×390`) with mirrored compact responsive CSS rules, and `UsimSplitComponent` integration via `USIM_CLIENT_CONTEXT.getEffectiveViewportSize()` + `usim:client-context-changed`.
+  - Added EN/ES package translations (`lang/{en,es}/screens/debug/client_simulator_dialog.php`, `lang/{en,es}/screens/status_bar.php`) and `debug_client_context` meta-key support in `UiMemoryRenderer.php.stub`.
 
 ### Fixed
 - **Octane / RoadRunner Request Isolation (`UsimServiceProvider`, `PrepareUIContext`, `Screen`, `AbstractLayout`, `TranslationResolver`)**:
-  - Cleared `Screen::$currentIncomingStorage`/`$currentQueryParams` (`Screen::resetRequestContext()`), `AbstractLayout::$currentLayout`/`$activeHostScreen` (`AbstractLayout::resetRequestState()`), `UsimEventDispatcher`, `TranslationResolver::$contextClass` (`TranslationResolver::clearContext()`), and reset default locale on `RequestReceived`.
+  - Cleared `Screen::$currentIncomingStorage`/`$currentQueryParams` (`Screen::resetRequestContext()`), `AbstractLayout::$currentLayout`/`$activeHostScreen` (`AbstractLayout::resetRequestState()`), `UsimEventDispatcher`, and `TranslationResolver::$contextClass` (`TranslationResolver::clearContext()`).
+  - Updated `UsimServiceProvider` to register a `static` `RequestReceived` listener that resets static holders and calls `$event->sandbox->forgetInstance(ClientContext::class)` without invoking `$this->app->setLocale()` (preventing premature `LocaleUpdated` dispatch before Octane's `FlushLocaleState` / `GiveNewApplicationInstanceToLogManager`, which triggered `Target class [config] does not exist` soft worker errors on Request #2 in RoadRunner).
 - **Protocol & Frontend Overlay Bugs (`ScreenLifecycleOrchestrator`, `HandlesNavigation`, `AbstractLayout`, `ui-renderer.js`, `ui-components.css`, `content-render.js`, `carousel`, `image-crop-editor`, `uploader`)**:
   - Emitted `agent_context` for screens wrapped in `AbstractLayout` and registered `agent_context` in `SPECIAL_UI_KEYS`.
   - Unified `abort` payloads to include canonical `code` alongside backward-compatible `status_code`.

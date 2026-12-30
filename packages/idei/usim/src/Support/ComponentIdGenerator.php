@@ -14,6 +14,7 @@ use Idei\Usim\Screens\Admin\RolesManager;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UnitsManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Debug\ClientSimulatorDialog;
 use Idei\Usim\Screens\Debug\LogViewerDialog;
 use Idei\Usim\Screens\Device\DevicePairingScreen;
 use Idei\Usim\Screens\Device\KioskScreen;
@@ -50,6 +51,7 @@ class ComponentIdGenerator implements ComponentIdGeneratorInterface
         UnitsManager::class,
         UsersManager::class,
         EditTranslationDialog::class,
+        ClientSimulatorDialog::class,
         LogViewerDialog::class,
         DevicePairingScreen::class,
         KioskScreen::class,

@@ -1,6 +1,6 @@
 <?php
 
 return [
-    'message' => 'USIM Framework is a dynamic UI component system built with Laravel and PHP.\\n\\n**Current version:** :version\\n\\nDeveloped by: IDEI Institute of Informatics, FCEFyN, UNSJ',
+    'message' => 'USIM Framework (v:version) is a Server-Driven UI framework for Laravel developed by the Instituto de Informática (IDEI), FCEFyN – UNSJ.',
     'title' => 'About USIM Framework',
 ];

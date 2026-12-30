@@ -14,8 +14,10 @@ use Idei\Usim\ValueObjects\Spacing;
 class About extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
-    private const int WIDTH = 600;
-    private const int HEIGHT = 400;
+
+    public const string VERSION = '5.2.0';
+
+    private const int MAX_WIDTH = 640;
 
     protected Label $lbl_title;
     protected Label $lbl_message;
@@ -25,10 +27,9 @@ class About extends Screen
     {
         $wrapper = UI::container()
             ->card()
-            ->padding(Spacing::px(8))
+            ->padding(Spacing::px(16))
             ->centerHorizontal()
-            ->maxWidth(Size::px(self::WIDTH))->minWidth(Size::px(self::WIDTH))
-            ->minHeight(Size::px(self::HEIGHT))->maxHeight(Size::px(self::HEIGHT));
+            ->maxWidth(Size::px(self::MAX_WIDTH));
 
         $wrapper->add(
             $this->lbl_title
@@ -39,10 +40,8 @@ class About extends Screen
 
         $wrapper->add(
             $this->lbl_message
-                ->html('about.about-en')
-                ->center()
+                ->html('about.about', ['version' => self::VERSION])
                 ->style('p')
-                ->minHeight(Size::px(self::HEIGHT - 100))
         );
 
         $wrapper->add(

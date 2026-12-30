@@ -2,7 +2,7 @@
 
 return [
     // Claves heredadas (compatibilidad hacia atrás)
-    'badge' => 'USIM v5.0 · Server-Driven UI para Laravel 13+',
+    'badge' => 'USIM v5.2 · Server-Driven UI para Laravel 13+',
     'lead' => 'Construye aplicaciones web, móviles e IoT completas desde PHP con Screens declarativas, archivos .layout.yaml y actualizaciones incrementales. Incluye suite Vendor-First de Auth/Admin/Unidades, 10 puertos hexagonales, diseñador visual WYSIWYG y mapa arquitectónico interactivo.',
     'actions' => [
         'open_app' => 'Abrir aplicación',
@@ -48,7 +48,7 @@ return [
         'cta_commands' => 'Explorar comandos',
         'cta_github' => 'Ver en GitHub',
         'stats' => [
-            'version_value' => 'v5.0.0',
+            'version_value' => 'v5.2.0',
             'version_label' => 'PHP 8.5.x · Laravel 13+',
             'ports_value' => '10 Puertos',
             'ports_label' => 'eloquent · file · memory',
@@ -64,16 +64,16 @@ return [
         ],
     ],
 
-    // Novedades v4.5 – v4.10
+    // Novedades v4.5 – v5.2
     'whats_new' => [
-        'tag' => 'Últimas novedades · v4.5 – v5.0',
+        'tag' => 'Últimas novedades · v4.5 – v5.2',
         'title' => 'Todo lo que necesita un sistema moderno, listo para producir',
-        'lead' => 'Desde diseño visual WYSIWYG en vivo y modelado UML de actores/dispositivos hasta evolución de campos Día 2 e integración IoT segura.',
+        'lead' => 'Desde diseño visual WYSIWYG en vivo, protocolo client-agnostic con ClientContext y modelado UML de actores/dispositivos hasta evolución de campos Día 2 e integración IoT segura.',
         'items' => [
             'studio' => [
-                'version' => 'v4.6 – v4.8',
+                'version' => 'v4.6 – v5.2',
                 'title' => 'Layout Studio & In-App Overlay',
-                'desc' => 'Edita archivos .layout.yaml visualmente con drag-and-drop, salto directo al código en VS Code/Cursor, edición inline de lang/ y botón "Extend in App" para pantallas vendor.',
+                'desc' => 'Edita archivos .layout.yaml visualmente con drag-and-drop, previsualización Portrait/Landscape, salto directo al código en VS Code/Cursor, edición inline de lang/ y botón "Extend in App" para pantallas vendor.',
                 'meta' => 'usim:design · ⚡ Design (Alt+Shift+D)',
             ],
             'map' => [
@@ -123,7 +123,7 @@ return [
             'ai_client' => 'Agentes IA / MCP',
             'ai_sub' => 'Screen::getAgentContext()',
             'protocol_badge' => 'Contrato SDUI JSON + Diffs Incrementales',
-            'protocol_sub' => 'GET /api/ui/{screen}  ·  POST /api/ui-event  ·  X-USIM-Storage  ·  Reverb / Echo',
+            'protocol_sub' => 'GET /api/ui/{screen}  ·  POST /api/ui-event  ·  X-USIM-Client-Context  ·  X-USIM-Storage  ·  Reverb / Echo',
             'core_label' => 'Backend Laravel · Pipeline USIM de 5 Capas',
             'layer_1' => '1. Presentation',
             'layer_1_sub' => 'Screens · .layout.yaml',
@@ -156,8 +156,8 @@ return [
             ],
             'runtime' => [
                 'badge' => 'Producción',
-                'title' => 'Headless, Octane y Testing rápido',
-                'desc' => 'Ejecuta en modo API-only con USIM_HEADLESS_MODE=true, listo para RoadRunner/Octane con reseteo de estado por request. Testea flujos completos con ScreenTestHarness, uiScenario() y verifyEmail() en Pest.',
+                'title' => 'Client-Agnostic, Octane y Testing rápido',
+                'desc' => 'Protocolo con ClientContext semántico (width/height/orientation), storage local_* persistente, tema system, modo API-only (USIM_HEADLESS_MODE=true) y ejecución segura en RoadRunner/Octane. Testea flujos completos con ScreenTestHarness, uiScenario() y verifyEmail() en Pest.',
             ],
         ],
     ],
@@ -485,7 +485,7 @@ return [
     // Footer
     'footer' => [
         'copy' => 'UI Services Implementation Model · Instituto de Informática (IDEI), FCEFyN - UNSJ · GNU AGPLv3 + Licencia Comercial.',
-        'version_badge' => 'v5.0.0',
+        'version_badge' => 'v5.2.0',
         'links' => [
             'open_app' => 'Abrir app',
             'arch_map' => 'Architecture Map',

@@ -139,3 +139,144 @@ test('raises toast z-index above uploader/dropdown/crop overlays and cleans up C
     carousel.destroy();
     assert.equal(carousel.timer, null, 'autoplay timer must be cleared on destroy()');
 });
+
+test('debug client simulator overrides X-USIM-Client-Context in sessionStorage only, updates StatusBar indicator, and clears on logout or hidden button', () => {
+    const { window } = createBrowserEnv({ width: 1280, height: 800, darkScheme: true, coarsePointer: false });
+
+    // Mount a StatusBar simulator button with an SVG icon + text node (matching renderButtonContent)
+    const simBtn = window.document.createElement('button');
+    simBtn.className = 'ui-button secondary size-xs usim-statusbar-sim-btn';
+    simBtn.setAttribute('title', 'Simulate client context');
+    const iconEl = window.document.createElement('span');
+    iconEl.className = 'ui-button-icon';
+    simBtn.appendChild(iconEl);
+    simBtn.appendChild(window.document.createTextNode('Sim'));
+    window.document.body.appendChild(simBtn);
+
+    const renderer = new window.UIRenderer({});
+
+    // Apply simulation via backend directive
+    renderer.handleDebugClientContextDirective({
+        mode: 'set',
+        notify_backend: false,
+        override: {
+            preset: 'phone_landscape',
+            platform: 'android',
+            width_class: 'compact',
+            height_class: 'compact',
+            orientation: 'landscape',
+            input_mode: 'touch',
+            timezone: 'Asia/Tokyo',
+            dir: 'rtl',
+            capabilities: {
+                reduced_motion: true,
+                hardware: {
+                    camera: false,
+                    code_scanner: true,
+                },
+            },
+        },
+    });
+
+    // Must live ONLY in sessionStorage (never localStorage)
+    assert.ok(window.sessionStorage.getItem('usim_debug_client_context_override'));
+    assert.equal(window.localStorage.getItem('usim_debug_client_context_override'), null);
+    assert.equal(window.USIM_CLIENT_CONTEXT.isSimulated(), true);
+
+    const ctx = window.USIM_CLIENT_CONTEXT.get();
+    assert.equal(ctx.platform, 'android');
+    assert.equal(ctx.width_class, 'compact');
+    assert.equal(ctx.viewport_class, 'compact');
+    assert.equal(ctx.height_class, 'compact');
+    assert.equal(ctx.orientation, 'landscape');
+    assert.equal(ctx.input_mode, 'touch');
+    assert.equal(ctx.timezone, 'Asia/Tokyo');
+    assert.equal(ctx.capabilities.reduced_motion, true);
+    assert.equal(ctx.capabilities.hardware.camera, false);
+    assert.equal(ctx.capabilities.hardware.code_scanner, true);
+
+    // Document RTL + amber statusbar indicator (preserving SVG icon)
+    assert.equal(window.document.documentElement.getAttribute('dir'), 'rtl');
+    assert.equal(window.document.documentElement.getAttribute('data-usim-simulated'), '1');
+    assert.equal(simBtn.classList.contains('is-simulating'), true);
+    assert.ok(simBtn.querySelector('.ui-button-icon'), 'SVG icon must be preserved');
+    assert.ok(simBtn.textContent.includes('Sim: android'));
+
+    // Logout automatically clears the tab override
+    renderer.handleStorageUpdate({ usim: JSON.stringify({}) }, { clear_auth: true });
+    assert.equal(window.USIM_CLIENT_CONTEXT.isSimulated(), false);
+    assert.equal(window.sessionStorage.getItem('usim_debug_client_context_override'), null);
+    assert.equal(window.document.documentElement.getAttribute('dir'), null);
+    assert.equal(simBtn.classList.contains('is-simulating'), false);
+    assert.equal(simBtn.textContent.trim(), 'Sim');
+
+    // Re-enable simulation and verify non-debug StatusBar render (visible: false) auto-clears it
+    renderer.handleDebugClientContextDirective({
+        mode: 'set',
+        notify_backend: false,
+        override: { platform: 'kiosk', width_class: 'expanded', height_class: 'expanded', orientation: 'landscape', input_mode: 'gamepad' },
+    });
+    assert.equal(window.USIM_CLIENT_CONTEXT.isSimulated(), true);
+
+    renderer.syncDebugSimulatorStateAfterMount({
+        99901: { name: 'btn_debug_client_sim', visible: false },
+    });
+    assert.equal(window.USIM_CLIENT_CONTEXT.isSimulated(), false);
+});
+
+test('simulated Phone Portrait sets viewport frame attributes/CSS vars and switches Split into drawer mode', () => {
+    const { window, context } = createBrowserEnv({ width: 1280, height: 900, darkScheme: true, coarsePointer: false });
+    const splitCode = fs.readFileSync(path.join(packageJsRoot, 'components/split/index.js'), 'utf8');
+    vm.runInContext(splitCode, context, { filename: 'components/split/index.js' });
+
+    const split = new window.UsimSplitComponent(7001, {
+        type: 'split',
+        split_orientation: 'horizontal',
+        collapsible: true,
+        collapse_target: 'first',
+        split_size: '300px',
+    });
+    const splitEl = split.render();
+    window.document.body.appendChild(splitEl);
+    assert.equal(split._compactMode, null, 'desktop viewport starts side-by-side');
+
+    window.USIM_CLIENT_CONTEXT.setOverride({
+        platform: 'android',
+        width_class: 'compact',
+        height_class: 'medium',
+        orientation: 'portrait',
+        input_mode: 'touch',
+    }, { notifyBackend: false });
+
+    const docEl = window.document.documentElement;
+    assert.equal(docEl.getAttribute('data-usim-sim-frame'), 'phone-portrait');
+    assert.equal(docEl.getAttribute('data-usim-sim-width'), 'compact');
+    assert.equal(docEl.getAttribute('data-usim-sim-orientation'), 'portrait');
+    assert.equal(docEl.style.getPropertyValue('--usim-sim-frame-width'), '390px');
+    assert.equal(docEl.style.getPropertyValue('--usim-sim-frame-height'), '844px');
+
+    const effective = window.USIM_CLIENT_CONTEXT.getEffectiveViewportSize();
+    assert.deepEqual({ ...effective }, {
+        width: 390,
+        height: 844,
+        simulated: true,
+        frameMode: 'phone-portrait',
+    });
+
+    assert.equal(split._compactMode, 'drawer', 'Split must enter drawer mode under simulated Phone Portrait');
+
+    window.USIM_CLIENT_CONTEXT.clearOverride({ notifyBackend: false });
+
+    assert.equal(docEl.getAttribute('data-usim-simulated'), null);
+    assert.equal(docEl.getAttribute('data-usim-sim-frame'), null);
+    assert.equal(docEl.getAttribute('data-usim-sim-width'), null);
+    assert.equal(docEl.getAttribute('data-usim-sim-height'), null);
+    assert.equal(docEl.getAttribute('data-usim-sim-orientation'), null);
+    assert.equal(docEl.style.getPropertyValue('--usim-sim-frame-width'), '');
+    assert.equal(docEl.style.getPropertyValue('--usim-sim-frame-height'), '');
+
+    const restored = window.USIM_CLIENT_CONTEXT.getEffectiveViewportSize();
+    assert.deepEqual({ ...restored }, { width: 1280, height: 900, simulated: false });
+    assert.equal(split._compactMode, null, 'Split must return to side-by-side when simulation is cleared');
+    split.destroy();
+});

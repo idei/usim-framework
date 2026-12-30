@@ -2,7 +2,7 @@
 
 return [
     // Legacy keys (backwards compatibility)
-    'badge' => 'USIM v5.0 · Server-Driven UI for Laravel 13+',
+    'badge' => 'USIM v5.2 · Server-Driven UI for Laravel 13+',
     'lead' => 'Build complete web, mobile, and IoT applications in pure PHP using declarative Screens, .layout.yaml files, and incremental delta diffs. Ships with a Vendor-First Auth/Admin/Units suite, 10 hexagonal persistence ports, a WYSIWYG designer, and an interactive Architecture Map.',
     'actions' => [
         'open_app' => 'Open app',
@@ -48,7 +48,7 @@ return [
         'cta_commands' => 'Browse commands',
         'cta_github' => 'View on GitHub',
         'stats' => [
-            'version_value' => 'v5.0.0',
+            'version_value' => 'v5.2.0',
             'version_label' => 'PHP 8.5.x · Laravel 13+',
             'ports_value' => '10 Ports',
             'ports_label' => 'eloquent · file · memory',
@@ -64,16 +64,16 @@ return [
         ],
     ],
 
-    // What's new v4.5 – v4.10
+    // What's new v4.5 – v5.2
     'whats_new' => [
-        'tag' => "What's New · v4.5 – v5.0",
+        'tag' => "What's New · v4.5 – v5.2",
         'title' => 'Everything a modern system needs, ready for production',
-        'lead' => 'From live WYSIWYG layout editing and UML actors/devices modeling to Day-2 field evolution and secure IoT device delegation.',
+        'lead' => 'From live WYSIWYG layout editing, client-agnostic ClientContext protocol, and UML actors/devices modeling to Day-2 field evolution and secure IoT device delegation.',
         'items' => [
             'studio' => [
-                'version' => 'v4.6 – v4.8',
+                'version' => 'v4.6 – v5.2',
                 'title' => 'Layout Studio & In-App Overlay',
-                'desc' => 'Visually edit .layout.yaml with drag-and-drop, direct VS Code/Cursor code jumps, inline lang/ translation editing, and one-click "Extend in App" for vendor screens.',
+                'desc' => 'Visually edit .layout.yaml with drag-and-drop, Portrait/Landscape orientation preview, direct VS Code/Cursor code jumps, inline lang/ translation editing, and one-click "Extend in App" for vendor screens.',
                 'meta' => 'usim:design · ⚡ Design (Alt+Shift+D)',
             ],
             'map' => [
@@ -123,7 +123,7 @@ return [
             'ai_client' => 'AI Agents / MCP',
             'ai_sub' => 'Screen::getAgentContext()',
             'protocol_badge' => 'SDUI JSON Contract + Incremental Diffs',
-            'protocol_sub' => 'GET /api/ui/{screen}  ·  POST /api/ui-event  ·  X-USIM-Storage  ·  Reverb / Echo',
+            'protocol_sub' => 'GET /api/ui/{screen}  ·  POST /api/ui-event  ·  X-USIM-Client-Context  ·  X-USIM-Storage  ·  Reverb / Echo',
             'core_label' => 'Laravel Backend · 5-Layer USIM Pipeline',
             'layer_1' => '1. Presentation',
             'layer_1_sub' => 'Screens · .layout.yaml',
@@ -156,8 +156,8 @@ return [
             ],
             'runtime' => [
                 'badge' => 'Production',
-                'title' => 'Headless, Octane & Fast Tests',
-                'desc' => 'Run API-only with USIM_HEADLESS_MODE=true, RoadRunner/Octane-safe with per-request state resets. Test full interactive flows using ScreenTestHarness, uiScenario(), and verifyEmail() in Pest.',
+                'title' => 'Client-Agnostic, Octane & Fast Tests',
+                'desc' => 'Semantic ClientContext protocol (width/height/orientation), persistent local_* storage, system theme, API-only mode (USIM_HEADLESS_MODE=true), and RoadRunner/Octane-safe execution. Test full interactive flows with ScreenTestHarness, uiScenario(), and verifyEmail() in Pest.',
             ],
         ],
     ],
@@ -485,7 +485,7 @@ return [
     // Footer
     'footer' => [
         'copy' => 'UI Services Implementation Model · Instituto de Informática (IDEI), FCEFyN - UNSJ · GNU AGPLv3 + Commercial License.',
-        'version_badge' => 'v5.0.0',
+        'version_badge' => 'v5.2.0',
         'links' => [
             'open_app' => 'Open app',
             'arch_map' => 'Architecture Map',

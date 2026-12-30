@@ -1699,7 +1699,8 @@ const SPECIAL_UI_KEYS = new Set([
     'broadcast_topics',
     'clear_auth',
     'logout',
-    'agent_context'
+    'agent_context',
+    'debug_client_context'
 ]);
 
 function buildModalSubtreePayload(uiUpdate) {
@@ -1852,6 +1853,10 @@ class UIRenderer {
 
         if (this.data.change_language) {
             this.handleLanguageChange(this.data.change_language);
+        }
+
+        if (this.data.debug_client_context) {
+            this.handleDebugClientContextDirective(this.data.debug_client_context);
         }
 
         // Check for redirect instruction immediately
@@ -2105,6 +2110,53 @@ class UIRenderer {
         }
 
         console.log(`✅ UI rendering complete (${mounted.size}/${this.components.size} mounted)`);
+        this.syncDebugSimulatorStateAfterMount(this.data);
+    }
+
+    /**
+     * Handle debug ClientContext simulation directive emitted by ClientSimulatorDialog.
+     *
+     * @param {object} directive - { mode: 'set'|'clear', override?: object, notify_backend?: boolean }
+     */
+    handleDebugClientContextDirective(directive) {
+        if (!directive || typeof directive !== 'object') {
+            return;
+        }
+        const ctxApi = window.USIM_CLIENT_CONTEXT;
+        if (!ctxApi) {
+            return;
+        }
+
+        const notifyBackend = directive.notify_backend !== false;
+        if (directive.mode === 'clear') {
+            ctxApi.clearOverride?.({ notifyBackend });
+        } else if (directive.mode === 'set' && directive.override && typeof directive.override === 'object') {
+            ctxApi.setOverride?.(directive.override, { notifyBackend });
+        }
+    }
+
+    /**
+     * Keep StatusBar debug simulator indicator in sync and clear tab simulation if user lacks debug access.
+     */
+    syncDebugSimulatorStateAfterMount(payload) {
+        const ctxApi = window.USIM_CLIENT_CONTEXT;
+        if (!ctxApi) {
+            return;
+        }
+
+        if (payload && typeof payload === 'object') {
+            for (const [key, entry] of Object.entries(payload)) {
+                if (isSpecialUIKey(key) || !entry || typeof entry !== 'object') {
+                    continue;
+                }
+                if (entry.name === 'btn_debug_client_sim' && entry.visible === false && ctxApi.isSimulated?.()) {
+                    ctxApi.clearOverride?.({ notifyBackend: false });
+                    return;
+                }
+            }
+        }
+
+        ctxApi.syncIndicator?.();
     }
 
     /**
@@ -2284,6 +2336,10 @@ class UIRenderer {
         // Ensure screens (e.g. Home) reflect the persisted theme & language even when backend does not send explicit directives.
         applyPersistedThemeFromStorage(true, 'framework-storage-update');
         applyPersistedLanguageFromStorage();
+
+        if (isLogout) {
+            window.USIM_CLIENT_CONTEXT?.clearOverride?.({ notifyBackend: false });
+        }
     }
 
     /**
@@ -2624,6 +2680,10 @@ class UIRenderer {
             this.handleLanguageChange(uiUpdate.change_language);
         }
 
+        if (uiUpdate.debug_client_context) {
+            this.handleDebugClientContextDirective(uiUpdate.debug_client_context);
+        }
+
         // Handle abort if present (checks for truthy value OR explicit action)
         if (uiUpdate.abort || uiUpdate.action === 'abort') {
             this.handleAbort(uiUpdate.abort);
@@ -2745,12 +2805,14 @@ class UIRenderer {
                 case 'close_modal':
                     closeModal();
                     processComponentUpdates(Object.entries(uiUpdate));
+                    this.syncDebugSimulatorStateAfterMount(uiUpdate);
                     return; // Don't continue processing
             }
         }
 
         // Handle UI updates (for non-modal actions)
         processComponentUpdates(Object.entries(uiUpdate));
+        this.syncDebugSimulatorStateAfterMount(uiUpdate);
     }
 
     /**

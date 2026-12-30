@@ -13,6 +13,7 @@ use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Concerns\HandlesPackageShellActions;
+use Idei\Usim\Screens\Debug\ClientSimulatorDialog;
 use Idei\Usim\Screens\Debug\LogViewerDialog;
 use Idei\Usim\Support\ScreenRootRegistry;
 use Idei\Usim\Support\UIStateManager;
@@ -41,6 +42,8 @@ class StatusBar extends Screen
     protected MenuDropdown $unit_menu;
 
     protected NewLabel $lbl_status_message;
+
+    protected Button $btn_debug_client_sim;
 
     protected Button $btn_debug_logs;
 
@@ -132,6 +135,17 @@ class StatusBar extends Screen
             ->layoutSlot('status_bar_right', [], null, false);
         $right->add($rightSlot);
 
+        $this->btn_debug_client_sim = UI::button('btn_debug_client_sim')
+            ->label($this->translateOrFallback('screens.status_bar.debug_client_sim_button', 'Sim'))
+            ->icon('sliders')
+            ->style('secondary')
+            ->size('xs')
+            ->tooltip($this->translateOrFallback('screens.status_bar.debug_client_sim_tooltip', 'Simulate client context and frontend settings'))
+            ->customClass('usim-statusbar-sim-btn')
+            ->action('open_debug_client_sim')
+            ->visible($this->canAccessDebugLogs());
+        $right->add($this->btn_debug_client_sim);
+
         $this->btn_debug_logs = UI::button('btn_debug_logs')
             ->label($this->translateOrFallback('screens.status_bar.debug_logs_button', 'Logs'))
             ->icon('file')
@@ -179,7 +193,24 @@ class StatusBar extends Screen
 
     protected function syncDebugLogsButton(): void
     {
-        $this->btn_debug_logs->visible($this->canAccessDebugLogs());
+        $canDebug = $this->canAccessDebugLogs();
+        $this->btn_debug_client_sim->visible($canDebug);
+        $this->btn_debug_logs->visible($canDebug);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     */
+    public function onOpenDebugClientSim(array $params = []): void
+    {
+        if (! $this->canAccessDebugLogs()) {
+            return;
+        }
+
+        $dialogClass = ScreenRootRegistry::resolveScreenClass('debug/client-simulator-dialog')
+            ?? ClientSimulatorDialog::class;
+
+        $this->openModal($dialogClass);
     }
 
     /**

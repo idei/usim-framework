@@ -48,6 +48,7 @@ it('home screen fragment contains expected landing sections', function () {
 
     expect($html)->toContain('class="wf"')
         ->toContain('class="wf-hero"')
+        ->toContain('v5.2.0')
         ->toContain('id="architecture"')
         ->toContain('id="design-tools"')
         ->toContain('id="commands"')
@@ -57,6 +58,28 @@ it('home screen fragment contains expected landing sections', function () {
         ->toContain('Idei-circular.png');
 
     $ui->assertNoIssues();
+});
+
+it('about screen renders v5.2.0 and Instituto de Informatica in both es and en locales', function () {
+    $originalLocale = app()->getLocale();
+
+    try {
+        foreach (['es', 'en'] as $locale) {
+            app()->setLocale($locale);
+
+            $ui = uiScenario($this, \App\UI\Screens\About::class, ['reset' => true]);
+            $html = (string) ($ui->component('lbl_message')->data()['html'] ?? '');
+
+            expect($html)
+                ->toContain('v5.2.0')
+                ->toContain('Instituto de Informática')
+                ->toContain('IDEI');
+
+            $ui->assertNoIssues();
+        }
+    } finally {
+        app()->setLocale($originalLocale);
+    }
 });
 
 it('hides design tool links on landing in production and non-localhost requests', function () {
