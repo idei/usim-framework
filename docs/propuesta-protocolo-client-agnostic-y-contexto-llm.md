@@ -397,6 +397,36 @@ Estrategia incremental diseñada para obtener valor inmediato en el cliente web 
 4. **2D — Sincronización con Layout Studio y contrato v1:**
    - [ ] Actualizar `LayoutAstNormalizer` (incluyendo traversal de `Split` `first`/`second` y claves responsivas), `DesignPreviewCompiler`, `DesignComponentPalette` (retirar `custom_class`/`min(..., 92vw)`/`64px`) y el Inspector de `design-studio.js` (sin `cols.join` ni `Number(span)` frágiles).
 
+#### Desafíos Críticos de la Fase 2 y Sugerencias de Abordaje
+
+1. **Retrocompatibilidad con ~1.100 tests existentes y apps consumidoras:**
+   - *Desafío:* cambiar enums (`AlignItems`, `JustifyContent`, `LayoutType`), `Spacing`, `Size` o nombres de propiedades (`fullWidth` → `full_width`, `error` → `error_message`) de golpe romperá decenas de assertions Pest/JS y YAMLs existentes en apps consumidoras.
+   - *Sugerencia:* aplicar el patrón ***consumer-tolerant primero, producer canónico después***. Primero enseñar al cliente web (`ui-renderer.js` / `container` / `split`) a aceptar **ambos** formatos (el nuevo *Portable Core* y el legado CSS); recién después migrar los serializers PHP, `GridTrackNormalizer` y los YAMLs core. Mantener los métodos PHP fluent existentes como alias retrocompatibles cuando sea trivial.
+
+2. **Preservar round-trip sin pérdida en Layout Studio (`php artisan usim:design`):**
+   - *Desafío:* `LayoutAstNormalizer`, `DesignPreviewCompiler`, `DesignComponentPalette` y el Inspector de `design-studio.js` hoy asumen tracks CSS como strings y no recorren completamente `Split` (`first`/`second`) ni bloques responsivos; un refactor descuidado puede borrar claves al guardar un `.layout.yaml` visualmente.
+   - *Sugerencia:* definir primero el **esquema JSON/YAML canónico** de `grid_cols`/`grid_rows`/`cell` y `responsive:`. Actualizar `LayoutAstNormalizer` para recorrer `Split` y preservar claves desconocidas antes de tocar los YAMLs core, y protegerlo con tests de round-trip (`YAML → AST → YAML`) en `LayoutAstNormalizerTest.php`.
+
+3. **Overrides responsivos client-side a 60 fps sin contaminar `LayoutFileLoader::$parsedCache`:**
+   - *Desafío:* si se evalúan reglas responsivas en el servidor antes de cachear en `LayoutFileLoader::$parsedCache`, un request móvil contamina a uno desktop (y viceversa) bajo Octane/RoadRunner. Además, en el cliente, mutar `this.config` en sitio al cambiar de `compact` → `expanded` pierde los valores base originales.
+   - *Sugerencia:* mantener `$parsedCache` estrictamente sobre **YAML crudo** y emitir el bloque `responsive:` declarativo en el payload JSON. En el cliente JS, separar `baseConfig` (inmutable respecto del viewport) de `effectiveConfig`, recalculando en cada evento `usim:client-context-changed` con una **precedencia explícita y determinista** (ej.: `base` → `orientation` → `width_class` → `height_class` → combinaciones compuestas).
+
+4. **Reemplazar `100vh` / `min(Xpx, 92vw)` / `custom_class` sin colapsar alturas ni romper el marco del Simulador:**
+   - *Desafío:* en `MainLayout`, `WorkbenchLayout` y `LogViewerDialog`, reemplazar `100vh`/`58vh`/`min-height: 300px` por `height: fill` puede colapsar contenedores a `0px` si algún ancestro intermedio pierde `height: 100%` / `min-height: 0`. Además, el marco visual de `ClientSimulatorDialog` (`v5.2.0`) ya depende de sobreescribir `100vh` → `100%` dentro de `#main`.
+   - *Sugerencia:* empezar migrando modales y formularios simples (`Auth/*`, `Units/*`, `Registered`, `LogViewerDialog` → `width: fill` + `max_width`), validando visualmente con el botón `Sim` de `StatusBar` en `Phone Portrait`, `Phone Landscape` y `Tablet`. Dejar `WorkbenchLayout` / `MainLayout` como paso dedicado asegurando `min-height: 0` en toda la cadena flex/grid y usando `100dvh` solo en el adaptador web del root real (y `100%` bajo el marco emulado).
+
+5. **Sanear componentes web-heavy y colisiones sin romper generadores Artisan (`usim:crud`, `usim:field`, `usim:screen`):**
+   - *Desafío:* eliminar FQCN PHP (`service`, `data_model`, `active_screen`), `_storage_path`, callbacks JS en `Form` o cambiar `Table::fitContainer()` / `Uploader` / `Calendar` puede afectar scaffolding, `MasterDetail` y `LogViewerDialog`.
+   - *Sugerencia:* preservar las firmas fluent PHP (`Button::fullWidth()`, `Table::fitContainer()`) cambiando únicamente la clave serializada del protocolo (ej. `full_width`, `fill_available_height`). Auditar y actualizar en paralelo `packages/idei/usim/src/Console/Commands/` y `packages/idei/usim/stubs/` para que el código generado nuevo ya nazca limpio. En `LogViewerDialog::renderLevelSummaryHtml()`, migrar a chips portables verificando que `DebugLogViewerModalTest` siga pasando.
+
+6. **Soporte RTL (`start`/`end`) sin regresiones en LTR:**
+   - *Desafío:* reemplazar `left`/`right` en `Spacing`, `HasMargin`, `HasPadding`, `Align` y `TextAlign` puede alterar paddings/márgenes existentes o alineación de tablas/menús en `es`/`en`.
+   - *Sugerencia:* mapear `start`/`end` en el cliente web exclusivamente a **CSS Logical Properties** (`margin-inline-start/end`, `padding-inline-start/end`, `text-align: start/end`, `inset-inline-start/end`), manteniendo equivalencia exacta con `left`/`right` en LTR y probando el resultado inmediatamente con el selector `LTR / RTL` ya integrado en `ClientSimulatorDialog`.
+
+7. **Control de alcance — ejecutar Fase 2 en 4 iteraciones independientes (2A → 2B → 2C → 2D):**
+   - *Desafío:* intentar toda la Fase 2 en una sola rama/commit masivo multiplica los conflictos y dificulta diagnosticar regresiones.
+   - *Sugerencia:* cerrar y verificar cada sub-fase por separado antes de pasar a la siguiente (**2A** → **2B** → **2C** → **2D**). En cada corte: publicar assets si hubo cambios JS/CSS (`php artisan vendor:publish --tag=usim-assets --force`), pasar **PHPStan Level 9** (`0` errores, sin `@phpstan-ignore`), **`node --test tests/js/*.test.mjs`** y **`php artisan test`**.
+
 ### Fase 3 — 🟡 PARCIALMENTE ADELANTADA / PENDIENTE: Consolidar Anchors Agnósticos, Overlays, Toasts, Modales e i18n/RTL
 **Objetivo:** unificar el modelo de posicionamiento superpuesto y desacoplar flujos de idioma/modales/navegación de supuestos web.
 
@@ -470,7 +500,7 @@ Estamos trabajando en el repositorio monorepo Laravel **USIM Framework v5.2.0**:
   - `UiScenario`, `UiMemoryRenderer` (+ stub) y `ScreenTestHarness` extendidos, y Landing/`About` actualizados a `v5.2.0`.
 
 ### Lectura obligatoria antes de proponer o editar
-1. `docs/propuesta-protocolo-client-agnostic-y-contexto-llm.md` (roadmap actualizado con el estado de Fases 1–5).
+1. `docs/propuesta-protocolo-client-agnostic-y-contexto-llm.md` (roadmap actualizado con el estado de Fases 1–5 **y la subsección `Desafíos Críticos de la Fase 2 y Sugerencias de Abordaje`**, que define la estrategia incremental `2A → 2B → 2C → 2D`).
 2. Reglas y contratos existentes:
    - `.agents/rules/usim-framework-rules.md`
    - `packages/idei/usim/docs/usim_json_contract.md`
