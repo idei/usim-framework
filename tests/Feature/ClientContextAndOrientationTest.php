@@ -112,18 +112,22 @@ it('supports local_* and local_*_crypt storage variables alongside store_*', fun
         ->withStorage(['store_theme' => 'light'])
         ->render();
 
+    /** @var Phase1ResponsiveOptInScreen $screen */
+    $screen = $harness->getScreen();
+
     // Backward-compatible fallback: local_theme hydrated from store_theme when local_theme absent
-    expect($harness->getScreen()->getLocalTheme())->toBe('light');
+    expect($screen->getLocalTheme())->toBe('light');
 
     $harness->call('save_local_secret');
 
-    $storage = $harness->getScreen()->getStorageVariables();
+    $storage = $screen->getStorageVariables();
     expect($storage['local_theme'] ?? null)->toBe('system')
         ->and($storage['local_secret_crypt'] ?? null)->toBeString()
         ->and($storage['local_secret_crypt'])->not->toBe('pin-4321')
         ->and(decrypt($storage['local_secret_crypt']))->toBe('pin-4321');
 
     // Re-inject encrypted local_secret_crypt into a fresh Screen instance
+    /** @var Phase1ResponsiveOptInScreen $fresh */
     $fresh = Screen::make(Phase1ResponsiveOptInScreen::class);
     $fresh->injectStorageValues($storage);
     expect($fresh->getLocalTheme())->toBe('system')
@@ -140,22 +144,39 @@ it('lazily rebuilds opt-in screens on rotation while preserving state_* and edit
         ])
         ->render();
 
-    expect($harness->getComponent('lbl_mode')->get('text'))->toBe('Mode: phone-portrait');
-    $portraitLabelId = $harness->getComponent('lbl_mode')->getId();
-    $portraitInputId = $harness->getComponent('input_draft')->getId();
+    /** @var Phase1ResponsiveOptInScreen $screen */
+    $screen = $harness->getScreen();
+    /** @var NewLabel $lblMode */
+    $lblMode = $harness->getComponent('lbl_mode');
+    /** @var Input $inputDraft */
+    $inputDraft = $harness->getComponent('input_draft');
+
+    expect($lblMode)->toBeInstanceOf(NewLabel::class)
+        ->and($inputDraft)->toBeInstanceOf(Input::class)
+        ->and($lblMode->get('text'))->toBe('Mode: phone-portrait');
+
+    $portraitLabelId = $lblMode->getId();
+    $portraitInputId = $inputDraft->getId();
 
     $harness->call('advance_step');
-    expect($harness->getScreen()->getStep())->toBe('editing_step_2')
-        ->and($harness->getComponent('input_draft')->get('value'))->toBe('Unsaved Draft Text');
+    /** @var Input $inputAfterAdvance */
+    $inputAfterAdvance = $harness->getComponent('input_draft');
+    expect($screen->getStep())->toBe('editing_step_2')
+        ->and($inputAfterAdvance->get('value'))->toBe('Unsaved Draft Text');
 
     // Rotate phone to landscape (844x390 -> expanded width + compact height)
     $harness->rotate(Orientation::LANDSCAPE, ViewportSizeClass::EXPANDED, ViewportSizeClass::COMPACT);
 
-    expect($harness->getComponent('lbl_mode')->get('text'))->toBe('Mode: phone-landscape')
-        ->and($harness->getScreen()->getStep())->toBe('editing_step_2')
-        ->and($harness->getComponent('input_draft')->get('value'))->toBe('Unsaved Draft Text')
-        ->and($harness->getComponent('lbl_mode')->getId())->toBe($portraitLabelId)
-        ->and($harness->getComponent('input_draft')->getId())->toBe($portraitInputId);
+    /** @var NewLabel $lblAfterRotate */
+    $lblAfterRotate = $harness->getComponent('lbl_mode');
+    /** @var Input $inputAfterRotate */
+    $inputAfterRotate = $harness->getComponent('input_draft');
+
+    expect($lblAfterRotate->get('text'))->toBe('Mode: phone-landscape')
+        ->and($screen->getStep())->toBe('editing_step_2')
+        ->and($inputAfterRotate->get('value'))->toBe('Unsaved Draft Text')
+        ->and($lblAfterRotate->getId())->toBe($portraitLabelId)
+        ->and($inputAfterRotate->getId())->toBe($portraitInputId);
 });
 
 it('emits _replace flag in ComponentDiffer when a component ID changes type', function () {
