@@ -272,7 +272,7 @@ class ImageCropEditor {
             this.canvas.style.cursor = 'grabbing';
         });
 
-        window.addEventListener('mousemove', (e) => {
+        this._boundMouseMove = (e) => {
             if (!this.isDragging) return;
 
             this.offsetX = e.clientX - this.dragStartX;
@@ -280,14 +280,17 @@ class ImageCropEditor {
 
             this.constrainPosition();
             this.render();
-        });
+        };
 
-        window.addEventListener('mouseup', () => {
+        this._boundMouseUp = () => {
             if (this.isDragging) {
                 this.isDragging = false;
                 this.canvas.style.cursor = 'grab';
             }
-        });
+        };
+
+        window.addEventListener('mousemove', this._boundMouseMove);
+        window.addEventListener('mouseup', this._boundMouseUp);
 
         // Touch support
         this.canvas.addEventListener('touchstart', (e) => {
@@ -441,8 +444,17 @@ class ImageCropEditor {
     }
 
     close() {
+        if (this._boundMouseMove) {
+            window.removeEventListener('mousemove', this._boundMouseMove);
+            this._boundMouseMove = null;
+        }
+        if (this._boundMouseUp) {
+            window.removeEventListener('mouseup', this._boundMouseUp);
+            this._boundMouseUp = null;
+        }
         if (this.overlay) {
             this.overlay.remove();
+            this.overlay = null;
         }
     }
 }

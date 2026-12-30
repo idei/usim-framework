@@ -79,6 +79,11 @@ class UIIdGenerator
         return self::getGenerator()->getContextOffset($context);
     }
 
+    public static function resetContext(string $context): void
+    {
+        self::getGenerator()->resetContext($context);
+    }
+
     public static function reset(): void
     {
         self::getGenerator()->reset();

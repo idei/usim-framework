@@ -12,6 +12,7 @@ use Idei\Usim\Concerns\HandlesScreenProperties;
 use Idei\Usim\Concerns\HandlesUsernameVerification;
 use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
 use Idei\Usim\Contracts\UIElement;
+use Idei\Usim\DTOs\ClientContext;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Layout\AbstractLayout;
@@ -19,6 +20,7 @@ use Idei\Usim\Layout\MainLayout;
 use Idei\Usim\Layout\WorkbenchLayout;
 use Idei\Usim\Screens\SidebarMenu;
 use Idei\Usim\Screens\StatusBar;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\ContainerLayoutLoader;
 use Idei\Usim\Support\MethodParameterResolver;
 use Idei\Usim\Support\ScreenRootRegistry;
@@ -191,6 +193,94 @@ abstract class Screen
      * Enable convention-based auto-translation for empty component textual properties.
      */
     protected static bool $autoTranslate = false;
+
+    /**
+     * ClientContext dimensions that alter this Screen's server-side component tree.
+     * Empty by default (opt-in): orientation/viewport adjustments resolve client-side with zero rebuilds.
+     *
+     * Supported values: 'platform', 'width_class', 'height_class', 'orientation', 'input_mode'.
+     *
+     * @var list<string>
+     */
+    protected static array $responsiveContextDimensions = [];
+
+    /**
+     * Indicates that this Screen instance just rebuilt its UI tree lazily due to a ClientContext change.
+     */
+    protected bool $rebuiltFromClientContext = false;
+
+    public function markRebuiltFromClientContext(bool $rebuilt = true): void
+    {
+        $this->rebuiltFromClientContext = $rebuilt;
+    }
+
+    public function wasRebuiltFromClientContext(): bool
+    {
+        return $this->rebuiltFromClientContext;
+    }
+
+    /**
+     * Return the ClientContext dimensions that require rebuilding this Screen's cached UI tree.
+     *
+     * @return list<string>
+     */
+    public static function responsiveContextDimensions(): array
+    {
+        return static::$responsiveContextDimensions;
+    }
+
+    /**
+     * Access the request-scoped ClientContext (two-axis viewport, orientation, input mode, timezone, hardware).
+     */
+    protected function clientContext(): ClientContext
+    {
+        return ClientContextHolder::current();
+    }
+
+    protected function isCompactWidth(): bool
+    {
+        return $this->clientContext()->isCompactWidth();
+    }
+
+    protected function isMediumWidth(): bool
+    {
+        return $this->clientContext()->isMediumWidth();
+    }
+
+    protected function isExpandedWidth(): bool
+    {
+        return $this->clientContext()->isExpandedWidth();
+    }
+
+    protected function isCompactHeight(): bool
+    {
+        return $this->clientContext()->isCompactHeight();
+    }
+
+    protected function isPortrait(): bool
+    {
+        return $this->clientContext()->isPortrait();
+    }
+
+    protected function isLandscape(): bool
+    {
+        return $this->clientContext()->isLandscape();
+    }
+
+    protected function isTouch(): bool
+    {
+        return $this->clientContext()->isTouch();
+    }
+
+    protected function clientTimezone(): ?string
+    {
+        return $this->clientContext()->timezone;
+    }
+
+    protected function hasHardware(string $capability): bool
+    {
+        return $this->clientContext()->hasHardware($capability);
+    }
 
     /**
      * Determine whether convention-based auto-translation is enabled on this Screen.
@@ -806,6 +896,15 @@ abstract class Screen
     public static function setCurrentQueryParams(array $params): void
     {
         self::$currentQueryParams = $params;
+    }
+
+    /**
+     * Clear static request-scoped storage and query holders (Octane/RoadRunner hygiene).
+     */
+    public static function resetRequestContext(): void
+    {
+        self::$currentIncomingStorage = [];
+        self::$currentQueryParams = [];
     }
 
     public function setParent(int|string|null $parent): static

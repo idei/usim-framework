@@ -2,7 +2,7 @@ const DEFAULT_USIM_STORAGE_KEY = 'usim';
 const USIM_STORAGE_KEY_SESSION = '__usim_storage_key__';
 const USIM_CLIENT_ID_SESSION = '__usim_client_id__';
 const DEFAULT_USIM_THEME = 'dark';
-const SUPPORTED_USIM_THEMES = new Set(['light', 'dark']);
+const SUPPORTED_USIM_THEMES = new Set(['light', 'dark', 'system']);
 
 function safeParseJsonObject(rawValue) {
     if (typeof rawValue !== 'string' || !rawValue.trim()) {
@@ -462,8 +462,35 @@ function getActiveUsimStorageKey() {
     return DEFAULT_USIM_STORAGE_KEY;
 }
 
+function getUsimLocalStorageObject(storageKey = getActiveUsimStorageKey()) {
+    try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null;
+        return safeParseJsonObject(raw) || {};
+    } catch (_error) {
+        return {};
+    }
+}
+
+function getUsimSessionStorageObject(storageKey = getActiveUsimStorageKey()) {
+    try {
+        const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(storageKey) : null;
+        return safeParseJsonObject(raw) || {};
+    } catch (_error) {
+        return {};
+    }
+}
+
 function getUsimStorageValue() {
     const storageKey = getActiveUsimStorageKey();
+    const localObj = getUsimLocalStorageObject(storageKey);
+    const sessionObj = getUsimSessionStorageObject(storageKey);
+    const hasLocal = Object.keys(localObj).length > 0;
+    const hasSession = Object.keys(sessionObj).length > 0;
+
+    if (hasLocal || hasSession) {
+        return JSON.stringify(Object.assign({}, localObj, sessionObj));
+    }
+
     try {
         return sessionStorage.getItem(storageKey) || '';
     } catch (error) {
@@ -488,6 +515,7 @@ function encodeHeaderSafeValue(rawValue) {
         return rawValue;
     }
 }
+window.encodeHeaderSafeValue = encodeHeaderSafeValue;
 
 function getUsimStorageHeaderValue() {
     return encodeHeaderSafeValue(getUsimStorageValue());
@@ -556,13 +584,29 @@ function getUiEventUrl() {
 window.getUiEventUrl = getUiEventUrl;
 
 function getUsimStorageObject() {
-    const storageRaw = getUsimStorageValue();
-    return safeParseJsonObject(storageRaw) || {};
+    const storageKey = getActiveUsimStorageKey();
+    return Object.assign({}, getUsimLocalStorageObject(storageKey), getUsimSessionStorageObject(storageKey));
 }
 
 function getPersistedStoreValue(storeKey) {
     if (typeof storeKey !== 'string' || !storeKey.trim()) {
         return null;
+    }
+
+    const storageKey = getActiveUsimStorageKey();
+    if (storeKey.startsWith('local_')) {
+        const localObj = getUsimLocalStorageObject(storageKey);
+        if (Object.prototype.hasOwnProperty.call(localObj, storeKey)) {
+            return localObj[storeKey];
+        }
+        try {
+            const legacyLocal = typeof localStorage !== 'undefined' ? localStorage.getItem(storeKey) : null;
+            if (legacyLocal !== null) {
+                return legacyLocal;
+            }
+        } catch (_error) {
+            // Ignore storage read errors
+        }
     }
 
     const storageObject = getUsimStorageObject();
@@ -586,9 +630,16 @@ function persistStoreValue(storeKey, value) {
 
     try {
         const storageKey = getActiveUsimStorageKey();
-        const storageObject = getUsimStorageObject();
-        storageObject[storeKey] = value;
-        sessionStorage.setItem(storageKey, JSON.stringify(storageObject));
+        if (storeKey.startsWith('local_') && typeof localStorage !== 'undefined') {
+            const localObject = getUsimLocalStorageObject(storageKey);
+            localObject[storeKey] = value;
+            localStorage.setItem(storageKey, JSON.stringify(localObject));
+            return true;
+        }
+
+        const sessionObject = getUsimSessionStorageObject(storageKey);
+        sessionObject[storeKey] = value;
+        sessionStorage.setItem(storageKey, JSON.stringify(sessionObject));
         return true;
     } catch (error) {
         // Ignore storage write errors (private mode / blocked storage)
@@ -609,6 +660,28 @@ function normalizeUsimTheme(theme) {
     return normalizedTheme;
 }
 
+function resolveEffectiveUsimTheme(themePreference) {
+    const normalized = normalizeUsimTheme(themePreference);
+    if (!normalized) {
+        return null;
+    }
+    if (normalized === 'system') {
+        try {
+            return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+        } catch (_error) {
+            return DEFAULT_USIM_THEME;
+        }
+    }
+    return normalized;
+}
+
+function getThemePreferenceFromDocument() {
+    const pref = document.documentElement.getAttribute('data-theme-preference');
+    return normalizeUsimTheme(pref) || getThemeFromDocument();
+}
+
 function getThemeFromDocument() {
     const htmlTheme = document.documentElement.getAttribute('data-theme');
     const bodyTheme = document.body ? document.body.getAttribute('data-theme') : null;
@@ -616,22 +689,25 @@ function getThemeFromDocument() {
 }
 
 function applyThemeToDocument(theme, dispatchChangeEvent = false, source = 'framework') {
-    const normalizedTheme = normalizeUsimTheme(theme);
-    if (!normalizedTheme) {
+    const normalizedPreference = normalizeUsimTheme(theme);
+    const effectiveTheme = resolveEffectiveUsimTheme(normalizedPreference);
+    if (!normalizedPreference || !effectiveTheme) {
         return false;
     }
 
-    document.documentElement.setAttribute('data-theme', normalizedTheme);
-    document.documentElement.style.colorScheme = normalizedTheme;
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.setAttribute('data-theme-preference', normalizedPreference);
+    document.documentElement.style.colorScheme = effectiveTheme;
 
     if (document.body) {
-        document.body.setAttribute('data-theme', normalizedTheme);
-        document.body.style.colorScheme = normalizedTheme;
+        document.body.setAttribute('data-theme', effectiveTheme);
+        document.body.setAttribute('data-theme-preference', normalizedPreference);
+        document.body.style.colorScheme = effectiveTheme;
     }
 
     if (dispatchChangeEvent) {
         window.dispatchEvent(new CustomEvent('usim:theme-changed', {
-            detail: { theme: normalizedTheme, source }
+            detail: { theme: effectiveTheme, preference: normalizedPreference, source }
         }));
     }
 
@@ -639,20 +715,22 @@ function applyThemeToDocument(theme, dispatchChangeEvent = false, source = 'fram
 }
 
 function setGlobalUsimTheme(theme, source = 'framework-api', dispatchChangeEvent = true, persistTheme = true) {
-    const normalizedTheme = normalizeUsimTheme(theme);
-    if (!normalizedTheme) {
+    const normalizedPreference = normalizeUsimTheme(theme);
+    const effectiveTheme = resolveEffectiveUsimTheme(normalizedPreference);
+    if (!normalizedPreference || !effectiveTheme) {
         return false;
     }
 
-    applyThemeToDocument(normalizedTheme, false, source);
+    applyThemeToDocument(normalizedPreference, false, source);
 
     if (persistTheme) {
-        persistStoreValue('store_theme', normalizedTheme);
+        persistStoreValue('local_theme', normalizedPreference);
+        persistStoreValue('store_theme', normalizedPreference);
     }
 
     if (dispatchChangeEvent) {
         window.dispatchEvent(new CustomEvent('usim:theme-changed', {
-            detail: { theme: normalizedTheme, source }
+            detail: { theme: effectiveTheme, preference: normalizedPreference, source }
         }));
     }
 
@@ -660,12 +738,17 @@ function setGlobalUsimTheme(theme, source = 'framework-api', dispatchChangeEvent
 }
 
 function applyPersistedThemeFromStorage(dispatchChangeEvent = false, source = 'storage') {
-    const persistedTheme = getPersistedStoreValue('store_theme');
-    if (normalizeUsimTheme(persistedTheme)) {
-        return setGlobalUsimTheme(persistedTheme, source, dispatchChangeEvent, false);
+    const persistedLocalTheme = getPersistedStoreValue('local_theme');
+    if (normalizeUsimTheme(persistedLocalTheme)) {
+        return setGlobalUsimTheme(persistedLocalTheme, source, dispatchChangeEvent, false);
     }
 
-    const documentTheme = getThemeFromDocument();
+    const persistedStoreTheme = getPersistedStoreValue('store_theme');
+    if (normalizeUsimTheme(persistedStoreTheme)) {
+        return setGlobalUsimTheme(persistedStoreTheme, source, dispatchChangeEvent, false);
+    }
+
+    const documentTheme = getThemePreferenceFromDocument();
     if (documentTheme) {
         return setGlobalUsimTheme(documentTheme, source, dispatchChangeEvent, false);
     }
@@ -693,7 +776,7 @@ function setDocumentLanguage(lang) {
 }
 
 function applyPersistedLanguageFromStorage() {
-    const persistedLang = getPersistedStoreValue('store_lang');
+    const persistedLang = getPersistedStoreValue('local_lang') || getPersistedStoreValue('store_lang');
     return setDocumentLanguage(persistedLang);
 }
 
@@ -770,12 +853,50 @@ applyPersistedLanguageFromStorage();
 
 window.USIM_THEME = {
     get() {
-        return getThemeFromDocument() || normalizeUsimTheme(getPersistedStoreValue('store_theme')) || DEFAULT_USIM_THEME;
+        return getThemeFromDocument()
+            || resolveEffectiveUsimTheme(getPersistedStoreValue('local_theme') || getPersistedStoreValue('store_theme'))
+            || DEFAULT_USIM_THEME;
+    },
+    getPreference() {
+        return getThemePreferenceFromDocument()
+            || normalizeUsimTheme(getPersistedStoreValue('local_theme') || getPersistedStoreValue('store_theme'))
+            || DEFAULT_USIM_THEME;
     },
     set(theme, source = 'external') {
         return setGlobalUsimTheme(theme, source, true, true);
     }
 };
+
+// Keep 'system' theme reactive when OS color scheme changes.
+if (typeof window.matchMedia === 'function') {
+    try {
+        const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemSchemeChange = () => {
+            if (getThemePreferenceFromDocument() === 'system') {
+                applyThemeToDocument('system', true, 'system-color-scheme-change');
+            }
+        };
+        if (typeof systemDarkQuery.addEventListener === 'function') {
+            systemDarkQuery.addEventListener('change', onSystemSchemeChange);
+        } else if (typeof systemDarkQuery.addListener === 'function') {
+            systemDarkQuery.addListener(onSystemSchemeChange);
+        }
+    } catch (_error) {
+        // Ignore matchMedia errors
+    }
+}
+
+// Sync local_theme across sibling tabs when localStorage updates.
+window.addEventListener('storage', (event) => {
+    if (!event || event.storageArea !== localStorage) {
+        return;
+    }
+    const activeKey = getActiveUsimStorageKey();
+    if (event.key === activeKey) {
+        applyPersistedThemeFromStorage(true, 'cross-tab-local-storage');
+        applyPersistedLanguageFromStorage();
+    }
+});
 
 window.addEventListener('usim:theme-changed', (event) => {
     const theme = event?.detail?.theme;
@@ -1215,9 +1336,12 @@ class UIComponent {
             const csrfHeaders = getCsrfHeaders();
             const componentId = this.getComponentId();
 
-            // Get USIM storage and client ID from sessionStorage
+            // Get USIM storage, client ID, and ClientContext headers
             const usimStorage = getUsimStorageHeaderValue();
             const usimClientId = getUsimClientId();
+            const usimClientContext = typeof window.getUsimClientContextHeaderValue === 'function'
+                ? window.getUsimClientContextHeaderValue()
+                : '';
 
             // console.log('Sending event:', { component_id: componentId, action, csrfHeaders });
 
@@ -1229,6 +1353,7 @@ class UIComponent {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-USIM-Storage': usimStorage,
                     ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                    ...(usimClientContext ? { 'X-USIM-Client-Context': usimClientContext } : {}),
                     ...getUsimSocketHeaders(),
                     ...csrfHeaders,
                 },
@@ -1573,7 +1698,8 @@ const SPECIAL_UI_KEYS = new Set([
     'navigate',
     'broadcast_topics',
     'clear_auth',
-    'logout'
+    'logout',
+    'agent_context'
 ]);
 
 function buildModalSubtreePayload(uiUpdate) {
@@ -2101,34 +2227,50 @@ class UIRenderer {
                     : safeParseJsonObject(rawValue);
 
                 if (incomingObj && typeof incomingObj === 'object') {
-                    const existingRaw = sessionStorage.getItem(key);
-                    const existingObj = safeParseJsonObject(existingRaw) || {};
+                    const existingSessionObj = getUsimSessionStorageObject(key);
+                    const existingLocalObj = getUsimLocalStorageObject(key);
 
-                    // Token preservation:
-                    // If an existing valid token exists, and the incoming update does not provide a token
-                    // or provides an empty/falsy string, preserve the existing token UNLESS this is an explicit logout.
-                    if (existingObj.store_token && (!incomingObj.store_token || incomingObj.store_token === '')) {
-                        if (!isLogout && incomingObj.store_token !== null) {
-                            incomingObj.store_token = existingObj.store_token;
+                    const incomingSessionObj = {};
+                    const incomingLocalObj = {};
+
+                    for (const [propKey, propVal] of Object.entries(incomingObj)) {
+                        if (propKey.startsWith('local_')) {
+                            incomingLocalObj[propKey] = propVal;
+                        } else {
+                            incomingSessionObj[propKey] = propVal;
                         }
                     }
 
-                    if (existingObj.store_token_crypt && (!incomingObj.store_token_crypt || incomingObj.store_token_crypt === '')) {
-                        if (!isLogout && incomingObj.store_token_crypt !== null) {
-                            incomingObj.store_token_crypt = existingObj.store_token_crypt;
+                    // Token preservation (session-scoped store_* only):
+                    if (existingSessionObj.store_token && (!incomingSessionObj.store_token || incomingSessionObj.store_token === '')) {
+                        if (!isLogout && incomingSessionObj.store_token !== null) {
+                            incomingSessionObj.store_token = existingSessionObj.store_token;
                         }
                     }
 
-                    const merged = Object.assign({}, existingObj, incomingObj);
-
-                    if (isLogout && !incomingObj.store_token) {
-                        delete merged.store_token;
-                    }
-                    if (isLogout && !incomingObj.store_token_crypt) {
-                        delete merged.store_token_crypt;
+                    if (existingSessionObj.store_token_crypt && (!incomingSessionObj.store_token_crypt || incomingSessionObj.store_token_crypt === '')) {
+                        if (!isLogout && incomingSessionObj.store_token_crypt !== null) {
+                            incomingSessionObj.store_token_crypt = existingSessionObj.store_token_crypt;
+                        }
                     }
 
-                    sessionStorage.setItem(key, JSON.stringify(merged));
+                    const mergedSession = Object.assign({}, existingSessionObj, incomingSessionObj);
+
+                    if (isLogout && !incomingSessionObj.store_token) {
+                        delete mergedSession.store_token;
+                    }
+                    if (isLogout && !incomingSessionObj.store_token_crypt) {
+                        delete mergedSession.store_token_crypt;
+                    }
+
+                    if (Object.keys(mergedSession).length > 0 || Object.keys(incomingSessionObj).length > 0 || isLogout) {
+                        sessionStorage.setItem(key, JSON.stringify(mergedSession));
+                    }
+
+                    if (Object.keys(incomingLocalObj).length > 0 && typeof localStorage !== 'undefined') {
+                        const mergedLocal = Object.assign({}, existingLocalObj, incomingLocalObj);
+                        localStorage.setItem(key, JSON.stringify(mergedLocal));
+                    }
                 } else if (typeof rawValue === 'object' && rawValue !== null) {
                     sessionStorage.setItem(key, JSON.stringify(rawValue));
                 } else {
@@ -2175,6 +2317,7 @@ class UIRenderer {
             return;
         }
 
+        persistStoreValue('local_lang', normalizedLang);
         persistStoreValue('store_lang', normalizedLang);
         setDocumentLanguage(normalizedLang);
     }
@@ -2376,9 +2519,28 @@ class UIRenderer {
                 }
 
                 const componentId = parseComponentId(jsonKey);
-                const element = document.querySelector(`[data-component-id="${componentId}"]`);
+                const existingInstance = this.findComponentInstance(componentId);
+                const element = (existingInstance?.element instanceof HTMLElement && existingInstance.element.isConnected)
+                    ? existingInstance.element
+                    : document.querySelector(`[data-component-id="${componentId}"]`);
 
-                if (element) {
+                const requiresTypeReplace = Boolean(
+                    element && (
+                        changes._replace === true
+                        || (
+                            changes.type
+                            && existingInstance?.config?.type
+                            && String(changes.type).toLowerCase() !== String(existingInstance.config.type).toLowerCase()
+                        )
+                    )
+                );
+
+                if (requiresTypeReplace) {
+                    this.removeComponentAndChildren(componentId);
+                    if (canAttemptCreate(changes)) {
+                        creates.push([jsonKey, changes]);
+                    }
+                } else if (element) {
                     this.updateComponent(element, changes);
                 } else {
                     if (canAttemptCreate(changes)) {
@@ -3844,6 +4006,9 @@ async function loadScreenUI(screenName = null, forceReset = null) {
 
         const usimStorage = getUsimStorageHeaderValue();
         const usimClientId = getUsimClientId();
+        const usimClientContext = typeof window.getUsimClientContextHeaderValue === 'function'
+            ? window.getUsimClientContextHeaderValue()
+            : '';
         const csrfHeaders = getCsrfHeaders();
         // Use /api/ui/ prefix to separate UI definitions from Data API
         const response = await fetch(`/api/ui/${screen}${queryString}`, {
@@ -3853,6 +4018,7 @@ async function loadScreenUI(screenName = null, forceReset = null) {
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-USIM-Storage': usimStorage,
                 ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                ...(usimClientContext ? { 'X-USIM-Client-Context': usimClientContext } : {}),
                 ...csrfHeaders,
             }
         });
@@ -3930,7 +4096,7 @@ function raiseToastContainerAboveModals(toastContainer = document.getElementById
     }
 
     const topModalZIndex = MODAL_BASE_Z_INDEX + Math.max(modalOverlayStack.length - 1, 0);
-    const targetZIndex = Math.min(2147483647, topModalZIndex + 1000);
+    const targetZIndex = Math.min(2147483647, Math.max(20000, topModalZIndex + 18600));
 
     toastContainer.style.setProperty('z-index', String(targetZIndex), 'important');
 }
@@ -4356,6 +4522,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.QUERY_PARAMS = cleanParams;
         window.RESET_STATE = false;
     }
+
+    // Start observing discrete viewport/orientation changes (virtual-keyboard safe)
+    if (window.USIM_CLIENT_CONTEXT && typeof window.USIM_CLIENT_CONTEXT.startObserving === 'function') {
+        window.USIM_CLIENT_CONTEXT.startObserving();
+    }
+
+    // Handle browser Back/Forward after SPA history.pushState navigation
+    window.addEventListener('popstate', async (event) => {
+        const nextRoute = event?.state?.route
+            || window.location.pathname.replace(/^\/+/, '')
+            || window.SCREEN_NAME
+            || 'home';
+        window.QUERY_PARAMS = new URLSearchParams(window.location.search);
+        await loadScreenUI(nextRoute, false);
+    });
 
     // Check for pending toast after page load
     const pendingToast = sessionStorage.getItem('pendingToast');

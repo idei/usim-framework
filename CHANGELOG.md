@@ -5,6 +5,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [Unreleased] (Target: v5.2.0)
+
+### Added
+- **Client-Agnostic Phase 1 — Two-Axis `ClientContext`, `local_*` Persistence, Safe Rotation & Layout Studio Orientation Preview**:
+  - Added `X-USIM-Client-Context` (`width_class`, `height_class`, `orientation`, `input_mode`, `locale`, `timezone`, `capabilities.hardware`), `ClientContext` readonly DTO + `ClientContextHolder` (Octane-safe), and `Screen` responsive helpers.
+  - Added device-persistent `local_*` / `local_*_crypt` storage variables (`localStorage` + cross-tab sync) alongside session-scoped `store_*` (`sessionStorage`), plus `'system'` theme support and anti-FOUC `<head>` bootstrap (preserving `'dark'` default).
+  - Added virtual-keyboard-safe orientation tracker (`shared/client-context.js`), `_usim_client_context_changed` fast no-op/opt-in handler, lazy `_client_context` snapshot invalidation preserving `state_*` + editable form values + `MasterDetail` `editing` mode, `ComponentIdGenerator::resetContext()`, and `ComponentDiffer` `_replace: true` on type change.
+  - Added Portrait ↔ Landscape toggle (`390×844` ↔ `844×390`, `768×1024` ↔ `1024×768`) and simulated `ClientContext` preview in USIM Layout Studio.
+  - Extended `ScreenTestHarness`, `UiScenario`, `UiMemoryRenderer`, and added `tests/Unit/ClientContextTest.php`, `tests/Feature/ClientContextAndOrientationTest.php`, and `tests/js/client-context-and-local-storage.test.mjs`.
+
+### Fixed
+- **Octane Hygiene & Frontend Overlays**:
+  - Closed request-scoped static leaks (`Screen`, `AbstractLayout`, `UsimEventDispatcher`, `TranslationResolver`, Octane locale reset), fixed `agent_context` emission with `AbstractLayout`, unified `abort` (`code` + `status_code`), fixed toast `z-index` (`>= 20000`) & `#modal-root` stacking context, fixed themed SVG `maskImage` updates, added `CarouselComponent.destroy()`, cleaned up `ImageCropEditor` `window` listeners, fixed `Uploader` Escape handling, and added `popstate` support for SPA `navigate`.
+
 ## [5.1.1] - 2026-12-30
 
 ### Changed

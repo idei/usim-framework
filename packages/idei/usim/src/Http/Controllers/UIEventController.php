@@ -2,8 +2,19 @@
 
 namespace Idei\Usim\Http\Controllers;
 
+use Idei\Usim\Components\Checkbox;
+use Idei\Usim\Components\Container;
+use Idei\Usim\Components\Input;
+use Idei\Usim\Components\RichText;
+use Idei\Usim\Components\Select;
+use Idei\Usim\Components\Textarea;
+use Idei\Usim\Contracts\ScreenLifecycleOrchestratorInterface;
+use Idei\Usim\Contracts\UIDifferInterface;
+use Idei\Usim\Contracts\UIStateRepositoryInterface;
+use Idei\Usim\DTOs\ClientContext;
 use Idei\Usim\Listeners\UsimEventDispatcher;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\UIIdGenerator;
 use Idei\Usim\Support\UIStateManager;
 use Idei\Usim\UIChangesCollector;
@@ -54,6 +65,15 @@ class UIEventController extends Controller
         $queryParams = array_merge($bodyQueryParams, $urlQueryParams);
 
         try {
+            if ($action === '_usim_client_context_changed') {
+                return $this->handleClientContextChanged(
+                    componentId: $componentId,
+                    parameters: $parameters,
+                    incomingStorage: $incomingStorage,
+                    queryParams: $queryParams,
+                );
+            }
+
             $callerScreenId = $this->extractCallerScreenId($parameters);
             /** @var class-string<Screen>|null $screenClass */
             $screenClass = $this->resolveScreenClass($componentId, $callerScreenId);
@@ -133,6 +153,174 @@ class UIEventController extends Controller
             report($exception);
 
             return $this->internalErrorResponse($exception);
+        }
+    }
+
+    /**
+     * Handle discrete client viewport/orientation threshold crossings.
+     *
+     * Fast no-op when no open screen/layout opts into responsive server rebuilds.
+     * For opt-in screens, lazily rebuilds the UI tree via `_client_context`,
+     * preserves `state_*`, reconciles dirty form values by name, and emits a minimal diff.
+     *
+     * @param  array<string, mixed>  $parameters
+     * @param  array<string, mixed>  $incomingStorage
+     * @param  array<string, mixed>  $queryParams
+     */
+    private function handleClientContextChanged(
+        int $componentId,
+        array $parameters,
+        array $incomingStorage,
+        array $queryParams,
+    ): JsonResponse {
+        if (! ClientContextHolder::hasExplicitContext() && isset($parameters['client_context']) && is_array($parameters['client_context'])) {
+            /** @var array<string, mixed> $rawCtx */
+            $rawCtx = $parameters['client_context'];
+            $ctx = ClientContext::fromArray($rawCtx);
+            ClientContextHolder::set($ctx);
+            app()->instance(ClientContext::class, $ctx);
+        }
+
+        $dirtyValues = isset($parameters['_dirty_values']) && is_array($parameters['_dirty_values'])
+            ? $parameters['_dirty_values']
+            : [];
+
+        /** @var list<array{class: class-string<Screen>, layer: int}> $candidates */
+        $candidates = [];
+        $seen = [];
+
+        $addCandidate = static function (?string $class, int $layer = 0) use (&$candidates, &$seen): void {
+            if (! is_string($class) || $class === '' || ! class_exists($class) || ! is_subclass_of($class, Screen::class)) {
+                return;
+            }
+            $key = "{$class}@{$layer}";
+            if (isset($seen[$key])) {
+                return;
+            }
+            $seen[$key] = true;
+            $candidates[] = ['class' => $class, 'layer' => $layer];
+        };
+
+        $addCandidate(UIStateManager::getClientActiveLayout(), 0);
+        $addCandidate(UIStateManager::getClientCurrentScreenClass(), 0);
+        $addCandidate($this->resolveScreenClass($componentId, null), 0);
+
+        foreach (UIStateManager::getClientActiveModalStack() as $modalMeta) {
+            $modalClass = $modalMeta['modal_class'] ?? null;
+            $layerIndex = isset($modalMeta['layer_index']) && is_int($modalMeta['layer_index']) ? $modalMeta['layer_index'] : 0;
+            $addCandidate(is_string($modalClass) ? $modalClass : null, $layerIndex);
+        }
+
+        /** @var UIStateRepositoryInterface $stateRepo */
+        $stateRepo = app(UIStateRepositoryInterface::class);
+        /** @var ScreenLifecycleOrchestratorInterface $orchestrator */
+        $orchestrator = app(ScreenLifecycleOrchestratorInterface::class);
+        /** @var UIDifferInterface $differ */
+        $differ = app(UIDifferInterface::class);
+
+        $currentContext = ClientContextHolder::current();
+
+        foreach ($candidates as $candidate) {
+            $screenClass = $candidate['class'];
+            $dimensions = $screenClass::responsiveContextDimensions();
+            if ($dimensions === []) {
+                continue;
+            }
+
+            $access = $screenClass::checkAccess();
+            if (! $access['allowed']) {
+                continue;
+            }
+
+            $screen = Screen::make($screenClass);
+            if ($candidate['layer'] > 0) {
+                $screen->modalLayerIndex = $candidate['layer'];
+                $screen->setParent('modal');
+            }
+
+            $contextKey = $screen->getContextIdentifier();
+            $cachedSnapshot = $stateRepo->get($contextKey);
+            if (! is_array($cachedSnapshot)) {
+                continue;
+            }
+
+            $expectedFingerprint = $currentContext->fingerprint($dimensions);
+            $previousFingerprint = null;
+            $oldParent = $screen->parent;
+            /** @var array<int|string, array<string, mixed>> $oldUI */
+            $oldUI = [];
+
+            foreach ($cachedSnapshot as $id => $comp) {
+                if (! is_array($comp)) {
+                    continue;
+                }
+                if (($comp['root'] ?? false) === true) {
+                    if (isset($comp['_client_context']) && is_string($comp['_client_context'])) {
+                        $previousFingerprint = $comp['_client_context'];
+                    }
+                    if (array_key_exists('parent', $comp) && (is_int($comp['parent']) || is_string($comp['parent']))) {
+                        $oldParent = $comp['parent'];
+                    }
+                }
+                unset($comp['_locale'], $comp['_client_context']);
+                $oldUI[$id] = $comp;
+            }
+
+            if ($previousFingerprint === $expectedFingerprint) {
+                continue;
+            }
+
+            $screen->setParent($oldParent);
+            $screen->setIncomingStorage($incomingStorage);
+            $screen->setQueryParams($queryParams);
+            Screen::setCurrentIncomingStorage($incomingStorage);
+            Screen::setCurrentQueryParams($queryParams);
+            $screen->injectStorageValues($incomingStorage);
+
+            $container = $orchestrator->reconstructScreenTree($screen);
+            $container->setParent($oldParent);
+
+            if ($dirtyValues !== []) {
+                $this->applyDirtyValuesByName($container, $dirtyValues);
+            }
+
+            $orchestrator->cacheScreenSnapshot($screen, $container);
+            $newUI = $container->toJson();
+
+            $diff = $differ->compare($oldUI, $newUI);
+            if (! empty($diff)) {
+                $this->uiChanges->add($diff);
+            }
+        }
+
+        return response()->json($this->uiChanges->all());
+    }
+
+    /**
+     * Overlay unsaved client DOM values (keyed by component name) onto a rebuilt tree.
+     *
+     * @param  array<mixed, mixed>  $dirtyValues
+     */
+    private function applyDirtyValuesByName(Container $container, array $dirtyValues): void
+    {
+        foreach ($container->getChildren() as $child) {
+            if ($child instanceof Container) {
+                $this->applyDirtyValuesByName($child, $dirtyValues);
+
+                continue;
+            }
+
+            $name = $child->getName();
+            if (! is_string($name) || $name === '' || ! array_key_exists($name, $dirtyValues)) {
+                continue;
+            }
+
+            $val = $dirtyValues[$name];
+            if ($child instanceof Input || $child instanceof Textarea || $child instanceof RichText || $child instanceof Select) {
+                $child->value($val);
+            } elseif ($child instanceof Checkbox) {
+                $child->checked((bool) $val);
+            }
         }
     }
 

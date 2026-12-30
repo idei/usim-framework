@@ -70,10 +70,14 @@ use Idei\Usim\Contracts\UsernameAvailabilityServiceInterface;
 use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Design\DesignHistoryManager;
 use Idei\Usim\Design\DesignSessionManager;
+use Idei\Usim\DTOs\ClientContext;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
+use Idei\Usim\Layout\AbstractLayout;
 use Idei\Usim\Listeners\UsimEventDispatcher;
+use Idei\Usim\Support\ClientContextHolder;
+use Idei\Usim\Support\Translation\TranslationResolver;
 use Idei\Usim\Models\UsimDevice;
 use Idei\Usim\Models\UsimRole;
 use Idei\Usim\Navigation\Discovery\ManifestScreenCandidateSource;
@@ -514,6 +518,10 @@ class UsimServiceProvider extends ServiceProvider
             return $app->make(PersonalDeviceService::class);
         });
 
+        $this->app->scoped(ClientContext::class, static function (): ClientContext {
+            return ClientContextHolder::current();
+        });
+
         $this->app->tag([
             RoleSyncHandler::class,
             UnitSyncHandler::class,
@@ -637,11 +645,23 @@ class UsimServiceProvider extends ServiceProvider
         // Registrar Evento del Sistema
         $events->listen(UsimEvent::class, UsimEventDispatcher::class);
 
-        // Listener para resetear estado en Octane/RoadRunner
+        // Listener para resetear estado request-scoped en Octane/RoadRunner
         if (class_exists(RequestReceived::class)) {
             $events->listen(RequestReceived::class, function () {
                 UIIdGenerator::reset();
                 DeviceDelegatedContext::clear();
+                ClientContextHolder::clear();
+                Screen::resetRequestContext();
+                UsimEventDispatcher::resetRequestState();
+                TranslationResolver::clearContext();
+                if (class_exists(AbstractLayout::class)) {
+                    AbstractLayout::resetRequestState();
+                }
+
+                $defaultLocale = config('usim.i18n.default_locale', config('app.locale', 'en'));
+                if (is_string($defaultLocale) && trim($defaultLocale) !== '') {
+                    $this->app->setLocale(trim($defaultLocale));
+                }
             });
         }
 

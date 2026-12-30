@@ -23,7 +23,8 @@ use ReflectionProperty;
 
 /**
  * Trait providing reflection-based inspection and injection of Screen properties:
- * - store_* variables: Client-synced storage variables (optionally encrypted with _crypt suffix).
+ * - store_* variables: Session/tab-scoped client-synced storage variables (optionally encrypted with _crypt suffix).
+ * - local_* variables: Device-persistent client-synced variables (localStorage in web / DataStore / UserDefaults natively).
  * - state_* variables: Server-side snapshot state variables cached across requests.
  *
  * @mixin Screen
@@ -59,13 +60,27 @@ trait HandlesScreenProperties
 
             $propertyName = $property->getName();
 
-            // Only process properties that start with 'store_'
-            if (! str_starts_with($propertyName, 'store_')) {
+            // Only process properties that start with 'store_' or 'local_'
+            if (! str_starts_with($propertyName, 'store_') && ! str_starts_with($propertyName, 'local_')) {
                 continue;
             }
 
-            // Check if this key exists in incoming storage
+            // Backward-compatible fallback: hydrate local_theme/local_lang from legacy store_* keys when absent
+            $resolvedIncomingKey = $propertyName;
             if (! array_key_exists($propertyName, $incomingStorage)) {
+                if ($propertyName === 'local_theme' && array_key_exists('store_theme', $incomingStorage)) {
+                    $resolvedIncomingKey = 'store_theme';
+                } elseif ($propertyName === 'local_lang' && array_key_exists('store_lang', $incomingStorage)) {
+                    $resolvedIncomingKey = 'store_lang';
+                } elseif ($propertyName === 'store_theme' && array_key_exists('local_theme', $incomingStorage)) {
+                    $resolvedIncomingKey = 'local_theme';
+                } elseif ($propertyName === 'store_lang' && array_key_exists('local_lang', $incomingStorage)) {
+                    $resolvedIncomingKey = 'local_lang';
+                }
+            }
+
+            // Check if this key exists in incoming storage
+            if (! array_key_exists($resolvedIncomingKey, $incomingStorage)) {
                 // Defensive fallback: If store_token / store_token_crypt is declared on this screen
                 // but not present in incoming storage, hydrate it from UIStateManager active token
                 if ($propertyName === 'store_token' || $propertyName === 'store_token_crypt') {
@@ -77,7 +92,7 @@ trait HandlesScreenProperties
                 continue;
             }
 
-            $value = $incomingStorage[$propertyName];
+            $value = $incomingStorage[$resolvedIncomingKey];
 
             // If the propertyName ends with '_crypt' we attempt to decrypt it before injecting
             if (str_ends_with($propertyName, '_crypt')) {
@@ -127,7 +142,7 @@ trait HandlesScreenProperties
 
         foreach ($properties as $property) {
             $propertyName = $property->getName();
-            if (str_starts_with($propertyName, 'store_')) {
+            if (str_starts_with($propertyName, 'store_') || str_starts_with($propertyName, 'local_')) {
                 $propertyType = $property->getType();
                 if ($propertyType) {
                     if (! ($propertyType instanceof ReflectionNamedType)) {

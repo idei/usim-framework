@@ -414,6 +414,7 @@
             selectedUid: null,
             showHidden: true,
             viewport: 'desktop',
+            orientation: 'landscape',
             dirty: false,
             hasDiskUndo: false,
             undoStack: [],
@@ -498,6 +499,8 @@
             dirtyBadge: document.getElementById('ds-dirty-badge'),
             viewportGroup: document.getElementById('ds-viewport-group'),
             viewportWrap: document.getElementById('ds-viewport-wrap'),
+            orientationBtn: document.getElementById('ds-orientation-btn'),
+            viewportMeta: document.getElementById('ds-viewport-meta'),
             showHidden: document.getElementById('ds-show-hidden'),
             localeSelect: document.getElementById('ds-locale-select'),
             themeToggle: document.getElementById('ds-theme-toggle'),
@@ -948,6 +951,7 @@
                 show_hidden: state.showHidden,
                 locale: state.i18n.previewLocale,
                 translations: state.translationDrafts,
+                client_context: buildSimulatedClientContext(),
             };
             if (isolateIds) {
                 payload.isolate_ids = true;
@@ -975,6 +979,48 @@
             if (state.previewAbortController === controller) {
                 state.previewAbortController = null;
             }
+        }
+    }
+
+    function buildSimulatedClientContext() {
+        const presets = {
+            desktop: { portrait: { w: 1280, h: 800, input: 'pointer' }, landscape: { w: 1280, h: 800, input: 'pointer' } },
+            tablet: { portrait: { w: 768, h: 1024, input: 'touch' }, landscape: { w: 1024, h: 768, input: 'touch' } },
+            mobile: { portrait: { w: 390, h: 844, input: 'touch' }, landscape: { w: 844, h: 390, input: 'touch' } },
+        };
+        const vp = presets[state.viewport] || presets.desktop;
+        const ori = state.viewport === 'desktop' ? 'landscape' : state.orientation;
+        const dims = vp[ori] || vp.landscape;
+        const widthClass = dims.w < 600 ? 'compact' : (dims.w <= 840 ? 'medium' : 'expanded');
+        const heightClass = dims.h < 480 ? 'compact' : (dims.h <= 900 ? 'medium' : 'expanded');
+
+        return {
+            platform: 'web',
+            width_class: widthClass,
+            viewport_class: widthClass,
+            height_class: heightClass,
+            orientation: ori,
+            input_mode: dims.input,
+            locale: state.i18n.previewLocale || 'en',
+            capabilities: {
+                color_scheme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+                hover: dims.input === 'pointer',
+                dynamic_orientation: state.viewport !== 'desktop',
+            },
+        };
+    }
+
+    function syncViewportPresentation() {
+        const ctx = buildSimulatedClientContext();
+        el.viewportWrap?.setAttribute('data-viewport', state.viewport);
+        el.viewportWrap?.setAttribute('data-orientation', ctx.orientation);
+
+        if (el.orientationBtn) {
+            el.orientationBtn.disabled = state.viewport === 'desktop';
+            el.orientationBtn.textContent = ctx.orientation === 'portrait' ? '↻ Portrait' : '↻ Landscape';
+        }
+        if (el.viewportMeta) {
+            el.viewportMeta.textContent = `${ctx.width_class} · ${ctx.height_class}-h · ${ctx.orientation}`;
         }
     }
 
@@ -2391,9 +2437,24 @@
         const btn = e.target.closest('[data-viewport]');
         if (!btn) return;
         state.viewport = btn.getAttribute('data-viewport');
-        el.viewportWrap?.setAttribute('data-viewport', state.viewport);
+        state.orientation = state.viewport === 'desktop' ? 'landscape' : 'portrait';
         el.viewportGroup.querySelectorAll('.usim-ds-seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        syncViewportPresentation();
+        if (state.currentScreen) {
+            refreshPreviewNow();
+        }
     }, { signal });
+
+    el.orientationBtn?.addEventListener('click', () => {
+        if (state.viewport === 'desktop') return;
+        state.orientation = state.orientation === 'portrait' ? 'landscape' : 'portrait';
+        syncViewportPresentation();
+        if (state.currentScreen) {
+            refreshPreviewNow();
+        }
+    }, { signal });
+
+    syncViewportPresentation();
 
     el.themeToggle?.addEventListener('click', () => {
         const html = document.documentElement;

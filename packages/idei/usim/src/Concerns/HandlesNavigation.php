@@ -424,6 +424,7 @@ trait HandlesNavigation
     {
         $this->uiChanges()->add([
             'abort' => [
+                'code' => $statusCode,
                 'status_code' => $statusCode,
                 'message' => $message,
             ],

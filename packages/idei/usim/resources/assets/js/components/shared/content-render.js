@@ -386,6 +386,18 @@
                     img.src = hit.src;
                 }
             });
+            document.querySelectorAll('span.ui-icon-svg[data-usim-icon-name]').forEach(span => {
+                const iconName = span.getAttribute('data-usim-icon-name');
+                if (!iconName) {
+                    return;
+                }
+                const hit = resolveManifestSource(iconName, nextTheme);
+                if (hit && hit.src && isSvgSource(hit.src)) {
+                    const maskUrl = `url("${hit.src}")`;
+                    span.style.maskImage = maskUrl;
+                    span.style.webkitMaskImage = maskUrl;
+                }
+            });
         });
     }
 

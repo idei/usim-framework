@@ -18,6 +18,34 @@
     <meta name="twitter:image" content="{{ asset('vendor/idei/usim/images/default-image.png') }}" />
 
     <title>{{ ucfirst(str_replace('-', ' ', $screen)) }}</title>
+    <script>
+        (function applyInitialUsimTheme() {
+            try {
+                var defaultTheme = @json((string) config('usim.default_theme', 'dark'));
+                var storageKey = sessionStorage.getItem('__usim_storage_key__') || @json((string) config('usim.front_store_key', 'usim'));
+                var pref = null;
+                var localRaw = localStorage.getItem(storageKey);
+                if (localRaw) {
+                    var localObj = JSON.parse(localRaw);
+                    if (localObj && typeof localObj.local_theme === 'string') pref = localObj.local_theme;
+                }
+                if (!pref) {
+                    var sessionRaw = sessionStorage.getItem(storageKey);
+                    if (sessionRaw) {
+                        var sessionObj = JSON.parse(sessionRaw);
+                        if (sessionObj && typeof sessionObj.store_theme === 'string') pref = sessionObj.store_theme;
+                    }
+                }
+                var normalized = (pref || defaultTheme || 'dark').toLowerCase().trim();
+                var effective = normalized === 'system'
+                    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                    : (normalized === 'light' || normalized === 'dark' ? normalized : 'dark');
+                document.documentElement.setAttribute('data-theme', effective);
+                document.documentElement.setAttribute('data-theme-preference', normalized);
+                document.documentElement.style.colorScheme = effective;
+            } catch (_e) {}
+        })();
+    </script>
     @php
         $usimAssetVersion = static function (string $relativePath): int {
             $absolutePath = public_path($relativePath);
@@ -107,6 +135,9 @@
     @endif
     <script
         src="{{ asset('vendor/idei/usim/js/component-registry.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/component-registry.js') }}">
+    </script>
+    <script
+        src="{{ asset('vendor/idei/usim/js/components/shared/client-context.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/components/shared/client-context.js') }}">
     </script>
     <script
         src="{{ asset('vendor/idei/usim/js/ui-renderer.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/ui-renderer.js') }}">

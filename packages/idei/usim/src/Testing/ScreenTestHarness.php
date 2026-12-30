@@ -6,9 +6,13 @@ use Idei\Usim\Components\CardGrid;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\ItemCard;
 use Idei\Usim\Contracts\UIElement;
+use Idei\Usim\DTOs\ClientContext;
+use Idei\Usim\Enums\Orientation;
 use Idei\Usim\Enums\Style;
+use Idei\Usim\Enums\ViewportSizeClass;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\UIChangesCollector;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Testing\Fakes\MailFake;
@@ -32,6 +36,8 @@ class ScreenTestHarness
 
     /** @var array<string, mixed> */
     protected array $query = [];
+
+    protected ?ClientContext $clientContext = null;
 
     /**
      * @param  TScreen  $screen
@@ -86,6 +92,59 @@ class ScreenTestHarness
         $this->query = array_merge($this->query, $query);
 
         return $this;
+    }
+
+    /**
+     * Set the simulated ClientContext for subsequent renders/actions.
+     *
+     * @param  ClientContext|array<string, mixed>  $context
+     * @return self<TScreen>
+     */
+    public function withClientContext(ClientContext|array $context): self
+    {
+        $resolved = $context instanceof ClientContext ? $context : ClientContext::fromArray($context);
+        $this->clientContext = $resolved;
+        ClientContextHolder::set($resolved);
+        app()->instance(ClientContext::class, $resolved);
+
+        return $this;
+    }
+
+    /**
+     * Simulate rotating the device orientation (and optionally changing width/height classes),
+     * then re-rendering the screen lazily.
+     *
+     * @return self<TScreen>
+     */
+    public function rotate(
+        Orientation|string $orientation,
+        ViewportSizeClass|string|null $widthClass = null,
+        ViewportSizeClass|string|null $heightClass = null,
+    ): self {
+        $current = $this->clientContext ?? ClientContextHolder::current();
+        $nextOrientation = $orientation instanceof Orientation
+            ? $orientation
+            : (Orientation::tryFrom(strtolower(trim($orientation))) ?? $current->orientation);
+        $nextWidth = $widthClass instanceof ViewportSizeClass
+            ? $widthClass
+            : (is_string($widthClass) ? (ViewportSizeClass::tryFrom(strtolower(trim($widthClass))) ?? $current->widthClass) : $current->widthClass);
+        $nextHeight = $heightClass instanceof ViewportSizeClass
+            ? $heightClass
+            : (is_string($heightClass) ? (ViewportSizeClass::tryFrom(strtolower(trim($heightClass))) ?? $current->heightClass) : $current->heightClass);
+
+        $updated = new ClientContext(
+            platform: $current->platform,
+            widthClass: $nextWidth,
+            heightClass: $nextHeight,
+            orientation: $nextOrientation,
+            inputMode: $current->inputMode,
+            locale: $current->locale,
+            timezone: $current->timezone,
+            capabilities: $current->capabilities,
+            hardware: $current->hardware,
+        );
+
+        return $this->withClientContext($updated)->render();
     }
 
     /**

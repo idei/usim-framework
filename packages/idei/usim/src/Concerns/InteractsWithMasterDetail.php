@@ -146,7 +146,9 @@ trait InteractsWithMasterDetail
             $dto = $this->detailService()->findDetail($this->state_selected_id);
             if ($dto !== null) {
                 $this->selectMasterItem($this->state_selected_id);
-                $this->hydrateDetailFields($dto);
+                if (! ($this->wasRebuiltFromClientContext() && $this->state_detail_mode === 'editing')) {
+                    $this->hydrateDetailFields($dto);
+                }
                 $this->state_detail_mode = $this->supportsUpdateDetail() ? 'editing' : 'viewing';
                 $this->state_detail_fingerprint = $this->computeDetailFingerprint($dto);
                 $this->syncMasterDetailVisibility($dto);

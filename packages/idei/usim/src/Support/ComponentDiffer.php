@@ -19,6 +19,7 @@ class ComponentDiffer implements UIDifferInterface
         '_storage_path',
         '_image_placeholder',
         '_locale',
+        '_client_context',
         'static_items',
     ];
 
@@ -45,11 +46,19 @@ class ComponentDiffer implements UIDifferInterface
             } else {
                 $oldParent = $oldComponents[$id]['parent'] ?? null;
                 $newParent = $newComp['parent'] ?? null;
+                $oldType = $oldComponents[$id]['type'] ?? null;
+                $newType = $newComp['type'] ?? null;
 
                 if ($oldParent === null && $newParent !== null) {
                     foreach (self::INTERNAL_KEYS as $internalKey) {
                         unset($newComp[$internalKey]);
                     }
+                    $changes[$id] = $newComp;
+                } elseif (is_string($oldType) && is_string($newType) && $oldType !== $newType) {
+                    foreach (self::INTERNAL_KEYS as $internalKey) {
+                        unset($newComp[$internalKey]);
+                    }
+                    $newComp['_replace'] = true;
                     $changes[$id] = $newComp;
                 } else {
                     $diff = $this->diffProperties($oldComponents[$id], $newComp);

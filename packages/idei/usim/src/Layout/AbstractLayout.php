@@ -120,6 +120,15 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
     }
 
     /**
+     * Reset all static request-scoped layout references (Octane/RoadRunner hygiene).
+     */
+    public static function resetRequestState(): void
+    {
+        self::setCurrent(null);
+        self::$activeHostScreen = null;
+    }
+
+    /**
      * @return class-string<Screen>|null
      */
     public static function getActiveHostScreen(): ?string
@@ -1150,9 +1159,11 @@ abstract class AbstractLayout extends Screen implements LayoutInterface
             } else {
                 $code = $access['params']['code'] ?? 403;
                 $message = $access['params']['message'] ?? 'Unauthorized';
+                $resolvedCode = is_int($code) ? $code : 403;
                 app(UIChangesCollector::class)->add([
                     'abort' => [
-                        'status_code' => is_int($code) ? $code : 403,
+                        'code' => $resolvedCode,
+                        'status_code' => $resolvedCode,
                         'message' => is_string($message) ? $message : 'Unauthorized',
                     ],
                 ]);

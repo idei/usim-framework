@@ -272,6 +272,14 @@ class CarouselComponent extends UIComponent {
             });
         }, timeoutMs);
     }
+
+    destroy() {
+        if (this.timer) {
+            clearTimeout(this.timer);
+            this.timer = null;
+        }
+        super.destroy();
+    }
 }
 
 window.CarouselComponent = CarouselComponent;

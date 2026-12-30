@@ -75,6 +75,9 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
     /** Locale in which this root container tree was originally built (server-side snapshot metadata only). */
     protected ?string $snapshotLocale = null;
 
+    /** ClientContext fingerprint in which this root container tree was built (server-side snapshot metadata only). */
+    protected ?string $snapshotClientContext = null;
+
     public function __construct(?string $name = null, ?string $context = null)
     {
         $this->name = $name;
@@ -244,6 +247,13 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
             unset($data['_locale']);
         }
 
+        if (isset($data['_client_context'])) {
+            if (is_string($data['_client_context']) && $data['_client_context'] !== '') {
+                $container->snapshotClientContext = $data['_client_context'];
+            }
+            unset($data['_client_context']);
+        }
+
         $container->config = array_merge($container->config, $data);
 
         return $container;
@@ -371,6 +381,26 @@ class Container implements Gapable, Marginable, Paddable, Sizeable, UIElement
     public function getSnapshotLocale(): ?string
     {
         return $this->snapshotLocale;
+    }
+
+    /**
+     * Record the ClientContext fingerprint in which this container tree was built (never serialized to client JSON).
+     */
+    public function setSnapshotClientContext(?string $fingerprint): self
+    {
+        $this->snapshotClientContext = ($fingerprint !== null && trim($fingerprint) !== '')
+            ? trim($fingerprint)
+            : null;
+
+        return $this;
+    }
+
+    /**
+     * Get the ClientContext fingerprint in which this container tree was built, if recorded.
+     */
+    public function getSnapshotClientContext(): ?string
+    {
+        return $this->snapshotClientContext;
     }
 
     /**

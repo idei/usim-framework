@@ -486,11 +486,24 @@ body.usim-ds-resizing {
     padding: 10px;
 }
 
+.usim-ds-viewport-wrap[data-viewport="tablet"][data-orientation="landscape"] {
+    max-width: 1024px;
+    max-height: 768px;
+    overflow: auto;
+}
+
 .usim-ds-viewport-wrap[data-viewport="mobile"] {
-    max-width: 375px;
+    max-width: 390px;
     border: 1px dashed var(--ui-border-strong);
     border-radius: 14px;
     padding: 8px;
+}
+
+.usim-ds-viewport-wrap[data-viewport="mobile"][data-orientation="landscape"] {
+    max-width: 844px;
+    min-height: 360px;
+    max-height: 390px;
+    overflow: auto;
 }
 
 .usim-ds-canvas-mount {

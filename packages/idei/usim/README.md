@@ -5,6 +5,7 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 ## Table of Contents
 
 - [Requirements](#requirements)
+- [What Is New in v5.2](#what-is-new-in-v52)
 - [What Is New in v5.1](#what-is-new-in-v51)
 - [What Is New in v5.0](#what-is-new-in-v50)
 - [What Is New in v4.10](#what-is-new-in-v410)
@@ -65,6 +66,14 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 | nikic/php-parser | `^5.7` |
 | symfony/var-dumper | `^6.0` / `^7.0` / `^8.0` |
 | illuminate/contracts | `^13.0` |
+
+---
+
+## What Is New in v5.2
+
+- **Two-Axis `ClientContext` (`X-USIM-Client-Context`) & Safe Mobile Orientation Switching:** Clients report discrete Material 3 `width_class` + `height_class`, `orientation`, `input_mode`, `locale`, IANA `timezone`, and passive `capabilities.hardware` via `ClientContext` (readonly PHP 8.5 DTO, Octane-safe). Screens access `$this->clientContext()`, `$this->isCompactWidth()`, `$this->isCompactHeight()`, `$this->isPortrait()`, `$this->isLandscape()`, `$this->isTouch()`, `$this->clientTimezone()`, and `$this->hasHardware(...)`. Opt-in screens (`protected static array $responsiveContextDimensions`) rebuild lazily via `_client_context` while preserving `state_*`, active modals, and unsaved form values, paired with a virtual-keyboard-safe web orientation observer.
+- **Device-Persistent `local_*` Variables & `'system'` Theme:** Declare `protected string $local_*` (or `local_*_crypt`) on any `Screen` to persist preferences in `localStorage` (with cross-tab sync in web / durable store natively), keeping `store_*` (`store_token*`) isolated per tab in `sessionStorage`. Adds `'system'` theme support alongside `'dark'` (default) and `'light'`, with anti-FOUC `<head>` bootstrap.
+- **Layout Studio Portrait ↔ Landscape Preview & Octane Hygiene:** Layout Studio (`php artisan usim:design`) now simulates `portrait` ↔ `landscape` dimensions (`390×844` ↔ `844×390`, `768×1024` ↔ `1024×768`) with live `ClientContext` compilation. Hardened Octane request isolation (`Screen`, `AbstractLayout`, `UsimEventDispatcher`, `TranslationResolver`, locale reset) and fixed `agent_context` with layouts, toast/modal `z-index`, `Carousel.destroy()`, `ImageCropEditor` listener cleanup, and SPA `popstate`.
 
 ---
 

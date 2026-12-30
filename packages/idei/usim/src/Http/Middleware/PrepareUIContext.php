@@ -7,8 +7,12 @@ use Idei\Usim\Contracts\DelegatedDeviceActorInterface;
 use Idei\Usim\Contracts\DeviceSecurityGuardInterface;
 use Idei\Usim\Contracts\PairableActorInterface;
 use Idei\Usim\Contracts\UnitContextResolverInterface;
+use Idei\Usim\DTOs\ClientContext;
 use Idei\Usim\Layout\AbstractLayout;
+use Idei\Usim\Screen;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\DeviceDelegatedContext;
+use Idei\Usim\Support\Translation\TranslationResolver;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -29,13 +33,19 @@ class PrepareUIContext
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // 0. Resetear estado de layout y contexto delegado para evitar fugas entre requests
+        // 0. Resetear estado request-scoped para evitar fugas entre requests (Octane-safe)
         DeviceDelegatedContext::clear();
+        ClientContextHolder::clear();
+        Screen::resetRequestContext();
+        TranslationResolver::clearContext();
         if (class_exists(AbstractLayout::class)) {
-            AbstractLayout::setCurrent(null);
+            AbstractLayout::resetRequestState();
         }
 
-        // 1. Desencriptar USIM Storage
+        // 0.5. Parsear ClientContext desde X-USIM-Client-Context
+        $this->hydrateClientContext($request);
+
+        // 1. Desencriptar USIM Storage (store_* y local_*)
         $this->decryptUsimStorage($request);
 
         // 2. Inyectar route params desde query
@@ -45,6 +55,17 @@ class PrepareUIContext
         UIStateManager::touchClientSession();
 
         return $next($request);
+    }
+
+    /**
+     * Parsear y registrar el ClientContext semántico del request actual.
+     */
+    private function hydrateClientContext(Request $request): void
+    {
+        $rawHeader = $request->header(ClientContext::HEADER_NAME);
+        $context = ClientContext::fromHeader(\is_string($rawHeader) ? $rawHeader : null);
+        ClientContextHolder::set($context);
+        app()->instance(ClientContext::class, $context);
     }
 
     /**
@@ -86,10 +107,15 @@ class PrepareUIContext
 
         $request->merge(['storage' => $storage]);
 
-        // Apply locale from store_lang so all t() calls in this request use the user's selected language
-        $storageLang = $storage['store_lang'] ?? null;
-        if (\is_scalar($storageLang) && $storageLang !== '') {
-            app()->setLocale((string) $storageLang);
+        // Apply locale from local_lang (preferred) or store_lang (legacy fallback) so all t() calls use user's language
+        $storageLang = $storage['local_lang'] ?? $storage['store_lang'] ?? null;
+        if (\is_scalar($storageLang) && trim((string) $storageLang) !== '') {
+            app()->setLocale(trim((string) $storageLang));
+        } else {
+            $clientLocale = ClientContextHolder::current()->locale;
+            if ($clientLocale !== null && $this->isConfiguredActiveLocale($clientLocale)) {
+                app()->setLocale($this->normalizeMatchingLocale($clientLocale));
+            }
         }
 
         $storeTokenValue = $storage['store_token'] ?? null;
@@ -251,5 +277,61 @@ class PrepareUIContext
                 $request->query->remove($key);
             }
         }
+    }
+
+    /**
+     * Check whether a BCP-47 client locale matches an active configured USIM language.
+     */
+    private function isConfiguredActiveLocale(string $clientLocale): bool
+    {
+        $base = explode('-', strtolower($clientLocale))[0];
+        $languages = config('usim.i18n.languages', []);
+        if (! \is_array($languages)) {
+            return false;
+        }
+
+        foreach ($languages as $lang) {
+            if (! \is_array($lang) || ! ($lang['active'] ?? true)) {
+                continue;
+            }
+            $code = isset($lang['code']) && \is_string($lang['code']) ? strtolower($lang['code']) : '';
+            if ($code !== '' && ($code === strtolower($clientLocale) || $code === $base)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Resolve exact configured language code matching a client BCP-47 locale.
+     */
+    private function normalizeMatchingLocale(string $clientLocale): string
+    {
+        $lower = strtolower($clientLocale);
+        $base = explode('-', $lower)[0];
+        $languages = config('usim.i18n.languages', []);
+        if (\is_array($languages)) {
+            foreach ($languages as $lang) {
+                if (! \is_array($lang) || ! ($lang['active'] ?? true)) {
+                    continue;
+                }
+                $code = isset($lang['code']) && \is_string($lang['code']) ? strtolower($lang['code']) : '';
+                if ($code === $lower) {
+                    return $code;
+                }
+            }
+            foreach ($languages as $lang) {
+                if (! \is_array($lang) || ! ($lang['active'] ?? true)) {
+                    continue;
+                }
+                $code = isset($lang['code']) && \is_string($lang['code']) ? strtolower($lang['code']) : '';
+                if ($code === $base) {
+                    return $code;
+                }
+            }
+        }
+
+        return $base;
     }
 }

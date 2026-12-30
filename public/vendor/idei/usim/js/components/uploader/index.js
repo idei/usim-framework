@@ -287,7 +287,7 @@ class UploaderComponent extends UIComponent {
         this._boundEscHandler = (e) => {
             if (e.key === 'Escape') {
                 // No cerrar si ImageCropEditor está abierto encima
-                if (document.querySelector('.crop-modal-overlay, .image-crop-overlay')) {
+                if (document.querySelector('.crop-editor-overlay, .crop-modal-overlay, .image-crop-overlay')) {
                     return;
                 }
                 this.cancelOverlay();

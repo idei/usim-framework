@@ -4,27 +4,28 @@
 
 USIM uses a global theme contract based on `data-theme` at document level:
 
-- `html[data-theme]`
+- `html[data-theme]` (`light` | `dark`, effective resolved theme)
 - `body[data-theme]`
-- Allowed values: `light`, `dark`
+- `html[data-theme-preference]` (`light` | `dark` | `system`, user preference)
+- Allowed preference values: `light`, `dark`, `system` (default: `dark`)
 
-The renderer applies theme to both `html` and `body` so CSS and embedded fragments can react consistently.
+The renderer applies the resolved theme to both `html` and `body` (with an inline `<head>` bootstrap in `usim::app` to avoid FOUC) so CSS and embedded fragments react consistently. When preference is `system`, USIM follows `prefers-color-scheme` dynamically.
 
 ## Persisted Theme Source
 
-Persistent variables (`store_*`) are stored inside a JSON payload in localStorage.
-The payload key is dynamic and may vary by backend context.
+USIM separates storage by prefix (`v5.2+`):
 
-USIM resolves it in this order:
+- `local_*` (e.g. `local_theme`, `local_lang`): persisted in **`localStorage`** across tabs and browser restarts (synced across sibling tabs via the `storage` event).
+- `store_*` (e.g. `store_token_crypt`, legacy `store_theme`): persisted in **`sessionStorage`** for strict per-tab session isolation.
+
+USIM resolves the active storage key in this order:
 
 1. `window.USIM_STORAGE_KEY`
 2. `sessionStorage['__usim_storage_key__']`
-3. Auto-detection in localStorage:
-   - picks JSON payloads containing `store_*`
-   - prioritizes payloads containing `store_theme`
+3. Auto-detection in `sessionStorage` (`store_*`)
 4. Fallback: `usim`
 
-This avoids first-render mismatches when the active key is not yet set in window/session.
+When hydrating theme, USIM checks `local_theme` in `localStorage` first, falling back to legacy `store_theme` in `sessionStorage`, then the document attribute, and finally `dark`.
 
 ## CSS Authoring Rules (Framework)
 
@@ -54,15 +55,16 @@ body[data-theme="light"] .wf {
 Use one event channel for cross-fragment synchronization:
 
 - Event: `usim:theme-changed`
-- Payload: `{ theme: "light" | "dark", source?: string }`
+- Payload: `{ theme: "light" | "dark", preference?: "light" | "dark" | "system", source?: string }`
 
-When a screen updates theme, it must update `html/body data-theme` first, then emit the event.
+When a screen updates theme, it updates `html/body data-theme` (and `data-theme-preference`) first, refreshes both `<img>` and `<span class="ui-icon-svg">` themed icons, then emits the event.
 
 ### Framework Theme API
 
 USIM exposes a global API to prevent theme logic duplication in fragments:
 
-- `window.USIM_THEME.get()`
+- `window.USIM_THEME.get()` — returns effective resolved theme (`light` | `dark`)
+- `window.USIM_THEME.getPreference()` — returns stored preference (`light` | `dark` | `system`)
 - `window.USIM_THEME.set(theme, source?)`
 
 Behavior of `set`:

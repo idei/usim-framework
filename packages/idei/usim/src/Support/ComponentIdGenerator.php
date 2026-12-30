@@ -194,6 +194,18 @@ class ComponentIdGenerator implements ComponentIdGeneratorInterface
     }
 
     /**
+     * Clear local counters and reserved IDs for a single context before a structural rebuild.
+     */
+    public function resetContext(string $context): void
+    {
+        unset(
+            $this->autoIncPerContext[$context],
+            $this->usedLocalIdsPerContext[$context],
+            $this->namedLocalIdsPerContext[$context],
+        );
+    }
+
+    /**
      * Register a context class/identifier so its deterministic offset is resolvable via getContextFromId().
      */
     public function registerContext(string $context): int

@@ -13,9 +13,16 @@ final class UiMemoryRenderer
         'modal',
         'update_modal',
         'clear_uploaders',
+        'clear_container',
+        'clear_containers',
         'set_uploader_existing_file',
+        'change_theme',
+        'change_language',
         'navigate',
         'broadcast_topics',
+        'clear_auth',
+        'logout',
+        'agent_context',
     ];
 
     /** @var array<string, array<string, mixed>> */
@@ -39,6 +46,10 @@ final class UiMemoryRenderer
         'set_uploader_existing_file' => null,
         'navigate' => null,
         'broadcast_topics' => [],
+        'change_theme' => null,
+        'change_language' => null,
+        'agent_context' => null,
+        'clear_auth' => false,
     ];
 
     private ?string $rawUsim = null;
@@ -79,6 +90,15 @@ final class UiMemoryRenderer
     public function issues(): array
     {
         return $this->issues;
+    }
+
+    public function meta(?string $key = null): mixed
+    {
+        if ($key === null) {
+            return $this->meta;
+        }
+
+        return $this->meta[$key] ?? null;
     }
 
     public function usimStorage(): string
@@ -141,7 +161,17 @@ final class UiMemoryRenderer
                 continue;
             }
 
+            if (array_key_exists('parent', $value) && ($value['parent'] === null || $value['parent'] === 'null')) {
+                $this->removeComponentAndChildren($jsonKey);
+                continue;
+            }
+
             if (isset($this->componentsByKey[$jsonKey])) {
+                if (($value['_replace'] ?? false) === true) {
+                    $this->removeComponentAndChildren($jsonKey);
+                    $this->setComponent($jsonKey, $value);
+                    continue;
+                }
                 $this->componentsByKey[$jsonKey] = $this->mergeComponent(
                     $this->componentsByKey[$jsonKey],
                     $value
@@ -228,6 +258,49 @@ final class UiMemoryRenderer
 
         if (isset($payload['broadcast_topics']) && is_array($payload['broadcast_topics'])) {
             $this->meta['broadcast_topics'] = $payload['broadcast_topics'];
+        }
+
+        if (array_key_exists('change_theme', $payload)) {
+            $this->meta['change_theme'] = $payload['change_theme'];
+        }
+
+        if (array_key_exists('change_language', $payload)) {
+            $this->meta['change_language'] = $payload['change_language'];
+        }
+
+        if (array_key_exists('agent_context', $payload)) {
+            $this->meta['agent_context'] = $payload['agent_context'];
+        }
+
+        if (array_key_exists('clear_auth', $payload)) {
+            $this->meta['clear_auth'] = (bool) $payload['clear_auth'];
+        }
+    }
+
+    private function removeComponentAndChildren(string $targetKey): void
+    {
+        $removed = [$targetKey => true];
+        $changed = true;
+
+        while ($changed) {
+            $changed = false;
+            foreach ($this->componentsByKey as $key => $comp) {
+                if (isset($removed[$key])) {
+                    continue;
+                }
+                $parent = $comp['parent'] ?? null;
+                if ($parent !== null && isset($removed[(string) $parent])) {
+                    $removed[$key] = true;
+                    $changed = true;
+                }
+            }
+        }
+
+        foreach (array_keys($removed) as $key) {
+            unset($this->componentsByKey[$key]);
+            if (is_numeric($key)) {
+                unset($this->keyByInternalId[(int) $key]);
+            }
         }
     }
 

@@ -93,6 +93,11 @@ class ScreenLifecycleOrchestrator implements ScreenLifecycleOrchestratorInterfac
                 buildParams: $buildParams,
                 orchestrator: $this,
             )) {
+                $agentContext = $screen->getAgentContext();
+                if (! empty($agentContext)) {
+                    $this->changesCollector->add(['agent_context' => $agentContext]);
+                }
+
                 return;
             }
 

@@ -17,6 +17,7 @@ use Idei\Usim\Design\DesignScreenCatalog;
 use Idei\Usim\Design\DesignSessionManager;
 use Idei\Usim\Design\DesignTranslationCatalog;
 use Idei\Usim\Design\LayoutAstNormalizer;
+use Idei\Usim\DTOs\ClientContext;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -284,6 +285,14 @@ final class DesignStudioController
         /** @var array<string, array<string, string>> $draftTranslations */
         $draftTranslations = $this->normalizeDraftTranslations($request->input('translations'));
 
+        $rawClientContext = $request->input('client_context');
+        $simulatedClientContext = null;
+        if (is_array($rawClientContext)) {
+            /** @var array<string, mixed> $typedClientContext */
+            $typedClientContext = $rawClientContext;
+            $simulatedClientContext = ClientContext::fromArray($typedClientContext);
+        }
+
         /** @var array<string, mixed> $typedAst */
         $typedAst = $ast;
 
@@ -303,6 +312,7 @@ final class DesignStudioController
                     baseDir: dirname($screen['layout_path']),
                     showHidden: $showHidden,
                     isolateIds: $isolateIds,
+                    clientContext: $simulatedClientContext,
                 ),
             );
             $draftYaml = $this->normalizer->serializeAstToYaml($typedAst);

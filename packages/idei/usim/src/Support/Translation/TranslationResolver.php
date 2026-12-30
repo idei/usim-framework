@@ -65,6 +65,14 @@ class TranslationResolver
     }
 
     /**
+     * Clear only the request-scoped caller context class override while keeping memoized class prefixes.
+     */
+    public static function clearContext(): void
+    {
+        self::$contextClass = null;
+    }
+
+    /**
      * Clear memoized prefixes and context.
      */
     public static function clearCache(): void

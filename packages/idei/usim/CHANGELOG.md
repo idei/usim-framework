@@ -6,6 +6,32 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added
+- **Two-Axis `ClientContext` Protocol (`Idei\Usim\DTOs\ClientContext`, `ClientContextHolder`, `ViewportSizeClass`, `Orientation`, `InputMode`, `shared/client-context.js`)**:
+  - Added `X-USIM-Client-Context` request header (plain JSON or `b64:<base64>`, bounded to 4 KB with safe fallback defaults) reporting `platform`, Material 3 two-axis classes (`width_class` + `height_class`, with `viewport_class` alias), `orientation` (`portrait` | `landscape`), `input_mode` (`pointer` | `touch` | `gamepad` | `xr_controller`), `locale`, validated IANA `timezone`, and extensible `capabilities` including passive `hardware` detection (`camera`, `microphone`, `code_scanner`, `geolocation`, `motion`, `pedometer`, `passkeys`, `nfc`, `push_notifications`, `wake_lock`, `share`, `clipboard`, `haptics`).
+  - Bound `ClientContext` as a request-scoped container dependency (`UsimServiceProvider`) cleared in `PrepareUIContext::handle()` and Octane's `RequestReceived`.
+  - Exposed convenience helpers on `Screen`: `clientContext()`, `isCompactWidth()`, `isMediumWidth()`, `isExpandedWidth()`, `isCompactHeight()`, `isPortrait()`, `isLandscape()`, `isTouch()`, `clientTimezone()`, and `hasHardware()`.
+- **Device-Persistent `local_*` Storage Variables (`HandlesScreenProperties`, `PrepareUIContext`, `ui-renderer.js`)**:
+  - Added `local_*` (and `local_*_crypt`) Screen property persistence alongside `store_*`: transmitted in the same `X-USIM-Storage` header and routed by prefix on the client (`local_*` → `localStorage` with cross-tab `storage` event sync; `store_*` → `sessionStorage`), keeping `store_token*` isolated per tab and maintaining backward-compatible fallback between `local_theme`/`local_lang` and `store_theme`/`store_lang`.
+- **Safe Dynamic Orientation Switching & Opt-In Lazy `_client_context` Rebuilds (`Screen`, `Container`, `ScreenSnapshotManager`, `ComponentIdGenerator`, `ComponentDiffer`, `UIEventController`, `InteractsWithMasterDetail`)**:
+  - Added virtual-keyboard-safe orientation tracking in `shared/client-context.js` (`screen.orientation.type` + `visualViewport`/`activeElement` guard + 200 ms debounce + `AbortController`) emitting `_usim_client_context_changed` with unsaved `_dirty_values`.
+  - Extended `v5.1.1`'s lazy snapshot invalidation pattern (`_locale`) with opt-in `_client_context` (`Screen::$responsiveContextDimensions`), resetting only the rebuilt context via `ComponentIdGenerator::resetContext()`, preserving `state_*` and active modals, migrating editable component values by `name`, protecting `InteractsWithMasterDetail` `editing` mode from `hydrateDetailFields()`, and emitting `_replace: true` in `ComponentDiffer` whenever a component ID changes `type`.
+- **System Theme Support & Anti-FOUC Bootstrap (`app.blade.php`, `ui-renderer.js`, `content-render.js`)**:
+  - Added `'system'` to `SUPPORTED_USIM_THEMES` (resolving via `prefers-color-scheme`, preserving `'dark'` as the default, exposing `USIM_THEME.getPreference()` and `data-theme-preference`).
+  - Added inline `<head>` bootstrap in `usim::app` to eliminate light/dark FOUC before first paint.
+- **Layout Studio Portrait ↔ Landscape Simulation & Testing Harness Extensions (`design.blade.php`, `design-studio.{js,css}`, `DesignStudioController`, `DesignPreviewCompiler`, `ScreenTestHarness`, `UiScenario`, `UiMemoryRenderer`)**:
+  - Added Portrait ↔ Landscape toggle (`390×844` ↔ `844×390` Mobile, `768×1024` ↔ `1024×768` Tablet) and simulated `client_context` forwarding to `DesignPreviewCompiler::compileSlot()`.
+  - Added `withClientContext()` / `rotate()` to `ScreenTestHarness`, `withClientContext()` / `switchClientContext()` / `withHeader()` / `meta()` to `UiScenario`, and full `RESERVED_KEYS` + cascading `parent: null` / `_replace: true` handling to `UiMemoryRenderer`.
+
+### Fixed
+- **Octane / RoadRunner Request Isolation (`UsimServiceProvider`, `PrepareUIContext`, `Screen`, `AbstractLayout`, `TranslationResolver`)**:
+  - Cleared `Screen::$currentIncomingStorage`/`$currentQueryParams` (`Screen::resetRequestContext()`), `AbstractLayout::$currentLayout`/`$activeHostScreen` (`AbstractLayout::resetRequestState()`), `UsimEventDispatcher`, `TranslationResolver::$contextClass` (`TranslationResolver::clearContext()`), and reset default locale on `RequestReceived`.
+- **Protocol & Frontend Overlay Bugs (`ScreenLifecycleOrchestrator`, `HandlesNavigation`, `AbstractLayout`, `ui-renderer.js`, `ui-components.css`, `content-render.js`, `carousel`, `image-crop-editor`, `uploader`)**:
+  - Emitted `agent_context` for screens wrapped in `AbstractLayout` and registered `agent_context` in `SPECIAL_UI_KEYS`.
+  - Unified `abort` payloads to include canonical `code` alongside backward-compatible `status_code`.
+  - Fixed toast `z-index` stacking above uploader/dropdown/crop/carousel overlays (`>= 20000`) and removed trapping `z-index: 1200` on `#modal-root`.
+  - Fixed SVG `maskImage` updates on `usim:theme-changed`, added `CarouselComponent.destroy()`, cleaned up `ImageCropEditor` `window` listeners in `close()`, fixed `Uploader` Escape check for `.crop-editor-overlay`, added `popstate` handler for SPA `navigate`, and switched `handleUIUpdate()` lookups to `O(1)` `Map` resolution.
+
 ## [5.1.1] - 2026-12-30
 
 ### Changed

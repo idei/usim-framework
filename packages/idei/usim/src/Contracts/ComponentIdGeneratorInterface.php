@@ -60,6 +60,11 @@ interface ComponentIdGeneratorInterface
     public function getContextOffset(string $context): int;
 
     /**
+     * Clear local counters and reserved IDs for a single context before a structural rebuild.
+     */
+    public function resetContext(string $context): void;
+
+    /**
      * Reset all generator state and counters (e.g. between requests).
      */
     public function reset(): void;

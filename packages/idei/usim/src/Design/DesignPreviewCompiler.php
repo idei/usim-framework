@@ -7,6 +7,8 @@ namespace Idei\Usim\Design;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Input;
 use Idei\Usim\Components\ItemList;
+use Idei\Usim\DTOs\ClientContext;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\LayoutLoader\ComponentSlotResolver;
 use Idei\Usim\Support\LayoutLoader\LayoutApplicationContext;
 use Idei\Usim\Support\LayoutLoader\LayoutOrchestrator;
@@ -39,6 +41,46 @@ final class DesignPreviewCompiler
         ?string $baseDir = null,
         bool $showHidden = true,
         bool $isolateIds = false,
+        ?ClientContext $clientContext = null,
+    ): array {
+        $hadExplicitContext = ClientContextHolder::hasExplicitContext();
+        $previousContext = ClientContextHolder::current();
+
+        if ($clientContext !== null) {
+            ClientContextHolder::set($clientContext);
+        }
+
+        try {
+            return $this->compileSlotInternal(
+                ast: $ast,
+                slot: $slot,
+                callingContext: $callingContext,
+                baseDir: $baseDir,
+                showHidden: $showHidden,
+                isolateIds: $isolateIds,
+            );
+        } finally {
+            if ($clientContext !== null) {
+                if ($hadExplicitContext) {
+                    ClientContextHolder::set($previousContext);
+                } else {
+                    ClientContextHolder::clear();
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $ast
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function compileSlotInternal(
+        array $ast,
+        string $slot,
+        ?string $callingContext,
+        ?string $baseDir,
+        bool $showHidden,
+        bool $isolateIds,
     ): array {
         $targetNode = $this->resolveSlotContainerNode($ast, $slot);
         if ($targetNode === null) {

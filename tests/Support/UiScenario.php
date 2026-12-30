@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Models\User;
+use Idei\Usim\DTOs\ClientContext;
 use Idei\Usim\Mail\EmailVerificationCodeMail;
 use Idei\Usim\Support\UIStateManager;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +36,9 @@ final class UiScenario
 
     private ?TestResponse $lastResponse = null;
 
+    /** @var array<string, string> */
+    private array $extraHeaders = [];
+
     private function __construct(TestCase $test)
     {
         $this->test = $test;
@@ -44,7 +48,7 @@ final class UiScenario
         $this->screenQuery = [];
     }
 
-    public static function boot(TestCase $test, string $screenClass, array $query = []): self
+    public static function boot(TestCase $test, string $screenClass, array $query = [], array $headers = []): self
     {
         if (class_exists(\Idei\Usim\Layout\AbstractLayout::class)) {
             \Idei\Usim\Layout\AbstractLayout::setCurrent(null);
@@ -58,6 +62,12 @@ final class UiScenario
             static fn ($key): bool => (string) $key !== 'reset',
             ARRAY_FILTER_USE_KEY
         );
+
+        foreach ($headers as $hKey => $hVal) {
+            if (is_string($hKey) && is_string($hVal)) {
+                $scenario->extraHeaders[$hKey] = $hVal;
+            }
+        }
 
         $existingActiveUnit = UIStateManager::getActiveUnit();
         if ($existingActiveUnit !== null) {
@@ -80,20 +90,64 @@ final class UiScenario
         UIStateManager::clearClientActiveModal($scenario->clientId);
         UIStateManager::clearClientCurrentScreen($scenario->clientId);
 
-        $headers = [];
+        $requestHeaders = $scenario->extraHeaders;
         $usimStorage = $scenario->memory->usimStorage();
         if ($usimStorage !== '') {
-            $headers['X-USIM-Storage'] = $usimStorage;
+            $requestHeaders['X-USIM-Storage'] = $usimStorage;
         }
 
         $response = $scenario
             ->testWithClientCookie()
-            ->getJson(screenApiUrl($screenClass, $query), $headers);
+            ->getJson(screenApiUrl($screenClass, $query), $requestHeaders);
         $response->assertOk();
 
         $scenario->ingest($response->json(), 'initial');
 
         return $scenario;
+    }
+
+    public function withHeader(string $name, string $value): self
+    {
+        $this->extraHeaders[$name] = $value;
+        return $this;
+    }
+
+    /** @param ClientContext|array<string, mixed> $context */
+    public function withClientContext(ClientContext|array $context): self
+    {
+        $payload = $context instanceof ClientContext ? $context->toArray() : $context;
+        $this->extraHeaders[ClientContext::HEADER_NAME] = (string) json_encode($payload);
+        return $this;
+    }
+
+    /**
+     * Simulate a discrete client orientation/viewport change and send `_usim_client_context_changed`.
+     *
+     * @param ClientContext|array<string, mixed> $context
+     * @param array<string, mixed> $dirtyValues
+     */
+    public function switchClientContext(ClientContext|array $context, array $dirtyValues = []): TestResponse
+    {
+        $this->withClientContext($context);
+        $rootId = $this->resolveRootComponentId();
+        $payload = $context instanceof ClientContext ? $context->toArray() : $context;
+
+        return $this->sendUiEvent(
+            componentId: $rootId,
+            event: 'context_change',
+            action: '_usim_client_context_changed',
+            parameters: [
+                '_dirty_values' => $dirtyValues,
+                'client_context' => $payload,
+            ],
+            storageMode: self::STORAGE_HEADER,
+            syncComponentId: null
+        );
+    }
+
+    public function meta(?string $key = null): mixed
+    {
+        return $this->memory->meta($key);
     }
 
     public function ingest(array $payload, string $mode = 'auto'): self
@@ -249,17 +303,18 @@ final class UiScenario
             'parameters' => $parameters,
         ];
 
-        $headers = [];
+        $headers = $this->extraHeaders;
         $usimStorage = $this->memory->usimStorage();
         $storage_key = config('usim.front_store_key', 'my-app');
         if ($usimStorage !== '' && $storageMode === self::STORAGE_HEADER) {
-            // In test client, encrypted header transport can be unreliable; use body fallback accepted by middleware.
+            // Send both header and body fallback so middleware receives storage reliably.
+            $headers['X-USIM-Storage'] = $usimStorage;
             $payload[$storage_key] = $usimStorage;
         }
 
         if ($usimStorage !== '' && $storageMode === self::STORAGE_BODY) {
-            // Input events in ui-renderer send storage in body field "storage".
-            $payload['storage'] = $usimStorage;
+            $headers['X-USIM-Storage'] = $usimStorage;
+            $payload[$storage_key] = $usimStorage;
         }
 
         $response = $this
@@ -340,12 +395,29 @@ final class UiScenario
         return (int) $componentId;
     }
 
+    private function resolveRootComponentId(): int
+    {
+        foreach ($this->memory->components() as $key => $comp) {
+            if (($comp['root'] ?? false) === true && is_numeric($key)) {
+                return (int) $key;
+            }
+        }
+        foreach (array_keys($this->memory->components()) as $key) {
+            if (is_numeric($key)) {
+                return (int) $key;
+            }
+        }
+
+        throw new RuntimeException('No numeric root component ID found in UiScenario memory.');
+    }
+
     private function testWithClientCookie(): TestCase
     {
         session()->put(UIStateManager::CLIENT_ID_COOKIE, $this->clientId);
 
         return $this->test
             ->withHeader(UIStateManager::CLIENT_ID_HEADER, $this->clientId)
+            ->withHeaders($this->extraHeaders)
             ->withUnencryptedCookie(UIStateManager::CLIENT_ID_COOKIE, $this->clientId);
     }
 

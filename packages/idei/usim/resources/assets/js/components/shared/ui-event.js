@@ -30,7 +30,7 @@
         return `${url.pathname}${url.search}`;
     }
 
-    async function sendUiEvent({ componentId, event, action, parameters = {}, credentials = 'same-origin' }) {
+    async function sendUiEvent({ componentId, event, action, parameters = {}, credentials = 'same-origin', signal = null }) {
         const csrfHeaders = typeof global.getCsrfHeaders === 'function'
             ? global.getCsrfHeaders()
             : (document.querySelector('meta[name="csrf-token"]')?.content
@@ -42,6 +42,9 @@
         const usimClientId = typeof global.getUsimClientId === 'function'
             ? global.getUsimClientId()
             : (typeof getUsimClientId === 'function' ? getUsimClientId() : '');
+        const usimClientContext = typeof global.getUsimClientContextHeaderValue === 'function'
+            ? global.getUsimClientContextHeaderValue()
+            : '';
         const socketHeaders = typeof global.getUsimSocketHeaders === 'function'
             ? global.getUsimSocketHeaders()
             : {};
@@ -54,10 +57,12 @@
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-USIM-Storage': usimStorage,
                 ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                ...(usimClientContext ? { 'X-USIM-Client-Context': usimClientContext } : {}),
                 ...socketHeaders,
                 ...csrfHeaders,
             },
             credentials,
+            ...(signal ? { signal } : {}),
             body: JSON.stringify({
                 component_id: componentId,
                 event,
@@ -128,6 +133,9 @@
         const usimClientId = typeof global.getUsimClientId === 'function'
             ? global.getUsimClientId()
             : (typeof getUsimClientId === 'function' ? getUsimClientId() : '');
+        const usimClientContext = typeof global.getUsimClientContextHeaderValue === 'function'
+            ? global.getUsimClientContextHeaderValue()
+            : '';
 
         const requestUrl = buildUiDataUrl({ componentId, action, parameters });
 
@@ -137,6 +145,7 @@
                 'X-Requested-With': 'XMLHttpRequest',
                 'X-USIM-Storage': usimStorage,
                 ...(usimClientId ? { 'X-UI-Client-Id': usimClientId } : {}),
+                ...(usimClientContext ? { 'X-USIM-Client-Context': usimClientContext } : {}),
                 ...csrfHeaders,
             },
             credentials,

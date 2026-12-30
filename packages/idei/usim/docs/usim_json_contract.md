@@ -114,14 +114,14 @@ USIM depende de estado entre requests. Un cliente debe mantener y reenviar dos c
 - Debe persistirse y enviarse en todas las requests subsecuentes de la misma sesión UI.
 - Si no se conserva, el backend puede perder continuidad de estado/diffs.
 
-## 3.2 Storage serializado (`usim`)
+## 3.2 Storage serializado (`usim`: `store_*` y `local_*`)
 
 En respuestas, puede venir:
 
 ```json
 {
   "storage": {
-    "usim": "{\"store_theme\":\"dark\",\"store_token_crypt\":\"<encrypted-value>\"}"
+    "usim": "{\"store_token_crypt\":\"<encrypted-value>\",\"local_theme\":\"dark\",\"local_lang\":\"es\"}"
   }
 }
 ```
@@ -129,21 +129,43 @@ En respuestas, puede venir:
 Reglas:
 
 - `storage.usim` es un `JSON string` serializado por backend.
-- En navegadores web se almacena en `sessionStorage` para mantener aislamiento estricto por pestaña.
-- El cliente puede parsearlo para leer estado no sensible (`store_*` sin sufijo `_crypt`).
+- **Enrutamiento por prefijo (v5.2+):**
+  - `store_*` (y `store_*_crypt`): estado de **sesión/pestaña** (`sessionStorage` en Web; memoria de sesión en nativo). `store_token*` debe permanecer siempre en `store_*`.
+  - `local_*` (y `local_*_crypt`): preferencias **persistentes por dispositivo** (`localStorage` en Web con sincronización multi-pestaña; `DataStore`/`UserDefaults` en nativo).
+- En requests salientes, el cliente web fusiona `local_*` + `store_*` y los envía en `X-USIM-Storage` codificado como `b64:<base64-utf8>` (el backend acepta tanto JSON plano como `b64:`).
 - Los keys con sufijo `_crypt` contienen datos protegidos por backend y deben tratarse como valores opacos (el cliente no debe intentar desencriptarlos).
-- Reenviar siempre el string actualizado en eventos siguientes.
-- Preservar keys desconocidas para compatibilidad forward.
-- Soportes observados:
-  - Header `X-USIM-Storage` (contrato esperado en backend).
-  - Fallback en body (observado en tests):
-    - `usim` para eventos tipo header-like (`click`, `action`, `change`).
-    - `storage` para `input`.
+- Reenviar siempre el string actualizado en eventos siguientes y preservar keys desconocidas para compatibilidad forward.
 
-Recomendacion para clientes nuevos:
+## 3.3 Contexto de Cliente Semántico (`X-USIM-Client-Context`, v5.2+)
 
-- Implementar primero `X-USIM-Storage` y enviar `X-UI-Client-Id`.
-- Mantener fallback por body si el backend/proxy lo requiere.
+El cliente envía en `GET /api/ui/*`, `POST /api/ui-event` y `GET /api/ui-data` el header opcional `X-USIM-Client-Context` (JSON UTF-8 o `b64:<base64>`, máximo 4 KB):
+
+```json
+{
+  "platform": "web",
+  "width_class": "expanded",
+  "height_class": "compact",
+  "orientation": "landscape",
+  "input_mode": "touch",
+  "locale": "es-ar",
+  "timezone": "America/Argentina/San_Juan",
+  "capabilities": {
+    "color_scheme": "dark",
+    "reduced_motion": false,
+    "high_contrast": false,
+    "hardware": {
+      "camera": true,
+      "microphone": true,
+      "code_scanner": true,
+      "geolocation": true,
+      "passkeys": true
+    }
+  }
+}
+```
+
+- Al cruzar un umbral discreto de `width_class`, `height_class` u `orientation` (suprimiendo falsos `landscape` por teclado virtual), el cliente puede enviar `POST /api/ui-event` con `action: "_usim_client_context_changed"` y `parameters._dirty_values`. Si ninguna pantalla abierta declara `$responsiveContextDimensions`, el servidor responde `{}` sin reconstruir nada.
+- Si un delta cambia el `type` de un componente existente bajo el mismo ID, `ComponentDiffer` emite `"_replace": true` junto con el nodo completo para que el cliente reemplace la instancia limpiamente.
 
 ## 4. Formato de respuesta JSON
 

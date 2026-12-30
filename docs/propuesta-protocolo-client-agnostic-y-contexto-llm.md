@@ -7,8 +7,8 @@
 | **Versión base** | **USIM `v5.1.1`** (`PHP ~8.5.0`, `Laravel ^13.0` / `illuminate/*: ^13.0`) |
 | **Licencia / Gobernanza** | `AGPL-3.0-or-later` + Dual Commercial Licensing ([LICENSE.md](../packages/idei/usim/LICENSE.md), [COMMERCIAL_LICENSE.md](../packages/idei/usim/COMMERCIAL_LICENSE.md), [TRADEMARK.md](../packages/idei/usim/TRADEMARK.md), [CLA.md](../packages/idei/usim/CLA.md)) — titularidad institucional **IDEI — FCEFyN — UNSJ** |
 | **Creador oficial / Arquitectura** | `composer create-project idei/usim-project Project` y arquitectura *vendor-first* (`php artisan usim:extend`) |
-| **Rama** | `main` |
-| **Estado** | **Propuesta arquitectónica consolidada** — auditada exhaustivamente contra los 28 componentes, runtime, frontend, Debug Log Viewer (`v5.1.0`), invalidación perezosa de snapshots por `_locale` (`v5.1.1`), Layout Studio y contratos de **USIM v5.1.1**, con decisiones de diseño cerradas y lista para diseño técnico de Fase 1 |
+| **Rama** | `protocol-refactoring` *(base `main` / `v5.1.1` → target `v5.2.0`)* |
+| **Estado** | **Fase 1 implementada y verificada en `protocol-refactoring`** (1.095 tests Pest + 105 tests JS + PHPStan nivel 9 en 0 errores) — lista para Fase 2 |
 | **Alcance inmediato** | Backend USIM + Cliente Web actual (+ compatibilidad con USIM Layout Studio) |
 | **Fuera de alcance inmediato** | Implementación de `Canvas`/`Scene` 3D, VR y renderizadores nativos (documentados solo como contexto de horizonte futuro) |
 

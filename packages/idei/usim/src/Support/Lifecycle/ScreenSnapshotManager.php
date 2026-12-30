@@ -36,6 +36,7 @@ use Idei\Usim\Contracts\UIElement;
 use Idei\Usim\Contracts\UIStateRepositoryInterface;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Screen;
+use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\DesignOverlayConfig;
 use Idei\Usim\UI;
 use RuntimeException;
@@ -91,14 +92,15 @@ final class ScreenSnapshotManager
 
     /**
      * Reconstruct the current screen component tree from cache,
-     * regenerating it via buildBaseUI if missing, invalid, or built in a different locale.
+     * regenerating it via buildBaseUI if missing, invalid, or built in a different locale/ClientContext.
      */
     public function reconstructTree(Screen $screen, mixed ...$params): Container
     {
-        ['ui' => $jsonUI, 'locale' => $locale] = $this->resolveCachedSnapshot($screen, ...$params);
+        ['ui' => $jsonUI, 'locale' => $locale, 'client_context' => $clientContext] = $this->resolveCachedSnapshot($screen, ...$params);
 
         $rootContainer = $this->reconstructContainerFromJson($jsonUI, $screen->getContextIdentifier());
         $rootContainer->setSnapshotLocale($locale);
+        $rootContainer->setSnapshotClientContext($clientContext);
 
         return $rootContainer;
     }
@@ -122,9 +124,13 @@ final class ScreenSnapshotManager
         $snapshot = $container->toJson();
         $rootId = $container->getId();
         $snapshotLocale = $container->getSnapshotLocale() ?? $this->resolveCurrentLocale();
+        $snapshotClientContext = $container->getSnapshotClientContext() ?? $this->resolveExpectedClientContext($screen);
 
         if (isset($snapshot[$rootId]) && is_array($snapshot[$rootId])) {
             $snapshot[$rootId]['_locale'] = $snapshotLocale;
+            if ($snapshotClientContext !== null) {
+                $snapshot[$rootId]['_client_context'] = $snapshotClientContext;
+            }
         }
 
         $this->stateRepository->store($contextKey, $snapshot);
@@ -225,7 +231,7 @@ final class ScreenSnapshotManager
         }
     }
 
-    private function buildRootContainer(Screen $screen, string $contextKey): Container
+    private function buildRootContainer(Screen $screen, string $contextKey, ?string $clientContextFingerprint = null): Container
     {
         $currentClassSlug = strtolower(str_replace('\\', '_', $screen::class))
             .($screen->modalLayerIndex > 0 ? "_{$screen->modalLayerIndex}" : '');
@@ -234,6 +240,7 @@ final class ScreenSnapshotManager
             ->parent($screen->parent)
             ->modalLayerIndex($screen->modalLayerIndex)
             ->setSnapshotLocale($this->resolveCurrentLocale())
+            ->setSnapshotClientContext($clientContextFingerprint)
             ->layout(LayoutType::VERTICAL)
             ->justifyContent('center')
             ->alignItems('center');
@@ -246,38 +253,61 @@ final class ScreenSnapshotManager
     }
 
     /**
-     * Resolve cached UI snapshot alongside its locale, rebuilding cleanly on miss, corruption, or locale change.
+     * Resolve cached UI snapshot alongside its locale and optional ClientContext fingerprint,
+     * rebuilding cleanly on miss, corruption, locale change, or opt-in ClientContext change.
      *
-     * On a locale mismatch, `state_*` variables in `ui_screen_state:*` are intentionally preserved
-     * while the UI component tree is rebuilt in the active locale.
+     * On locale or ClientContext mismatch, `state_*` variables in `ui_screen_state:*` are intentionally
+     * preserved and editable form values are migrated by component `name` into the rebuilt tree.
      *
-     * @return array{ui: array<int|string, array<string, mixed>>, locale: string}
+     * @return array{ui: array<int|string, array<string, mixed>>, locale: string, client_context: ?string}
      */
     private function resolveCachedSnapshot(Screen $screen, mixed ...$params): array
     {
         $contextKey = $screen->getContextIdentifier();
         $cachedUI = $this->stateRepository->get($contextKey);
         $currentLocale = $this->resolveCurrentLocale();
+        $expectedClientContext = $this->resolveExpectedClientContext($screen);
+        /** @var array<string, array{type: string, value?: mixed, checked?: bool, selected_items?: array<int, mixed>}> $preservedValues */
+        $preservedValues = [];
+        $rebuiltForClientContext = false;
 
         if ($this->isTypedSnapshot($cachedUI) && $this->isValidSnapshot($cachedUI)) {
             $snapshotLocale = $this->extractSnapshotLocale($cachedUI);
-            if ($snapshotLocale === $currentLocale) {
+            $snapshotClientContext = $this->extractSnapshotClientContext($cachedUI);
+            $localeMatches = $snapshotLocale === $currentLocale;
+            $contextMatches = $expectedClientContext === null || $snapshotClientContext === $expectedClientContext;
+
+            if ($localeMatches && $contextMatches) {
                 $this->restoreStateVariables($screen, $contextKey);
 
                 return [
                     'ui' => $this->stripSnapshotMetadata($cachedUI),
                     'locale' => $snapshotLocale,
+                    'client_context' => $snapshotClientContext,
                 ];
             }
 
-            // Locale changed (or legacy untagged snapshot): keep state_* intact while rebuilding UI in the active locale.
+            // Locale or opt-in ClientContext changed: keep state_* intact and migrate editable field values by name.
             $this->restoreStateVariables($screen, $contextKey);
+            $rebuiltForClientContext = ! $contextMatches;
+            if ($rebuiltForClientContext) {
+                $preservedValues = $this->extractPreservableComponentValues($cachedUI);
+            }
+            $this->idGenerator->resetContext($contextKey);
         } elseif ($cachedUI !== null) {
             $this->stateRepository->clear($contextKey);
         }
 
-        $container = $this->buildRootContainer($screen, $contextKey);
+        $container = $this->buildRootContainer($screen, $contextKey, $expectedClientContext);
         $screen->callBuildBaseUI($container, ...$params);
+
+        if ($preservedValues !== []) {
+            $this->applyPreservedComponentValues($container, $preservedValues);
+        }
+
+        if ($rebuiltForClientContext) {
+            $screen->markRebuiltFromClientContext(true);
+        }
 
         $ui = $container->root(true)->toJson();
         $this->cacheSnapshot($screen, $container);
@@ -285,7 +315,100 @@ final class ScreenSnapshotManager
         return [
             'ui' => $ui,
             'locale' => $container->getSnapshotLocale() ?? $currentLocale,
+            'client_context' => $container->getSnapshotClientContext() ?? $expectedClientContext,
         ];
+    }
+
+    private function resolveExpectedClientContext(Screen $screen): ?string
+    {
+        $dimensions = $screen::responsiveContextDimensions();
+        if ($dimensions === []) {
+            return null;
+        }
+
+        $fingerprint = ClientContextHolder::current()->fingerprint($dimensions);
+
+        return $fingerprint !== '' ? $fingerprint : null;
+    }
+
+    /**
+     * @param  array<int|string, array<string, mixed>>  $ui
+     */
+    private function extractSnapshotClientContext(array $ui): ?string
+    {
+        foreach ($ui as $component) {
+            if (($component['root'] ?? false) === true) {
+                $ctx = $component['_client_context'] ?? null;
+
+                return is_string($ctx) && trim($ctx) !== ''
+                    ? trim($ctx)
+                    : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract user-editable component values indexed by component `name` from a previous snapshot.
+     *
+     * @param  array<int|string, array<string, mixed>>  $ui
+     * @return array<string, array{type: string, value?: mixed, checked?: bool, selected_items?: array<int, mixed>}>
+     */
+    private function extractPreservableComponentValues(array $ui): array
+    {
+        $preserved = [];
+
+        foreach ($ui as $component) {
+            $name = $component['name'] ?? null;
+            $type = $component['type'] ?? null;
+            if (! is_string($name) || $name === '' || ! is_string($type)) {
+                continue;
+            }
+
+            $normalizedType = strtolower($type);
+            if (in_array($normalizedType, ['input', 'textarea', 'rich_text', 'richtext', 'select'], true) && array_key_exists('value', $component)) {
+                $preserved[$name] = ['type' => $normalizedType, 'value' => $component['value']];
+            } elseif ($normalizedType === 'checkbox' && array_key_exists('checked', $component)) {
+                $preserved[$name] = ['type' => 'checkbox', 'checked' => (bool) $component['checked']];
+            } elseif (in_array($normalizedType, ['item_list', 'itemlist'], true) && isset($component['selected_items']) && is_array($component['selected_items'])) {
+                $preserved[$name] = ['type' => 'item_list', 'selected_items' => array_values($component['selected_items'])];
+            }
+        }
+
+        return $preserved;
+    }
+
+    /**
+     * Re-apply preserved editable values onto a freshly rebuilt component tree by component `name`.
+     *
+     * @param  array<string, array{type: string, value?: mixed, checked?: bool, selected_items?: array<int, mixed>}>  $preserved
+     */
+    private function applyPreservedComponentValues(Container $container, array $preserved): void
+    {
+        foreach ($container->getChildren() as $child) {
+            if ($child instanceof Container) {
+                $this->applyPreservedComponentValues($child, $preserved);
+
+                continue;
+            }
+
+            $name = $child->getName();
+            if (! is_string($name) || $name === '' || ! isset($preserved[$name])) {
+                continue;
+            }
+
+            $entry = $preserved[$name];
+            if ($child instanceof Input || $child instanceof Textarea || $child instanceof RichText || $child instanceof Select) {
+                if (array_key_exists('value', $entry)) {
+                    $child->value($entry['value']);
+                }
+            } elseif ($child instanceof Checkbox && array_key_exists('checked', $entry)) {
+                $child->checked((bool) $entry['checked']);
+            } elseif ($child instanceof ItemList && isset($entry['selected_items']) && method_exists($child, 'selectedItems')) {
+                $child->selectedItems($entry['selected_items']);
+            }
+        }
     }
 
     private function resolveCurrentLocale(): string
@@ -331,6 +454,9 @@ final class ScreenSnapshotManager
         foreach ($ui as $id => $component) {
             if (array_key_exists('_locale', $component)) {
                 unset($ui[$id]['_locale']);
+            }
+            if (array_key_exists('_client_context', $component)) {
+                unset($ui[$id]['_client_context']);
             }
         }
 

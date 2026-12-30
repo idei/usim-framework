@@ -45,10 +45,12 @@
 
             <div class="usim-ds-topbar-center">
                 <div class="usim-ds-segmented" id="ds-viewport-group" role="group" aria-label="Viewport size">
-                    <button type="button" class="usim-ds-seg-btn is-active" data-viewport="desktop" title="Desktop (100%)">💻 Desktop</button>
-                    <button type="button" class="usim-ds-seg-btn" data-viewport="tablet" title="Tablet (768px)">📱 Tablet</button>
-                    <button type="button" class="usim-ds-seg-btn" data-viewport="mobile" title="Mobile (375px)">📱 Mobile</button>
+                    <button type="button" class="usim-ds-seg-btn is-active" data-viewport="desktop" title="Desktop (1280×800)">💻 Desktop</button>
+                    <button type="button" class="usim-ds-seg-btn" data-viewport="tablet" title="Tablet (768×1024)">📱 Tablet</button>
+                    <button type="button" class="usim-ds-seg-btn" data-viewport="mobile" title="Mobile (390×844)">📱 Mobile</button>
                 </div>
+                <button type="button" id="ds-orientation-btn" class="usim-ds-btn is-ghost" title="Toggle Portrait / Landscape orientation" disabled>↻ Landscape</button>
+                <span id="ds-viewport-meta" class="usim-ds-pill" title="Simulated ClientContext classes">expanded · medium-h</span>
                 <label class="usim-ds-inline-check" title="Show components with visible: false">
                     <input type="checkbox" id="ds-show-hidden" checked>
                     <span>Hidden</span>
