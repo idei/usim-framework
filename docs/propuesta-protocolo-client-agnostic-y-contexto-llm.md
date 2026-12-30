@@ -4,11 +4,11 @@
 | :--- | :--- |
 | **Workspace** | `/workspaces/usim-framework` |
 | **Paquete core** | `packages/idei/usim` |
-| **Versión base** | **USIM `v5.1.1`** (`PHP ~8.5.0`, `Laravel ^13.0` / `illuminate/*: ^13.0`) |
+| **Versión actual** | **USIM `v5.2.0`** (`PHP ~8.5.0`, `Laravel ^13.0` / `illuminate/*: ^13.0`) |
 | **Licencia / Gobernanza** | `AGPL-3.0-or-later` + Dual Commercial Licensing ([LICENSE.md](../packages/idei/usim/LICENSE.md), [COMMERCIAL_LICENSE.md](../packages/idei/usim/COMMERCIAL_LICENSE.md), [TRADEMARK.md](../packages/idei/usim/TRADEMARK.md), [CLA.md](../packages/idei/usim/CLA.md)) — titularidad institucional **IDEI — FCEFyN — UNSJ** |
 | **Creador oficial / Arquitectura** | `composer create-project idei/usim-project Project` y arquitectura *vendor-first* (`php artisan usim:extend`) |
-| **Rama** | `protocol-refactoring` *(base `main` / `v5.1.1` → target `v5.2.0`)* |
-| **Estado** | **Fase 1 implementada y verificada en `protocol-refactoring`** (1.095 tests Pest + 105 tests JS + PHPStan nivel 9 en 0 errores) — lista para Fase 2 |
+| **Rama** | `main` *(Fase 1 / `v5.2.0` ya mergeada desde `protocol-refactoring` y verificada en `main`)* |
+| **Estado** | **Fase 1 (`v5.2.0`) completada, mergeada en `main` y verificada** (1.101 tests Pest · 10.002 assertions + 107 tests JS + PHPStan nivel 9 con 0 errores), incluyendo Simulador/Inspector de `ClientContext` con marco visual en `StatusBar` (`debug`) — **lista para iniciar Fase 2** |
 | **Alcance inmediato** | Backend USIM + Cliente Web actual (+ compatibilidad con USIM Layout Studio) |
 | **Fuera de alcance inmediato** | Implementación de `Canvas`/`Scene` 3D, VR y renderizadores nativos (documentados solo como contexto de horizonte futuro) |
 
@@ -346,138 +346,165 @@ Auditoría verificada contra el código real de `packages/idei/usim` en `v5.1.1`
 
 Estrategia incremental diseñada para obtener valor inmediato en el cliente web actual sin reescrituras traumáticas ni ruptura de apps consumidoras ni de Layout Studio.
 
-### Fase 1 — `ClientContext` en Dos Ejes + `local_*` + Rotación Segura + Higiene Octane + Preview en Layout Studio
-**Objetivo:** establecer la base Octane-safe de contexto en dos ejes, persistencia `local_*` con tema `"system"`, rotación móvil segura sin pérdida de estado y saneamiento de bugs críticos de capas/Octane.
+### Tabla de Estado del Roadmap (`v5.2.0`)
 
-- **Cliente web (`ui-renderer.js` + `shared/ui-event.js`):**
-  - Construir y enviar `X-USIM-Client-Context` (`platform`, `width_class`, `height_class`, `orientation`, `input_mode`, `locale`, `timezone`, `capabilities` incluyendo `hardware` pasivo) en `GET /api/ui/*`, `POST /api/ui-event` y `GET /api/ui-data`.
-  - Implementar detección robusta de cambio de clase/orientación: `screen.orientation.type` + `matchMedia` + **guardia anti-teclado virtual** (`visualViewport` / `activeElement`) + debounce/histéresis (150–250 ms) + `AbortController` en `POST /api/ui-event`.
-  - Implementar enrutamiento por prefijo en storage (`local_*` ↔ `localStorage` con sync cross-tab `window.addEventListener('storage', ...)` + `store_*` ↔ `sessionStorage`), con fallback `local_theme`→`store_theme` y `local_lang`→`store_lang`.
-  - Habilitar tema `'system'` en `SUPPORTED_USIM_THEMES`, eliminar el FOUC inicial, corregir `maskImage` en íconos SVG temáticos, `z-index` de toasts (`> 10000`) y stacking context de `#modal-root`, y agregar `Carousel.destroy()` / cleanup de `ImageCropEditor`.
+| Fase | Estado | Resumen |
+| :--- | :--- | :--- |
+| **Fase 1** | ✅ **Completada (`v5.2.0`)** | `ClientContext` 2 ejes, `local_*`, tema `system` sin FOUC, rotación segura, higiene Octane/RoadRunner, Layout Studio Portrait/Landscape y Simulador Debug con marco visual. |
+| **Fase 2** | ⏳ **Pendiente (Siguiente paso)** | *Portable Core* sin fugas CSS, grid estructurado, overrides responsivos en `.layout.yaml`, saneamiento de componentes y sincronización Layout Studio. Conviene dividir en **2A** (tokens/units/RTL + grid), **2B** (overrides responsivos YAML), **2C** (componentes/layouts + Layout Studio). |
+| **Fase 3** | 🟡 **Parcialmente adelantada / Pendiente** | Ya hechos `_replace: true` (cambio de `type`), `popstate` y toggle `dir` en simulador; faltan anchors de 9 puntos/`overlay_scope`, toast/modal normalizados, `dir` en registro de idiomas y re-hidratación nativa en `onChangeLang`. |
+| **Fase 4** | 🟡 **Parcialmente adelantada / Pendiente** | Ya hechos `O(1)` `Map` en `handleUIUpdate()` y `UsimSplitComponent` leyendo `getEffectiveViewportSize()`; faltan `layout-style-adapter.js`, retirar hacks CSS/JS por nombre, splits verticales, strings hardcoded y unificar `storage`. |
+| **Fase 5** | 🟡 **Parcialmente adelantada / Pendiente** | Ya hechos helpers de testing (`UiScenario`, `UiMemoryRenderer`, `ScreenTestHarness`) y tests de Fase 1 + Simulador; faltan guardrails `toBeClientAgnosticPayload()` en toda la suite *vendor-first*, tests de AST estructurado, consolidación final de contratos y plantillas nativas. |
+
+### Fase 1 — ✅ COMPLETADA (USIM v5.2.0): `ClientContext` en Dos Ejes + `local_*` + Rotación Segura + Higiene Octane + Preview en Layout Studio + Simulador Debug
+**Objetivo:** establecer la base Octane-safe de contexto en dos ejes, persistencia `local_*` con tema `"system"`, rotación móvil segura sin pérdida de estado, saneamiento de bugs críticos de capas/Octane y herramienta de simulación visual en vivo.
+
+- **Cliente web (`ui-renderer.js` + `shared/client-context.js` + `shared/ui-event.js`):**
+  - [x] Construir y enviar `X-USIM-Client-Context` (`platform`, `width_class`, `height_class`, `orientation`, `input_mode`, `locale`, `timezone`, `capabilities` incluyendo `hardware` pasivo) en `GET /api/ui/*`, `POST /api/ui-event` y `GET /api/ui-data`.
+  - [x] Detección robusta de cambio de clase/orientación: `screen.orientation.type` + `matchMedia` + **guardia anti-teclado virtual** (`visualViewport` / `activeElement`) + debounce (200 ms) + `AbortController` en `POST /api/ui-event`.
+  - [x] Enrutamiento por prefijo en storage (`local_*` ↔ `localStorage` con sync cross-tab `window.addEventListener('storage', ...)` + `store_*` ↔ `sessionStorage`), con fallback `local_theme`→`store_theme` y `local_lang`→`store_lang`.
+  - [x] Tema `'system'` en `SUPPORTED_USIM_THEMES` (preservando `'dark'` por defecto), bootstrap inline anti-FOUC en `<head>` (`app.blade.php`), `maskImage` en íconos SVG temáticos (`content-render.js`), `z-index` de toasts (`>= 20000`) y remoción del trapping `z-index: 1200` en `#modal-root`, `CarouselComponent.destroy()`, cleanup de `window` listeners en `ImageCropEditor`, y fix de `Escape` en `Uploader`.
 - **Backend (`PrepareUIContext`, `UsimServiceProvider`, `HandlesScreenProperties`, `Screen`, `ScreenLifecycleOrchestrator`):**
-  - Crear DTO `readonly` `ClientContext` (con `width_class` + `height_class`) registrado con `$this->app->scoped(...)` y limpiado en `PrepareUIContext::handle()` + `RequestReceived`.
-  - **Higiene Octane:** limpiar en `RequestReceived` `Screen::$currentIncomingStorage`/`$currentQueryParams`, `AbstractLayout::$currentLayout`/`$activeHostScreen`, `UsimEventDispatcher`, `TranslationResolver::$contextClass` y resetear siempre `app()->setLocale()` en `PrepareUIContext` antes de aplicar `local_lang`/`store_lang`.
-  - Extender `HandlesScreenProperties` para soportar `local_*` (y `local_*_crypt`) junto a `store_*`, manteniendo `store_token*` en `store_*`.
-  - Exponer helpers en `Screen`: `$this->clientContext()`, `$this->isPortrait()`, `$this->isLandscape()`, `$this->isCompactWidth()`, `$this->isMediumWidth()`, `$this->isExpandedWidth()`, `$this->isCompactHeight()`, `$this->isTouch()`.
-  - Implementar **reacción macro opt-in** al cambiar `ClientContext` **extendiendo el patrón `_locale` de `v5.1.1`**: estampar `_client_context` en `ScreenSnapshotManager::cacheSnapshot()` (vía `Container::$snapshotClientContext`, protegido en `stripSnapshotMetadata()`, `Container::deserialize()` y `ComponentDiffer::INTERNAL_KEYS`), reconstruyendo `ui_state:*` perezosamente **sin borrar `ui_screen_state:*` (`state_*`) ni cerrar modales**, reseteando `ComponentIdGenerator` limpiamente para el contexto reconstruido, migrando valores de inputs por `name` y respetando el modo `editing`/`creating` de `InteractsWithMasterDetail`.
-  - Corregir `agent_context` en `ScreenLifecycleOrchestrator::render()` para pantallas con `AbstractLayout`, y unificar el esquema de `abort` (`code` + `message`).
-- **Layout Studio (`design-studio.js` + `DesignPreviewCompiler`):**
-  - Añadir toggle **Portrait ↔ Landscape** y simulación real de `ClientContext` (ancho + alto, idealmente en `iframe`) para previsualizar `compact`/`medium`/`expanded` y `height_class: compact` en vivo.
+  - [x] DTO `readonly` `ClientContext` (`width_class` + `height_class` + `ViewportSizeClass`, `Orientation`, `InputMode`) + `ClientContextHolder` registrado con `$this->app->scoped(...)` y limpiado en `PrepareUIContext::handle()` y `RequestReceived`.
+  - [x] **Higiene Octane/RoadRunner:** limpiar en `RequestReceived` `Screen::$currentIncomingStorage`/`$currentQueryParams`, `AbstractLayout::$currentLayout`/`$activeHostScreen`, `UsimEventDispatcher`, `TranslationResolver::$contextClass` y `ClientContextHolder`. **Nota crítica (`v5.2.0`):** `UsimServiceProvider` usa un listener `static` que ejecuta `$event->sandbox->forgetInstance(ClientContext::class)` **sin** invocar `$this->app->setLocale()` (delegando el aislamiento de locale a `CreateConfigurationSandbox` + `FlushLocaleState` de Octane para evitar el error `Target class [config] does not exist` en el Request #2 de RoadRunner).
+  - [x] `HandlesScreenProperties` soporta `local_*` (y `local_*_crypt`) junto a `store_*`, manteniendo `store_token*` en `store_*`.
+  - [x] Helpers en `Screen`: `$this->clientContext()`, `$this->isPortrait()`, `$this->isLandscape()`, `$this->isCompactWidth()`, `$this->isMediumWidth()`, `$this->isExpandedWidth()`, `$this->isCompactHeight()`, `$this->isTouch()`, `$this->clientTimezone()`, `$this->hasHardware()`.
+  - [x] **Reacción macro opt-in** al cambiar `ClientContext` extendiendo `_locale` (`v5.1.1`): `_client_context` en `ScreenSnapshotManager::cacheSnapshot()` (vía `Container::$snapshotClientContext`, protegido en `stripSnapshotMetadata()`, `Container::deserialize()` y `ComponentDiffer::INTERNAL_KEYS`), reconstruyendo `ui_state:*` perezosamente **sin borrar `ui_screen_state:*` (`state_*`) ni cerrar modales**, reseteando solo el contexto reconstruido vía `ComponentIdGenerator::resetContext()`, migrando valores de inputs por `name` y protegiendo `editing`/`creating` en `InteractsWithMasterDetail`.
+  - [x] `agent_context` emitido también con `AbstractLayout` (y registrado en `SPECIAL_UI_KEYS`), y esquema `abort` unificado (`code` + `status_code` + `message`).
+- **Layout Studio (`design.blade.php`, `design-studio.{js,css}`, `DesignStudioController`, `DesignPreviewCompiler`):**
+  - [x] Toggle **Portrait ↔ Landscape** (`390×844` ↔ `844×390` Mobile, `768×1024` ↔ `1024×768` Tablet) y simulación de `client_context` en `DesignPreviewCompiler::compileSlot()`.
+- **Simulador/Inspector Debug (`StatusBar`, `ClientSimulatorDialog`) + Landing/About (`v5.2.0`):**
+  - [x] Botón `btn_debug_client_sim` en `StatusBar` protegido por `requirePermission('debug')` (pill ámbar `.is-simulating` con resumen del perfil activo) y modal vendor-first `ClientSimulatorDialog` registrado en `ComponentIdGenerator::BUILTIN_CONTEXTS`.
+  - [x] Presets en 1 clic (`Real Device`, `Phone Portrait`, `Phone Landscape`, `Tablet`, `Desktop`, `Kiosk / TV`), overrides de `platform`/`width_class`/`height_class`/`orientation`/`input_mode`/`timezone`, `theme`/`language`/`dir` (`LTR`/`RTL`), `reduced_motion`/`high_contrast`, 10 toggles de `capabilities.hardware` e inspector JSON de solo lectura (`X-USIM-Client-Context` + storage `local_*` vs `store_*` censurado con `•••redacted•••`).
+  - [x] Directiva `debug_client_context` (`set`/`clear`), override aislado en `sessionStorage` (`usim_debug_client_context_override`), limpieza automática en logout (`clear_auth`) o render sin permiso `debug`, **marco visual emulado centrado** (`390×844`, `580×380`, `768×1024`, `820×460`, `844×390`) con espejo CSS `compact` e integración en `UsimSplitComponent`.
+  - [x] Landing bilingüe (`lang/{es,en}/landing.php`, `resources/views/landing.blade.php`) y `App\UI\Screens\About` (`VERSION = '5.2.0'`, vista responsive `about.about` con crédito al Instituto de Informática IDEI — FCEFyN — UNSJ) actualizados a `v5.2.0`.
 
-### Fase 2 — Normalización del Contrato *Portable Core*, Overrides Responsivos en YAML, RTL y Compatibilidad Layout Studio
+### Fase 2 — ⏳ PENDIENTE (Siguiente paso): Normalización del Contrato *Portable Core*, Overrides Responsivos en YAML, RTL y Compatibilidad Layout Studio
 **Objetivo:** eliminar fugas CSS en el JSON del núcleo, habilitar micro-layout responsivo declarativo client-side a 60 fps y preparar el protocolo para RTL sin romper `php artisan usim:design`.
 
-1. **Tokens de espaciado y unidades portables + RTL:**
-   - Evolucionar `Spacing` a tokens (`"md"`) u objeto lógico `{ top, bottom, start, end }`; agregar soporte `start`/`end` en `HasMargin`, `HasPadding`, `Align` y `TextAlign`.
-   - Delimitar en `Size` el subconjunto portable (`dp`, `%`, `fr`/`weight`, `auto`, `fill`) y reemplazar usos core de `100vh`/`100dvh`/`vw`/`rem`/`em`/`fit-content` y `min(Xpx, 92vw)` (11 YAMLs Auth/Units/Registered + `LogViewerDialog` → `width: fill` + `max_width: X`).
-   - Migrar `AlignItems`, `JustifyContent` y `LayoutType` a valores agnósticos (`start`, `end`, `space_between`, sin `'flex'`), y unificar `AspectRatio` (`'16:9'`) y metadatos de `ImagePlaceholder` / `HasIcon`.
-2. **Grid estructurado y overrides responsivos declarativos client-side:**
-   - Emitir desde `GridTrackNormalizer` representación estructurada (`grid_cols`, `grid_rows`, `cell: { row, col, row_span, col_span }`) y compilarla a CSS recién en el cliente web.
-   - Soportar overrides responsivos declarativos en `.layout.yaml` (ej. `cols`, `layout`, `visible`, `slots.*.open` por `width_class`/`height_class`/`orientation`) compilados al JSON para resolverse en cliente sin round-trip, manteniendo `LayoutFileLoader::$parsedCache` estrictamente sobre YAML crudo.
-3. **Saneamiento de componentes web-heavy, layouts y pantallas core:**
-   - Desacoplar `Table::fitContainer()` (cálculo de altura en cliente), limpiar `Calendar` (`locale`, `timezone`, `first_day_of_week`, `view_mode`, sin `number_style` CSS), `Uploader` (endpoint, `sources: ['files', 'camera', 'gallery']` y crop declarativo), separar base no-visual para `Timer` (y futuros sensores), limpiar `RichText` (`format` + presets de `toolbar`) y `Form` (retirar callbacks JS crudos del núcleo).
-   - Resolver colisiones de protocolo (`MenuDropdown`/`Select` `position()`, `Button::fullWidth` → `full_width`, `error`/`error_message`, eliminar FQCN PHP `service`/`data_model`/`active_screen` y `_storage_path` del payload).
-   - Corregir layouts/pantallas que rompen en móvil y landscape: `MainLayout`/`WorkbenchLayout` (`100vh` → `fill`/`100dvh` + `safe-area`, degradación de `bottom_panel` en `height_class: compact`, `sidebar` y `status_bar`), `LogViewerDialog` (`width: fill` + `max_width: 1120`, eliminar `min-height: 300px`/`58vh` por `height: fill`, migrar `renderLevelSummaryHtml()` a chips portables y colores de severidad a `ui-theme-tokens.css`, optimizar `tmr_auto_refresh` por `mtime`/`size`), `LegalTerms`, `TranslateManager`, `BasicPreset`, `KioskPreset`, `ModalPreset`, `UsersManager` y listas con `max_height: 560`.
-   - Documentar `Card`/`Label` como excluidos de v1 y `custom_class`/`NewLabel::html()`/`RichText` raw como *escape hatches* web-only.
-4. **Sincronización con Layout Studio y contrato v1:**
-   - Actualizar `LayoutAstNormalizer` (incluyendo traversal de `Split` `first`/`second` y claves responsivas), `DesignPreviewCompiler`, `DesignComponentPalette` (retirar `custom_class`/`min(..., 92vw)`/`64px`) y el Inspector de `design-studio.js` (sin `cols.join` ni `Number(span)` frágiles).
+1. **2A — Tokens de espaciado, unidades portables y RTL:**
+   - [ ] Evolucionar `Spacing` a tokens (`"md"`) u objeto lógico `{ top, bottom, start, end }`; agregar soporte `start`/`end` en `HasMargin`, `HasPadding`, `Align` y `TextAlign`.
+   - [ ] Delimitar en `Size` el subconjunto portable (`dp`, `%`, `fr`/`weight`, `auto`, `fill`) y reemplazar usos core de `100vh`/`100dvh`/`vw`/`rem`/`em`/`fit-content` y `min(Xpx, 92vw)` (11 YAMLs Auth/Units/Registered + `LogViewerDialog` → `width: fill` + `max_width: X`).
+   - [ ] Migrar `AlignItems`, `JustifyContent` y `LayoutType` a valores agnósticos (`start`, `end`, `space_between`, sin `'flex'`), y unificar `AspectRatio` (`'16:9'`) y metadatos de `ImagePlaceholder` / `HasIcon`.
+2. **2B — Grid estructurado y overrides responsivos declarativos client-side:**
+   - [ ] Emitir desde `GridTrackNormalizer` representación estructurada (`grid_cols`, `grid_rows`, `cell: { row, col, row_span, col_span }`) y compilarla a CSS recién en el cliente web.
+   - [ ] Soportar overrides responsivos declarativos en `.layout.yaml` (ej. `cols`, `layout`, `visible`, `slots.*.open` por `width_class`/`height_class`/`orientation`) compilados al JSON para resolverse en cliente sin round-trip, manteniendo `LayoutFileLoader::$parsedCache` estrictamente sobre YAML crudo.
+3. **2C — Saneamiento de componentes web-heavy, layouts y pantallas core:**
+   - [ ] Desacoplar `Table::fitContainer()` (cálculo de altura en cliente), limpiar `Calendar` (`locale`, `timezone`, `first_day_of_week`, `view_mode`, sin `number_style` CSS), `Uploader` (endpoint, `sources: ['files', 'camera', 'gallery']` y crop declarativo), separar base no-visual para `Timer` (y futuros sensores), limpiar `RichText` (`format` + presets de `toolbar`) y `Form` (retirar callbacks JS crudos del núcleo).
+   - [ ] Resolver colisiones de protocolo (`MenuDropdown`/`Select` `position()`, `Button::fullWidth` → `full_width`, `error`/`error_message`, eliminar FQCN PHP `service`/`data_model`/`active_screen` y `_storage_path` del payload).
+   - [ ] Corregir layouts/pantallas que rompen en móvil y landscape: `MainLayout`/`WorkbenchLayout` (`100vh` → `fill`/`100dvh` + `safe-area`, degradación de `bottom_panel` en `height_class: compact`, `sidebar` y `status_bar`), `LogViewerDialog` (`width: fill` + `max_width: 1120`, eliminar `min-height: 300px`/`58vh` por `height: fill`, migrar `renderLevelSummaryHtml()` a chips portables y colores de severidad a `ui-theme-tokens.css`, optimizar `tmr_auto_refresh` por `mtime`/`size`), `LegalTerms`, `TranslateManager`, `BasicPreset`, `KioskPreset`, `ModalPreset`, `UsersManager` y listas con `max_height: 560`.
+   - [ ] Documentar `Card`/`Label` como excluidos de v1 y `custom_class`/`NewLabel::html()`/`RichText` raw como *escape hatches* web-only.
+4. **2D — Sincronización con Layout Studio y contrato v1:**
+   - [ ] Actualizar `LayoutAstNormalizer` (incluyendo traversal de `Split` `first`/`second` y claves responsivas), `DesignPreviewCompiler`, `DesignComponentPalette` (retirar `custom_class`/`min(..., 92vw)`/`64px`) y el Inspector de `design-studio.js` (sin `cols.join` ni `Number(span)` frágiles).
 
-### Fase 3 — Consolidar Anchors Agnósticos, Overlays, Toasts, Modales e i18n/RTL
+### Fase 3 — 🟡 PARCIALMENTE ADELANTADA / PENDIENTE: Consolidar Anchors Agnósticos, Overlays, Toasts, Modales e i18n/RTL
 **Objetivo:** unificar el modelo de posicionamiento superpuesto y desacoplar flujos de idioma/modales/navegación de supuestos web.
 
-- Reemplazar `position_mode` por `overlay_scope` (`'parent' | 'viewport'`), `anchor` (9 puntos lógicos), `offset: { x, y }` y `respect_safe_area`, aplicándolo consistentemente a componentes flotantes, **toasts** y **popovers** (`MenuDropdown`/`Select`/`NavTree` degradando a sheet/drawer en `compact`/`touch`).
-- Normalizar `toast` (texto plano sin `innerHTML`, soporte multi-toast, `role="alert"`, `safe_area`) y `modal` (`presentation: dialog | sheet | fullscreen_on_compact`, `Escape`, focus trap, `role="dialog"`, `update_modal` completo).
-- Incorporar `dir: "ltr" | "rtl"` en idiomas, `change_language` y `setDocumentLanguage()` (`<html dir>`), y ofrecer re-hidratación de protocolo en `onChangeLang` para clientes nativos/headless sin depender del `redirect($this->buildCurrentRedirectUrl())` basado en `Referer` (manteniendo la preservación de `state_*` y modales lograda en `v5.1.1`).
-- Reforzar `ComponentDiffer` para reemplazo limpio cuando cambia `type` o cambia el orden de hijos, y añadir `popstate` a `navigate`.
+- **Ya adelantado en `v5.2.0`:**
+  - [x] `ComponentDiffer` emite `_replace: true` cuando cambia `type` en un mismo ID.
+  - [x] Soporte `popstate` en SPA `navigate` (`ui-renderer.js`).
+  - [x] Toggle temporal `dir="ltr" | "rtl"` en `ClientSimulatorDialog` para probar layouts en vivo.
+- **Pendiente:**
+  - [ ] Reemplazar `position_mode` por `overlay_scope` (`'parent' | 'viewport'`), `anchor` (9 puntos lógicos), `offset: { x, y }` y `respect_safe_area`, aplicándolo consistentemente a componentes flotantes, **toasts** y **popovers** (`MenuDropdown`/`Select`/`NavTree` degradando a sheet/drawer en `compact`/`touch`).
+  - [ ] Normalizar `toast` (texto plano sin `innerHTML`, soporte multi-toast, `role="alert"`, `safe_area`) y `modal` (`presentation: dialog | sheet | fullscreen_on_compact`, `Escape`, focus trap, `role="dialog"`, `update_modal` completo).
+  - [ ] Incorporar `dir: "ltr" | "rtl"` en registro de idiomas, `change_language` y `setDocumentLanguage()` (`<html dir>`), y ofrecer re-hidratación de protocolo en `onChangeLang` para clientes nativos/headless sin depender del `redirect($this->buildCurrentRedirectUrl())` basado en `Referer` (manteniendo la preservación de `state_*` y modales lograda en `v5.1.1`).
+  - [ ] Reforzar `ComponentDiffer` para cambios en el orden de hijos.
 
-### Fase 4 — Extraer `layout-style-adapter.js` y Limpiar el Cliente Web de Referencia
+### Fase 4 — 🟡 PARCIALMENTE ADELANTADA / PENDIENTE: Extraer `layout-style-adapter.js` y Limpiar el Cliente Web de Referencia
 **Objetivo:** convertir al cliente web en la **implementación de referencia** limpia del contrato *Portable Core*.
 
-- Extraer de `ui-renderer.js` la traducción contrato JSON → estilos CSS/DOM (`applyCommonAttributes()`) hacia `layout-style-adapter.js`, centralizando ahí la retrocompatibilidad temporal para propiedades legadas CSS.
-- Retirar hacks acoplados a IDs/nombres específicos (`top-menu-bar` en L901 de `ui-renderer.js`, `[data-name="cnt_detail_form"]` / `[data-name="cnt_form_actions"]` en `ui-components.css`).
-- Unificar los umbrales de `UsimSplitComponent` (`<= 768px`/`<= 680px`, añadiendo soporte compacto para splits verticales) y las reglas `@media` restantes con `width_class` / `height_class` de `ClientContext`.
-- Retirar strings hardcoded en español/inglés de los componentes JS (incluyendo el bug `'« Previous'`/`'Next »'` de `table/index.js`) y unificar `components/storage/index.js` con el manejo central de `storage`.
+- **Ya adelantado en `v5.2.0`:**
+  - [x] Lookups `O(1)` con `Map` en `handleUIUpdate()` (`ui-renderer.js`).
+  - [x] `UsimSplitComponent` escucha `usim:client-context-changed` y lee `USIM_CLIENT_CONTEXT.getEffectiveViewportSize()`.
+- **Pendiente:**
+  - [ ] Extraer de `ui-renderer.js` la traducción contrato JSON → estilos CSS/DOM (`applyCommonAttributes()`) hacia `layout-style-adapter.js`, centralizando ahí la retrocompatibilidad temporal para propiedades legadas CSS.
+  - [ ] Retirar hacks acoplados a IDs/nombres específicos (`top-menu-bar` en `ui-renderer.js`, `[data-name="cnt_detail_form"]` / `[data-name="cnt_form_actions"]` en `ui-components.css`).
+  - [ ] Unificar los umbrales restantes de `UsimSplitComponent` (`<= 768px`/`<= 680px`, añadiendo soporte compacto para splits verticales) y las reglas `@media` restantes con `width_class` / `height_class` de `ClientContext`.
+  - [ ] Retirar strings hardcoded en español/inglés de los componentes JS (incluyendo `'« Previous'`/`'Next »'` de `table/index.js`) y unificar `components/storage/index.js` con el manejo central de `storage`.
 
-### Fase 5 — Guardrails Automáticos (Tests Pest/JS), Consolidación de Contratos y Plantillas Nativas
+### Fase 5 — 🟡 PARCIALMENTE ADELANTADA / PENDIENTE: Guardrails Automáticos (Tests Pest/JS), Consolidación de Contratos y Plantillas Nativas
 **Objetivo:** blindar contra regresiones CSS/Octane/rotación y dejar listas las guías multiplataforma.
 
-- Extender `UiScenario` (`withClientContext`, `switchOrientation`, `withHeaders`, envío consistente de `X-USIM-Storage`), `UiMemoryRenderer` (sincronizar los 17+ `RESERVED_KEYS` + borrado en cascada `parent === null` + `meta()`) y `ScreenTestHarness` (`withClientContext`, `rotate`, `toBeClientAgnosticPayload()`).
-- Agregar tests Pest que rendericen toda la suite core y *vendor-first* (`MainLayout`, `WorkbenchLayout`, `MasterDetailScreen`, `KioskScreen`, `LogViewerDialog`, `StatusBar`, `Auth\*`, `Admin\*`, `Units\*`, `Registered`, `PersonalDevicesDialog`, `MenuStub`) validando:
-  1. Ausencia de fugas CSS prohibidas en *Portable Core* (`custom_class`, `vh`/`dvh`/`vw`/`rem`/`em`, `min(..., vw)`, `grid_template_columns` sin forma estructurada, `border`/`box_shadow` crudos, FQCN PHP, `_storage_path`).
-  2. Preservación de `state_*`, `local_*`, `store_*` y valores de formulario ante rotación `portrait` ↔ `landscape` y cambios de `width_class`/`height_class`.
-  3. Limpieza Octane entre requests consecutivos (sin fugas de `ClientContext`, `storage`, `query`, `locale` ni `AbstractLayout`).
-- Extender `tests/js/` (detección de orientación, guardia anti-teclado virtual, `local_*` + tema `"system"`, `layout-style-adapter.js`) y [LayoutAstNormalizerTest.php](../tests/Unit/Design/LayoutAstNormalizerTest.php) (incluyendo `workbench-layout.layout.yaml`, `Split` y propiedades estructuradas/responsivas).
-- Consolidar `usim_json_contract.md`, `usim_contract_v1_proposal.md` y `PROTOCOLO_UI.md` en una especificación coherente (incluyendo `b64:`, todos los meta-keys, `local_*`, `ClientContext` de 2 ejes y RTL) y sincronizar [client_templates/](../packages/idei/usim/docs/client_templates/) (`android_kotlin_template.md`, `flutter_template.md`, `ios_swift_template.md`).
+- **Ya adelantado en `v5.2.0`:**
+  - [x] Extendidos `UiScenario` (`withClientContext`, `switchClientContext`, `withHeader`, `meta`), `UiMemoryRenderer` (`RESERVED_KEYS`, `agent_context`, `debug_client_context`, cascada `parent: null` / `_replace: true`) y `ScreenTestHarness` (`withClientContext`, `rotate`).
+  - [x] Creadas suites `tests/Unit/ClientContextTest.php`, `tests/Feature/ClientContextAndOrientationTest.php` (incluyendo regresión de sandboxes consecutivos Octane `RequestReceived`), `tests/Feature/DebugClientSimulatorModalTest.php` y `tests/js/client-context-and-local-storage.test.mjs`.
+  - [x] Actualización inicial de `packages/idei/usim/docs/usim_json_contract.md` y `docs/framework/THEMING_GUIDE.md` para `v5.2.0`.
+- **Pendiente:**
+  - [ ] Agregar `toBeClientAgnosticPayload()` y tests Pest sobre toda la suite core y *vendor-first* (`MainLayout`, `WorkbenchLayout`, `MasterDetailScreen`, `KioskScreen`, `LogViewerDialog`, `StatusBar`, `Auth\*`, `Admin\*`, `Units\*`, `Registered`, `PersonalDevicesDialog`, `MenuStub`) validando ausencia de fugas CSS prohibidas en *Portable Core* (`custom_class`, `vh`/`dvh`/`vw`/`rem`/`em`, `min(..., vw)`, `grid_template_columns` sin forma estructurada, `border`/`box_shadow` crudos, FQCN PHP, `_storage_path`).
+  - [ ] Extender `tests/js/` (cobertura de `layout-style-adapter.js` y overrides responsivos) y [LayoutAstNormalizerTest.php](../tests/Unit/Design/LayoutAstNormalizerTest.php) (incluyendo `workbench-layout.layout.yaml`, `Split` y propiedades estructuradas/responsivas).
+  - [ ] Consolidar `usim_json_contract.md`, `usim_contract_v1_proposal.md` y `PROTOCOLO_UI.md` en una especificación coherente (envelope v1, `b64:`, todos los meta-keys, `local_*`, `ClientContext` de 2 ejes y RTL).
+  - [ ] Sincronizar [client_templates/](../packages/idei/usim/docs/client_templates/) (`android_kotlin_template.md`, `flutter_template.md`, `ios_swift_template.md`).
 
-### Restricciones operativas obligatorias (USIM v5.1.1)
+### Restricciones operativas obligatorias (USIM v5.2.0)
 - **Plataforma:** PHP `~8.5.0` y Laravel `^13.0` (`illuminate/*: ^13.0`).
-- **Octane / RoadRunner:** todo estado estático o *request-scoped* debe limpiarse tanto en `PrepareUIContext` como en `RequestReceived` dentro de `UsimServiceProvider`, y `LayoutFileLoader::$parsedCache` solo cachea YAML crudo.
+- **Octane / RoadRunner:** todo estado estático o *request-scoped* debe limpiarse tanto en `PrepareUIContext` como en el listener `static` `RequestReceived` dentro de `UsimServiceProvider` (usando `$event->sandbox`). **Nunca** invocar `$this->app->setLocale()` dentro de `RequestReceived`, ya que corre antes de `FlushLocaleState` de Octane y dispara `Target class [config] does not exist` sobre el sandbox anterior. `LayoutFileLoader::$parsedCache` solo cachea YAML crudo.
 - **No romper herramientas de diseño/instalación:** preservar compatibilidad con `php artisan usim:design` (Layout Studio + In-App Design Overlay + `/design`) y `php artisan usim:install --web`.
 - **Reglas del repo:** respetar [.agents/rules/usim-framework-rules.md](../.agents/rules/usim-framework-rules.md) y [usim_context_prompt.md](../packages/idei/usim/docs/usim_context_prompt.md).
 - **Retrocompatibilidad:** mantener compatibilidad hacia atrás con apps consumidoras existentes (`store_theme`/`store_lang`, propiedades CSS legadas y meta-keys reservadas) durante la migración.
 - **Frontera paquete vs. app:** los cambios de protocolo, middleware, `Screen`, ValueObjects, `Design\*` y assets del renderer van en `packages/idei/usim`, no mezclados en `app/`.
 - **Assets frontend:** cada vez que se edite JS/CSS dentro de `packages/idei/usim/resources/assets/`, ejecutar `php artisan vendor:publish --tag=usim-assets --force`.
-- **Verificación:** correr las suites Pest y tests JS (`tests/js/`) correspondientes a cada fase.
+- **Verificación:** correr PHPStan Level 9 (`vendor/bin/phpstan analyse --memory-limit=1G`), las suites Pest y los tests JS (`node --test tests/js/*.test.mjs`) correspondientes a cada fase.
 
 ---
 
 ## 7. Prompt Listo para Copiar y Pegar en Otro LLM
 
-Copia y pega el siguiente bloque en una nueva sesión con otro LLM para retomar el trabajo con todo el contexto consolidado de **USIM v5.1.1**:
+Copia y pega el siguiente bloque en una nueva sesión con otro LLM / cliente de VS Code para retomar el trabajo desde **USIM v5.2.0** (con la Fase 1 ya completada):
 
 ```markdown
 Asume el rol de ingeniero y arquitecto de software con experiencia en diseño de frameworks Server-Driven UI, experiencia de desarrollo (DX) y experiencia de usuario (UX).
 
-Estamos trabajando en el repositorio monorepo Laravel **USIM Framework v5.1.1**:
+Estamos trabajando en el repositorio monorepo Laravel **USIM Framework v5.2.0**:
 - Workspace: `/workspaces/usim-framework`
 - Paquete core del framework: `packages/idei/usim`
 - Plataforma: PHP `~8.5.0` · Laravel `^13.0` (`illuminate/*: ^13.0`) · licencia `AGPL-3.0-or-later` (+ dual commercial)
-- Rama actual: `main`
+- Rama actual: `main` (`v5.2.0` / Fase 1 ya mergeada y verificada)
+
+### Estado actual (ya completado en v5.2.0 — NO reimplementar)
+- **Fase 1 COMPLETA** (1.101 tests Pest · 10.002 assertions, 107 tests JS, PHPStan Level 9 en 0 errores):
+  - `ClientContext` readonly DTO (`src/DTOs/ClientContext.php`), `ClientContextHolder` (`src/Support/ClientContextHolder.php`), enums `ViewportSizeClass`, `Orientation`, `InputMode`.
+  - `local_*` / `local_*_crypt` en `localStorage` + `store_*` en `sessionStorage`, tema `'system'` (default `'dark'`) y bootstrap inline anti-FOUC en `app.blade.php`.
+  - Tracker de orientación anti-teclado virtual (`resources/assets/js/components/shared/client-context.js`), reconstrucción lazy opt-in `_client_context` preservando `state_*`, `_dirty_values` y modo `editing` de `MasterDetail`, `ComponentIdGenerator::resetContext()` y `_replace: true` en `ComponentDiffer`.
+  - Higiene Octane/RoadRunner (`PrepareUIContext` + listener `static` `RequestReceived` en `UsimServiceProvider` que hace `$event->sandbox->forgetInstance(ClientContext::class)`).
+  - Toggle Portrait ↔ Landscape en Layout Studio + Simulador/Inspector de `ClientContext` en `StatusBar` (`src/Screens/Debug/ClientSimulatorDialog.php`, directiva `debug_client_context`, marco visual emulado y `UsimSplitComponent` conectado a `getEffectiveViewportSize()`).
+  - `UiScenario`, `UiMemoryRenderer` (+ stub) y `ScreenTestHarness` extendidos, y Landing/`About` actualizados a `v5.2.0`.
 
 ### Lectura obligatoria antes de proponer o editar
-1. `docs/propuesta-protocolo-client-agnostic-y-contexto-llm.md` (propuesta consolidada con la auditoría exhaustiva contra USIM v5.1.1, incluyendo Debug Log Viewer `v5.1.0`, invalidación perezosa de snapshots por `_locale` `v5.1.1`, decisiones cerradas y plan revisado en 5 fases).
+1. `docs/propuesta-protocolo-client-agnostic-y-contexto-llm.md` (roadmap actualizado con el estado de Fases 1–5).
 2. Reglas y contratos existentes:
    - `.agents/rules/usim-framework-rules.md`
-   - `packages/idei/usim/docs/usim_json_contract.md` (header real de sesión/pestaña: `X-UI-Client-Id`; storage web: `X-USIM-Storage` con prefijo `b64:`)
+   - `packages/idei/usim/docs/usim_json_contract.md`
    - `packages/idei/usim/docs/usim_contract_v1_proposal.md`
    - `docs/framework/PROTOCOLO_UI.md`
-3. Archivos clave del paquete `packages/idei/usim` según la fase:
-   - `src/Http/Middleware/PrepareUIContext.php`, `src/UsimServiceProvider.php` (listener `RequestReceived`) y `src/Support/DeviceDelegatedContext.php`
-   - `src/Support/UIStateRepository.php`, `src/Support/Lifecycle/ScreenSnapshotManager.php`, `src/Support/ComponentIdGenerator.php`, `src/Support/ComponentDiffer.php`, `src/Support/ScreenLifecycleOrchestrator.php`
-   - `src/Concerns/HandlesScreenProperties.php`, `src/UIChangesCollector.php`, `src/Screen.php`, `src/Layout/AbstractLayout.php`, `src/Listeners/UsimEventDispatcher.php`
+3. Archivos clave para **Fase 2** dentro de `packages/idei/usim`:
    - `src/ValueObjects/Size.php`, `src/ValueObjects/Spacing.php`, `src/ValueObjects/ImagePlaceholder.php` y `src/Enums/*`
-   - `src/Components/Container.php`, `src/Components/UIComponent.php` y componentes *Portable Core* / web-heavy
+   - `src/Components/Container.php`, `src/Components/UIComponent.php` y componentes *Portable Core* / web-heavy (`Table`, `Calendar`, `Uploader`, `Timer`, `RichText`, `Form`, `Button`, `MenuDropdown`, `Select`)
    - `src/Support/LayoutLoader/GridTrackNormalizer.php`, `ElementPropertyApplier.php`, `LayoutFileLoader.php`
    - `src/Design/LayoutAstNormalizer.php`, `DesignPreviewCompiler.php`, `DesignComponentPalette.php` y `resources/assets/js/design-studio.js`
-   - `src/Layout/workbench-layout.layout.yaml`
-   - `resources/assets/js/ui-renderer.js`, `resources/assets/js/components/shared/ui-event.js`, `resources/assets/js/components/split/index.js`, `resources/assets/css/ui-components.css`, `resources/assets/css/ui-theme-tokens.css`
+   - `src/Layout/workbench-layout.layout.yaml`, `src/Screens/Debug/LogViewerDialog.php` y YAMLs core de `Auth/`, `Units/`, `Registered`
+   - `resources/assets/js/ui-renderer.js`, `resources/assets/js/components/split/index.js`, `resources/assets/css/ui-components.css`, `resources/assets/css/ui-theme-tokens.css`
 
-### Decisiones arquitectónicas ya cerradas (no rediscutir salvo objeción crítica con evidencia en código)
-1. **NO** calcular posiciones/geometrías en `%` desde el backend a partir de píxeles exactos del cliente.
-2. **SÍ** evolucionar USIM hacia un modelo en dos capas + 4 planos de estado:
-   - **Capa 1 (*Portable Core* + RTL):** protocolo de layout declarativo libre de CSS (`stack`, `grid` estructurado, `split`, `scroll`, `overlay`/anchors de 9 puntos, unidades `dp`/`fr`/`auto`/`fill`, tokens de espaciado, alineación y extremos lógicos `start`/`end` + `dir: "ltr" | "rtl"`). Excluir `@deprecated` (`Card`, `Label`) del contrato v1 y clasificar `custom_class`, `custom_style`, `NewLabel::html()` y `RichText` toolbar raw como *escape hatches* web-only verificados por tests Pest.
-   - **Capa 2 (`ClientContext` en DOS EJES):** header `X-USIM-Client-Context` con `platform`, **`width_class`** (`compact|medium|expanded`), **`height_class`** (`compact < 480dp | medium | expanded`), `orientation` (`portrait|landscape`), `input_mode`, `locale` y `timezone` opcionales, y `capabilities` (`color_scheme`, `reduced_motion`, `high_contrast`, `safe_area`, `hover`, `dynamic_orientation`, `hardware` pasivo), usando DTO `readonly` (PHP 8.5) + binding `scoped` **Octane-safe**.
-   - **Rotación dinámica híbrida (`portrait` ↔ `landscape`):** micro-layout resuelto en cliente a 60 fps (vía overrides responsivos declarativos) sin round-trip; reacción macro en backend **opt-in** por `Screen`/`Layout` **extendiendo el patrón `_locale` de `v5.1.1`** (`_client_context` en `ScreenSnapshotManager::resolveCachedSnapshot()` + `Container::$snapshotClientContext` + `ComponentDiffer::INTERNAL_KEYS`), preservando `state_*` y modales activos (nunca `clearCachedScreenSnapshot()`), migrando valores de formularios en curso y respetando `MasterDetail` en `editing`, con reset limpio de `ComponentIdGenerator` y guardia anti-teclado virtual (`screen.orientation.type` + `visualViewport` + debounce + `AbortController` en `POST /api/ui-event`).
-   - **4 planos de estado (`state_*`, `store_*`, `local_*`, `ClientContext`):** introducir el prefijo **`local_*`** (persistente por dispositivo: `localStorage` en Web / `DataStore`/`UserDefaults` en nativo) para preferencias como `local_theme` y `local_lang`, viajando en el mismo `X-USIM-Storage` con enrutamiento por prefijo en cliente y fallback retrocompatible a `store_theme`/`store_lang` (manteniendo `store_token*` en `store_*`). Soportar tema **`"system"`** vía `capabilities.color_scheme`.
-   - **Higiene Octane y corrección de capas desde Fase 1:** corregir fugas Octane preexistentes (`Screen::$currentIncomingStorage`/`$currentQueryParams`, `AbstractLayout`, `UsimEventDispatcher`, `TranslationResolver`, reset de locale en `PrepareUIContext`), emitir `agent_context` con layouts, unificar `abort` (`code`/`message`) y corregir `z-index` de toasts (`2400` < overlays `9000–10000`) y `#modal-root` (`1200`).
-3. **Horizonte futuro solo como contexto (NO implementar ahora):** clientes nativos (piloto Flutter o Godot 4 tras Fases 1–2), motores de gaming, futuro componente `Scene`/`Canvas` 3D autoritativo, escenas VR sobre Devices v2, y capacidades/sensores de dispositivo (`device_request`, captura multimedia, lector QR/barras local, Passkeys/WebAuthn, sensores no-visuales tipo `Timer`, NFC, push, clipboard/share). Mantener JSON como wire format HTTP (descartando YAML en red y *dirty rectangles*).
-4. **Enfoque actual:** trabajar exclusivamente sobre el backend y el cliente web existente, en fases incrementales, preservando retrocompatibilidad y compatibilidad bidireccional con Layout Studio (`php artisan usim:design`, añadiendo toggle Portrait ↔ Landscape y preview real de `ClientContext`).
+### Decisiones arquitectónicas ya cerradas (no rediscutir)
+1. **NO** calcular posiciones/geometrías en `%` desde el backend ni reemplazar JSON por YAML/binario/*dirty rectangles*.
+2. **SÍ** evolucionar hacia **Portable Core sin CSS + RTL** (`stack`, `grid` estructurado, `split`, `scroll`, `overlay`/anchors de 9 puntos, unidades `dp`/`%`/`fr`/`auto`/`fill`, tokens de espaciado, alineación y extremos lógicos `start`/`end` + `dir: "ltr" | "rtl"`). Excluir `@deprecated` (`Card`, `Label`) de v1 y clasificar `custom_class`, `custom_style`, `NewLabel::html()` y `RichText` raw como *escape hatches* web-only.
+3. **Octane pitfall crítico:** **NUNCA** invocar `$this->app->setLocale()` dentro del listener `RequestReceived` en `UsimServiceProvider` (se ejecuta antes de `FlushLocaleState` de Octane y dispara `Target class [config] does not exist` sobre el sandbox anterior en RoadRunner).
+4. **LayoutFileLoader::$parsedCache** solo cachea YAML crudo (nunca evaluado por `ClientContext`).
 
 ### Reglas estrictas de trabajo
-- **No implementes código todavía.** Primero presenta el diseño técnico concreto y consensuamos.
+- **No implementes código todavía.** Primero presenta el diseño técnico concreto de **Fase 2** (dividida en 2A/2B/2C/2D) y consensuamos.
 - **No hagas commits automáticos.**
 - Respeta estrictamente la separación entre el framework (`packages/idei/usim`) y la app consumidora (`app/`).
 - Preserva retrocompatibilidad del protocolo JSON, meta-keys reservadas, `php artisan usim:design` y `php artisan usim:install --web`.
-- Garantiza limpieza Octane/RoadRunner (`PrepareUIContext` + `RequestReceived` en `UsimServiceProvider`) para cualquier contexto *request-scoped* y nunca cachees YAML evaluado por `ClientContext` en `LayoutFileLoader::$parsedCache`.
-- Recuerda que cualquier cambio futuro a assets de `packages/idei/usim/resources/assets/` requerirá `php artisan vendor:publish --tag=usim-assets --force`.
+- Cualquier cambio a assets de `packages/idei/usim/resources/assets/` requiere `php artisan vendor:publish --tag=usim-assets --force`.
+- Verifica con `vendor/bin/phpstan analyse --memory-limit=1G` (Level 9, cero `@phpstan-ignore`), `node --test tests/js/*.test.mjs` y `php artisan test`.
 
 ### Objetivo de esta sesión
-Ayúdame a diseñar técnicamente la **Fase 1** al detalle antes de escribir código:
-1. Contrato exacto de `X-USIM-Client-Context` (con `width_class` + `height_class` + `capabilities`), `ClientContext` DTO `readonly`, binding `scoped` y saneamiento Octane (`PrepareUIContext` + `UsimServiceProvider`).
-2. Diseño del prefijo `local_*` (en `HandlesScreenProperties`, `PrepareUIContext`, `ui-renderer.js`), retrocompatibilidad `store_theme`/`store_lang` y soporte real de tema `"system"` (sin FOUC).
-3. Mecanismo exacto de detección de orientación anti-teclado virtual + `AbortController` + reconstrucción macro opt-in en backend preservando `state_*`, valores de formularios, `MasterDetail` en `editing` y estabilidad de `ComponentIdGenerator`.
-4. Correcciones de Fase 1 (`z-index` de toasts y `#modal-root`, `agent_context` con layouts, esquema `abort`, `Carousel.destroy()`, `ImageCropEditor` cleanup) e integración de toggle Portrait ↔ Landscape en Layout Studio.
-5. Lista exacta de archivos a tocar, plan de tests Pest/JS (`UiScenario`, `UiMemoryRenderer`, `ScreenTestHarness`, `tests/js/`) y riesgos.
+Ayúdame a diseñar técnicamente la **Fase 2** al detalle antes de escribir código:
+1. **2A — Tokens, unidades portables y RTL:** `Spacing`, `Size`, `HasMargin`/`HasPadding`/`Align`/`TextAlign`, `AlignItems`/`JustifyContent`/`LayoutType`, `AspectRatio`, `ImagePlaceholder`/`HasIcon`.
+2. **2B — Grid estructurado y overrides responsivos en `.layout.yaml`:** salida estructurada de `GridTrackNormalizer` + resolución client-side a 60 fps sin contaminar `LayoutFileLoader::$parsedCache`.
+3. **2C — Saneamiento de componentes, colisiones y pantallas core:** `Table`, `Calendar`, `Uploader`, `Timer`, `RichText`, `Form`, `Button::full_width`, FQCN/`_storage_path`, `MainLayout`/`WorkbenchLayout`/`LogViewerDialog` y YAMLs móviles.
+4. **2D — Compatibilidad bidireccional con Layout Studio:** `LayoutAstNormalizer`, `DesignPreviewCompiler`, `DesignComponentPalette` y `design-studio.js`.
+5. Lista exacta de archivos a tocar, estrategia de retrocompatibilidad, plan de tests Pest/JS y riesgos.
 
-Confirma que leíste el documento actualizado a USIM v5.1.1, verifica el estado real de los archivos mencionados en el repo y propón el diseño técnico antes de escribir una sola línea de código.
+Confirma que leíste el documento actualizado a USIM v5.2.0, verifica el estado real de los archivos mencionados en el repo y propón el diseño técnico de Fase 2 antes de escribir código.
 ```
