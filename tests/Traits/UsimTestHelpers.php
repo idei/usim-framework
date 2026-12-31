@@ -27,7 +27,7 @@ trait UsimTestHelpers
      * Restore the full package blueprint USIM configuration (units, devices, i18n management,
      * and standard blueprint roles) for package tests exercising features disabled in the lab app.
      */
-    protected function useFullPackageUsimConfig(): void
+    public function useFullPackageUsimConfig(): void
     {
         /** @var array<string, mixed> $packageConfig */
         $packageConfig = require base_path('packages/idei/usim/config/usim.php');

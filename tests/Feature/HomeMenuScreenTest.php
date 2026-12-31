@@ -3,23 +3,28 @@
 // @usim: feature="core", type="test"
 
 use App\Models\User;
-use Idei\Usim\Screens\Auth\Profile;
+use App\UI\Screens\About;
 use App\UI\Screens\Home;
 use App\UI\Screens\Menu;
 use Idei\Usim\Models\UsimUnit;
 use Idei\Usim\Screens\Admin\TranslateManager;
 use Idei\Usim\Screens\Admin\UsersManager;
+use Idei\Usim\Screens\Auth\Login;
+use Idei\Usim\Screens\Auth\Profile;
+use Idei\Usim\Screens\Auth\Register;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
 use Idei\Usim\Support\UIStateManager;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 beforeEach(function () {
+    /** @var TestCase $this */
     $this->useFullPackageUsimConfig();
     app(RoleAndPermissionSyncService::class)->sync();
 });
 
 it('returns home screen with expected core components', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $welcomeUsim = $ui->component('welcome_usim');
@@ -31,6 +36,7 @@ it('returns home screen with expected core components', function () {
 });
 
 it('home screen renders the landing html fragment', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $data = $ui->component('welcome_usim')->data();
@@ -42,6 +48,7 @@ it('home screen renders the landing html fragment', function () {
 });
 
 it('home screen fragment contains expected landing sections', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $html = $ui->component('welcome_usim')->data()['html'] ?? '';
@@ -67,8 +74,10 @@ it('about screen renders v5.4.3 and Instituto de Informatica in both es and en l
         foreach (['es', 'en'] as $locale) {
             app()->setLocale($locale);
 
-            $ui = uiScenario($this, \App\UI\Screens\About::class, ['reset' => true]);
-            $html = (string) ($ui->component('lbl_message')->data()['html'] ?? '');
+            /** @var TestCase $this */
+            $ui = uiScenario($this, About::class, ['reset' => true]);
+            $lblMessage = $ui->component('lbl_message')->data();
+            $html = is_string($lblMessage['html'] ?? null) ? $lblMessage['html'] : '';
 
             expect($html)
                 ->toContain('v5.4.3')
@@ -94,11 +103,10 @@ it('hides design tool links on landing in production and non-localhost requests'
         request()->server->set('REMOTE_ADDR', '127.0.0.1');
 
         $prodHtml = view('landing', ['title' => 'USIM'])->render();
-        expect($prodHtml)
-            ->not->toContain('href="/design"')
-            ->not->toContain('href="/_usim/design"')
-            ->not->toContain('href="/_usim/install?mode=day2"')
-            ->not->toContain('href="/?usim_design=1"');
+        expect($prodHtml)->not->toContain('href="/design"');
+        expect($prodHtml)->not->toContain('href="/_usim/design"');
+        expect($prodHtml)->not->toContain('href="/_usim/install?mode=day2"');
+        expect($prodHtml)->not->toContain('href="/?usim_design=1"');
 
         // Local env with non-localhost remote IP must also hide design links
         app()->detectEnvironment(static fn (): string => 'local');
@@ -106,11 +114,10 @@ it('hides design tool links on landing in production and non-localhost requests'
         request()->server->set('REMOTE_ADDR', '203.0.113.10');
 
         $remoteHtml = view('landing', ['title' => 'USIM'])->render();
-        expect($remoteHtml)
-            ->not->toContain('href="/design"')
-            ->not->toContain('href="/_usim/design"')
-            ->not->toContain('href="/_usim/install?mode=day2"')
-            ->not->toContain('href="/?usim_design=1"');
+        expect($remoteHtml)->not->toContain('href="/design"');
+        expect($remoteHtml)->not->toContain('href="/_usim/design"');
+        expect($remoteHtml)->not->toContain('href="/_usim/install?mode=day2"');
+        expect($remoteHtml)->not->toContain('href="/?usim_design=1"');
     } finally {
         app()->detectEnvironment(static fn (): string => $originalEnv);
         config(['usim.design.overlay' => $originalOverlay]);
@@ -150,6 +157,7 @@ it('shows design tool links on landing in local localhost mode', function () {
 });
 
 it('home fragment theme follows global document theme contract', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
 
     $html = $ui->component('welcome_usim')->data()['html'] ?? '';
@@ -166,6 +174,7 @@ it('home screen fragment is non-empty regardless of locale', function () {
     $originalLocale = app()->getLocale();
     app()->setLocale('es');
 
+    /** @var TestCase $this */
     $ui = uiScenario($this, Home::class, ['reset' => true]);
     $html = $ui->component('welcome_usim')->data()['html'] ?? '';
 
@@ -182,9 +191,12 @@ it('returns menu screen for guests with login and register buttons on the right 
     foreach (['es', 'en'] as $locale) {
         app()->setLocale($locale);
 
+        /** @var TestCase $this */
         $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
-        $storage = json_decode($ui->opaqueUsim(), true) ?: [];
-        $menuLang = (string) ($storage['store_lang'] ?? app()->getLocale());
+        $decodedStorage = json_decode($ui->opaqueUsim(), true);
+        $storage = is_array($decodedStorage) ? $decodedStorage : [];
+        $rawMenuLang = $storage['store_lang'] ?? app()->getLocale();
+        $menuLang = is_string($rawMenuLang) ? $rawMenuLang : app()->getLocale();
 
         $mainMenu = $ui->component('main_menu')->data();
         $rightSection = $ui->component('menu_right_section')->data();
@@ -195,22 +207,25 @@ it('returns menu screen for guests with login and register buttons on the right 
         expect($rightSection['justify_content'] ?? null)->toBe('flex-end');
         $homeLabel = t('screens.menu.items.home', [], $menuLang);
         $aboutLabel = t('screens.about.menu_title', [], $menuLang);
-        expect(menuItemsContainLabel($mainMenu['items'] ?? [], $homeLabel))->toBeTrue();
-        expect(menuItemsContainLabel($mainMenu['items'] ?? [], $aboutLabel))->toBeTrue();
+        $mainMenuItems = is_array($mainMenu['items'] ?? null) ? $mainMenu['items'] : [];
+        expect(menuItemsContainLabel($mainMenuItems, $homeLabel))->toBeTrue();
+        expect(menuItemsContainLabel($mainMenuItems, $aboutLabel))->toBeTrue();
 
+        $loginParams = is_array($btnLogin['parameters'] ?? null) ? $btnLogin['parameters'] : [];
         expect($btnLogin['type'] ?? null)->toBe('button');
         expect($btnLogin['visible'] ?? true)->toBeTrue();
         expect($btnLogin['action'] ?? null)->toBe('showScreen');
-        expect($btnLogin['parameters']['screen'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Login::class);
-        expect($btnLogin['parameters']['modal'] ?? null)->toBeTrue();
-        expect($btnLogin['label'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Login::getMenuLabel());
+        expect($loginParams['screen'] ?? null)->toBe(Login::class);
+        expect($loginParams['modal'] ?? null)->toBeTrue();
+        expect($btnLogin['label'] ?? null)->toBe(Login::getMenuLabel());
 
+        $registerParams = is_array($btnRegister['parameters'] ?? null) ? $btnRegister['parameters'] : [];
         expect($btnRegister['type'] ?? null)->toBe('button');
         expect($btnRegister['visible'] ?? true)->toBeTrue();
         expect($btnRegister['action'] ?? null)->toBe('showScreen');
-        expect($btnRegister['parameters']['screen'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Register::class);
-        expect($btnRegister['parameters']['modal'] ?? null)->toBeTrue();
-        expect($btnRegister['label'] ?? null)->toBe(\Idei\Usim\Screens\Auth\Register::getMenuLabel());
+        expect($registerParams['screen'] ?? null)->toBe(Register::class);
+        expect($registerParams['modal'] ?? null)->toBeTrue();
+        expect($btnRegister['label'] ?? null)->toBe(Register::getMenuLabel());
 
         expect($userMenu['type'] ?? null)->toBe('menudropdown');
         expect($userMenu['visible'] ?? true)->toBeFalse();
@@ -250,11 +265,13 @@ it('returns menu screen for authenticated users with user trigger and logout opt
         expect($userMenu['type'] ?? null)->toBe('menudropdown');
         expect($userMenu['visible'] ?? true)->toBeTrue();
 
-        $triggerLabel = (string) ($userMenu['trigger']['label'] ?? '');
+        $userTrigger = is_array($userMenu['trigger'] ?? null) ? $userMenu['trigger'] : [];
+        $triggerLabel = is_string($userTrigger['label'] ?? null) ? $userTrigger['label'] : '';
         expect($triggerLabel)->toContain('Menu Tester');
 
-        expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.logout')))->toBeTrue();
-        expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.register')))->toBeFalse();
+        $userMenuItems = is_array($userMenu['items'] ?? null) ? $userMenu['items'] : [];
+        expect(menuItemsContainLabel($userMenuItems, t('screens.menu.items.logout')))->toBeTrue();
+        expect(menuItemsContainLabel($userMenuItems, t('screens.menu.items.register')))->toBeFalse();
 
         $ui->assertNoIssues();
     }
@@ -269,31 +286,37 @@ it('shows profile, logout and admin dashboard items after admin login', function
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $mainMenu = $ui->component('main_menu')->data();
     $userMenu = $ui->component('user_menu')->data();
+    $mainMenuItems = is_array($mainMenu['items'] ?? null) ? $mainMenu['items'] : [];
+    $userMenuItems = is_array($userMenu['items'] ?? null) ? $userMenu['items'] : [];
 
-    expect(menuItemsContainLabel($mainMenu['items'] ?? [], UsersManager::getMenuLabel()))->toBeTrue();
-    expect(menuItemsContainLabel($userMenu['items'] ?? [], Profile::getMenuLabel()))->toBeTrue();
-    expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.logout')))->toBeTrue();
+    expect(menuItemsContainLabel($mainMenuItems, UsersManager::getMenuLabel()))->toBeTrue();
+    expect(menuItemsContainLabel($userMenuItems, Profile::getMenuLabel()))->toBeTrue();
+    expect(menuItemsContainLabel($userMenuItems, t('screens.menu.items.logout')))->toBeTrue();
 
     $ui->assertNoIssues();
 });
 
 it('shows profile/logout and hides admin dashboard after regular user login', function () {
-    $defaultRegisteringRole = config('usim.default_registering_role', 'user');
+    $rawRole = config('usim.default_registering_role', 'user');
+    $defaultRegisteringRole = is_string($rawRole) ? $rawRole : 'user';
     /** @var TestCase $this */
     $this->loginAs($defaultRegisteringRole);
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $mainMenu = $ui->component('main_menu')->data();
     $userMenu = $ui->component('user_menu')->data();
+    $mainMenuItems = is_array($mainMenu['items'] ?? null) ? $mainMenu['items'] : [];
+    $userMenuItems = is_array($userMenu['items'] ?? null) ? $userMenu['items'] : [];
 
-    expect(menuItemsContainLabel($mainMenu['items'] ?? [], UsersManager::getMenuLabel()))->toBeFalse();
-    expect(menuItemsContainLabel($userMenu['items'] ?? [], Profile::getMenuLabel()))->toBeTrue();
-    expect(menuItemsContainLabel($userMenu['items'] ?? [], t('screens.menu.items.logout')))->toBeTrue();
+    expect(menuItemsContainLabel($mainMenuItems, UsersManager::getMenuLabel()))->toBeFalse();
+    expect(menuItemsContainLabel($userMenuItems, Profile::getMenuLabel()))->toBeTrue();
+    expect(menuItemsContainLabel($userMenuItems, t('screens.menu.items.logout')))->toBeTrue();
 
     $ui->assertNoIssues();
 });
 
 it('hides unit dropdown for guests', function () {
+    /** @var TestCase $this */
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $data = $ui->component('unit_menu')->data();
     expect($data['visible'] ?? true)->toBeFalse();
@@ -338,9 +361,11 @@ it('shows unit dropdown for authenticated user with single operational unit', fu
 
     $ui = uiScenario($this, Menu::class, ['parent' => 'menu']);
     $data = $ui->component('unit_menu')->data();
+    $trigger = is_array($data['trigger'] ?? null) ? $data['trigger'] : [];
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
     expect($data['visible'] ?? true)->toBeTrue();
-    expect($data['trigger']['label'] ?? '')->toContain('🏢');
-    expect(menuItemsContainLabel($data['items'] ?? [], '✓ '.($unit->display_name ?: 'Idei')))->toBeTrue();
+    expect($trigger['label'] ?? '')->toContain('🏢');
+    expect(menuItemsContainLabel($items, '✓ '.($unit->display_name ?: 'Idei')))->toBeTrue();
     $ui->assertNoIssues();
 });
 
@@ -358,10 +383,12 @@ it('includes unit dropdown when authenticated user has multiple units', function
 
     expect($unitMenu)->not->toBeNull();
     $data = $unitMenu->data();
+    $trigger = is_array($data['trigger'] ?? null) ? $data['trigger'] : [];
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
     expect($data['type'] ?? null)->toBe('menudropdown');
-    expect($data['trigger']['label'] ?? '')->toContain('🏢');
-    expect(menuItemsContainLabel($data['items'] ?? [], '✓ '.($unit1->display_name ?: 'Main')))->toBeTrue();
-    expect(menuItemsContainLabel($data['items'] ?? [], 'Accounting'))->toBeTrue();
+    expect($trigger['label'] ?? '')->toContain('🏢');
+    expect(menuItemsContainLabel($items, '✓ '.($unit1->display_name ?: 'Main')))->toBeTrue();
+    expect(menuItemsContainLabel($items, 'Accounting'))->toBeTrue();
 
     $ui->assertNoIssues();
 });
@@ -401,9 +428,9 @@ it('allows root to switch to operational unit comunicacion and does not retain s
     expect(UIStateManager::getActiveUnit())->toBe('comunicación');
 
     $storagePayload = $response->json('storage.usim-framework');
-    if ($storagePayload !== null) {
+    if (is_string($storagePayload)) {
         $decoded = json_decode($storagePayload, true);
-        expect($decoded['store_unit'] ?? null)->toBeNull();
+        expect(is_array($decoded) ? ($decoded['store_unit'] ?? null) : null)->toBeNull();
     }
 });
 
