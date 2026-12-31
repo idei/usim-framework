@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Idei\Usim\Console\Commands\Support\Install\InstallPlan;
 use Idei\Usim\Console\Commands\Support\Install\InstallWebCommandRunner;
 use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
+use Idei\Usim\Console\Commands\Support\LocalWebSessionLauncher;
 use Idei\Usim\Design\DesignSessionManager;
 use Illuminate\Support\Facades\File;
 
@@ -77,6 +78,7 @@ it('renders Install Studio, exposes state with presets/custom features, previews
             ->and($stateResp->json('presets'))->toHaveCount(4)
             ->and(collect($stateResp->json('features'))->pluck('id')->all())->toContain('units', 'devices', 'audit_log')
             ->and($stateResp->json('preflight.spatie_teams'))->toBeTrue()
+            ->and($stateResp->json('runtime'))->toHaveKeys(['os_family', 'start_command', 'mail_mode', 'mailpit_running', 'has_rr_cli', 'has_rr_binary', 'is_temporary_server'])
             ->and($stateResp->json('root_user'))->toHaveKeys(['first_name', 'last_name', 'username', 'email', 'has_password'])
             ->and($stateResp->json('root_user'))->not->toHaveKey('password')
             ->and($stateResp->json('cli_command'))->toContain('php artisan usim:install');
@@ -395,4 +397,112 @@ it('streams terminal activity incrementally via InstallWebStream and builds exac
         '--force',
         '--no-interaction',
     );
+});
+
+it('blocks concurrent apply requests with 409 Conflict when execution lock is held', function (): void {
+    $lockPath = storage_path('framework/usim-install-web.lock');
+    File::ensureDirectoryExists(dirname($lockPath));
+    $handle = fopen($lockPath, 'c+');
+    expect($handle)->not->toBeFalse();
+    /** @var resource $handle */
+    expect(flock($handle, LOCK_EX | LOCK_NB))->toBeTrue();
+
+    $token = app(DesignSessionManager::class)->createToken();
+
+    try {
+        $resp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'install',
+                'plan' => ['unit_mode' => 'none'],
+            ])
+            ->assertStatus(409);
+
+        expect($resp->json('applied'))->toBeFalse()
+            ->and($resp->json('message'))->toContain('already in progress');
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+        @unlink($lockPath);
+        app(DesignSessionManager::class)->revoke();
+    }
+});
+
+it('finds an available localhost port and rejects unresponsive servers when probing', function (): void {
+    $freePort = LocalWebSessionLauncher::findAvailableLocalPort('127.0.0.1', 49152, 25);
+
+    expect($freePort)->toBeInt()
+        ->and($freePort)->toBeGreaterThanOrEqual(49152)
+        ->and(LocalWebSessionLauncher::probeUsimInstallerServer('127.0.0.1', (int) $freePort, 'invalid-token'))->toBeFalse();
+});
+
+it('persists local mail_mode (log vs mailpit) and triggers temporary server shutdown via API', function (): void {
+    $envPath = base_path('.env');
+    $configPath = config_path('usim.php');
+    $unitEnPath = lang_path('en/unit.php');
+    $unitEsPath = lang_path('es/unit.php');
+    $envBackup = File::exists($envPath) ? File::get($envPath) : null;
+    $configBackup = File::exists($configPath) ? File::get($configPath) : null;
+    $unitEnBackup = File::exists($unitEnPath) ? File::get($unitEnPath) : null;
+    $unitEsBackup = File::exists($unitEsPath) ? File::get($unitEsPath) : null;
+
+    $tempStreamPath = sys_get_temp_dir().'/usim_web_shutdown_'.uniqid('', true).'.log';
+    $stream = new InstallWebStream($tempStreamPath);
+    $stream->reset(temporaryServer: true);
+    app()->instance(InstallWebStream::class, $stream);
+
+    $token = app(DesignSessionManager::class)->createToken();
+
+    try {
+        // Invalid mail_mode -> 422
+        $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'sync',
+                'plan' => ['unit_mode' => 'none'],
+                'mail_mode' => 'invalid_driver',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('applied', false);
+
+        // Valid mail_mode=log persists MAIL_MAILER=log
+        $syncResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'sync',
+                'plan' => ['unit_mode' => 'none'],
+                'mail_mode' => 'log',
+            ])
+            ->assertOk();
+
+        expect($syncResp->json('applied'))->toBeTrue()
+            ->and($syncResp->json('runtime.mail_mode'))->toBe('log')
+            ->and($syncResp->json('runtime.is_temporary_server'))->toBeTrue()
+            ->and(File::get($envPath))->toContain('MAIL_MAILER=log');
+
+        // Shutdown endpoint sets shutdown signal file cleanly
+        expect($stream->isShutdownRequested())->toBeFalse();
+
+        $shutdownResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/shutdown')
+            ->assertOk();
+
+        expect($shutdownResp->json('stopping'))->toBeTrue()
+            ->and($shutdownResp->json('temporary_server'))->toBeTrue()
+            ->and($stream->isShutdownRequested())->toBeTrue();
+    } finally {
+        $stream->clearSession();
+        @unlink($tempStreamPath);
+        app()->forgetInstance(InstallWebStream::class);
+        app(DesignSessionManager::class)->revoke();
+        if ($envBackup !== null) {
+            File::put($envPath, $envBackup);
+        }
+        if ($configBackup !== null) {
+            File::put($configPath, $configBackup);
+        }
+        if ($unitEnBackup !== null) {
+            File::put($unitEnPath, $unitEnBackup);
+        }
+        if ($unitEsBackup !== null) {
+            File::put($unitEsPath, $unitEsBackup);
+        }
+    }
 });

@@ -5,6 +5,21 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.4.2] - 2026-12-31
+
+### Fixed
+- **Duplicate Web Install Prevention & Windows Server Cleanup (`InstallStudioController`, `LocalWebSessionLauncher`, `InstallCommand`, `install-studio.js`)**:
+  - Added a non-blocking exclusive file lock (`409 Conflict` on concurrent runs), in-flight button guards, and post-success hiding of `Run Install` (replacing it with Next Steps + Finish/Open controls).
+  - Fixed Windows `Ctrl+C` cleanup and port collisions in `LocalWebSessionLauncher` (direct `php -S` single child process, `sapi_windows_set_ctrl_handler`, `probeUsimInstallerServer()`, and automatic fallback to the next free localhost port when another process occupies port 8000).
+
+### Added
+- **Guided Post-Install Next Steps, Local Mail Driver Selector & One-Click Shutdown (`POST /_usim/install/api/shutdown`, `InstallPlanStateReader::runtimeStatus()`, `InstallEnvironmentManager::applyLocalMailDriver()`)**:
+  - Added a **Local Email Delivery** toggle (`Mailpit 127.0.0.1:1025` with live status badge vs `MAIL_MAILER=log`) persisted to `.env`, an OS-aware **Next Steps** card (and synchronized terminal summary on exit) with copyable `.\usim.ps1 -OpenBrowser` / `./usim.sh --open-browser` / `php artisan serve` command, RoadRunner first-run download notice, and a **Finish & Stop Installer** button to cleanly stop the temporary server.
+
+### Changed
+- **Assets, Documentation & Version Badges (`v5.4.2`)**:
+  - Synced `public/vendor/idei/usim/{js,css}/install-studio.*`, updated `packages/idei/usim/README.md`, `GETTING_STARTED.md`, and `usim_context_prompt.md`, bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.4.2`, and added Pest regression tests for the execution lock, port probing, `mail_mode`, and shutdown API.
+
 ## [5.4.1] - 2026-12-31
 
 ### Fixed

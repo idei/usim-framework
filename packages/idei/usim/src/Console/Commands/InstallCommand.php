@@ -239,17 +239,55 @@ class InstallCommand extends Command
         }
         $url = rtrim($baseUrl, '/').'/_usim/install?'.http_build_query($query);
 
+        $explicitUrl = is_string($this->option('url')) && trim($this->option('url')) !== '';
+        $explicitPort = is_scalar($this->option('port')) && trim((string) $this->option('port')) !== '';
         $target = LocalWebSessionLauncher::parseLocalServerTarget($baseUrl);
         $alreadyListening = $target !== null && LocalWebSessionLauncher::isServerListening($target['host'], $target['port']);
         $shouldAutoServe = ! (bool) $this->option('no-serve') && ! app()->environment('testing');
 
         /** @var InstallWebStream $stream */
         $stream = app(InstallWebStream::class);
-        if (! app()->environment('testing')) {
-            $stream->reset();
+
+        if ($alreadyListening && $target !== null && $shouldAutoServe) {
+            if (LocalWebSessionLauncher::probeUsimInstallerServer($target['host'], $target['port'], $token)) {
+                if (! app()->environment('testing')) {
+                    $stream->reset(temporaryServer: false);
+                }
+                if ($this->input->isInteractive()) {
+                    return LocalWebSessionLauncher::watchStreamUntilInterrupted(
+                        command: $this,
+                        stream: $stream,
+                        url: $url,
+                        title: 'USIM Web Installer & Access Modeler',
+                    );
+                }
+            } else {
+                if ($explicitUrl || $explicitPort) {
+                    $this->error("Port {$target['port']} on {$target['host']} is already in use by another process or project.");
+                    $this->line('Stop that process or re-run with a different port, e.g. `php artisan usim:install --web --port='.($target['port'] + 1).'`.');
+
+                    return self::FAILURE;
+                }
+
+                $freePort = LocalWebSessionLauncher::findAvailableLocalPort($target['host'], $target['port'] + 1);
+                if ($freePort === null) {
+                    $this->error("Port {$target['port']} is already in use and no free localhost port was found.");
+
+                    return self::FAILURE;
+                }
+
+                $this->warn("Port {$target['port']} is already in use by another process/project. Using http://{$target['bind_host']}:{$freePort} instead.");
+                $target['port'] = $freePort;
+                $url = "http://{$target['bind_host']}:{$freePort}/_usim/install?".http_build_query($query);
+                $alreadyListening = false;
+            }
         }
 
         if (! $alreadyListening && $target !== null && $shouldAutoServe) {
+            if (! app()->environment('testing')) {
+                $stream->reset(temporaryServer: true);
+            }
+
             return LocalWebSessionLauncher::serveUntilInterrupted(
                 command: $this,
                 bindHost: $target['bind_host'],
@@ -258,15 +296,6 @@ class InstallCommand extends Command
                 url: $url,
                 title: 'USIM Web Installer & Access Modeler',
                 stream: $stream,
-            );
-        }
-
-        if ($alreadyListening && $shouldAutoServe && $this->input->isInteractive()) {
-            return LocalWebSessionLauncher::watchStreamUntilInterrupted(
-                command: $this,
-                stream: $stream,
-                url: $url,
-                title: 'USIM Web Installer & Access Modeler',
             );
         }
 
@@ -732,7 +761,7 @@ class InstallCommand extends Command
 
         $steps[] = "Run <fg=yellow>php artisan usim:discover</> after creating new screens\n";
         $steps[] = "Run <fg=yellow>./usim.sh [-r|--reset]</> on Linux/macOS/WSL or ".
-            "<fg=yellow>.\\usim.ps1 -Reset</> on Windows to start the development server.\n".
+            "<fg=yellow>.\\usim.ps1 [-Reset]</> on Windows to start the development server.\n".
             '     <fg=gray>Note: -r / --reset / -Reset removes the database and starts fresh.</fg=gray>';
         $steps[] = "Installer state is tracked at <fg=yellow>{$this->installStateManager->getPath()}</>";
         $steps[] = 'Framework docs are available in <fg=yellow>vendor/idei/usim/docs/README.md</> (publish to <fg=yellow>docs/usim/</> with <fg=gray>php artisan vendor:publish --tag=usim-docs --force</fg=gray>)';

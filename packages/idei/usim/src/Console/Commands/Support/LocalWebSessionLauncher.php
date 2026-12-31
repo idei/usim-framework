@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support;
 
+use Idei\Usim\Console\Commands\Support\Install\InstallPlanStateReader;
 use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
@@ -84,6 +85,54 @@ final class LocalWebSessionLauncher
         return false;
     }
 
+    /**
+     * Probe whether the HTTP server listening on `$host:$port` actually serves THIS
+     * application's USIM Web Installer by presenting the freshly generated session token.
+     */
+    public static function probeUsimInstallerServer(string $host, int $port, string $token): bool
+    {
+        $targetHost = str_contains($host, ':') ? "[{$host}]" : $host;
+        $errno = 0;
+        $errstr = '';
+        $socket = @fsockopen($targetHost, $port, $errno, $errstr, 0.75);
+        if (! is_resource($socket)) {
+            return false;
+        }
+
+        try {
+            stream_set_timeout($socket, 1, 500_000);
+            $request = "GET /_usim/install/api/state HTTP/1.1\r\n"
+                ."Host: {$targetHost}:{$port}\r\n"
+                ."Accept: application/json\r\n"
+                ."X-USIM-Design-Token: {$token}\r\n"
+                ."Connection: close\r\n\r\n";
+
+            if (@fwrite($socket, $request) === false) {
+                return false;
+            }
+
+            $statusLine = @fgets($socket, 1024);
+
+            return is_string($statusLine) && preg_match('/^HTTP\/\d\.\d\s+200\b/', $statusLine) === 1;
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    public static function findAvailableLocalPort(string $host, int $startPort, int $maxAttempts = 20): ?int
+    {
+        $port = max(1024, $startPort);
+        $limit = min(65535, $port + max(1, $maxAttempts) - 1);
+
+        for ($candidate = $port; $candidate <= $limit; $candidate++) {
+            if (! self::isServerListening($host, $candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
     public static function tryOpenBrowser(string $url): void
     {
         $cmd = match (PHP_OS_FAMILY) {
@@ -112,16 +161,34 @@ final class LocalWebSessionLauncher
     ): int {
         $command->line("Starting temporary local server at http://{$bindHost}:{$port}...");
 
-        $process = new Process([
-            PHP_BINARY,
-            base_path('artisan'),
-            'serve',
-            "--host={$bindHost}",
-            "--port={$port}",
-            '--no-reload',
-        ], base_path());
+        // Launch PHP's built-in server directly with Laravel's router script so there is
+        // only a single child process (preventing orphaned `php -S` grandchildren on Windows Ctrl+C).
+        $laravelServerScript = base_path('vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
+        if (is_file($laravelServerScript) && is_dir(public_path())) {
+            $process = new Process([
+                PHP_BINARY,
+                '-S',
+                "{$bindHost}:{$port}",
+                $laravelServerScript,
+            ], public_path());
+        } else {
+            $process = new Process([
+                PHP_BINARY,
+                base_path('artisan'),
+                'serve',
+                "--host={$bindHost}",
+                "--port={$port}",
+                '--no-reload',
+            ], base_path());
+        }
         $process->setTimeout(null);
         $process->start();
+
+        register_shutdown_function(static function () use ($process): void {
+            if ($process->isRunning()) {
+                $process->stop(2);
+            }
+        });
 
         try {
             $deadline = microtime(true) + 10.0;
@@ -161,6 +228,7 @@ final class LocalWebSessionLauncher
             }
 
             $interrupted = false;
+            $shutdownRequested = false;
             self::registerInterruptHandler($interrupted);
             $offset = $stream !== null ? $stream->currentSize() : 0;
 
@@ -174,6 +242,13 @@ final class LocalWebSessionLauncher
                     if ($chunk !== '') {
                         $command->getOutput()->write($chunk);
                     }
+
+                    if ($stream->isShutdownRequested()) {
+                        $shutdownRequested = true;
+                        // Give the HTTP server a moment to flush the JSON response to the browser
+                        usleep(250_000);
+                        break;
+                    }
                 }
 
                 usleep(100_000);
@@ -186,9 +261,19 @@ final class LocalWebSessionLauncher
                 }
             }
 
-            if ($interrupted) {
+            if ($interrupted || $shutdownRequested) {
                 $command->newLine();
-                $command->info('Stopping temporary server...');
+                $command->info('Stopping temporary installer server...');
+
+                if ($process->isRunning()) {
+                    $process->stop(3);
+                }
+
+                if ($stream !== null) {
+                    $stream->clearSession();
+                }
+
+                self::printPostWebSessionNextSteps($command);
 
                 return Command::SUCCESS;
             }
@@ -203,6 +288,9 @@ final class LocalWebSessionLauncher
         } finally {
             if ($process->isRunning()) {
                 $process->stop(3);
+            }
+            if ($stream !== null) {
+                $stream->clearSession();
             }
         }
     }
@@ -227,32 +315,92 @@ final class LocalWebSessionLauncher
         self::registerInterruptHandler($interrupted);
         $offset = $stream->currentSize();
 
-        while (! $interrupted) {
-            if (function_exists('pcntl_signal_dispatch')) {
-                pcntl_signal_dispatch();
+        try {
+            while (! $interrupted) {
+                if (function_exists('pcntl_signal_dispatch')) {
+                    pcntl_signal_dispatch();
+                }
+
+                $chunk = $stream->readFromOffset($offset);
+                if ($chunk !== '') {
+                    $command->getOutput()->write($chunk);
+                }
+
+                if ($stream->isShutdownRequested()) {
+                    usleep(150_000);
+                    break;
+                }
+
+                usleep(100_000);
             }
 
-            $chunk = $stream->readFromOffset($offset);
-            if ($chunk !== '') {
-                $command->getOutput()->write($chunk);
+            $remaining = $stream->readFromOffset($offset);
+            if ($remaining !== '') {
+                $command->getOutput()->write($remaining);
             }
-
-            usleep(100_000);
-        }
-
-        $remaining = $stream->readFromOffset($offset);
-        if ($remaining !== '') {
-            $command->getOutput()->write($remaining);
+        } finally {
+            $stream->clearSession();
         }
 
         $command->newLine();
         $command->info('Detached from installer activity stream.');
+        self::printPostWebSessionNextSteps($command);
 
         return Command::SUCCESS;
     }
 
+    public static function printPostWebSessionNextSteps(Command $command): void
+    {
+        try {
+            /** @var InstallPlanStateReader $reader */
+            $reader = app(InstallPlanStateReader::class);
+            $preflight = $reader->preflight();
+            if (! $preflight['installed']) {
+                return;
+            }
+
+            $runtime = $reader->runtimeStatus();
+            $root = $reader->rootUserDefaults();
+        } catch (\Throwable) {
+            return;
+        }
+
+        $command->newLine();
+        $command->info('Next steps to run your USIM application:');
+        $command->line("  1. Start your dev server: <fg=yellow>{$runtime['start_command']}</>");
+
+        if (($runtime['has_usim_ps1'] || $runtime['has_usim_sh']) && $runtime['has_rr_cli'] && ! $runtime['has_rr_binary']) {
+            $command->line("     <fg=gray>Note: First run will automatically download the RoadRunner binary ({$runtime['rr_binary_name']}).</>");
+        }
+
+        if ($runtime['mail_mode'] === 'log') {
+            $command->line('  2. Local emails / OTP: <fg=green>MAIL_MAILER=log</> (saved to <fg=cyan>storage/logs/laravel.log</> & viewable in the in-app Log Viewer).');
+        } elseif ($runtime['mailpit_running']) {
+            $command->line('  2. Local emails / OTP: <fg=green>Mailpit detected</> (UI: <fg=cyan>http://localhost:8025</>).');
+        } else {
+            $command->line("  2. Local emails / OTP: <fg=yellow>Mailpit not running on {$runtime['mail_host']}:{$runtime['mail_port']}</>.");
+            $command->line('     <fg=gray>Start Mailpit (e.g. `mailpit`) before testing OTP/password-reset emails, or set `MAIL_MAILER=log` in `.env`.</>');
+        }
+
+        $command->line("  3. Sign in with root: <fg=cyan>{$root['email']}</> (handle: <fg=cyan>@{$root['username']}</>)");
+        $command->newLine();
+    }
+
     private static function registerInterruptHandler(bool &$interrupted): void
     {
+        if (PHP_OS_FAMILY === 'Windows' && function_exists('sapi_windows_set_ctrl_handler')) {
+            $ctrlC = defined('PHP_WINDOWS_EVENT_CTRL_C') ? PHP_WINDOWS_EVENT_CTRL_C : 0;
+            $ctrlBreak = defined('PHP_WINDOWS_EVENT_CTRL_BREAK') ? PHP_WINDOWS_EVENT_CTRL_BREAK : 1;
+
+            @sapi_windows_set_ctrl_handler(static function (int $event) use (&$interrupted, $ctrlC, $ctrlBreak): void {
+                if ($event === $ctrlC || $event === $ctrlBreak) {
+                    $interrupted = true;
+                }
+            }, true);
+
+            return;
+        }
+
         if (! function_exists('pcntl_signal')) {
             return;
         }

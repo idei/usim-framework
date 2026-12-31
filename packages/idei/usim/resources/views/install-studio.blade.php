@@ -265,6 +265,29 @@
                         </div>
                     </div>
 
+                    <div id="is-modal-mail-section" class="usim-is-modal-root">
+                        <div class="usim-is-section-title-row">
+                            <span class="usim-is-section-title">Local Email Delivery (OTP &amp; Password Reset)</span>
+                            <span id="is-mailpit-badge" class="usim-is-badge">Checking…</span>
+                        </div>
+                        <div class="usim-is-mail-options">
+                            <label class="usim-is-toggle">
+                                <input type="radio" name="is-mail-mode" id="is-mail-mode-mailpit" value="mailpit">
+                                <span>
+                                    <strong>Mailpit (SMTP 127.0.0.1:1025)</strong>
+                                    <small>Local inbox UI at <code>http://localhost:8025</code> (requires Mailpit running)</small>
+                                </span>
+                            </label>
+                            <label class="usim-is-toggle">
+                                <input type="radio" name="is-mail-mode" id="is-mail-mode-log" value="log">
+                                <span>
+                                    <strong>Laravel Log (<code>MAIL_MAILER=log</code>)</strong>
+                                    <small>Zero extra tools — OTP codes &amp; emails saved in <code>storage/logs/laravel.log</code> (also viewable in-app as <code>root</code>)</small>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
                     <div id="is-modal-force-row" class="usim-is-field-row">
                         <label class="usim-is-toggle">
                             <input type="checkbox" id="is-modal-force">
@@ -280,7 +303,11 @@
                         <pre id="is-modal-cli" class="usim-is-cli"></pre>
                     </div>
 
+                    <div id="is-modal-warning" class="usim-is-alert is-warn" hidden></div>
                     <div id="is-modal-error" class="usim-is-alert is-error" hidden></div>
+                    <div id="is-modal-success" class="usim-is-alert is-success" hidden></div>
+
+                    <div id="is-modal-next-steps" class="usim-is-next-steps" hidden></div>
 
                     <div id="is-modal-console-wrap" class="usim-is-field-row" hidden>
                         <div class="usim-is-section-title-row">
@@ -292,6 +319,8 @@
 
                 <div class="usim-is-modal-footer">
                     <button type="button" id="is-modal-cancel" class="usim-is-btn">Cancel</button>
+                    <a id="is-modal-open-app" href="/" target="_blank" rel="noopener" class="usim-is-btn is-primary" hidden>🌐 Open App</a>
+                    <button type="button" id="is-modal-finish-stop" class="usim-is-btn is-primary" hidden>✅ Finish &amp; Stop Installer</button>
                     <button type="button" id="is-modal-confirm" class="usim-is-btn is-primary">🚀 Run Install</button>
                 </div>
             </div>

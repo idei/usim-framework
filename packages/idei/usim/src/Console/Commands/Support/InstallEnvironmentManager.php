@@ -83,6 +83,73 @@ class InstallEnvironmentManager
     }
 
     /**
+     * Configure local development mail delivery in `.env` (`mailpit` vs `log`).
+     */
+    public function applyLocalMailDriver(string $envPath, string $mode, callable $line): void
+    {
+        $normalized = strtolower(trim($mode));
+
+        if ($normalized === 'log') {
+            $this->upsertEnvEntries($envPath, [
+                'MAIL_MAILER' => 'log',
+            ]);
+            config(['mail.default' => 'log']);
+            $line('  ✓ Local mail configured: MAIL_MAILER=log (OTP codes & emails written to storage/logs/laravel.log)');
+
+            return;
+        }
+
+        if ($normalized === 'mailpit') {
+            $this->upsertEnvEntries($envPath, [
+                'MAIL_MAILER' => 'smtp',
+                'MAIL_HOST' => '127.0.0.1',
+                'MAIL_PORT' => '1025',
+            ]);
+            config([
+                'mail.default' => 'smtp',
+                'mail.mailers.smtp.host' => '127.0.0.1',
+                'mail.mailers.smtp.port' => 1025,
+            ]);
+            $line('  ✓ Local mail configured: Mailpit (SMTP 127.0.0.1:1025, UI http://localhost:8025)');
+        }
+    }
+
+    /**
+     * Read current local mail configuration from `.env` (falling back to Laravel config).
+     *
+     * @return array{mailer: string, host: string, port: int, mode: 'mailpit'|'log'}
+     */
+    public function readLocalMailConfig(?string $envPath = null): array
+    {
+        $resolvedEnvPath = $envPath ?? $this->resolveEnvPath(false, static function (): void {});
+        $rawMailer = $this->readEnvValue('MAIL_MAILER', $resolvedEnvPath);
+        $rawHost = $this->readEnvValue('MAIL_HOST', $resolvedEnvPath);
+        $rawPort = $this->readEnvValue('MAIL_PORT', $resolvedEnvPath);
+
+        $defaultMailer = config('mail.default', 'smtp');
+        $mailer = ($rawMailer !== null && trim($rawMailer) !== '')
+            ? strtolower(trim($rawMailer))
+            : (is_string($defaultMailer) && trim($defaultMailer) !== '' ? strtolower(trim($defaultMailer)) : 'smtp');
+
+        $defaultHost = config('mail.mailers.smtp.host', '127.0.0.1');
+        $host = ($rawHost !== null && trim($rawHost) !== '')
+            ? trim($rawHost)
+            : (is_string($defaultHost) && trim($defaultHost) !== '' ? trim($defaultHost) : '127.0.0.1');
+
+        $defaultPort = config('mail.mailers.smtp.port', 1025);
+        $port = ($rawPort !== null && is_numeric(trim($rawPort)))
+            ? (int) trim($rawPort)
+            : (is_numeric($defaultPort) ? (int) $defaultPort : 1025);
+
+        return [
+            'mailer' => $mailer,
+            'host' => $host,
+            'port' => $port > 0 ? $port : 1025,
+            'mode' => $mailer === 'log' ? 'log' : 'mailpit',
+        ];
+    }
+
+    /**
      * Read current/default root user values from `.env` (falling back to config/defaults)
      * without ever exposing the plaintext password.
      *

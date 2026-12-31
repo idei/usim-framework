@@ -370,6 +370,18 @@
     color: var(--is-danger);
 }
 
+.usim-is-alert.is-warn {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: var(--is-warning);
+}
+
+.usim-is-alert.is-success {
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.45);
+    color: var(--is-success);
+}
+
 .usim-is-modal-backdrop {
     position: fixed;
     inset: 0;
@@ -430,6 +442,59 @@
 
 [data-theme="light"] .usim-is-modal-root {
     background: rgba(255, 255, 255, 0.35);
+}
+
+.usim-is-mail-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.usim-is-next-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 9px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: rgba(56, 189, 248, 0.08);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.usim-is-next-steps-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--is-accent);
+}
+
+.usim-is-next-steps ol {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.usim-is-cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.usim-is-cmd-row code {
+    flex: 1;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: #090f1d;
+    border: 1px solid var(--is-border);
+    color: #38bdf8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    word-break: break-all;
 }
 
 .usim-is-toggles {

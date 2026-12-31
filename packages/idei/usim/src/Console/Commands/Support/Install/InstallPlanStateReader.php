@@ -7,6 +7,7 @@ namespace Idei\Usim\Console\Commands\Support\Install;
 use Idei\Usim\Console\Commands\Support\InstallEnvironmentManager;
 use Idei\Usim\Console\Commands\Support\InstallMigrationStatusChecker;
 use Idei\Usim\Console\Commands\Support\InstallStateManager;
+use Idei\Usim\Console\Commands\Support\LocalWebSessionLauncher;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Filesystem\Filesystem;
 
@@ -74,6 +75,78 @@ final class InstallPlanStateReader
     public function rootUserDefaults(): array
     {
         return (new InstallEnvironmentManager($this->files))->readRootUserDefaults();
+    }
+
+    /**
+     * Detect local runtime tooling (launcher scripts, RoadRunner binary, Mailpit status,
+     * and whether `/_usim/install` is running on a temporary installer server) to guide
+     * post-install next steps in both Web UI and terminal.
+     *
+     * @return array{
+     *     os_family: string,
+     *     has_usim_ps1: bool,
+     *     has_usim_sh: bool,
+     *     has_rr_cli: bool,
+     *     has_rr_binary: bool,
+     *     rr_binary_name: string,
+     *     start_command: string,
+     *     mail_mailer: string,
+     *     mail_mode: 'mailpit'|'log',
+     *     mail_host: string,
+     *     mail_port: int,
+     *     mailpit_running: bool,
+     *     is_temporary_server: bool,
+     *     app_url: string
+     * }
+     */
+    public function runtimeStatus(?InstallWebStream $stream = null): array
+    {
+        $isWindows = PHP_OS_FAMILY === 'Windows';
+        $hasUsimPs1 = $this->files->isFile(base_path('usim.ps1'));
+        $hasUsimSh = $this->files->isFile(base_path('usim.sh'));
+        $hasRrCli = $this->files->isFile(base_path('vendor/bin/rr'));
+        $rrBinaryName = $isWindows ? 'rr.exe' : 'rr';
+        $hasRrBinary = $this->files->isFile(base_path($rrBinaryName));
+
+        $startCommand = match (true) {
+            $isWindows && $hasUsimPs1 => '.\\usim.ps1 -OpenBrowser',
+            ! $isWindows && $hasUsimSh => './usim.sh --open-browser',
+            $hasUsimSh => './usim.sh --open-browser',
+            $hasUsimPs1 => '.\\usim.ps1 -OpenBrowser',
+            default => 'php artisan serve',
+        };
+
+        $mail = (new InstallEnvironmentManager($this->files))->readLocalMailConfig();
+        $mailpitRunning = false;
+        if (! app()->environment('testing')
+            && in_array(strtolower($mail['host']), ['127.0.0.1', 'localhost', '::1'], true)
+        ) {
+            $mailpitRunning = LocalWebSessionLauncher::isServerListening(
+                strtolower($mail['host']) === 'localhost' ? '127.0.0.1' : $mail['host'],
+                $mail['port']
+            );
+        }
+
+        $rawAppUrl = config('app.url', 'http://localhost:8000');
+        $appUrl = is_string($rawAppUrl) && trim($rawAppUrl) !== '' ? rtrim(trim($rawAppUrl), '/') : 'http://localhost:8000';
+        $webStream = $stream ?? app(InstallWebStream::class);
+
+        return [
+            'os_family' => PHP_OS_FAMILY,
+            'has_usim_ps1' => $hasUsimPs1,
+            'has_usim_sh' => $hasUsimSh,
+            'has_rr_cli' => $hasRrCli,
+            'has_rr_binary' => $hasRrBinary,
+            'rr_binary_name' => $rrBinaryName,
+            'start_command' => $startCommand,
+            'mail_mailer' => $mail['mailer'],
+            'mail_mode' => $mail['mode'],
+            'mail_host' => $mail['host'],
+            'mail_port' => $mail['port'],
+            'mailpit_running' => $mailpitRunning,
+            'is_temporary_server' => $webStream->isTemporaryServerSession(),
+            'app_url' => $appUrl,
+        ];
     }
 
     /**

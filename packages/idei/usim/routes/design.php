@@ -48,4 +48,5 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
         Route::get('/api/state', [InstallStudioController::class, 'state'])->name('api.state');
         Route::post('/api/preview', [InstallStudioController::class, 'preview'])->name('api.preview');
         Route::post('/api/apply', [InstallStudioController::class, 'apply'])->name('api.apply');
+        Route::post('/api/shutdown', [InstallStudioController::class, 'shutdown'])->name('api.shutdown');
     });

@@ -464,6 +464,23 @@
         plan: null,
         presets: [],
         features: [],
+        runtime: {
+            os_family: 'Linux',
+            has_usim_ps1: false,
+            has_usim_sh: false,
+            has_rr_cli: false,
+            has_rr_binary: false,
+            rr_binary_name: 'rr',
+            start_command: 'php artisan serve',
+            mail_mailer: 'smtp',
+            mail_mode: 'mailpit',
+            mail_host: '127.0.0.1',
+            mail_port: 1025,
+            mailpit_running: false,
+            is_temporary_server: false,
+            app_url: 'http://localhost:8000',
+        },
+        mailMode: 'mailpit',
         rootDefaults: { first_name: 'Root', last_name: 'User', username: 'root', email: 'root@example.com', has_password: false },
         rootUser: { first_name: 'Root', last_name: 'User', username: 'root', email: 'root@example.com', password: '' },
         diagram: { actors: [], devices: [], use_cases: [], links: [] },
@@ -793,6 +810,10 @@
         state.presets = data.presets || [];
         state.features = data.features || [];
         state.plan = data.plan;
+        if (data.runtime) {
+            state.runtime = { ...state.runtime, ...data.runtime };
+            state.mailMode = state.runtime.mail_mode || 'mailpit';
+        }
         if (data.root_user) {
             state.rootDefaults = { ...state.rootDefaults, ...data.root_user };
             state.rootUser = {
@@ -805,6 +826,7 @@
         }
         syncModeUI();
         syncRootInputs();
+        syncMailControls();
         renderPreflight(data.preflight);
         renderEnvPreview(data.env_preview);
 
@@ -936,22 +958,120 @@
         cliEl.textContent = cmd;
     }
 
+    function syncMailControls() {
+        const mailpitRadio = el('is-mail-mode-mailpit');
+        const logRadio = el('is-mail-mode-log');
+        const badge = el('is-mailpit-badge');
+        if (mailpitRadio) mailpitRadio.checked = state.mailMode === 'mailpit';
+        if (logRadio) logRadio.checked = state.mailMode === 'log';
+        if (badge) {
+            if (state.runtime.mailpit_running) {
+                badge.textContent = '✓ Mailpit running';
+                badge.className = 'usim-is-badge is-ok';
+            } else {
+                badge.textContent = '! Mailpit not running';
+                badge.className = 'usim-is-badge is-warn';
+            }
+        }
+    }
+
+    function renderNextSteps(runtime, rootUser) {
+        const box = el('is-modal-next-steps');
+        if (!box) return;
+        const rt = runtime || state.runtime;
+        const root = rootUser || state.rootDefaults;
+        const startCmd = rt.start_command || 'php artisan serve';
+        const isTemp = Boolean(rt.is_temporary_server);
+        const needsRrDownload = Boolean((rt.has_usim_ps1 || rt.has_usim_sh) && rt.has_rr_cli && !rt.has_rr_binary);
+        const rrName = rt.rr_binary_name || 'rr';
+        const mailMode = rt.mail_mode || state.mailMode;
+        const mailInstallHint = rt.os_family === 'Windows'
+            ? 'winget install axllent.mailpit'
+            : (rt.os_family === 'Darwin' ? 'brew install mailpit' : 'docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit');
+
+        const items = [];
+        if (isTemp) {
+            items.push('<li><strong>Stop this temporary installer</strong> by clicking <strong>✅ Finish &amp; Stop Installer</strong> below (or pressing <code>Ctrl+C</code> in your terminal) to release the port.</li>');
+        }
+
+        items.push(`
+            <li>
+                <strong>Start your application</strong> in the terminal:
+                <div class="usim-is-cmd-row">
+                    <code>${escapeHtml(startCmd)}</code>
+                    <button type="button" class="usim-is-btn is-xs" data-copy-text="${escapeHtml(startCmd)}">📋 Copy</button>
+                </div>
+                ${needsRrDownload ? `<small class="usim-is-hint">First run will automatically download the RoadRunner binary (<code>${escapeHtml(rrName)}</code>).</small>` : ''}
+            </li>
+        `);
+
+        if (mailMode === 'log') {
+            items.push('<li><strong>Local emails &amp; OTP:</strong> configured with <code>MAIL_MAILER=log</code>. Verification codes are written to <code>storage/logs/laravel.log</code> (also viewable inside the app via the Debug Log Viewer as <code>root</code>).</li>');
+        } else if (rt.mailpit_running) {
+            items.push('<li><strong>Local emails &amp; OTP:</strong> Mailpit is running — inspect messages at <code>http://localhost:8025</code>.</li>');
+        } else {
+            items.push(`<li><strong>Local emails &amp; OTP:</strong> Mailpit was not detected on port <code>${escapeHtml(rt.mail_port || 1025)}</code>. Start Mailpit (e.g. <code>${escapeHtml(mailInstallHint)}</code>) before testing OTP/password-reset flows, or switch to <code>MAIL_MAILER=log</code>.</li>`);
+        }
+
+        items.push(`<li><strong>Sign in as root:</strong> <code>${escapeHtml(root.email || 'root@example.com')}</code> (handle: <code>@${escapeHtml(root.username || 'root')}</code>).</li>`);
+
+        box.innerHTML = `
+            <div class="usim-is-next-steps-title">Next Steps</div>
+            <ol>${items.join('')}</ol>
+        `;
+        box.hidden = false;
+
+        box.querySelectorAll('[data-copy-text]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const text = btn.getAttribute('data-copy-text') || '';
+                try {
+                    await navigator.clipboard.writeText(text);
+                    showToast(`Copied: ${text}`, 'success');
+                } catch (_) {
+                    showToast(text, 'info');
+                }
+            });
+        });
+    }
+
     function openExecutionModal(action) {
+        if (state.isRunning) return;
         state.modalAction = action;
         syncRootInputs();
+        syncMailControls();
 
         const isInstall = action === 'install';
         el('is-modal-title').textContent = isInstall ? '🚀 Run USIM Installation' : '🚀 Apply & Sync Configuration';
         el('is-modal-subtitle').textContent = isInstall
-            ? 'Review or customize the root user below, or leave the default values as-is. Live command output will also stream in your terminal.'
+            ? 'Review or customize the root user and local mail driver below, or leave defaults as-is. Live command output will also stream in your terminal.'
             : 'Apply this configuration to .env & config/usim.php and synchronize roles/units. You may also leave root user fields unchanged.';
         el('is-modal-force-row').hidden = !isInstall;
         el('is-modal-cli-wrap').hidden = !isInstall;
+
+        const warnBox = el('is-modal-warning');
+        if (warnBox) {
+            if (isInstall && state.mode === 'day2') {
+                warnBox.textContent = 'USIM is already installed. Re-running full install is only needed to re-publish scaffolding or repair a partial setup; for regular changes use "Apply & Sync".';
+                warnBox.hidden = false;
+            } else {
+                warnBox.hidden = true;
+            }
+        }
+
         el('is-modal-error').hidden = true;
+        if (el('is-modal-success')) el('is-modal-success').hidden = true;
+        if (el('is-modal-next-steps')) el('is-modal-next-steps').hidden = true;
+        if (el('is-modal-open-app')) el('is-modal-open-app').hidden = true;
+        if (el('is-modal-finish-stop')) {
+            el('is-modal-finish-stop').hidden = true;
+            el('is-modal-finish-stop').disabled = false;
+        }
         el('is-modal-console-wrap').hidden = true;
         el('is-modal-console').textContent = '';
+        el('is-modal-confirm').hidden = false;
         el('is-modal-confirm').disabled = false;
         el('is-modal-confirm').textContent = isInstall ? '🚀 Run Install' : '🚀 Apply & Sync';
+        el('is-modal-cancel').hidden = false;
         el('is-modal-cancel').textContent = 'Cancel';
         updateModalCliPreview();
         el('is-exec-modal').hidden = false;
@@ -963,26 +1083,41 @@
     }
 
     async function executeApply(action, force) {
+        if (state.isRunning) return;
+
         const validationError = validateRootUserInput();
         const errBox = el('is-modal-error');
+        const successBox = el('is-modal-success');
+        const openAppBtn = el('is-modal-open-app');
+        const finishStopBtn = el('is-modal-finish-stop');
+        const nextStepsBox = el('is-modal-next-steps');
         if (validationError) {
             errBox.textContent = validationError;
             errBox.hidden = false;
             return;
         }
         errBox.hidden = true;
+        if (successBox) successBox.hidden = true;
+        if (nextStepsBox) nextStepsBox.hidden = true;
+        if (openAppBtn) openAppBtn.hidden = true;
+        if (finishStopBtn) finishStopBtn.hidden = true;
 
         const confirmBtn = el('is-modal-confirm');
         const cancelBtn = el('is-modal-cancel');
         const closeBtn = el('is-modal-close');
+        const topApplyBtn = el('is-apply-btn');
+        const topInstallBtn = el('is-run-install-btn');
         const consoleWrap = el('is-modal-console-wrap');
         const consoleEl = el('is-modal-console');
         const statusEl = el('is-modal-console-status');
 
+        let succeeded = false;
         state.isRunning = true;
         confirmBtn.disabled = true;
         cancelBtn.disabled = true;
         closeBtn.disabled = true;
+        if (topApplyBtn) topApplyBtn.disabled = true;
+        if (topInstallBtn) topInstallBtn.disabled = true;
         consoleWrap.hidden = false;
         statusEl.textContent = action === 'install'
             ? '⏳ Running php artisan usim:install… (live progress is streaming in your terminal)'
@@ -1003,6 +1138,7 @@
                     action,
                     force: Boolean(force),
                     plan: state.plan,
+                    mail_mode: state.mailMode,
                     root_user: {
                         first_name: (state.rootUser.first_name || '').trim(),
                         last_name: (state.rootUser.last_name || '').trim(),
@@ -1034,15 +1170,22 @@
                 statusEl.textContent = `✗ Failed (exit code ${data.exit_code ?? resp.status})`;
                 errBox.textContent = data.message || 'Execution failed.';
                 errBox.hidden = false;
+                confirmBtn.textContent = action === 'install' ? '↻ Retry Install' : '↻ Retry Sync';
                 showToast(data.message || 'Apply failed.', 'error');
                 return;
             }
 
+            succeeded = true;
             statusEl.textContent = action === 'install'
                 ? '✓ Installation completed successfully (exit code 0)'
                 : '✓ Configuration saved & synchronized';
 
             if (data.plan) state.plan = data.plan;
+            if (data.runtime) {
+                state.runtime = { ...state.runtime, ...data.runtime };
+                state.mailMode = state.runtime.mail_mode || state.mailMode;
+                syncMailControls();
+            }
             if (data.preflight) {
                 renderPreflight(data.preflight);
                 if (data.preflight.installed) {
@@ -1063,7 +1206,30 @@
             }
             renderEnvPreview(data.env_preview);
             syncAndRender();
-            cancelBtn.textContent = 'Close';
+
+            // Prevent accidentally re-running install/sync from the same completed dialog
+            confirmBtn.hidden = true;
+            if (action === 'install') {
+                renderNextSteps(state.runtime, state.rootDefaults);
+                if (state.runtime.is_temporary_server) {
+                    if (finishStopBtn) finishStopBtn.hidden = false;
+                    if (openAppBtn) openAppBtn.hidden = true;
+                    cancelBtn.textContent = 'Keep Editing (Day-2)';
+                } else {
+                    if (openAppBtn) openAppBtn.hidden = false;
+                    if (finishStopBtn) finishStopBtn.hidden = true;
+                    cancelBtn.textContent = 'Done';
+                }
+            } else {
+                cancelBtn.textContent = 'Done';
+            }
+
+            if (successBox) {
+                successBox.textContent = action === 'install'
+                    ? '✓ USIM installation completed! Follow the Next Steps below to launch your application.'
+                    : '✓ Configuration saved and roles/units synchronized.';
+                successBox.hidden = false;
+            }
             showToast(data.message || 'Saved successfully!', 'success');
         } catch (err) {
             const msg = `Request failed: ${err?.message || String(err)}`;
@@ -1071,14 +1237,47 @@
             consoleEl.textContent = msg;
             errBox.textContent = msg;
             errBox.hidden = false;
+            confirmBtn.textContent = action === 'install' ? '↻ Retry Install' : '↻ Retry Sync';
             renderExecutionOutput(msg, false);
             showToast(msg, 'error');
         } finally {
             state.isRunning = false;
-            confirmBtn.disabled = false;
+            confirmBtn.disabled = succeeded;
             cancelBtn.disabled = false;
             closeBtn.disabled = false;
+            if (topApplyBtn) topApplyBtn.disabled = false;
+            if (topInstallBtn) topInstallBtn.disabled = false;
         }
+    }
+
+    async function requestInstallerShutdown() {
+        const btn = el('is-modal-finish-stop');
+        const successBox = el('is-modal-success');
+        const cancelBtn = el('is-modal-cancel');
+        if (btn) btn.disabled = true;
+
+        try {
+            await fetch(`${boot.apiBase}/shutdown`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': boot.csrfToken,
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify({}),
+            });
+        } catch (_) {
+            // The temporary server may close the connection right as it stops
+        }
+
+        if (btn) btn.hidden = true;
+        if (cancelBtn) cancelBtn.hidden = true;
+        if (successBox) {
+            const startCmd = state.runtime.start_command || 'php artisan serve';
+            successBox.textContent = `✓ Installer server stopped! You can close this tab, return to your terminal, and run: ${startCmd}`;
+            successBox.hidden = false;
+        }
+        showToast('Temporary installer server stopped.', 'success');
     }
 
     function wireControls() {
@@ -1133,6 +1332,18 @@
 
         el('is-modal-confirm')?.addEventListener('click', () => {
             executeApply(state.modalAction, Boolean(el('is-modal-force')?.checked));
+        });
+
+        el('is-modal-finish-stop')?.addEventListener('click', () => {
+            requestInstallerShutdown();
+        });
+
+        ['is-mail-mode-mailpit', 'is-mail-mode-log'].forEach((id) => {
+            el(id)?.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    state.mailMode = e.target.value;
+                }
+            });
         });
 
         const rootBindings = [

@@ -1,5 +1,5 @@
 @php
-    $version = $version ?? '5.4.1';
+    $version = $version ?? '5.4.2';
 @endphp
 <div style="text-align: left; line-height: 1.6; display: flex; flex-direction: column; gap: 0.9rem; padding: 0.25rem 0.5rem;">
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; margin-bottom: 0.25rem;">

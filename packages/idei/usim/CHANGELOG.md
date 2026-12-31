@@ -4,6 +4,23 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.4.2] - 2026-12-31
+
+### Fixed
+- **Duplicate Web Install Prevention & Execution Lock (`InstallStudioController`, `install-studio.{blade.php,js,css}`)**:
+  - Added a non-blocking exclusive file lock (`storage/framework/usim-install-web.lock`, returning HTTP `409 Conflict` on concurrent requests) in `InstallStudioController::apply()`.
+  - Guarded `executeApply()` against concurrent clicks, disabled topbar action buttons while running, hid the `Run Install` button after successful completion (showing `Retry` only on failure), and added a Day-2 warning banner when explicitly opening `Run Full Install`.
+- **Windows Temporary Server Cleanup & Active-Server Port Probing (`LocalWebSessionLauncher`, `InstallCommand`)**:
+  - Launched PHP's built-in server directly with Laravel's router script (`vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php`, single child process) so `Ctrl+C` on Windows no longer orphans a grandchild `php -S` process.
+  - Registered `sapi_windows_set_ctrl_handler` on Windows (alongside `pcntl_signal` on Unix and `register_shutdown_function`) for clean temporary server teardown.
+  - Added `LocalWebSessionLauncher::probeUsimInstallerServer()` (validating the freshly minted token against `/_usim/install/api/state`) and `findAvailableLocalPort()` so `usim:install --web` automatically picks the next free localhost port when another process/project occupies the default port instead of attaching to the wrong server.
+
+### Added
+- **Guided Post-Install Next Steps, Local Mail Driver Selector & One-Click Shutdown (`InstallPlanStateReader::runtimeStatus()`, `InstallEnvironmentManager::applyLocalMailDriver()`, `InstallWebStream`, `POST /_usim/install/api/shutdown`, `LocalWebSessionLauncher::printPostWebSessionNextSteps()`)**:
+  - Added a **Local Email Delivery** selector in the execution modal (`Mailpit 127.0.0.1:1025` with live running badge vs `MAIL_MAILER=log` zero-dependency mode) persisted directly to `.env`.
+  - Added an OS-aware **Next Steps** card in the post-install modal and a synchronized terminal summary on exit showing the exact copyable launch command (`.\usim.ps1 -OpenBrowser` / `./usim.sh --open-browser` / `php artisan serve`), a first-run RoadRunner download notice when `rr`/`rr.exe` is absent, Mailpit/Log status, and root sign-in info.
+  - Added `POST /_usim/install/api/shutdown` and a **Finish & Stop Installer** button when running on the temporary installer server, stopping `php -S` cleanly and returning the terminal prompt ready to start the app.
+
 ## [5.4.1] - 2026-12-31
 
 ### Fixed

@@ -23,7 +23,17 @@ final class InstallWebStream
         return storage_path('framework/usim-install-web.log');
     }
 
-    public function reset(): void
+    public function getShutdownSignalPath(): string
+    {
+        return $this->getPath().'.shutdown';
+    }
+
+    public function getSessionMetaPath(): string
+    {
+        return $this->getPath().'.meta.json';
+    }
+
+    public function reset(bool $temporaryServer = false): void
     {
         $path = $this->getPath();
         $dir = dirname($path);
@@ -34,6 +44,66 @@ final class InstallWebStream
 
         @file_put_contents($path, '', LOCK_EX);
         @chmod($path, 0600);
+
+        $shutdownPath = $this->getShutdownSignalPath();
+        if (is_file($shutdownPath)) {
+            @unlink($shutdownPath);
+        }
+
+        @file_put_contents(
+            $this->getSessionMetaPath(),
+            (string) json_encode([
+                'temporary_server' => $temporaryServer,
+                'started_at' => date(DATE_ATOM),
+            ], JSON_UNESCAPED_SLASHES),
+            LOCK_EX,
+        );
+    }
+
+    public function isTemporaryServerSession(): bool
+    {
+        $metaPath = $this->getSessionMetaPath();
+        if (! is_file($metaPath)) {
+            return false;
+        }
+
+        $raw = @file_get_contents($metaPath);
+        if (! is_string($raw) || trim($raw) === '') {
+            return false;
+        }
+
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) && (bool) ($decoded['temporary_server'] ?? false);
+    }
+
+    public function requestShutdown(): void
+    {
+        $shutdownPath = $this->getShutdownSignalPath();
+        $dir = dirname($shutdownPath);
+
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        @file_put_contents($shutdownPath, date(DATE_ATOM), LOCK_EX);
+    }
+
+    public function isShutdownRequested(): bool
+    {
+        $shutdownPath = $this->getShutdownSignalPath();
+        clearstatcache(true, $shutdownPath);
+
+        return is_file($shutdownPath);
+    }
+
+    public function clearSession(): void
+    {
+        foreach ([$this->getShutdownSignalPath(), $this->getSessionMetaPath()] as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
     }
 
     public function append(string $chunk): void

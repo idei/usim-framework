@@ -88,6 +88,7 @@ final class InstallStudioController extends Controller
         Request $request,
         InstallPlanStateReader $stateReader,
         InstallFeatureRegistry $registry,
+        InstallWebStream $stream,
     ): JsonResponse {
         $preflight = $stateReader->preflight();
         $modeQuery = $request->query('mode');
@@ -100,6 +101,7 @@ final class InstallStudioController extends Controller
         return response()->json([
             'mode' => $mode,
             'preflight' => $preflight,
+            'runtime' => $stateReader->runtimeStatus($stream),
             'root_user' => $stateReader->rootUserDefaults(),
             'presets' => $stateReader->presets(),
             'features' => $registry->toArray(),
@@ -107,6 +109,18 @@ final class InstallStudioController extends Controller
             'cli_command' => $plan->toCliCommand(),
             'diagram' => $plan->toUseCaseDiagram(),
             'env_preview' => $plan->toEnvVariables($registry),
+        ]);
+    }
+
+    public function shutdown(InstallWebStream $stream): JsonResponse
+    {
+        $isTemporary = $stream->isTemporaryServerSession();
+        $this->logStreamLine($stream, '→ Finish & Stop requested from Web Installer.');
+        $stream->requestShutdown();
+
+        return response()->json([
+            'stopping' => true,
+            'temporary_server' => $isTemporary,
         ]);
     }
 
@@ -146,6 +160,16 @@ final class InstallStudioController extends Controller
             return response()->json(['applied' => false, 'message' => $rootError], 422);
         }
 
+        $rawMailMode = $request->input('mail_mode');
+        $mailMode = null;
+        if (is_string($rawMailMode) && trim($rawMailMode) !== '') {
+            $normalizedMailMode = strtolower(trim($rawMailMode));
+            if (! in_array($normalizedMailMode, ['mailpit', 'log'], true)) {
+                return response()->json(['applied' => false, 'message' => 'Invalid mail_mode. Supported values: mailpit, log.'], 422);
+            }
+            $mailMode = $normalizedMailMode;
+        }
+
         $plan = InstallPlan::fromArray($rawPlan);
         $rawAction = $request->input('action');
         $action = is_string($rawAction) && in_array($rawAction, ['sync', 'install'], true)
@@ -154,28 +178,47 @@ final class InstallStudioController extends Controller
 
         $force = (bool) $request->boolean('force');
 
-        if ($action === 'install') {
-            return $this->executeInstallAction(
+        $lockHandle = $this->acquireExecutionLock();
+        if ($lockHandle === false) {
+            $busyMessage = 'An installation or sync operation is already in progress. Please wait for it to finish.';
+            $this->logStreamLine($stream, "! {$busyMessage}");
+
+            return response()->json([
+                'applied' => false,
+                'action' => $action,
+                'message' => $busyMessage,
+            ], 409);
+        }
+
+        try {
+            if ($action === 'install') {
+                return $this->executeInstallAction(
+                    plan: $plan,
+                    rootUser: $rootUser,
+                    mailMode: $mailMode,
+                    force: $force,
+                    registry: $registry,
+                    stateReader: $stateReader,
+                    configurator: $configurator,
+                    runner: $runner,
+                    stream: $stream,
+                    environmentManager: $environmentManager,
+                );
+            }
+
+            return $this->executeSyncAction(
                 plan: $plan,
                 rootUser: $rootUser,
-                force: $force,
+                mailMode: $mailMode,
                 registry: $registry,
                 stateReader: $stateReader,
                 configurator: $configurator,
-                runner: $runner,
                 stream: $stream,
+                environmentManager: $environmentManager,
             );
+        } finally {
+            $this->releaseExecutionLock($lockHandle);
         }
-
-        return $this->executeSyncAction(
-            plan: $plan,
-            rootUser: $rootUser,
-            registry: $registry,
-            stateReader: $stateReader,
-            configurator: $configurator,
-            stream: $stream,
-            environmentManager: $environmentManager,
-        );
     }
 
     /**
@@ -184,12 +227,14 @@ final class InstallStudioController extends Controller
     private function executeInstallAction(
         InstallPlan $plan,
         array $rootUser,
+        ?string $mailMode,
         bool $force,
         InstallFeatureRegistry $registry,
         InstallPlanStateReader $stateReader,
         InstallUserPolicyConfigurator $configurator,
         InstallWebCommandRunner $runner,
         InstallWebStream $stream,
+        InstallEnvironmentManager $environmentManager,
     ): JsonResponse {
         $displayCommand = 'php artisan usim:install '.implode(' ', $plan->toCliArguments(force: $force));
 
@@ -221,6 +266,14 @@ final class InstallStudioController extends Controller
                 $this->logStreamLine($stream, '▶ Applying visual plan customizations (.env & config/usim.php)...');
                 $configurator->applyPlan($plan, base_path('.env'), config_path('usim.php'));
                 $this->logStreamLine($stream, '  ✓ Visual plan persisted to .env and config/usim.php');
+
+                if ($mailMode !== null) {
+                    $envPath = $environmentManager->resolveEnvPath(true, static function (): void {}) ?? base_path('.env');
+                    $environmentManager->applyLocalMailDriver($envPath, $mailMode, function (string $msg) use ($stream, &$combinedOutput): void {
+                        $this->logStreamLine($stream, $msg);
+                        $combinedOutput = rtrim($combinedOutput)."\n".$msg;
+                    });
+                }
 
                 $syncRoles = $runner->runSync('roles', function (string $chunk) use ($stream): void {
                     if (! app()->environment('testing')) {
@@ -256,6 +309,7 @@ final class InstallStudioController extends Controller
                 'command' => $displayCommand,
                 'output' => $combinedOutput !== '' ? $combinedOutput."\n".$errorMsg : $errorMsg,
                 'preflight' => $stateReader->preflight(),
+                'runtime' => $stateReader->runtimeStatus($stream),
                 'root_user' => $stateReader->rootUserDefaults(),
                 'plan' => $plan->toArray(),
                 'cli_command' => $plan->toCliCommand(),
@@ -272,6 +326,7 @@ final class InstallStudioController extends Controller
             'command' => $displayCommand,
             'output' => $combinedOutput,
             'preflight' => $stateReader->preflight(),
+            'runtime' => $stateReader->runtimeStatus($stream),
             'root_user' => $stateReader->rootUserDefaults(),
             'plan' => $plan->toArray(),
             'cli_command' => $plan->toCliCommand(),
@@ -289,6 +344,7 @@ final class InstallStudioController extends Controller
     private function executeSyncAction(
         InstallPlan $plan,
         array $rootUser,
+        ?string $mailMode,
         InstallFeatureRegistry $registry,
         InstallPlanStateReader $stateReader,
         InstallUserPolicyConfigurator $configurator,
@@ -306,6 +362,11 @@ final class InstallStudioController extends Controller
 
         $configurator->applyPlan($plan, base_path('.env'), config_path('usim.php'));
         $recordLine('  ✓ Saved plan to .env and config/usim.php');
+
+        if ($mailMode !== null) {
+            $envPath = $environmentManager->resolveEnvPath(true, static function (): void {}) ?? base_path('.env');
+            $environmentManager->applyLocalMailDriver($envPath, $mailMode, $recordLine);
+        }
 
         $rootUpdated = false;
         if ($rootUser !== [] && $this->hasRootUserChanges($rootUser, $stateReader->rootUserDefaults())) {
@@ -345,6 +406,7 @@ final class InstallStudioController extends Controller
             'exit_code' => 0,
             'output' => implode("\n", $outputLines),
             'preflight' => $stateReader->preflight(),
+            'runtime' => $stateReader->runtimeStatus($stream),
             'root_user' => $stateReader->rootUserDefaults(),
             'plan' => $plan->toArray(),
             'cli_command' => $plan->toCliCommand(),
@@ -440,6 +502,44 @@ final class InstallStudioController extends Controller
     {
         if (! app()->environment('testing')) {
             $stream->appendLine($line);
+        }
+    }
+
+    /**
+     * Acquire a non-blocking exclusive file lock to prevent concurrent install/sync runs.
+     *
+     * @return resource|false
+     */
+    private function acquireExecutionLock(): mixed
+    {
+        $lockPath = storage_path('framework/usim-install-web.lock');
+        $dir = dirname($lockPath);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        $handle = @fopen($lockPath, 'c+');
+        if ($handle === false) {
+            return false;
+        }
+
+        if (! @flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+
+            return false;
+        }
+
+        return $handle;
+    }
+
+    /**
+     * @param  resource  $handle
+     */
+    private function releaseExecutionLock(mixed $handle): void
+    {
+        if (is_resource($handle)) {
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
         }
     }
 
