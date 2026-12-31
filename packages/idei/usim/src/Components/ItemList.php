@@ -55,6 +55,7 @@ class ItemList extends UIComponent
             'selection_mode' => SelectionMode::NONE->value,
             'selected_items' => [],
             'keep_selected_visible' => true,
+            'selected_first' => false,
 
             // Search / Filter
             'searchable' => false,
@@ -515,6 +516,14 @@ class ItemList extends UIComponent
     public function keepSelectedVisible(bool $keep = true): static
     {
         return $this->setConfig('keep_selected_visible', $keep);
+    }
+
+    /**
+     * Order selected items before unselected items in the rendered list.
+     */
+    public function selectedFirst(bool $selectedFirst = true): static
+    {
+        return $this->setConfig('selected_first', $selectedFirst);
     }
 
     /**

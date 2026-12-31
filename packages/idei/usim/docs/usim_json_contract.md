@@ -369,6 +369,7 @@ Campos soportados:
 - `selection_mode` (string, opcional): `"none"` | `"single"` | `"multiple"` (default: `"none"`).
 - `selected_items` (array, opcional): Lista de IDs seleccionados (`list<int|string>`).
 - `keep_selected_visible` (bool, opcional): Si es `true`, mantiene visibles y fijados los ítems seleccionados aunque una búsqueda posterior en `/api/ui-data` no los devuelva.
+- `selected_first` (bool, opcional): Si es `true`, ordena en vivo los ítems seleccionados al principio de la lista conservando el orden relativo dentro de seleccionados y no seleccionados (default: `false`).
 - `show_select_all` (bool, opcional): Muestra el control de seleccionar/deseleccionar todos en modo `"multiple"`.
 - `searchable` (bool, opcional): Habilita la barra de búsqueda integrada.
 - `search_placeholder` (string, opcional): Placeholder del campo de búsqueda.

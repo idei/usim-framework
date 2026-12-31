@@ -52,6 +52,7 @@ grid:
                 searchable: true
                 debounce: 250
                 keep_selected_visible: true
+                selected_first: true
                 selection_mode: multiple
                 show_select_all: true
                 variant: plain

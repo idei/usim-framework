@@ -4,6 +4,17 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.3.0] - 2026-12-30
+
+### Added
+- **`ItemList` Live `selected_first` Ordering (`Idei\Usim\Components\ItemList`, `DesignComponentPalette`, `resources/assets/js/components/item-list/index.js`)**:
+  - Added opt-in `selected_first` configuration (default `false`) and fluent `ItemList::selectedFirst(bool $selectedFirst = true)` setter (automatically supported in `.layout.yaml` via `selected_first: true`), plus a boolean `Selected First` toggle in the Layout Studio `item_list` inspector (`DesignComponentPalette`).
+  - Updated `UsimItemListComponent._getDisplayItems()` to stably partition visible items into `[...selected, ...unselected]` on initial render, live selection toggles, async queries, and dynamic updates—preserving original relative order within each group and keeping `keep_selected_visible` pinned selections grouped at the top during searches.
+
+### Changed
+- **`RolesManager` Permissions List (`packages/idei/usim/src/Screens/Admin/roles-manager.layout.yaml`)**:
+  - Enabled `selected_first: true` on `lst_permissions` so active role permissions appear first and reorder live on click, while preserving priority ordering on the left roles list (`lst_items`).
+
 ## [5.2.0] - 2026-12-30
 
 ### Added

@@ -50,7 +50,9 @@ it('displays roles and multi-select permissions ItemList in RolesManager screen'
     $ui->component('cnt_empty_state')->expect('visible')->toBeFalse();
     expect($ui->component('cnt_detail_form')->data()['visible'] ?? true)->toBeTrue();
     $ui->component('lst_permissions')->expect('selection_mode')->toBe('multiple');
+    $ui->component('lst_permissions')->expect('selected_first')->toBeTrue();
     $ui->component('lst_permissions')->expect('selected_items')->toContain($perm->id);
+    $ui->component('lst_items')->expect('selected_first')->toBeFalse();
 
     $ui->assertNoIssues();
 });

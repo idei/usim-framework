@@ -322,6 +322,7 @@ final class DesignComponentPalette
                     ['key' => 'variant', 'label' => 'Variant', 'control' => 'select', 'options' => ['outlined', 'card', 'plain']],
                     ['key' => 'max_height', 'label' => 'Max Height', 'control' => 'text'],
                     ['key' => 'searchable', 'label' => 'Searchable', 'control' => 'boolean'],
+                    ['key' => 'selected_first', 'label' => 'Selected First', 'control' => 'boolean'],
                     ['key' => 'on_select', 'label' => 'On Select Action', 'control' => 'text'],
                 ],
             ],

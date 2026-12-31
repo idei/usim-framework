@@ -5,6 +5,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.3.0] - 2026-12-30
+
+### Added
+- **`ItemList` Live `selected_first` Ordering (`Idei\Usim\Components\ItemList`, `DesignComponentPalette`, `resources/assets/js/components/item-list/index.js`)**:
+  - Added opt-in `selected_first` (default `false`) and fluent `selectedFirst(bool $selectedFirst = true)` setter (supported declaratively via `selected_first: true` in `.layout.yaml`), plus the `Selected First` boolean toggle in the Layout Studio `item_list` inspector.
+  - Updated `UsimItemListComponent._getDisplayItems()` to stably move selected items ahead of unselected items in real time while preserving relative order inside each group and keeping `keep_selected_visible` pinned items at the top during searches; republished `public/vendor/idei/usim/js/components/item-list/index.js`.
+  - Added JS and PHP regression tests (`tests/js/item-list-component.test.mjs`, `tests/Unit/ItemListComponentTest.php`, `tests/Feature/UsersManagerRolesSortTest.php`).
+
+### Changed
+- **`RolesManager` Permissions List (`packages/idei/usim/src/Screens/Admin/roles-manager.layout.yaml`)**:
+  - Enabled `selected_first: true` on `lst_permissions` while keeping the left roles list (`lst_items`) ordered by priority.
+- **Documentation & Showcase Version (`v5.3.0`)**:
+  - Updated ItemList docs (`packages/idei/usim/docs/usim_json_contract.md`, `packages/idei/usim/README.md`, `docs/framework/UI_BUILDER_REFERENCE.md`, `packages/idei/usim/docs/ITEM_LIST_SERVICE_WIRING.md`) and bumped showcase version badges (`About`, bilingual landing, and `HomeMenuScreenTest`) to `v5.3.0`.
+
 ## [5.2.0] - 2026-12-30
 
 ### Added

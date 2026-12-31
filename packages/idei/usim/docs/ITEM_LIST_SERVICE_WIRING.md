@@ -47,6 +47,7 @@ $moviesList = UI::itemList('movies_list')
     ->service(SessionMovieCatalogService::class) // o instancia resuelta
     ->searchable(true)
     ->multipleSelect()
+    ->selectedFirst(true) // opcional: ordena seleccionados al principio en vivo
     ->onServiceMutated('catalog_mutated'); // hook opcional tras mutaciones CRUD
 ```
 
@@ -56,6 +57,7 @@ $moviesList = UI::itemList('movies_list')
 - movies_list:
     service: App\Services\Movie\SessionMovieCatalogService
     keep_selected_visible: true
+    # selected_first: true # opcional: ordena seleccionados al principio en vivo
     searchable: true
     debounce: 250
     max_height: 420

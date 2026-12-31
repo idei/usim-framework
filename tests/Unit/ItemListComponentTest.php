@@ -46,7 +46,14 @@ test('UI::itemList() and UI::list() build an ItemList component with fluent CRUD
         ->and($list->get('min_search_chars'))->toBe(2)
         ->and($list->get('creatable'))->toBeTrue()
         ->and($list->get('editable'))->toBeTrue()
-        ->and($list->get('deletable'))->toBeTrue();
+        ->and($list->get('deletable'))->toBeTrue()
+        ->and($list->get('selected_first'))->toBeFalse();
+
+    $list->selectedFirst();
+    expect($list->get('selected_first'))->toBeTrue();
+
+    $list->selectedFirst(false);
+    expect($list->get('selected_first'))->toBeFalse();
 });
 
 test('ItemList supports item CRUD mutations and selection mode transitions in PHP', function () {

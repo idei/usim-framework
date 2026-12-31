@@ -384,3 +384,90 @@ test('ItemList: applies max_height and min_height only to scrollable body, never
     assert.equal(el.style.minHeight, '');
     assert.equal(body.style.maxHeight, '320px');
 });
+
+test('ItemList: selected_first orders selected items before unselected items on initial render and live clicks', () => {
+    const dom = createDomEnvironment();
+
+    const listComp = dom.window.USIM_COMPONENTS.create('item_list', 706, {
+        name: 'lst_selected_first',
+        selection_mode: 'multiple',
+        selected_first: true,
+        selected_items: [4, 2],
+        items: [
+            { id: 1, label: 'Alpha' },
+            { id: 2, label: 'Beta' },
+            { id: 3, label: 'Gamma' },
+            { id: 4, label: 'Delta' },
+            { id: 5, label: 'Epsilon' },
+        ],
+    });
+
+    const el = listComp.render();
+    const getIds = () => Array.from(el.querySelectorAll('.usim-item-list-row')).map((r) => r.getAttribute('data-item-id'));
+
+    // Initial render preserves original relative order within selected [2, 4] and unselected [1, 3, 5]
+    assert.deepEqual(getIds(), ['2', '4', '1', '3', '5']);
+
+    // Live click on unselected row '5' moves it to the end of the selected group
+    el.querySelector('.usim-item-list-row[data-item-id="5"]').click();
+    assert.deepEqual(getIds(), ['2', '4', '5', '1', '3']);
+
+    // Live click on selected row '2' returns it to its relative position among unselected items
+    el.querySelector('.usim-item-list-row[data-item-id="2"]').click();
+    assert.deepEqual(getIds(), ['4', '5', '1', '2', '3']);
+
+    // Disabling selected_first dynamically restores original order
+    listComp.update({ selected_first: false });
+    assert.deepEqual(getIds(), ['1', '2', '3', '4', '5']);
+});
+
+test('ItemList: selected_first combined with keep_selected_visible keeps pinned and matching selected items first during search', () => {
+    const dom = createDomEnvironment();
+
+    const listComp = dom.window.USIM_COMPONENTS.create('item_list', 707, {
+        name: 'lst_search_selected_first',
+        searchable: true,
+        selection_mode: 'multiple',
+        selected_first: true,
+        keep_selected_visible: true,
+        selected_items: [1, 4],
+        items: [
+            { id: 1, label: 'Pinned Only' },
+            { id: 2, label: 'Perm Alpha' },
+            { id: 3, label: 'Perm Beta' },
+            { id: 4, label: 'Perm Gamma' },
+        ],
+    });
+
+    const el = listComp.render();
+    const searchInput = el.querySelector('.usim-item-list-search-input');
+    searchInput.value = 'perm';
+    searchInput.dispatchEvent(new dom.window.Event('input'));
+
+    const rows = Array.from(el.querySelectorAll('.usim-item-list-row'));
+    const ids = rows.map((r) => r.getAttribute('data-item-id'));
+
+    assert.deepEqual(ids, ['1', '4', '2', '3']);
+    assert.ok(rows[0].classList.contains('is-pinned-selection'));
+    assert.equal(rows[1].classList.contains('is-pinned-selection'), false);
+    assert.ok(rows[1].classList.contains('is-selected'));
+});
+
+test('ItemList: default behavior without selected_first does not reorder items', () => {
+    const dom = createDomEnvironment();
+
+    const listComp = dom.window.USIM_COMPONENTS.create('item_list', 708, {
+        name: 'lst_default_order',
+        selection_mode: 'multiple',
+        selected_items: [3],
+        items: [
+            { id: 1, label: 'One' },
+            { id: 2, label: 'Two' },
+            { id: 3, label: 'Three' },
+        ],
+    });
+
+    const el = listComp.render();
+    const getIds = () => Array.from(el.querySelectorAll('.usim-item-list-row')).map((r) => r.getAttribute('data-item-id'));
+    assert.deepEqual(getIds(), ['1', '2', '3']);
+});

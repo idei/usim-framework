@@ -687,6 +687,22 @@ class UsimItemListComponent extends UIComponent {
             }
         }
 
+        const mode = this._normalizeSelectionMode(this.config.selection_mode);
+        if (Boolean(this.config.selected_first) && mode !== 'none' && this._selectedSet.size > 0) {
+            const selectedMain = [];
+            const unselectedMain = [];
+
+            for (const item of mainItems) {
+                if (this._selectedSet.has(String(item.id))) {
+                    selectedMain.push(item);
+                } else {
+                    unselectedMain.push(item);
+                }
+            }
+
+            mainItems = [...selectedMain, ...unselectedMain];
+        }
+
         // Preserve already-selected items visibility across searches if keep_selected_visible !== false
         if (this.config.keep_selected_visible !== false && this._selectedSet.size > 0) {
             const visibleIds = new Set(mainItems.map((it) => String(it.id)));
