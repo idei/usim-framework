@@ -9,6 +9,7 @@ use Idei\Usim\Console\Commands\Concerns\InstallsLangStubs;
 use Idei\Usim\Console\Commands\Concerns\InstallsTranslationManagerScaffolding;
 use Idei\Usim\Console\Commands\Concerns\RegistersPackageHelperAutoload;
 use Idei\Usim\Console\Commands\Support\Install\InstallPlan;
+use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
 use Idei\Usim\Console\Commands\Support\LocalWebSessionLauncher;
 use Idei\Usim\Design\DesignSessionManager;
 use Idei\Usim\Console\Commands\Support\InstallAppScaffoldingManager;
@@ -232,11 +233,21 @@ class InstallCommand extends Command
         $sessions = app(DesignSessionManager::class);
         $token = $sessions->createToken();
         $baseUrl = LocalWebSessionLauncher::resolveBaseUrl($this->option('url'), $this->option('port'));
-        $url = rtrim($baseUrl, '/').'/_usim/install?'.http_build_query(['token' => $token]);
+        $query = ['token' => $token];
+        if ((bool) $this->option('force')) {
+            $query['mode'] = 'install';
+        }
+        $url = rtrim($baseUrl, '/').'/_usim/install?'.http_build_query($query);
 
         $target = LocalWebSessionLauncher::parseLocalServerTarget($baseUrl);
         $alreadyListening = $target !== null && LocalWebSessionLauncher::isServerListening($target['host'], $target['port']);
         $shouldAutoServe = ! (bool) $this->option('no-serve') && ! app()->environment('testing');
+
+        /** @var InstallWebStream $stream */
+        $stream = app(InstallWebStream::class);
+        if (! app()->environment('testing')) {
+            $stream->reset();
+        }
 
         if (! $alreadyListening && $target !== null && $shouldAutoServe) {
             return LocalWebSessionLauncher::serveUntilInterrupted(
@@ -244,6 +255,16 @@ class InstallCommand extends Command
                 bindHost: $target['bind_host'],
                 probeHost: $target['host'],
                 port: $target['port'],
+                url: $url,
+                title: 'USIM Web Installer & Access Modeler',
+                stream: $stream,
+            );
+        }
+
+        if ($alreadyListening && $shouldAutoServe && $this->input->isInteractive()) {
+            return LocalWebSessionLauncher::watchStreamUntilInterrupted(
+                command: $this,
+                stream: $stream,
                 url: $url,
                 title: 'USIM Web Installer & Access Modeler',
             );

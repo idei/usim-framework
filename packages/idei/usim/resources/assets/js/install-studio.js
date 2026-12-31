@@ -425,7 +425,7 @@
             parts.push(`--roles="${customRoleSpecs.join(',')}"`);
         }
 
-        const defaultPerms = new Set(['manage.roles', 'create.users', 'remove.users']);
+        const defaultPerms = new Set(['manage.roles', 'create.users', 'remove.users', 'debug']);
         const customPerms = Object.keys(plan.permissions || {}).filter((p) => !defaultPerms.has(p));
         if (customPerms.length) {
             parts.push(`--permissions="${customPerms.join(',')}"`);
@@ -464,11 +464,15 @@
         plan: null,
         presets: [],
         features: [],
+        rootDefaults: { first_name: 'Root', last_name: 'User', username: 'root', email: 'root@example.com', has_password: false },
+        rootUser: { first_name: 'Root', last_name: 'User', username: 'root', email: 'root@example.com', password: '' },
         diagram: { actors: [], devices: [], use_cases: [], links: [] },
         selected: null,
         connectSource: null,
         connectMode: false,
         activePreset: null,
+        modalAction: 'install',
+        isRunning: false,
     };
 
     const el = (id) => document.getElementById(id);
@@ -789,6 +793,18 @@
         state.presets = data.presets || [];
         state.features = data.features || [];
         state.plan = data.plan;
+        if (data.root_user) {
+            state.rootDefaults = { ...state.rootDefaults, ...data.root_user };
+            state.rootUser = {
+                first_name: state.rootDefaults.first_name || 'Root',
+                last_name: state.rootDefaults.last_name || 'User',
+                username: state.rootDefaults.username || 'root',
+                email: state.rootDefaults.email || 'root@example.com',
+                password: '',
+            };
+        }
+        syncModeUI();
+        syncRootInputs();
         renderPreflight(data.preflight);
         renderEnvPreview(data.env_preview);
 
@@ -812,6 +828,259 @@
         syncAndRender();
     }
 
+    function syncModeUI() {
+        const pill = el('is-mode-pill');
+        const applyBtn = el('is-apply-btn');
+        const fullInstallBtn = el('is-run-install-btn');
+        if (pill) {
+            pill.textContent = state.mode === 'day2' ? 'Day-2 Config' : 'Day-0 Setup';
+            pill.className = `usim-is-pill ${state.mode === 'day2' ? 'is-day2' : 'is-install'}`;
+        }
+        if (applyBtn) {
+            applyBtn.textContent = state.mode === 'day2' ? '🚀 Apply & Sync' : '🚀 Run Install';
+        }
+        if (fullInstallBtn) {
+            fullInstallBtn.hidden = state.mode !== 'day2';
+        }
+    }
+
+    function passwordPlaceholder() {
+        return state.rootDefaults.has_password
+            ? 'Leave blank to keep current password'
+            : 'Leave blank to auto-generate random password';
+    }
+
+    function syncRootInputs() {
+        const ph = passwordPlaceholder();
+        const pairs = [
+            ['is-root-first-name', 'is-modal-root-first', 'first_name'],
+            ['is-root-last-name', 'is-modal-root-last', 'last_name'],
+            ['is-root-username', 'is-modal-root-username', 'username'],
+            ['is-root-email', 'is-modal-root-email', 'email'],
+            ['is-root-password', 'is-modal-root-password', 'password'],
+        ];
+        pairs.forEach(([sideId, modalId, key]) => {
+            const sideEl = el(sideId);
+            const modalEl = el(modalId);
+            if (sideEl && sideEl.value !== state.rootUser[key]) sideEl.value = state.rootUser[key] || '';
+            if (modalEl && modalEl.value !== state.rootUser[key]) modalEl.value = state.rootUser[key] || '';
+        });
+
+        const sidePwd = el('is-root-password');
+        const modalPwd = el('is-modal-root-password');
+        if (sidePwd) sidePwd.placeholder = ph;
+        if (modalPwd) modalPwd.placeholder = ph;
+
+        const hint = state.rootDefaults.has_password
+            ? 'A root password is already configured in .env. Leave password blank to keep it.'
+            : 'Leave fields untouched to use defaults (a secure 16-character password will be auto-generated if left blank).';
+        if (el('is-root-hint')) el('is-root-hint').textContent = hint;
+        if (el('is-modal-password-hint')) el('is-modal-password-hint').textContent = hint;
+    }
+
+    function togglePasswordVisibility(inputId, btnId) {
+        const input = el(inputId);
+        const btn = el(btnId);
+        if (!input || !btn) return;
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        btn.textContent = isPassword ? '🙈' : '👁';
+    }
+
+    function renderExecutionOutput(text, ok) {
+        const details = el('is-output-details');
+        const log = el('is-output-log');
+        const badge = el('is-output-badge');
+        if (log) {
+            log.textContent = text || '(no output)';
+            log.scrollTop = log.scrollHeight;
+        }
+        if (badge) {
+            badge.hidden = false;
+            badge.textContent = ok ? '✓ OK' : '✗ Failed';
+            badge.className = `usim-is-badge ${ok ? 'is-ok' : 'is-warn'}`;
+        }
+        if (details) {
+            details.open = true;
+        }
+    }
+
+    function validateRootUserInput() {
+        const email = (state.rootUser.email || '').trim();
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return 'Please provide a valid root email address (or leave it empty for default).';
+        }
+        const username = (state.rootUser.username || '').trim().replace(/^@+/, '');
+        if (username && !/^[a-z0-9][a-z0-9_]{1,29}$/i.test(username)) {
+            return 'Root username must be 2–30 characters (letters, numbers, underscores).';
+        }
+        const password = (state.rootUser.password || '').trim();
+        if (password) {
+            if (password.toUpperCase() === 'CHANGE_ME') {
+                return 'Root password cannot be CHANGE_ME.';
+            }
+            if (password.length < 8) {
+                return 'Root password must be at least 8 characters (or leave blank for default/auto-generate).';
+            }
+        }
+        return null;
+    }
+
+    function updateModalCliPreview() {
+        const cliEl = el('is-modal-cli');
+        if (!cliEl || !state.plan) return;
+        let cmd = buildCliCommand(state.plan);
+        if (state.modalAction === 'install' && el('is-modal-force')?.checked) {
+            cmd = cmd.replace('--no-interaction', '--force --no-interaction');
+        }
+        cliEl.textContent = cmd;
+    }
+
+    function openExecutionModal(action) {
+        state.modalAction = action;
+        syncRootInputs();
+
+        const isInstall = action === 'install';
+        el('is-modal-title').textContent = isInstall ? '🚀 Run USIM Installation' : '🚀 Apply & Sync Configuration';
+        el('is-modal-subtitle').textContent = isInstall
+            ? 'Review or customize the root user below, or leave the default values as-is. Live command output will also stream in your terminal.'
+            : 'Apply this configuration to .env & config/usim.php and synchronize roles/units. You may also leave root user fields unchanged.';
+        el('is-modal-force-row').hidden = !isInstall;
+        el('is-modal-cli-wrap').hidden = !isInstall;
+        el('is-modal-error').hidden = true;
+        el('is-modal-console-wrap').hidden = true;
+        el('is-modal-console').textContent = '';
+        el('is-modal-confirm').disabled = false;
+        el('is-modal-confirm').textContent = isInstall ? '🚀 Run Install' : '🚀 Apply & Sync';
+        el('is-modal-cancel').textContent = 'Cancel';
+        updateModalCliPreview();
+        el('is-exec-modal').hidden = false;
+    }
+
+    function closeExecutionModal() {
+        if (state.isRunning) return;
+        el('is-exec-modal').hidden = true;
+    }
+
+    async function executeApply(action, force) {
+        const validationError = validateRootUserInput();
+        const errBox = el('is-modal-error');
+        if (validationError) {
+            errBox.textContent = validationError;
+            errBox.hidden = false;
+            return;
+        }
+        errBox.hidden = true;
+
+        const confirmBtn = el('is-modal-confirm');
+        const cancelBtn = el('is-modal-cancel');
+        const closeBtn = el('is-modal-close');
+        const consoleWrap = el('is-modal-console-wrap');
+        const consoleEl = el('is-modal-console');
+        const statusEl = el('is-modal-console-status');
+
+        state.isRunning = true;
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        closeBtn.disabled = true;
+        consoleWrap.hidden = false;
+        statusEl.textContent = action === 'install'
+            ? '⏳ Running php artisan usim:install… (live progress is streaming in your terminal)'
+            : '⏳ Applying configuration & syncing…';
+        consoleEl.textContent = action === 'install'
+            ? 'Executing php artisan usim:install in CLI subprocess…\nCheck your terminal for live step-by-step progress.'
+            : 'Saving .env & config/usim.php and synchronizing roles/units…';
+
+        try {
+            const resp = await fetch(`${boot.apiBase}/apply`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': boot.csrfToken,
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify({
+                    action,
+                    force: Boolean(force),
+                    plan: state.plan,
+                    root_user: {
+                        first_name: (state.rootUser.first_name || '').trim(),
+                        last_name: (state.rootUser.last_name || '').trim(),
+                        username: (state.rootUser.username || '').trim(),
+                        email: (state.rootUser.email || '').trim(),
+                        password: (state.rootUser.password || '').trim(),
+                    },
+                }),
+            });
+
+            const rawText = await resp.text();
+            let data = null;
+            try {
+                data = JSON.parse(rawText);
+            } catch (_) {
+                data = {
+                    applied: false,
+                    message: `Server returned HTTP ${resp.status} (non-JSON response).`,
+                    output: rawText.slice(0, 4000),
+                };
+            }
+
+            const outputText = data.output || data.message || '';
+            consoleEl.textContent = outputText || '(no output)';
+            consoleEl.scrollTop = consoleEl.scrollHeight;
+            renderExecutionOutput(outputText, Boolean(resp.ok && data.applied));
+
+            if (!resp.ok || !data.applied) {
+                statusEl.textContent = `✗ Failed (exit code ${data.exit_code ?? resp.status})`;
+                errBox.textContent = data.message || 'Execution failed.';
+                errBox.hidden = false;
+                showToast(data.message || 'Apply failed.', 'error');
+                return;
+            }
+
+            statusEl.textContent = action === 'install'
+                ? '✓ Installation completed successfully (exit code 0)'
+                : '✓ Configuration saved & synchronized';
+
+            if (data.plan) state.plan = data.plan;
+            if (data.preflight) {
+                renderPreflight(data.preflight);
+                if (data.preflight.installed) {
+                    state.mode = 'day2';
+                    syncModeUI();
+                }
+            }
+            if (data.root_user) {
+                state.rootDefaults = { ...state.rootDefaults, ...data.root_user };
+                state.rootUser = {
+                    first_name: state.rootDefaults.first_name || 'Root',
+                    last_name: state.rootDefaults.last_name || 'User',
+                    username: state.rootDefaults.username || 'root',
+                    email: state.rootDefaults.email || 'root@example.com',
+                    password: '',
+                };
+                syncRootInputs();
+            }
+            renderEnvPreview(data.env_preview);
+            syncAndRender();
+            cancelBtn.textContent = 'Close';
+            showToast(data.message || 'Saved successfully!', 'success');
+        } catch (err) {
+            const msg = `Request failed: ${err?.message || String(err)}`;
+            statusEl.textContent = '✗ Network / execution error';
+            consoleEl.textContent = msg;
+            errBox.textContent = msg;
+            errBox.hidden = false;
+            renderExecutionOutput(msg, false);
+            showToast(msg, 'error');
+        } finally {
+            state.isRunning = false;
+            confirmBtn.disabled = false;
+            cancelBtn.disabled = false;
+            closeBtn.disabled = false;
+        }
+    }
+
     function wireControls() {
         el('is-theme-toggle').addEventListener('click', () => {
             const html = document.documentElement;
@@ -830,38 +1099,63 @@
             }
         });
 
-        el('is-apply-btn').addEventListener('click', async () => {
+        el('is-apply-btn').addEventListener('click', () => {
             const action = state.mode === 'day2' ? 'sync' : 'install';
-            const label = action === 'sync'
-                ? 'Apply this plan to .env / config/usim.php and synchronize roles & units?'
-                : 'Run php artisan usim:install with this configuration now?';
-            if (!confirm(label)) return;
+            openExecutionModal(action);
+        });
 
-            const btn = el('is-apply-btn');
-            btn.disabled = true;
-            try {
-                const resp = await fetch(`${boot.apiBase}/apply`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': boot.csrfToken,
-                        Accept: 'application/json',
-                    },
-                    body: JSON.stringify({ action, plan: state.plan }),
-                });
-                const data = await resp.json();
-                if (!resp.ok || !data.applied) {
-                    showToast(data.message || 'Apply failed.', 'error');
-                    return;
-                }
-                state.plan = data.plan;
-                renderEnvPreview(data.env_preview);
-                syncAndRender();
-                showToast(data.message || 'Saved successfully!', 'success');
-            } finally {
-                btn.disabled = false;
+        el('is-run-install-btn')?.addEventListener('click', () => {
+            openExecutionModal('install');
+        });
+
+        el('is-modal-close')?.addEventListener('click', closeExecutionModal);
+        el('is-modal-cancel')?.addEventListener('click', closeExecutionModal);
+        el('is-exec-modal')?.addEventListener('click', (e) => {
+            if (e.target === el('is-exec-modal')) closeExecutionModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !el('is-exec-modal')?.hidden) {
+                closeExecutionModal();
             }
         });
+
+        el('is-modal-force')?.addEventListener('change', updateModalCliPreview);
+        el('is-modal-reset-root')?.addEventListener('click', () => {
+            state.rootUser = {
+                first_name: state.rootDefaults.first_name || 'Root',
+                last_name: state.rootDefaults.last_name || 'User',
+                username: state.rootDefaults.username || 'root',
+                email: state.rootDefaults.email || 'root@example.com',
+                password: '',
+            };
+            syncRootInputs();
+        });
+
+        el('is-modal-confirm')?.addEventListener('click', () => {
+            executeApply(state.modalAction, Boolean(el('is-modal-force')?.checked));
+        });
+
+        const rootBindings = [
+            ['is-root-first-name', 'is-modal-root-first', 'first_name'],
+            ['is-root-last-name', 'is-modal-root-last', 'last_name'],
+            ['is-root-username', 'is-modal-root-username', 'username'],
+            ['is-root-email', 'is-modal-root-email', 'email'],
+            ['is-root-password', 'is-modal-root-password', 'password'],
+        ];
+        rootBindings.forEach(([sideId, modalId, key]) => {
+            const bind = (srcId, peerId) => {
+                el(srcId)?.addEventListener('input', (e) => {
+                    state.rootUser[key] = e.target.value;
+                    const peer = el(peerId);
+                    if (peer && peer.value !== e.target.value) peer.value = e.target.value;
+                });
+            };
+            bind(sideId, modalId);
+            bind(modalId, sideId);
+        });
+
+        el('is-root-password-toggle')?.addEventListener('click', () => togglePasswordVisibility('is-root-password', 'is-root-password-toggle'));
+        el('is-modal-password-toggle')?.addEventListener('click', () => togglePasswordVisibility('is-modal-root-password', 'is-modal-password-toggle'));
 
         document.querySelectorAll('[data-unit-mode]').forEach((btn) => {
             btn.addEventListener('click', () => {

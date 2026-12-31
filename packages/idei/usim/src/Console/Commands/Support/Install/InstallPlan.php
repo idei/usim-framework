@@ -647,6 +647,73 @@ final readonly class InstallPlan
     }
 
     /**
+     * Build CLI argument list suitable for `Symfony\Component\Process\Process`
+     * (`[PHP_BINARY, 'artisan', 'usim:install', ...$plan->toCliArguments()]`).
+     *
+     * @return list<string>
+     */
+    public function toCliArguments(bool $force = false): array
+    {
+        $args = [
+            '--user-mode='.$this->unitMode,
+            $this->registrationApproval ? '--with-approval' : '--without-approval',
+            $this->devicesEnabled ? '--with-devices' : '--without-devices',
+        ];
+
+        if ($this->devicesEnabled) {
+            $args[] = $this->deviceApiKeysEnabled ? '--with-device-api-keys' : '--without-device-api-keys';
+            $args[] = $this->personalDevicesEnabled ? '--with-personal-devices' : '--without-personal-devices';
+        }
+
+        $args[] = $this->i18nManagementEnabled ? '--with-i18n-management' : '--without-i18n-management';
+        $args[] = $this->invitationsEnabled ? '--with-invitations' : '--without-invitations';
+        $args[] = $this->usernameEnabled ? '--with-username' : '--without-username';
+
+        if ($this->unitMode === self::UNIT_MODE_COLLABORATIVE) {
+            $args[] = '--membership-policy='.$this->membershipPolicy;
+        }
+
+        $defaultRoles = array_keys(self::buildDefaultRoles(
+            $this->unitMode,
+            $this->registrationApproval,
+            $this->devicesEnabled,
+            $this->i18nManagementEnabled,
+        ));
+        $customRoleSpecs = [];
+        foreach ($this->roles as $roleName => $meta) {
+            if (in_array($roleName, $defaultRoles, true)) {
+                continue;
+            }
+            $rawPerms = is_array($meta['permissions'] ?? null) ? $meta['permissions'] : [];
+            $perms = array_values(array_filter(array_map(
+                static fn (mixed $p): string => is_string($p) ? trim($p) : '',
+                $rawPerms
+            ), static fn (string $p): bool => $p !== ''));
+            $customRoleSpecs[] = $perms !== [] ? $roleName.':'.implode('+', $perms) : $roleName;
+        }
+        if ($customRoleSpecs !== []) {
+            $args[] = '--roles='.implode(',', $customRoleSpecs);
+        }
+
+        $defaultPerms = array_keys(self::buildDefaultPermissions());
+        $customPerms = array_values(array_filter(
+            array_keys($this->permissions),
+            static fn (string $perm): bool => ! in_array($perm, $defaultPerms, true)
+        ));
+        if ($customPerms !== []) {
+            $args[] = '--permissions='.implode(',', $customPerms);
+        }
+
+        if ($force) {
+            $args[] = '--force';
+        }
+
+        $args[] = '--no-interaction';
+
+        return $args;
+    }
+
+    /**
      * Build associative Artisan arguments suitable for `Artisan::call('usim:install', ...)`.
      *
      * @return array<string, mixed>

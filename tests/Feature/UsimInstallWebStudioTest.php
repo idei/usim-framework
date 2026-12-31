@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Idei\Usim\Console\Commands\Support\Install\InstallPlan;
+use Idei\Usim\Console\Commands\Support\Install\InstallWebCommandRunner;
+use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
 use Idei\Usim\Design\DesignSessionManager;
 use Illuminate\Support\Facades\File;
 
@@ -74,6 +77,8 @@ it('renders Install Studio, exposes state with presets/custom features, previews
             ->and($stateResp->json('presets'))->toHaveCount(4)
             ->and(collect($stateResp->json('features'))->pluck('id')->all())->toContain('units', 'devices', 'audit_log')
             ->and($stateResp->json('preflight.spatie_teams'))->toBeTrue()
+            ->and($stateResp->json('root_user'))->toHaveKeys(['first_name', 'last_name', 'username', 'email', 'has_password'])
+            ->and($stateResp->json('root_user'))->not->toHaveKey('password')
             ->and($stateResp->json('cli_command'))->toContain('php artisan usim:install');
 
         $previewResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
@@ -170,4 +175,224 @@ it('launches signed Web Installer URL via php artisan usim:install --web --no-op
     } finally {
         app(DesignSessionManager::class)->revoke();
     }
+});
+
+it('executes install action via CLI subprocess runner with root user overrides and returns output', function (): void {
+    $envPath = base_path('.env');
+    $configPath = config_path('usim.php');
+    $envBackup = File::exists($envPath) ? File::get($envPath) : null;
+    $configBackup = File::exists($configPath) ? File::get($configPath) : null;
+
+    $captured = [
+        'plan' => null,
+        'root_user' => null,
+        'force' => null,
+        'sync_targets' => [],
+    ];
+
+    $fakeRunner = new class($captured) extends InstallWebCommandRunner
+    {
+        /** @param array<string, mixed> $captured */
+        public function __construct(public array &$captured) {}
+
+        public function runInstall(
+            InstallPlan $plan,
+            array $rootUser = [],
+            bool $force = false,
+            ?callable $onOutput = null,
+        ): array {
+            $this->captured['plan'] = $plan;
+            $this->captured['root_user'] = $rootUser;
+            $this->captured['force'] = $force;
+
+            $line = "[1/17] Installing USIM scaffolding...\nUSIM installed successfully!\n";
+            if ($onOutput !== null) {
+                $onOutput($line);
+            }
+
+            return [
+                'exit_code' => 0,
+                'output' => $line,
+                'command' => 'php artisan usim:install '.implode(' ', $plan->toCliArguments(force: $force)),
+            ];
+        }
+
+        public function runSync(string $target = 'all', ?callable $onOutput = null): array
+        {
+            $this->captured['sync_targets'][] = $target;
+
+            return [
+                'exit_code' => 0,
+                'output' => "Synced {$target}.",
+            ];
+        }
+    };
+
+    app()->instance(InstallWebCommandRunner::class, $fakeRunner);
+    $token = app(DesignSessionManager::class)->createToken();
+
+    try {
+        $resp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'install',
+                'force' => true,
+                'plan' => [
+                    'unit_mode' => 'none',
+                    'registration_approval' => false,
+                    'devices_enabled' => false,
+                    'i18n_management_enabled' => false,
+                    'invitations_enabled' => false,
+                    'username_enabled' => true,
+                ],
+                'root_user' => [
+                    'first_name' => 'Ada',
+                    'last_name' => 'Lovelace',
+                    'username' => '@Ada_Root',
+                    'email' => 'ada@example.com',
+                    'password' => 'SuperSecret123!',
+                ],
+            ])
+            ->assertOk();
+
+        expect($resp->json('applied'))->toBeTrue()
+            ->and($resp->json('action'))->toBe('install')
+            ->and($resp->json('exit_code'))->toBe(0)
+            ->and($resp->json('output'))->toContain('USIM installed successfully!')
+            ->and($resp->json('output'))->toContain('Synced roles.')
+            ->and($resp->json('output'))->toContain('Synced units.')
+            ->and($resp->json('command'))->toContain('--force')
+            ->and($captured['force'])->toBeTrue()
+            ->and($captured['sync_targets'])->toBe(['roles', 'units'])
+            ->and($captured['root_user'])->toBe([
+                'first_name' => 'Ada',
+                'last_name' => 'Lovelace',
+                'username' => 'ada_root',
+                'email' => 'ada@example.com',
+                'password' => 'SuperSecret123!',
+            ]);
+    } finally {
+        app()->forgetInstance(InstallWebCommandRunner::class);
+        app(DesignSessionManager::class)->revoke();
+        if ($envBackup !== null) {
+            File::put($envPath, $envBackup);
+        }
+        if ($configBackup !== null) {
+            File::put($configPath, $configBackup);
+        }
+    }
+});
+
+it('validates root_user fields and reports non-zero CLI subprocess errors in install action', function (): void {
+    $failingRunner = new class extends InstallWebCommandRunner
+    {
+        public function runInstall(
+            InstallPlan $plan,
+            array $rootUser = [],
+            bool $force = false,
+            ?callable $onOutput = null,
+        ): array {
+            return [
+                'exit_code' => 1,
+                'output' => 'Database does not exist.',
+                'command' => 'php artisan usim:install --no-interaction',
+            ];
+        }
+    };
+
+    app()->instance(InstallWebCommandRunner::class, $failingRunner);
+    $token = app(DesignSessionManager::class)->createToken();
+
+    try {
+        // Invalid email -> 422
+        $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'install',
+                'plan' => ['unit_mode' => 'none'],
+                'root_user' => ['email' => 'not-an-email'],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('applied', false);
+
+        // Short password -> 422
+        $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'install',
+                'plan' => ['unit_mode' => 'none'],
+                'root_user' => ['password' => 'short'],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('applied', false);
+
+        // Empty root_user is allowed (uses defaults) and propagates subprocess failure cleanly
+        $failResp = $this->withHeader(DesignSessionManager::HEADER_NAME, $token)
+            ->postJson('/_usim/install/api/apply', [
+                'action' => 'install',
+                'plan' => ['unit_mode' => 'none'],
+                'root_user' => [
+                    'first_name' => '',
+                    'last_name' => '',
+                    'username' => '',
+                    'email' => '',
+                    'password' => '',
+                ],
+            ])
+            ->assertStatus(500);
+
+        expect($failResp->json('applied'))->toBeFalse()
+            ->and($failResp->json('exit_code'))->toBe(1)
+            ->and($failResp->json('output'))->toContain('Database does not exist.');
+    } finally {
+        app()->forgetInstance(InstallWebCommandRunner::class);
+        app(DesignSessionManager::class)->revoke();
+    }
+});
+
+it('streams terminal activity incrementally via InstallWebStream and builds exact CLI arguments', function (): void {
+    $tempFile = sys_get_temp_dir().'/usim_web_stream_'.uniqid('', true).'.log';
+    $stream = new InstallWebStream($tempFile);
+
+    try {
+        $stream->reset();
+        $offset = 0;
+
+        $stream->appendLine("\e[32mStep 1\e[0m");
+        $first = $stream->readFromOffset($offset);
+        expect($first)->toContain('Step 1')
+            ->and(InstallWebStream::stripAnsi($first))->toBe("Step 1\n")
+            ->and($stream->readFromOffset($offset))->toBe('');
+
+        $stream->appendLine('Step 2');
+        expect($stream->readFromOffset($offset))->toBe("Step 2\n");
+
+        // Stream reset resets offset cleanly
+        $stream->reset();
+        $stream->appendLine('Fresh session');
+        expect($stream->readFromOffset($offset))->toBe("Fresh session\n");
+    } finally {
+        @unlink($tempFile);
+    }
+
+    $plan = InstallPlan::fromArray([
+        'unit_mode' => 'collaborative',
+        'membership_policy' => 'invitation',
+        'registration_approval' => false,
+        'devices_enabled' => true,
+        'device_api_keys_enabled' => true,
+        'personal_devices_enabled' => false,
+        'i18n_management_enabled' => false,
+        'invitations_enabled' => true,
+        'username_enabled' => true,
+    ]);
+
+    $args = $plan->toCliArguments(force: true);
+    expect($args)->toContain(
+        '--user-mode=collaborative',
+        '--without-approval',
+        '--with-devices',
+        '--with-device-api-keys',
+        '--without-personal-devices',
+        '--membership-policy=invitation',
+        '--force',
+        '--no-interaction',
+    );
 });

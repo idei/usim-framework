@@ -201,8 +201,72 @@ it('generates random root password when user leaves password blank in interactiv
         },
     );
 
-    expect($result)->toHaveKeys(['first_name', 'last_name', 'email', 'password']);
+    expect($result)->toHaveKeys(['first_name', 'last_name', 'username', 'email', 'password']);
     expect($result['password'])->not->toBe('');
     expect(strlen($result['password']))->toBe(16);
     expect(collect($lines)->some(fn ($l) => str_contains($l, 'Generated root password')))->toBeTrue();
+});
+
+it('applies explicit root user overrides and reads root defaults without exposing plaintext password', function () {
+    $tempDir = sys_get_temp_dir().'/usim_root_overrides_'.uniqid('', true);
+    mkdir($tempDir, 0755, true);
+    $envPath = $tempDir.'/.env';
+    file_put_contents($envPath, "ROOT_FIRST_NAME=Root\nROOT_LAST_NAME=User\nROOT_EMAIL=root@example.com\nROOT_PASSWORD=CHANGE_ME\n");
+
+    try {
+        $envManager = new InstallEnvironmentManager(new Filesystem);
+
+        $before = $envManager->readRootUserDefaults($envPath);
+        expect($before)->toBe([
+            'first_name' => 'Root',
+            'last_name' => 'User',
+            'username' => 'root',
+            'email' => 'root@example.com',
+            'has_password' => false,
+        ]);
+
+        $result = $envManager->promptAndPersistRootUserEnv(
+            envPath: $envPath,
+            interactive: false,
+            ask: fn (string $label, string $default) => $default,
+            secret: fn (string $prompt) => '',
+            error: fn (string $msg) => null,
+            line: fn (string $msg) => null,
+            overrides: [
+                'first_name' => 'Emilio',
+                'last_name' => 'Admin',
+                'username' => '@Super_Admin',
+                'email' => 'emilio@example.com',
+                'password' => 'MyStrongPass99!',
+            ],
+        );
+
+        expect($result)->toBe([
+            'first_name' => 'Emilio',
+            'last_name' => 'Admin',
+            'username' => 'super_admin',
+            'email' => 'emilio@example.com',
+            'password' => 'MyStrongPass99!',
+        ]);
+
+        $after = $envManager->readRootUserDefaults($envPath);
+        expect($after)->toBe([
+            'first_name' => 'Emilio',
+            'last_name' => 'Admin',
+            'username' => 'super_admin',
+            'email' => 'emilio@example.com',
+            'has_password' => true,
+        ])->and($after)->not->toHaveKey('password');
+
+        $envContents = (string) file_get_contents($envPath);
+        expect($envContents)
+            ->toContain('ROOT_FIRST_NAME=Emilio')
+            ->toContain('ROOT_LAST_NAME=Admin')
+            ->toContain('ROOT_USERNAME=super_admin')
+            ->toContain('ROOT_EMAIL=emilio@example.com')
+            ->toContain('ROOT_PASSWORD=MyStrongPass99!');
+    } finally {
+        @unlink($envPath);
+        @rmdir($tempDir);
+    }
 });

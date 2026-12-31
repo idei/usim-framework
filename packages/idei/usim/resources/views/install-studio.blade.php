@@ -24,6 +24,7 @@
             <div class="usim-is-topbar-group">
                 <button type="button" id="is-theme-toggle" class="usim-is-btn is-ghost" title="Toggle Dark/Light theme">🌙</button>
                 <button type="button" id="is-copy-cli" class="usim-is-btn" title="Copy equivalent php artisan usim:install command">📋 Copy CLI</button>
+                <button type="button" id="is-run-install-btn" class="usim-is-btn" title="Run full php artisan usim:install command" {{ $mode === 'day2' ? '' : 'hidden' }}>⚙ Run Full Install</button>
                 <button type="button" id="is-apply-btn" class="usim-is-btn is-primary">
                     {{ $mode === 'day2' ? '🚀 Apply & Sync' : '🚀 Run Install' }}
                 </button>
@@ -119,6 +120,36 @@
                 </section>
 
                 <section class="usim-is-section">
+                    <div class="usim-is-section-title">Root User Credentials</div>
+                    <div class="usim-is-form-grid">
+                        <div class="usim-is-field-row">
+                            <label for="is-root-first-name" class="usim-is-label">First Name</label>
+                            <input type="text" id="is-root-first-name" class="usim-is-input" placeholder="Root" autocomplete="off">
+                        </div>
+                        <div class="usim-is-field-row">
+                            <label for="is-root-last-name" class="usim-is-label">Last Name</label>
+                            <input type="text" id="is-root-last-name" class="usim-is-input" placeholder="User" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="usim-is-field-row">
+                        <label for="is-root-username" class="usim-is-label">Root Username (@handle)</label>
+                        <input type="text" id="is-root-username" class="usim-is-input" placeholder="root" autocomplete="off">
+                    </div>
+                    <div class="usim-is-field-row">
+                        <label for="is-root-email" class="usim-is-label">Root Email</label>
+                        <input type="email" id="is-root-email" class="usim-is-input" placeholder="root@example.com" autocomplete="off">
+                    </div>
+                    <div class="usim-is-field-row">
+                        <label for="is-root-password" class="usim-is-label">Root Password</label>
+                        <div class="usim-is-input-group">
+                            <input type="password" id="is-root-password" class="usim-is-input" placeholder="Leave blank for default / auto-generate" autocomplete="new-password">
+                            <button type="button" id="is-root-password-toggle" class="usim-is-btn is-icon" title="Show/Hide password">👁</button>
+                        </div>
+                    </div>
+                    <p id="is-root-hint" class="usim-is-hint">Leave any field as-is to keep its default value.</p>
+                </section>
+
+                <section class="usim-is-section">
                     <div class="usim-is-section-title">Equivalent CLI Command</div>
                     <pre id="is-cli-command" class="usim-is-cli">php artisan usim:install</pre>
                 </section>
@@ -171,7 +202,99 @@
                         <pre id="is-env-preview" class="usim-is-env"></pre>
                     </details>
                 </section>
+
+                <section class="usim-is-section">
+                    <details id="is-output-details" class="usim-is-details">
+                        <summary class="usim-is-section-title is-clickable">
+                            Execution Output <span id="is-output-badge" class="usim-is-badge" hidden></span>
+                        </summary>
+                        <pre id="is-output-log" class="usim-is-console">No command executed yet.</pre>
+                    </details>
+                </section>
             </aside>
+        </div>
+
+        <div id="is-exec-modal" class="usim-is-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="is-modal-title">
+            <div class="usim-is-modal">
+                <div class="usim-is-modal-header">
+                    <strong id="is-modal-title">Run USIM Installation</strong>
+                    <button type="button" id="is-modal-close" class="usim-is-btn is-ghost" aria-label="Close">✕</button>
+                </div>
+
+                <div class="usim-is-modal-body">
+                    <p id="is-modal-subtitle" class="usim-is-hint">
+                        Confirm root user credentials below or leave them untouched to use the default values.
+                        Live progress will also stream in your terminal.
+                    </p>
+
+                    <div class="usim-is-modal-root">
+                        <div class="usim-is-section-title-row">
+                            <span class="usim-is-section-title">Root User</span>
+                            <button type="button" id="is-modal-reset-root" class="usim-is-btn is-ghost is-xs">Reset Defaults</button>
+                        </div>
+
+                        <div class="usim-is-form-grid">
+                            <div class="usim-is-field-row">
+                                <label for="is-modal-root-first" class="usim-is-label">First Name</label>
+                                <input type="text" id="is-modal-root-first" class="usim-is-input" placeholder="Root" autocomplete="off">
+                            </div>
+                            <div class="usim-is-field-row">
+                                <label for="is-modal-root-last" class="usim-is-label">Last Name</label>
+                                <input type="text" id="is-modal-root-last" class="usim-is-input" placeholder="User" autocomplete="off">
+                            </div>
+                        </div>
+
+                        <div class="usim-is-form-grid">
+                            <div class="usim-is-field-row">
+                                <label for="is-modal-root-username" class="usim-is-label">Username (@handle)</label>
+                                <input type="text" id="is-modal-root-username" class="usim-is-input" placeholder="root" autocomplete="off">
+                            </div>
+                            <div class="usim-is-field-row">
+                                <label for="is-modal-root-email" class="usim-is-label">Email</label>
+                                <input type="email" id="is-modal-root-email" class="usim-is-input" placeholder="root@example.com" autocomplete="off">
+                            </div>
+                        </div>
+
+                        <div class="usim-is-field-row">
+                            <label for="is-modal-root-password" class="usim-is-label">Password (optional)</label>
+                            <div class="usim-is-input-group">
+                                <input type="password" id="is-modal-root-password" class="usim-is-input" placeholder="Leave blank to keep current / auto-generate" autocomplete="new-password">
+                                <button type="button" id="is-modal-password-toggle" class="usim-is-btn is-icon" title="Show/Hide password">👁</button>
+                            </div>
+                            <small id="is-modal-password-hint" class="usim-is-hint"></small>
+                        </div>
+                    </div>
+
+                    <div id="is-modal-force-row" class="usim-is-field-row">
+                        <label class="usim-is-toggle">
+                            <input type="checkbox" id="is-modal-force">
+                            <span>
+                                <strong>Force overwrite (<code>--force</code>)</strong>
+                                <small>Overwrite existing published config, stubs, and icons</small>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div id="is-modal-cli-wrap" class="usim-is-field-row">
+                        <span class="usim-is-label">Command</span>
+                        <pre id="is-modal-cli" class="usim-is-cli"></pre>
+                    </div>
+
+                    <div id="is-modal-error" class="usim-is-alert is-error" hidden></div>
+
+                    <div id="is-modal-console-wrap" class="usim-is-field-row" hidden>
+                        <div class="usim-is-section-title-row">
+                            <span id="is-modal-console-status" class="usim-is-section-title">Running…</span>
+                        </div>
+                        <pre id="is-modal-console" class="usim-is-console"></pre>
+                    </div>
+                </div>
+
+                <div class="usim-is-modal-footer">
+                    <button type="button" id="is-modal-cancel" class="usim-is-btn">Cancel</button>
+                    <button type="button" id="is-modal-confirm" class="usim-is-btn is-primary">🚀 Run Install</button>
+                </div>
+            </div>
         </div>
 
         <div id="is-toast" class="usim-is-toast" hidden></div>

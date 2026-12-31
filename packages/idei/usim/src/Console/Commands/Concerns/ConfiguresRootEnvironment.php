@@ -28,6 +28,7 @@ trait ConfiguresRootEnvironment
         }
 
         $isInteractive = $this->input->isInteractive() && defined('STDIN') && @stream_isatty(STDIN);
+        $overrides = $this->readRootUserOverridesFromEnv();
 
         $this->rootUserEnvValues = $this->installEnvironmentManager->promptAndPersistRootUserEnv(
             envPath: $envPath,
@@ -56,6 +57,36 @@ trait ConfiguresRootEnvironment
             },
             error: $error,
             line: $this->line(...),
+            overrides: $overrides,
         );
+    }
+
+    /**
+     * Read optional root user overrides passed via subprocess environment variables
+     * (e.g. from the Web Installer `/_usim/install`).
+     *
+     * @return array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}
+     */
+    protected function readRootUserOverridesFromEnv(): array
+    {
+        $map = [
+            'first_name' => 'USIM_INSTALL_ROOT_FIRST_NAME',
+            'last_name' => 'USIM_INSTALL_ROOT_LAST_NAME',
+            'username' => 'USIM_INSTALL_ROOT_USERNAME',
+            'email' => 'USIM_INSTALL_ROOT_EMAIL',
+            'password' => 'USIM_INSTALL_ROOT_PASSWORD',
+        ];
+
+        /** @var array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string} $overrides */
+        $overrides = [];
+
+        foreach ($map as $key => $envVar) {
+            $raw = $_SERVER[$envVar] ?? $_ENV[$envVar] ?? getenv($envVar);
+            if (is_string($raw) && trim($raw) !== '') {
+                $overrides[$key] = trim($raw);
+            }
+        }
+
+        return $overrides;
     }
 }

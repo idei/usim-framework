@@ -31,6 +31,7 @@ php artisan usim:sync
 ```
 
 - Since **`v4.9.0`**, `InstallFeatureRegistry` (extensible via `config('usim.install.features')`), `InstallPlan`, and `InstallConfigPatcher` drive `InstallUserPolicyConfigurator` in the `policy.resolve-install-plan` workflow step (before scaffolding), writing `.env` keys, patching `config/usim.php` (`units.structure`, `roles`, `permissions`, `default_registering_role`, and `env()` defaults), and updating live runtime config while preserving `permission.teams = true`.
+- Since **`v5.4.1`**, `php artisan usim:install --web` (`InstallStudioController`) runs `usim:install` + `usim:sync {roles,units}` in a real CLI subprocess via `InstallWebCommandRunner` (`InstallPlan::toCliArguments()`, ensuring `runningInConsole() === true`), streams live ANSI output to the terminal via `InstallWebStream` + `LocalWebSessionLauncher`, supports `ROOT_USERNAME` alongside `ROOT_{FIRST_NAME,LAST_NAME,EMAIL,PASSWORD}`, and passes optional root user overrides securely via `USIM_INSTALL_ROOT_*` subprocess environment variables (`InstallEnvironmentManager::readRootUserDefaults()` / `ConfiguresRootEnvironment`, never exposing plaintext passwords in `/_usim/install/api/state` or CLI flags).
 
 ---
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support;
 
+use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
 
@@ -107,6 +108,7 @@ final class LocalWebSessionLauncher
         int $port,
         string $url,
         string $title = 'USIM Web Studio',
+        ?InstallWebStream $stream = null,
     ): int {
         $command->line("Starting temporary local server at http://{$bindHost}:{$port}...");
 
@@ -117,41 +119,158 @@ final class LocalWebSessionLauncher
             "--host={$bindHost}",
             "--port={$port}",
             '--no-reload',
-        ]);
+        ], base_path());
         $process->setTimeout(null);
         $process->start();
 
-        $deadline = microtime(true) + 10.0;
-        $ready = false;
-        while (microtime(true) < $deadline) {
-            if (! $process->isRunning()) {
-                break;
+        try {
+            $deadline = microtime(true) + 10.0;
+            $ready = false;
+            while (microtime(true) < $deadline) {
+                if (! $process->isRunning()) {
+                    break;
+                }
+                if (self::isServerListening($probeHost, $port)) {
+                    $ready = true;
+                    break;
+                }
+                usleep(100_000);
             }
-            if (self::isServerListening($probeHost, $port)) {
-                $ready = true;
-                break;
-            }
-            usleep(100_000);
-        }
 
-        if (! $ready) {
-            $process->stop(1);
-            $command->error("Failed to start local server at http://{$bindHost}:{$port}.");
+            if (! $ready) {
+                $errorOutput = trim($process->getErrorOutput() ?: $process->getOutput());
+                $command->error("Failed to start local server at http://{$bindHost}:{$port}.");
+                if ($errorOutput !== '') {
+                    $command->line($errorOutput);
+                }
+
+                return Command::FAILURE;
+            }
+
+            $command->info("{$title} ready: {$url}");
+            $command->line('  <fg=gray>Local-only session token expires in 4 hours.</>');
+            if ($stream !== null) {
+                $command->line('  <fg=gray>Live installer actions and output will stream below. Press Ctrl+C to stop.</>');
+            } else {
+                $command->line('Press Ctrl+C to stop the temporary server.');
+            }
+            $command->newLine();
+
+            if (! (bool) $command->option('no-open') && ! app()->environment('testing')) {
+                self::tryOpenBrowser($url);
+            }
+
+            $interrupted = false;
+            self::registerInterruptHandler($interrupted);
+            $offset = $stream !== null ? $stream->currentSize() : 0;
+
+            while (! $interrupted && $process->isRunning()) {
+                if (function_exists('pcntl_signal_dispatch')) {
+                    pcntl_signal_dispatch();
+                }
+
+                if ($stream !== null) {
+                    $chunk = $stream->readFromOffset($offset);
+                    if ($chunk !== '') {
+                        $command->getOutput()->write($chunk);
+                    }
+                }
+
+                usleep(100_000);
+            }
+
+            if ($stream !== null) {
+                $remaining = $stream->readFromOffset($offset);
+                if ($remaining !== '') {
+                    $command->getOutput()->write($remaining);
+                }
+            }
+
+            if ($interrupted) {
+                $command->newLine();
+                $command->info('Stopping temporary server...');
+
+                return Command::SUCCESS;
+            }
+
+            $errorOutput = trim($process->getErrorOutput() ?: $process->getOutput());
+            $command->error('Temporary local server stopped unexpectedly.');
+            if ($errorOutput !== '') {
+                $command->line($errorOutput);
+            }
 
             return Command::FAILURE;
+        } finally {
+            if ($process->isRunning()) {
+                $process->stop(3);
+            }
         }
+    }
 
-        $command->info("{$title} ready: {$url}");
-        $command->line('Press Ctrl+C to stop the temporary server.');
+    public static function watchStreamUntilInterrupted(
+        Command $command,
+        InstallWebStream $stream,
+        string $url,
+        string $title = 'USIM Web Studio',
+    ): int {
+        $command->info($title);
+        $command->line("  URL: <fg=cyan>{$url}</>");
+        $command->line('  <fg=gray>Detected active local server. Local-only session token expires in 4 hours.</>');
+        $command->line('  <fg=gray>Live installer actions and output will stream below. Press Ctrl+C to exit.</>');
+        $command->newLine();
 
         if (! (bool) $command->option('no-open') && ! app()->environment('testing')) {
             self::tryOpenBrowser($url);
         }
 
-        while ($process->isRunning()) {
-            usleep(250_000);
+        $interrupted = false;
+        self::registerInterruptHandler($interrupted);
+        $offset = $stream->currentSize();
+
+        while (! $interrupted) {
+            if (function_exists('pcntl_signal_dispatch')) {
+                pcntl_signal_dispatch();
+            }
+
+            $chunk = $stream->readFromOffset($offset);
+            if ($chunk !== '') {
+                $command->getOutput()->write($chunk);
+            }
+
+            usleep(100_000);
         }
 
+        $remaining = $stream->readFromOffset($offset);
+        if ($remaining !== '') {
+            $command->getOutput()->write($remaining);
+        }
+
+        $command->newLine();
+        $command->info('Detached from installer activity stream.');
+
         return Command::SUCCESS;
+    }
+
+    private static function registerInterruptHandler(bool &$interrupted): void
+    {
+        if (! function_exists('pcntl_signal')) {
+            return;
+        }
+
+        if (function_exists('pcntl_async_signals')) {
+            pcntl_async_signals(true);
+        }
+
+        $handler = static function () use (&$interrupted): void {
+            $interrupted = true;
+        };
+
+        if (defined('SIGINT')) {
+            pcntl_signal(SIGINT, $handler);
+        }
+
+        if (defined('SIGTERM')) {
+            pcntl_signal(SIGTERM, $handler);
+        }
     }
 }

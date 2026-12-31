@@ -5,6 +5,25 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.4.1] - 2026-12-31
+
+### Fixed
+- **Web Installer (`usim:install --web`) Subprocess Execution & Error Reporting (`InstallStudioController`, `InstallWebCommandRunner`, `InstallPlan`, `InstallPlanStateReader`, `install-studio.js`)**:
+  - Switched `/_usim/install/api/apply` (`action: 'install'`) from in-process `Artisan::call` (where `runningInConsole()` was `false`, skipping `usim-assets`, `usim-icons`, and Spatie `permission-config` publication) to real CLI subprocess execution (`php artisan usim:install ... --ansi`) followed by visual plan persistence and subprocess `usim:sync roles` / `usim:sync units`.
+  - Fixed `InstallPlanStateReader::preflight()` false-positive Day-2 detection by verifying `ui.catchall` in `routes/web.php` when `.usim-install-state.json` is absent, added explicit `try`/`catch` error handling in `install-studio.js`, and stopped silently swallowing sync exceptions in `InstallStudioController::syncAccessAndUnits()`.
+
+### Added
+- **Real-Time Terminal Feedback & Web Execution Console (`InstallWebStream`, `LocalWebSessionLauncher`, `InstallCommand`, `install-studio.{blade.php,js,css}`)**:
+  - Streamed browser connections, executed commands, and live colored CLI output from `/_usim/install` to the terminal running `php artisan usim:install --web` (both for auto-started temporary servers and attached active local servers, with graceful `Ctrl+C` handling).
+  - Added an **Execution Output** panel in `/_usim/install`, a `--force` option, and a **Run Full Install** trigger in Day-2 mode.
+- **Root User Credentials Prompt with Defaults (`InstallEnvironmentManager`, `ConfiguresRootEnvironment`, `InstallPlanStateReader`, `stubs/env.stub`, `install-studio.{blade.php,js,css}`)**:
+  - Added `ROOT_USERNAME` support and `USIM_INSTALL_ROOT_*` subprocess overrides (never passing passwords on CLI args or returning plaintext passwords from `/api/state`).
+  - Added **Root User Credentials** inputs in the sidebar and a confirmation modal pre-filled with current/default values (`Root`, `User`, `root`, `root@example.com`, optional password with visibility toggle and **Reset Defaults**).
+
+### Changed
+- **Assets, Documentation & Version Badges (`v5.4.1`)**:
+  - Synced published `public/vendor/idei/usim/{js,css}/install-studio.*`, updated human and AI documentation (`packages/idei/usim/README.md`, `GETTING_STARTED.md`, `usim_context_prompt.md`, `IDENTITY_AND_SELF_MANAGED_UNITS_AI_REFERENCE.md`), bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.4.1`, and expanded Pest tests in `UsimInstallWebStudioTest` and `InstallSupportCrossPlatformTest`.
+
 ## [5.4.0] - 2026-12-31
 
 ### Added

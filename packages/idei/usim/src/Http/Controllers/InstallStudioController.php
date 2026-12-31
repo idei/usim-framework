@@ -7,13 +7,16 @@ namespace Idei\Usim\Http\Controllers;
 use Idei\Usim\Console\Commands\Support\Install\InstallFeatureRegistry;
 use Idei\Usim\Console\Commands\Support\Install\InstallPlan;
 use Idei\Usim\Console\Commands\Support\Install\InstallPlanStateReader;
+use Idei\Usim\Console\Commands\Support\Install\InstallWebCommandRunner;
+use Idei\Usim\Console\Commands\Support\Install\InstallWebStream;
+use Idei\Usim\Console\Commands\Support\InstallEnvironmentManager;
 use Idei\Usim\Console\Commands\Support\InstallUserPolicyConfigurator;
 use Idei\Usim\Services\Units\UnitsSyncService;
 use Idei\Usim\Support\RoleAndPermissionSyncService;
+use Idei\Usim\Support\UsersSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -33,13 +36,21 @@ final class InstallStudioController extends Controller
         'install-studio.js' => ['path' => 'js/install-studio.js', 'mime' => 'application/javascript; charset=utf-8'],
     ];
 
-    public function show(Request $request, InstallPlanStateReader $stateReader): View
-    {
+    public function show(
+        Request $request,
+        InstallPlanStateReader $stateReader,
+        InstallWebStream $stream,
+    ): View {
         $preflight = $stateReader->preflight();
         $modeQuery = $request->query('mode');
         $mode = ($modeQuery === 'day2' || ($modeQuery !== 'install' && $preflight['installed']))
             ? 'day2'
             : 'install';
+
+        if (! app()->environment('testing')) {
+            $modeLabel = $mode === 'day2' ? 'Day-2 Config' : 'Day-0 Setup';
+            $stream->appendLine("→ Web Installer opened in browser ({$modeLabel}).");
+        }
 
         return view('usim::install-studio', [
             'csrfToken' => csrf_token(),
@@ -89,6 +100,7 @@ final class InstallStudioController extends Controller
         return response()->json([
             'mode' => $mode,
             'preflight' => $preflight,
+            'root_user' => $stateReader->rootUserDefaults(),
             'presets' => $stateReader->presets(),
             'features' => $registry->toArray(),
             'plan' => $plan->toArray(),
@@ -120,10 +132,18 @@ final class InstallStudioController extends Controller
         InstallFeatureRegistry $registry,
         InstallPlanStateReader $stateReader,
         InstallUserPolicyConfigurator $configurator,
+        InstallWebCommandRunner $runner,
+        InstallWebStream $stream,
+        InstallEnvironmentManager $environmentManager,
     ): JsonResponse {
         $rawPlan = $request->input('plan');
         if (! is_array($rawPlan)) {
-            return response()->json(['error' => 'A valid `plan` object is required.'], 422);
+            return response()->json(['applied' => false, 'message' => 'A valid `plan` object is required.'], 422);
+        }
+
+        [$rootUser, $rootError] = $this->parseAndValidateRootUser($request->input('root_user'));
+        if ($rootError !== null) {
+            return response()->json(['applied' => false, 'message' => $rootError], 422);
         }
 
         $plan = InstallPlan::fromArray($rawPlan);
@@ -132,38 +152,200 @@ final class InstallStudioController extends Controller
             ? $rawAction
             : ($stateReader->preflight()['installed'] ? 'sync' : 'install');
 
+        $force = (bool) $request->boolean('force');
+
         if ($action === 'install') {
-            $exitCode = Artisan::call('usim:install', $plan->toArtisanArguments(
-                force: (bool) $request->boolean('force')
-            ));
-            $output = Artisan::output();
+            return $this->executeInstallAction(
+                plan: $plan,
+                rootUser: $rootUser,
+                force: $force,
+                registry: $registry,
+                stateReader: $stateReader,
+                configurator: $configurator,
+                runner: $runner,
+                stream: $stream,
+            );
+        }
+
+        return $this->executeSyncAction(
+            plan: $plan,
+            rootUser: $rootUser,
+            registry: $registry,
+            stateReader: $stateReader,
+            configurator: $configurator,
+            stream: $stream,
+            environmentManager: $environmentManager,
+        );
+    }
+
+    /**
+     * @param  array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}  $rootUser
+     */
+    private function executeInstallAction(
+        InstallPlan $plan,
+        array $rootUser,
+        bool $force,
+        InstallFeatureRegistry $registry,
+        InstallPlanStateReader $stateReader,
+        InstallUserPolicyConfigurator $configurator,
+        InstallWebCommandRunner $runner,
+        InstallWebStream $stream,
+    ): JsonResponse {
+        $displayCommand = 'php artisan usim:install '.implode(' ', $plan->toCliArguments(force: $force));
+
+        $this->logStreamLine($stream, '');
+        $this->logStreamLine($stream, str_repeat('─', 64));
+        $this->logStreamLine($stream, "▶ Executing: {$displayCommand}");
+        $this->logRootUserSummary($stream, $rootUser);
+        $this->logStreamLine($stream, str_repeat('─', 64));
+
+        $combinedOutput = '';
+
+        try {
+            $result = $runner->runInstall(
+                plan: $plan,
+                rootUser: $rootUser,
+                force: $force,
+                onOutput: function (string $chunk) use ($stream): void {
+                    if (! app()->environment('testing')) {
+                        $stream->append($chunk);
+                    }
+                },
+            );
+
+            $exitCode = $result['exit_code'];
+            $combinedOutput = $result['output'];
 
             if ($exitCode === 0) {
+                $this->logStreamLine($stream, '');
+                $this->logStreamLine($stream, '▶ Applying visual plan customizations (.env & config/usim.php)...');
                 $configurator->applyPlan($plan, base_path('.env'), config_path('usim.php'));
-                $this->syncAccessAndUnits();
+                $this->logStreamLine($stream, '  ✓ Visual plan persisted to .env and config/usim.php');
+
+                $syncRoles = $runner->runSync('roles', function (string $chunk) use ($stream): void {
+                    if (! app()->environment('testing')) {
+                        $stream->append($chunk);
+                    }
+                });
+                $syncUnits = $runner->runSync('units', function (string $chunk) use ($stream): void {
+                    if (! app()->environment('testing')) {
+                        $stream->append($chunk);
+                    }
+                });
+
+                $extraSyncOutput = trim($syncRoles['output']."\n".$syncUnits['output']);
+                if ($extraSyncOutput !== '') {
+                    $combinedOutput = rtrim($combinedOutput)."\n\n".$extraSyncOutput;
+                }
+
+                $this->logStreamLine($stream, '✓ USIM installation completed successfully (exit code 0).');
+                $this->logStreamLine($stream, '');
+            } else {
+                $this->logStreamLine($stream, '');
+                $this->logStreamLine($stream, "✗ USIM installation exited with errors (exit code {$exitCode}).");
+                $this->logStreamLine($stream, '');
             }
+        } catch (\Throwable $e) {
+            $errorMsg = 'Unexpected error running usim:install: '.$e->getMessage();
+            $this->logStreamLine($stream, "✗ {$errorMsg}");
 
             return response()->json([
-                'applied' => $exitCode === 0,
+                'applied' => false,
                 'action' => 'install',
-                'exit_code' => $exitCode,
-                'output' => $output,
+                'exit_code' => 1,
+                'command' => $displayCommand,
+                'output' => $combinedOutput !== '' ? $combinedOutput."\n".$errorMsg : $errorMsg,
+                'preflight' => $stateReader->preflight(),
+                'root_user' => $stateReader->rootUserDefaults(),
                 'plan' => $plan->toArray(),
                 'cli_command' => $plan->toCliCommand(),
                 'diagram' => $plan->toUseCaseDiagram(),
                 'env_preview' => $plan->toEnvVariables($registry),
-                'message' => $exitCode === 0
-                    ? 'USIM installation completed successfully.'
-                    : 'USIM installation exited with errors.',
-            ], $exitCode === 0 ? 200 : 500);
+                'message' => $errorMsg,
+            ], 500);
         }
 
+        return response()->json([
+            'applied' => $exitCode === 0,
+            'action' => 'install',
+            'exit_code' => $exitCode,
+            'command' => $displayCommand,
+            'output' => $combinedOutput,
+            'preflight' => $stateReader->preflight(),
+            'root_user' => $stateReader->rootUserDefaults(),
+            'plan' => $plan->toArray(),
+            'cli_command' => $plan->toCliCommand(),
+            'diagram' => $plan->toUseCaseDiagram(),
+            'env_preview' => $plan->toEnvVariables($registry),
+            'message' => $exitCode === 0
+                ? 'USIM installation completed successfully.'
+                : "USIM installation exited with errors (exit code {$exitCode}).",
+        ], $exitCode === 0 ? 200 : 500);
+    }
+
+    /**
+     * @param  array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}  $rootUser
+     */
+    private function executeSyncAction(
+        InstallPlan $plan,
+        array $rootUser,
+        InstallFeatureRegistry $registry,
+        InstallPlanStateReader $stateReader,
+        InstallUserPolicyConfigurator $configurator,
+        InstallWebStream $stream,
+        InstallEnvironmentManager $environmentManager,
+    ): JsonResponse {
+        $outputLines = [];
+        $recordLine = function (string $line) use ($stream, &$outputLines): void {
+            $outputLines[] = $line;
+            $this->logStreamLine($stream, $line);
+        };
+
+        $this->logStreamLine($stream, '');
+        $recordLine('▶ Applying Day-2 configuration & synchronizing roles/units...');
+
         $configurator->applyPlan($plan, base_path('.env'), config_path('usim.php'));
-        $syncStatus = $this->syncAccessAndUnits();
+        $recordLine('  ✓ Saved plan to .env and config/usim.php');
+
+        $rootUpdated = false;
+        if ($rootUser !== [] && $this->hasRootUserChanges($rootUser, $stateReader->rootUserDefaults())) {
+            $envPath = $environmentManager->resolveEnvPath(true, static function (): void {}) ?? base_path('.env');
+            $persisted = $environmentManager->promptAndPersistRootUserEnv(
+                envPath: $envPath,
+                interactive: false,
+                ask: static fn (string $q, string $default): string => $default,
+                secret: static fn (string $q): string => '',
+                error: static function (string $msg) use ($recordLine): void {
+                    $recordLine("  ✗ {$msg}");
+                },
+                line: static function (string $msg) use ($recordLine): void {
+                    $recordLine(InstallWebStream::stripAnsi(strip_tags($msg)));
+                },
+                overrides: $rootUser,
+            );
+            if ($persisted !== []) {
+                config([
+                    'usim.users.root.first_name' => $persisted['first_name'] ?? 'Root',
+                    'usim.users.root.last_name' => $persisted['last_name'] ?? 'User',
+                    'usim.users.root.username' => $persisted['username'] ?? 'root',
+                    'usim.users.root.email' => $persisted['email'] ?? 'root@example.com',
+                    'usim.users.root.password' => $persisted['password'] ?? '',
+                ]);
+                $rootUpdated = true;
+            }
+        }
+
+        $syncStatus = $this->syncAccessAndUnits($recordLine, $rootUpdated);
+        $recordLine('✓ Configuration saved and synchronized.');
+        $this->logStreamLine($stream, '');
 
         return response()->json([
             'applied' => true,
             'action' => 'sync',
+            'exit_code' => 0,
+            'output' => implode("\n", $outputLines),
+            'preflight' => $stateReader->preflight(),
+            'root_user' => $stateReader->rootUserDefaults(),
             'plan' => $plan->toArray(),
             'cli_command' => $plan->toCliCommand(),
             'diagram' => $plan->toUseCaseDiagram(),
@@ -174,30 +356,141 @@ final class InstallStudioController extends Controller
     }
 
     /**
-     * @return array{roles_synced: bool, units_synced: bool}
+     * @return array{0: array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}, 1: ?string}
      */
-    private function syncAccessAndUnits(): array
+    private function parseAndValidateRootUser(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [[], null];
+        }
+
+        /** @var array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string} $parsed */
+        $parsed = [];
+
+        foreach (['first_name', 'last_name', 'username', 'email', 'password'] as $field) {
+            $value = $raw[$field] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                $parsed[$field] = trim($value);
+            }
+        }
+
+        if (isset($parsed['username'])) {
+            $normalizedUsername = strtolower(ltrim($parsed['username'], '@'));
+            if (preg_match('/^[a-z0-9][a-z0-9_]{1,29}$/', $normalizedUsername) !== 1) {
+                return [[], 'Root username must be 2–30 characters (letters, numbers, underscores).'];
+            }
+            $parsed['username'] = $normalizedUsername;
+        }
+
+        if (isset($parsed['email']) && ! filter_var($parsed['email'], FILTER_VALIDATE_EMAIL)) {
+            return [[], 'Please provide a valid root email address.'];
+        }
+
+        if (isset($parsed['password'])) {
+            if (strtoupper($parsed['password']) === 'CHANGE_ME') {
+                return [[], 'Root password cannot be CHANGE_ME.'];
+            }
+            if (mb_strlen($parsed['password']) < 8) {
+                return [[], 'Root password must be at least 8 characters.'];
+            }
+        }
+
+        return [$parsed, null];
+    }
+
+    /**
+     * @param  array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}  $submitted
+     * @param  array{first_name: string, last_name: string, username: string, email: string, has_password: bool}  $current
+     */
+    private function hasRootUserChanges(array $submitted, array $current): bool
+    {
+        if (isset($submitted['password']) && $submitted['password'] !== '') {
+            return true;
+        }
+
+        foreach (['first_name', 'last_name', 'username', 'email'] as $field) {
+            if (isset($submitted[$field]) && $submitted[$field] !== $current[$field]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}  $rootUser
+     */
+    private function logRootUserSummary(InstallWebStream $stream, array $rootUser): void
+    {
+        if ($rootUser === []) {
+            $this->logStreamLine($stream, '  Root user: using defaults from .env / config');
+
+            return;
+        }
+
+        $name = trim(($rootUser['first_name'] ?? 'default').' '.($rootUser['last_name'] ?? ''));
+        $username = isset($rootUser['username']) ? '@'.$rootUser['username'] : 'default';
+        $email = $rootUser['email'] ?? 'default';
+        $pwdMode = isset($rootUser['password']) ? 'custom password' : 'keep existing / auto-generate';
+
+        $this->logStreamLine($stream, "  Root user: {$name} ({$username}, {$email}) · password: {$pwdMode}");
+    }
+
+    private function logStreamLine(InstallWebStream $stream, string $line): void
+    {
+        if (! app()->environment('testing')) {
+            $stream->appendLine($line);
+        }
+    }
+
+    /**
+     * @param  callable(string): void  $recordLine
+     * @return array{roles_synced: bool, units_synced: bool, users_synced: bool, errors: list<string>}
+     */
+    private function syncAccessAndUnits(callable $recordLine, bool $syncUsers = false): array
     {
         $rolesSynced = false;
         $unitsSynced = false;
+        $usersSynced = false;
+        $errors = [];
 
         try {
             app(RoleAndPermissionSyncService::class)->sync();
             $rolesSynced = true;
-        } catch (\Throwable) {
-            // Non-fatal during Day-0 pre-migration or partial environments
+            $recordLine('  ✓ Roles and permissions synchronized');
+        } catch (\Throwable $e) {
+            $msg = 'Roles sync skipped: '.$e->getMessage();
+            $errors[] = $msg;
+            $recordLine("  ! {$msg}");
         }
 
         try {
             app(UnitsSyncService::class)->sync();
             $unitsSynced = true;
-        } catch (\Throwable) {
-            // Non-fatal during Day-0 pre-migration or partial environments
+            $recordLine('  ✓ Organizational units synchronized');
+        } catch (\Throwable $e) {
+            $msg = 'Units sync skipped: '.$e->getMessage();
+            $errors[] = $msg;
+            $recordLine("  ! {$msg}");
+        }
+
+        if ($syncUsers) {
+            try {
+                app(UsersSyncService::class)->sync();
+                $usersSynced = true;
+                $recordLine('  ✓ Root user synchronized');
+            } catch (\Throwable $e) {
+                $msg = 'Root user sync skipped: '.$e->getMessage();
+                $errors[] = $msg;
+                $recordLine("  ! {$msg}");
+            }
         }
 
         return [
             'roles_synced' => $rolesSynced,
             'units_synced' => $unitsSynced,
+            'users_synced' => $usersSynced,
+            'errors' => $errors,
         ];
     }
 }

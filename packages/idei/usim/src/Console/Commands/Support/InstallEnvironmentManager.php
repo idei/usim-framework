@@ -83,6 +83,55 @@ class InstallEnvironmentManager
     }
 
     /**
+     * Read current/default root user values from `.env` (falling back to config/defaults)
+     * without ever exposing the plaintext password.
+     *
+     * @return array{first_name: string, last_name: string, username: string, email: string, has_password: bool}
+     */
+    public function readRootUserDefaults(?string $envPath = null): array
+    {
+        $resolvedEnvPath = $envPath ?? $this->resolveEnvPath(false, static function (): void {});
+
+        $configFirst = config('usim.users.root.first_name', 'Root');
+        $configLast = config('usim.users.root.last_name', 'User');
+        $configUsername = config('usim.users.root.username', 'root');
+        $configEmail = config('usim.users.root.email', 'root@example.com');
+
+        $firstName = $this->readEnvValue('ROOT_FIRST_NAME', $resolvedEnvPath);
+        $lastName = $this->readEnvValue('ROOT_LAST_NAME', $resolvedEnvPath);
+        $username = $this->readEnvValue('ROOT_USERNAME', $resolvedEnvPath);
+        $email = $this->readEnvValue('ROOT_EMAIL', $resolvedEnvPath);
+        $password = $this->readEnvValue('ROOT_PASSWORD', $resolvedEnvPath) ?? '';
+
+        $normalizedFirst = ($firstName !== null && trim($firstName) !== '' && strtoupper(trim($firstName)) !== 'CHANGE_ME')
+            ? trim($firstName)
+            : (is_string($configFirst) && trim($configFirst) !== '' ? trim($configFirst) : 'Root');
+
+        $normalizedLast = ($lastName !== null && trim($lastName) !== '' && strtoupper(trim($lastName)) !== 'CHANGE_ME')
+            ? trim($lastName)
+            : (is_string($configLast) && trim($configLast) !== '' ? trim($configLast) : 'User');
+
+        $normalizedUsername = ($username !== null && trim($username) !== '' && strtoupper(trim($username)) !== 'CHANGE_ME')
+            ? trim($username)
+            : (is_string($configUsername) && trim($configUsername) !== '' ? trim($configUsername) : 'root');
+
+        $normalizedEmail = ($email !== null && filter_var(trim($email), FILTER_VALIDATE_EMAIL))
+            ? trim($email)
+            : (is_string($configEmail) && filter_var(trim($configEmail), FILTER_VALIDATE_EMAIL) ? trim($configEmail) : 'root@example.com');
+
+        $hasPassword = trim($password) !== '' && strtoupper(trim($password)) !== 'CHANGE_ME';
+
+        return [
+            'first_name' => $normalizedFirst,
+            'last_name' => $normalizedLast,
+            'username' => $normalizedUsername,
+            'email' => $normalizedEmail,
+            'has_password' => $hasPassword,
+        ];
+    }
+
+    /**
+     * @param  array{first_name?: string, last_name?: string, username?: string, email?: string, password?: string}  $overrides
      * @return array<string, string>
      */
     public function promptAndPersistRootUserEnv(
@@ -91,37 +140,74 @@ class InstallEnvironmentManager
         callable $ask,
         callable $secret,
         callable $error,
-        callable $line
+        callable $line,
+        array $overrides = [],
     ): array {
         try {
             $rootFirstName = config('usim.users.root.first_name', 'Root');
             $rootLastName = config('usim.users.root.last_name', 'User');
+            $rootUsername = config('usim.users.root.username', 'root');
             $rootEmail = config('usim.users.root.email', 'root@example.com');
 
             $defaults = [
                 'ROOT_FIRST_NAME' => $this->readEnvValue('ROOT_FIRST_NAME', $envPath) ?? (is_string($rootFirstName) ? $rootFirstName : 'Root'),
                 'ROOT_LAST_NAME' => $this->readEnvValue('ROOT_LAST_NAME', $envPath) ?? (is_string($rootLastName) ? $rootLastName : 'User'),
+                'ROOT_USERNAME' => $this->readEnvValue('ROOT_USERNAME', $envPath) ?? (is_string($rootUsername) ? $rootUsername : 'root'),
                 'ROOT_EMAIL' => $this->readEnvValue('ROOT_EMAIL', $envPath) ?? (is_string($rootEmail) ? $rootEmail : 'root@example.com'),
                 'ROOT_PASSWORD' => $this->readEnvValue('ROOT_PASSWORD', $envPath) ?? '',
             ];
 
-            $firstName = $this->askRootValue('Root first name', $defaults['ROOT_FIRST_NAME'], $interactive, $ask);
-            $lastName = $this->askRootValue('Root last name', $defaults['ROOT_LAST_NAME'], $interactive, $ask);
-            $email = $this->askRootEmail($defaults['ROOT_EMAIL'], $interactive, $ask, $error);
-            $password = $this->askRootPassword($defaults['ROOT_PASSWORD'], $interactive, $secret, (PHP_OS_FAMILY === 'Windows') ? null : $ask, $line, $error);
+            $overrideFirst = isset($overrides['first_name']) ? trim($overrides['first_name']) : '';
+            $overrideLast = isset($overrides['last_name']) ? trim($overrides['last_name']) : '';
+            $overrideUsername = isset($overrides['username']) ? trim($overrides['username']) : '';
+            $overrideEmail = isset($overrides['email']) ? trim($overrides['email']) : '';
+            $overridePassword = isset($overrides['password']) ? trim($overrides['password']) : '';
+
+            $firstName = $overrideFirst !== ''
+                ? $overrideFirst
+                : $this->askRootValue('Root first name', $defaults['ROOT_FIRST_NAME'], $interactive, $ask);
+            $lastName = $overrideLast !== ''
+                ? $overrideLast
+                : $this->askRootValue('Root last name', $defaults['ROOT_LAST_NAME'], $interactive, $ask);
+            $username = $overrideUsername !== ''
+                ? $this->normalizeRootUsername($overrideUsername)
+                : $this->normalizeRootUsername($this->askRootValue('Root username', $defaults['ROOT_USERNAME'], $interactive, $ask));
+
+            if ($overrideEmail !== '') {
+                if (! filter_var($overrideEmail, FILTER_VALIDATE_EMAIL)) {
+                    throw new \RuntimeException('Please provide a valid root email address.');
+                }
+                $email = $overrideEmail;
+            } else {
+                $email = $this->askRootEmail($defaults['ROOT_EMAIL'], $interactive, $ask, $error);
+            }
+
+            if ($overridePassword !== '') {
+                if (strtoupper($overridePassword) === 'CHANGE_ME') {
+                    throw new \RuntimeException('Root password is required and cannot be CHANGE_ME.');
+                }
+                if (mb_strlen($overridePassword) < 8) {
+                    throw new \RuntimeException('Root password must be at least 8 characters.');
+                }
+                $password = $overridePassword;
+            } else {
+                $password = $this->askRootPassword($defaults['ROOT_PASSWORD'], $interactive, $secret, (PHP_OS_FAMILY === 'Windows') ? null : $ask, $line, $error);
+            }
 
             $this->upsertEnvEntries($envPath, [
                 'ROOT_FIRST_NAME' => $firstName,
                 'ROOT_LAST_NAME' => $lastName,
+                'ROOT_USERNAME' => $username,
                 'ROOT_EMAIL' => $email,
                 'ROOT_PASSWORD' => $password,
             ]);
 
-            $line('  <fg=green>✓</> Root credentials saved in .env');
+            $line("  <fg=green>✓</> Root credentials saved in .env ({$firstName} {$lastName} / @{$username} / {$email})");
 
             return [
                 'first_name' => $firstName,
                 'last_name' => $lastName,
+                'username' => $username,
                 'email' => $email,
                 'password' => $password,
             ];
@@ -198,7 +284,11 @@ class InstallEnvironmentManager
     {
         $fallback = $default !== '' && strtoupper($default) !== 'CHANGE_ME'
             ? $default
-            : ($label === 'Root first name' ? 'Root' : 'User');
+            : match ($label) {
+                'Root first name' => 'Root',
+                'Root username' => 'root',
+                default => 'User',
+            };
 
         if (! $interactive) {
             $value = trim($default);
@@ -219,6 +309,15 @@ class InstallEnvironmentManager
         } while ($value === '');
 
         return $value;
+    }
+
+    private function normalizeRootUsername(string $raw): string
+    {
+        $clean = strtolower(trim(ltrim(trim($raw), '@')));
+        $clean = (string) preg_replace('/[^a-z0-9_]/', '_', $clean);
+        $clean = trim($clean, '_');
+
+        return $clean !== '' ? $clean : 'root';
     }
 
     private function askRootEmail(string $default, bool $interactive, callable $ask, callable $error): string

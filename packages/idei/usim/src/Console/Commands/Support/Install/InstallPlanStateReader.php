@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Console\Commands\Support\Install;
 
+use Idei\Usim\Console\Commands\Support\InstallEnvironmentManager;
 use Idei\Usim\Console\Commands\Support\InstallMigrationStatusChecker;
 use Idei\Usim\Console\Commands\Support\InstallStateManager;
 use Idei\Usim\Support\UsimConfig;
@@ -38,7 +39,12 @@ final class InstallPlanStateReader
 
         $stateMgr = $this->stateManager ?? app(InstallStateManager::class);
         $state = $stateMgr->read();
-        $installed = $configPublished && ($state === null ? true : ($state['status'] ?? '') === 'completed');
+        $webRoutesPath = base_path('routes/web.php');
+        $routesInstalled = $this->files->isFile($webRoutesPath)
+            && str_contains($this->files->get($webRoutesPath), 'ui.catchall');
+        $installed = $configPublished && ($state !== null
+            ? ($state['status'] ?? '') === 'completed'
+            : $routesInstalled);
 
         $dbConnected = false;
         $dbIssue = null;
@@ -60,6 +66,14 @@ final class InstallPlanStateReader
             'db_issue' => $dbIssue,
             'spatie_teams' => (bool) config('permission.teams', true),
         ];
+    }
+
+    /**
+     * @return array{first_name: string, last_name: string, username: string, email: string, has_password: bool}
+     */
+    public function rootUserDefaults(): array
+    {
+        return (new InstallEnvironmentManager($this->files))->readRootUserDefaults();
     }
 
     /**

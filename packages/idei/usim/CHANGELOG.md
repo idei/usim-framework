@@ -4,6 +4,23 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.4.1] - 2026-12-31
+
+### Fixed
+- **Web Installer Real CLI Subprocess Execution (`InstallStudioController`, `InstallWebCommandRunner`, `InstallPlan`)**:
+  - Replaced in-process `Artisan::call('usim:install', ...)` inside HTTP requests (where `$app->runningInConsole()` was `false`, preventing `vendor:publish` for `usim-assets`, `usim-icons`, and Spatie `permission-config`, and reusing stale in-memory classes/config) with real CLI subprocess execution via `InstallWebCommandRunner` (`[PHP_BINARY, base_path('artisan'), 'usim:install', ...$plan->toCliArguments(force: $force), '--ansi']`) followed by `applyPlan()` and subprocess `usim:sync roles` / `usim:sync units`.
+  - Tightened `InstallPlanStateReader::preflight()` so existing `config/usim.php` without `.usim-install-state.json` only counts as installed when `routes/web.php` contains `ui.catchall`, preventing false Day-2 mode on Day-0 setups.
+  - Added full `try`/`catch` error handling and safe JSON parsing in `install-studio.js`, plus explicit error reporting in `InstallStudioController::syncAccessAndUnits()` instead of silently swallowing exceptions.
+
+### Added
+- **Live Terminal Feedback & Execution Console for `usim:install --web` (`InstallWebStream`, `LocalWebSessionLauncher`, `InstallCommand`, `install-studio.{blade.php,js,css}`)**:
+  - Added file-backed `InstallWebStream` (`storage/framework/usim-install-web.log`) streamed in real time by `LocalWebSessionLauncher::serveUntilInterrupted()` (temporary server) and `LocalWebSessionLauncher::watchStreamUntilInterrupted()` (already-running local server), with clean `SIGINT`/`SIGTERM` handling and colored ANSI output in the terminal.
+  - Added an **Execution Output** console panel in the right sidebar, live status/output rendering inside the execution modal, a `--force` option, and a **Run Full Install** button accessible in Day-2 mode.
+- **Root User Credentials Configuration with Defaults (`InstallEnvironmentManager`, `ConfiguresRootEnvironment`, `InstallPlanStateReader`, `InstallStudioController`, `stubs/env.stub`)**:
+  - Added `ROOT_USERNAME` persistence alongside `ROOT_FIRST_NAME`, `ROOT_LAST_NAME`, `ROOT_EMAIL`, and `ROOT_PASSWORD` in `InstallEnvironmentManager::promptAndPersistRootUserEnv()` and `stubs/env.stub`, plus `InstallEnvironmentManager::readRootUserDefaults()` / `InstallPlanStateReader::rootUserDefaults()` (never exposing plaintext passwords).
+  - Added secure subprocess environment overrides (`USIM_INSTALL_ROOT_FIRST_NAME`, `USIM_INSTALL_ROOT_LAST_NAME`, `USIM_INSTALL_ROOT_USERNAME`, `USIM_INSTALL_ROOT_EMAIL`, `USIM_INSTALL_ROOT_PASSWORD`) consumed by `ConfiguresRootEnvironment`.
+  - Added a **Root User Credentials** section in the Web Installer sidebar and a custom confirmation modal (replacing `window.confirm()`) pre-filled with current/default values, password show/hide toggle, **Reset Defaults**, and backend/frontend validation while allowing empty/default fields to keep defaults or auto-generate a secure 16-character password.
+
 ## [5.4.0] - 2026-12-31
 
 ### Added
