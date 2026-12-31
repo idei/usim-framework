@@ -45,6 +45,10 @@ final class UsimConfig
 
     public private(set) string $dtosPath;
 
+    public private(set) string $enumsNamespace;
+
+    public private(set) string $enumsPath;
+
     public private(set) string $uploadDisk;
 
     public private(set) bool $headlessMode;
@@ -246,6 +250,8 @@ final class UsimConfig
         $this->requestsPath = $config->string('requests_path', app_path('UI/Requests'));
         $this->dtosNamespace = $config->string('dtos_namespace', 'App\\DTOs');
         $this->dtosPath = $config->string('dtos_path', app_path('DTOs'));
+        $this->enumsNamespace = $config->string('enums_namespace', 'App\\Enums');
+        $this->enumsPath = $config->string('enums_path', app_path('Enums'));
         $this->uploadDisk = $config->string('upload_disk', 'local');
         $this->headlessMode = $config->bool('headless_mode', false);
         $this->devicesEnabled = $config->bool('devices_enabled', true);

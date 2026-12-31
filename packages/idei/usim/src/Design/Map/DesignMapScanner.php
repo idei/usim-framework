@@ -22,9 +22,12 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\NullableType;
 use PhpParser\Node\Param;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Enum_;
+use PhpParser\Node\Stmt\EnumCase;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Use_;
@@ -45,6 +48,7 @@ final class DesignMapScanner
         'screen' => 60.0,
         'request' => 400.0,
         'dto' => 400.0,
+        'enum' => 400.0,
         'service' => 740.0,
         'provider' => 1080.0,
         'repository' => 1420.0,
@@ -280,7 +284,7 @@ final class DesignMapScanner
                 continue;
             }
 
-            $nodeType = $this->classifyNodeType($relPath, $cls['extends'], $origin, $fqcn);
+            $nodeType = $this->classifyNodeType($relPath, $cls['extends'], $origin, $fqcn, $cls['is_enum']);
             if ($nodeType === null) {
                 continue;
             }
@@ -334,6 +338,12 @@ final class DesignMapScanner
                 }
             } elseif ($nodeType === 'dto') {
                 $subtitle = count($cls['properties']).' field(s)';
+            } elseif ($nodeType === 'enum') {
+                $meta['backing_type'] = $cls['backing_type'];
+                $meta['cases'] = $cls['enum_cases'];
+                $caseCount = count($cls['enum_cases']);
+                $backingLabel = $cls['backing_type'] ?? 'unit';
+                $subtitle = "{$backingLabel} · {$caseCount} case(s)";
             } elseif ($nodeType === 'repository') {
                 $meta['drivers'] = $this->detectRepositoryDrivers($cls);
                 $meta['connections'] = $cls['db_connections'];
@@ -767,6 +777,8 @@ final class DesignMapScanner
                     $addEdge($fromId, $targetId, 'persists', 'persists via');
                 } elseif ($targetType === 'dto') {
                     $addEdge($fromId, $targetId, 'uses_dto', 'uses DTO');
+                } elseif ($targetType === 'enum') {
+                    $addEdge($fromId, $targetId, 'uses_enum', 'uses Enum');
                 } elseif ($fromType === 'screen' && $targetType === 'repository') {
                     $addEdge($fromId, $targetId, 'persists', 'persists via');
                 } elseif ($fromType === 'service' && $targetType === 'service') {
@@ -793,6 +805,8 @@ final class DesignMapScanner
                     $addEdge($fromId, $targetId, 'validates', 'validates');
                 } elseif ($targetType === 'dto') {
                     $addEdge($fromId, $targetId, 'uses_dto', 'uses DTO');
+                } elseif ($targetType === 'enum') {
+                    $addEdge($fromId, $targetId, 'uses_enum', 'uses Enum');
                 } elseif ($fromType === 'screen' && $targetType === 'screen') {
                     $addEdge($fromId, $targetId, 'navigates', 'navigates');
                 }
@@ -929,6 +943,9 @@ final class DesignMapScanner
      *     relative_path: string,
      *     origin: string,
      *     line: int,
+     *     is_enum: bool,
+     *     backing_type: ?string,
+     *     enum_cases: list<array{name: string, value: string|int|null, line: int}>,
      *     extends: ?string,
      *     implements: list<string>,
      *     constructor_deps: list<string>,
@@ -1018,6 +1035,72 @@ final class DesignMapScanner
                 }
 
                 foreach ($innerNodes as $n) {
+                    if ($n instanceof Enum_ && $n->name !== null) {
+                        $shortName = $n->name->toString();
+                        $fqcn = $namespace !== '' ? "{$namespace}\\{$shortName}" : $shortName;
+                        $implements = [];
+                        foreach ($n->implements as $impl) {
+                            $implements[] = $this->resolveName($impl, $importMap, $namespace);
+                        }
+
+                        $enumCases = [];
+                        $methods = [];
+                        foreach ($n->stmts as $member) {
+                            if ($member instanceof EnumCase) {
+                                $val = null;
+                                if ($member->expr instanceof String_) {
+                                    $val = $member->expr->value;
+                                } elseif ($member->expr instanceof Int_) {
+                                    $val = $member->expr->value;
+                                } elseif ($member->expr instanceof Node\Expr\UnaryMinus && $member->expr->expr instanceof Int_) {
+                                    $val = -$member->expr->expr->value;
+                                }
+                                $enumCases[] = [
+                                    'name' => $member->name->toString(),
+                                    'value' => $val,
+                                    'line' => $member->getStartLine(),
+                                ];
+                            } elseif ($member instanceof ClassMethod && ! str_starts_with($member->name->toString(), '__') && ($member->isPublic() || $member->isProtected())) {
+                                $methods[] = [
+                                    'name' => $member->name->toString(),
+                                    'visibility' => $member->isPublic() ? 'public' : 'protected',
+                                    'params' => $this->formatParams($member->params),
+                                    'return_type' => $this->formatType($member->returnType, $importMap, $namespace),
+                                    'line' => $member->getStartLine(),
+                                ];
+                            }
+                        }
+
+                        $results[$fqcn] = [
+                            'fqcn' => $fqcn,
+                            'short_name' => $shortName,
+                            'file' => $realPath,
+                            'relative_file' => $this->toRelativePath($realPath),
+                            'relative_path' => $relWithinApp,
+                            'origin' => $origin,
+                            'line' => $n->getStartLine(),
+                            'is_enum' => true,
+                            'backing_type' => $n->scalarType?->toString(),
+                            'enum_cases' => $enumCases,
+                            'extends' => null,
+                            'implements' => array_values(array_unique($implements)),
+                            'constructor_deps' => [],
+                            'properties' => [],
+                            'methods' => $methods,
+                            'referenced_classes' => [],
+                            'navigation_targets' => [],
+                            'bindings' => [],
+                            'rule_keys' => [],
+                            'db_connections' => [],
+                            'uses_db_default' => false,
+                            'storage_disks' => [],
+                            'uses_file_io' => false,
+                            'uses_session' => false,
+                        ];
+
+                        continue;
+                    }
+
                     if (! $n instanceof Class_ || $n->name === null) {
                         continue;
                     }
@@ -1048,9 +1131,23 @@ final class DesignMapScanner
                     $usesFileIo = false;
                     $usesSession = false;
 
+                    foreach ($nodeFinder->findInstanceOf($n->attrGroups, ClassConstFetch::class) as $attrCc) {
+                        if ($attrCc->class instanceof Name && ! in_array(strtolower($attrCc->class->toString()), ['self', 'static', 'parent'], true)) {
+                            $referencedClasses[] = $this->resolveName($attrCc->class, $importMap, $namespace);
+                        }
+                    }
+
                     foreach ($n->stmts as $member) {
                         if ($member instanceof Property) {
                             $typeStr = $this->formatType($member->type, $importMap, $namespace);
+                            foreach ($this->extractTypeFqcns($member->type, $importMap, $namespace) as $propTypeFqcn) {
+                                $referencedClasses[] = $propTypeFqcn;
+                            }
+                            foreach ($nodeFinder->findInstanceOf($member->attrGroups, ClassConstFetch::class) as $attrCc) {
+                                if ($attrCc->class instanceof Name && ! in_array(strtolower($attrCc->class->toString()), ['self', 'static', 'parent'], true)) {
+                                    $referencedClasses[] = $this->resolveName($attrCc->class, $importMap, $namespace);
+                                }
+                            }
                             foreach ($member->props as $prop) {
                                 $defaultString = $prop->default instanceof String_ ? $prop->default->value : null;
                                 $properties[] = [
@@ -1066,6 +1163,11 @@ final class DesignMapScanner
                                 foreach ($member->params as $param) {
                                     foreach ($this->extractTypeFqcns($param->type, $importMap, $namespace) as $dep) {
                                         $constructorDeps[] = $dep;
+                                    }
+                                    foreach ($nodeFinder->findInstanceOf($param->attrGroups, ClassConstFetch::class) as $attrCc) {
+                                        if ($attrCc->class instanceof Name && ! in_array(strtolower($attrCc->class->toString()), ['self', 'static', 'parent'], true)) {
+                                            $referencedClasses[] = $this->resolveName($attrCc->class, $importMap, $namespace);
+                                        }
                                     }
                                     if ($param->flags !== 0 && $param->var instanceof Node\Expr\Variable && is_string($param->var->name)) {
                                         $properties[] = [
@@ -1176,9 +1278,9 @@ final class DesignMapScanner
                                 }
                             }
 
-                            // Class constant references inside arrays/methods
+                            // Class/enum constant references inside arrays/methods (`Foo::class`, `ArticleStatus::DRAFT`)
                             foreach ($nodeFinder->findInstanceOf($member->stmts, ClassConstFetch::class) as $cc) {
-                                if ($cc->class instanceof Name && $cc->name instanceof Identifier && $cc->name->toString() === 'class') {
+                                if ($cc->class instanceof Name && ! in_array(strtolower($cc->class->toString()), ['self', 'static', 'parent'], true)) {
                                     $referencedClasses[] = $this->resolveName($cc->class, $importMap, $namespace);
                                 }
                             }
@@ -1193,6 +1295,9 @@ final class DesignMapScanner
                         'relative_path' => $relWithinApp,
                         'origin' => $origin,
                         'line' => $n->getStartLine(),
+                        'is_enum' => false,
+                        'backing_type' => null,
+                        'enum_cases' => [],
                         'extends' => $extends,
                         'implements' => array_values(array_unique($implements)),
                         'constructor_deps' => array_values(array_unique($constructorDeps)),
@@ -1250,9 +1355,12 @@ final class DesignMapScanner
         return $extends !== null && str_ends_with($extends, '\\ServiceProvider');
     }
 
-    private function classifyNodeType(string $relPath, ?string $extends, string $origin = 'app', string $fqcn = ''): ?string
+    private function classifyNodeType(string $relPath, ?string $extends, string $origin = 'app', string $fqcn = '', bool $isEnum = false): ?string
     {
         if ($origin === 'vendor') {
+            if ($isEnum) {
+                return null;
+            }
             if (str_starts_with($relPath, 'Screens/')) {
                 if (str_contains($relPath, '/Concerns/') || str_contains($relPath, '/TableModels/')) {
                     return null;
@@ -1273,6 +1381,9 @@ final class DesignMapScanner
             return null;
         }
 
+        if ($isEnum || str_starts_with($relPath, 'Enums/')) {
+            return 'enum';
+        }
         if (str_starts_with($relPath, 'UI/Screens/')) {
             if (str_contains($relPath, '/Concerns/') || str_contains($relPath, '/TableModels/')) {
                 return null;
@@ -1337,6 +1448,7 @@ final class DesignMapScanner
                 'screen' => ['UI/Screens/'],
                 'request' => ['UI/Requests/', 'Http/Requests/'],
                 'dto' => ['DTOs/'],
+                'enum' => ['Enums/'],
                 'service' => ['Services/'],
                 'repository' => ['Repositories/'],
                 'provider' => ['Providers/'],

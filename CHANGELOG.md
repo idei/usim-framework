@@ -5,6 +5,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.4.3] - 2026-12-31
+
+### Added
+- **Selection-Ready Enum Scaffolding (`php artisan usim:enum`, `EnumScaffoldRenderer`, `stubs/scaffolding/enum.php.stub`, `UsimConfig::$enumsNamespace/$enumsPath`)**:
+  - Added `php artisan usim:enum <Name> [--type=string|int] [--cases=...] [--package-stubs] [--force]` generating PHP `BackedEnum` classes with `label(): string` and `public static function options(): array` (`[['value' => ..., 'label' => ...]]`) ready for `Select::options()` and `usim:crud` `enum(...)` fields.
+- **Enums & Reusable Folders/Domains in USIM Architecture Map (`/design`, `DesignMapScanner`, `DesignMapScaffolder`, `DesignMapStore`, `DesignMapController`, `DesignCodeLocator`, `design-map.{blade.php,js,css}`)**:
+  - Extended `DesignMapScanner` to parse `app/Enums` (`Enum_` AST nodes, backing type, cases, methods, folder/group metadata) while excluding vendor enums, and to detect `uses_enum` edges from typed properties, constructor params, PHP attributes (`#[CrudField(type: 'enum', enum: ...)]`), `Rule::enum(...)`, static calls, and enum case references.
+  - Extended `DesignCodeLocator` to locate `Enum_` declarations and methods, added `kind: 'enum'` to `DesignMapScaffolder`, and added an interactive **New Enum** modal (Case / Value / Label builder with auto-suggestion), `Enums` auxiliary layer filter, `🏷 N Enum` contract pills, `🏷 Domain Enums` Vertical Slice panel, Inspector case list + usage snippets, and clickable Enum quick-insert chips in the `CRUD` and `DTO` creation modals.
+  - Added `folders` persistence in `usim-map.yaml` (`DesignMapStore` + `DesignMapController::saveLayout()`), a **Folders / Domains** sidebar panel (`+ New`, active default folder toggle, empty-folder removal), and a **Folder / Domain** selector + inline `+ New folder…` (StudlyCase normalization + similar-folder typo warnings) + live target file/namespace preview across all artifact creation modals without creating empty directories in `app/`.
+
+### Changed
+- **Assets, Documentation & Version Badges (`v5.4.3`)**:
+  - Synced `public/vendor/idei/usim/{js,css}/design-map.*`, updated human and AI documentation (`packages/idei/usim/README.md`, `USIM_ARCHITECTURE_MAP_GUIDE.md`, `USIM_ARCHITECTURE_MAP_AI_REFERENCE.md`, `usim_context_prompt.md`), bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.4.3`, and added PHP & JS unit/feature tests (`DesignMapTest`, `UsimDesignMapTest`, `design-map.test.mjs`).
+
 ## [5.4.2] - 2026-12-31
 
 ### Fixed

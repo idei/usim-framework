@@ -56,6 +56,7 @@
                     <button type="button" class="usim-dm-filter is-active" data-layer="screen">Screens</button>
                     <button type="button" class="usim-dm-filter is-active" data-layer="request">Requests</button>
                     <button type="button" class="usim-dm-filter is-active" data-layer="dto" data-auxiliary="true" title="Toggle DTOs (shown as contract badges in Layered view)">DTOs</button>
+                    <button type="button" class="usim-dm-filter is-active" data-layer="enum" data-auxiliary="true" title="Toggle Enums (shown as selection-list domain badges in Layered view)">Enums</button>
                     <button type="button" class="usim-dm-filter is-active" data-layer="service">Services</button>
                     <button type="button" class="usim-dm-filter is-active" data-layer="provider" data-auxiliary="true" title="Toggle Providers (shown as wiring badges in Layered view)">Providers</button>
                     <button type="button" class="usim-dm-filter is-active" data-layer="repository">Repositories</button>
@@ -93,12 +94,21 @@
                 </div>
 
                 <div class="usim-dm-section">
+                    <div class="usim-dm-section-header">
+                        <div class="usim-dm-section-title">Folders / Domains</div>
+                        <button type="button" id="dm-new-folder-btn" class="usim-dm-btn is-compact" title="Create a reusable folder/domain in usim-map.yaml">+ New</button>
+                    </div>
+                    <div id="dm-folders-list" class="usim-dm-folders-list"></div>
+                </div>
+
+                <div class="usim-dm-section">
                     <div class="usim-dm-section-title">Create Artifact</div>
                     <div class="usim-dm-palette">
                         <button type="button" class="usim-dm-palette-btn" data-create="screen"><span>🖥</span> Screen</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="crud"><span>🧩</span> Master-Detail CRUD</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="extend"><span>🧬</span> Extend Feature</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="dto"><span>📦</span> DTO</button>
+                        <button type="button" class="usim-dm-palette-btn" data-create="enum"><span>🏷</span> Enum</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="request"><span>🛡</span> UIRequest</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="service"><span>⚙</span> Service</button>
                         <button type="button" class="usim-dm-palette-btn" data-create="repository"><span>🗄</span> Repository</button>

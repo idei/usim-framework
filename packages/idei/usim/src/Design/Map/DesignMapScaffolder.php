@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Idei\Usim\Design\Map;
 
+use Idei\Usim\Console\Commands\Support\EnumScaffoldRenderer;
+use Idei\Usim\Console\Commands\Support\StubTemplateRenderer;
 use Idei\Usim\Console\Commands\UsimExtendScaffoldCommand;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
@@ -11,7 +13,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Scaffolds architectural artifacts (Screen, CRUD, DTO, UIRequest, Service, Repository)
+ * Scaffolds architectural artifacts (Screen, CRUD, DTO, Enum, UIRequest, Service, Repository)
  * triggered from the USIM Architecture Map Palette (`/design`).
  */
 final class DesignMapScaffolder
@@ -65,6 +67,7 @@ final class DesignMapScaffolder
             'screen' => $this->createScreen($name, $params),
             'crud' => $this->createCrud($name, $params),
             'dto' => $this->createDto($name, $params),
+            'enum' => $this->createEnum($name, $params),
             'request' => $this->createRequest($name, $params),
             'service' => $this->createService($name, $params),
             'repository' => $this->createRepository($name, $params),
@@ -234,6 +237,67 @@ final class DesignMapScaffolder
             'kind' => 'dto',
             'files' => [],
             'message' => "DTO '{$name}' created.",
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array{created: true, kind: string, files: list<string>, message: string}
+     */
+    private function createEnum(string $name, array $params): array
+    {
+        $backingType = EnumScaffoldRenderer::normalizeBackingType($params['backing_type'] ?? $params['type'] ?? 'string');
+        $cases = EnumScaffoldRenderer::parseCases($params['cases'] ?? null, $backingType);
+
+        if ($this->appDir !== null) {
+            $segments = explode('/', $name);
+            $className = array_pop($segments);
+            $baseAppDir = rtrim($this->appDir, '/\\');
+            $subDir = $segments !== [] ? implode('/', $segments).'/' : '';
+            $namespace = 'App\\Enums'.($segments !== [] ? '\\'.implode('\\', $segments) : '');
+            $filePath = "{$baseAppDir}/Enums/{$subDir}{$className}.php";
+
+            if ($this->filesystem->exists($filePath) && empty($params['force'])) {
+                throw new InvalidArgumentException("Enum '{$className}' already exists at {$filePath}.");
+            }
+
+            $stubPath = dirname(__DIR__, 3).'/stubs/scaffolding/enum.php.stub';
+            $replacements = EnumScaffoldRenderer::buildStubReplacements(
+                namespace: $namespace,
+                enumName: $className,
+                backingType: $backingType,
+                cases: $cases,
+            );
+            $code = StubTemplateRenderer::render($this->filesystem->get($stubPath), $replacements);
+
+            $this->filesystem->ensureDirectoryExists(dirname($filePath));
+            $this->filesystem->put($filePath, $code);
+
+            return [
+                'created' => true,
+                'kind' => 'enum',
+                'files' => [$filePath],
+                'message' => "Enum '{$className}' created.",
+            ];
+        }
+
+        /** @var array<string, mixed> $args */
+        $args = [
+            'name' => $name,
+            '--type' => $backingType,
+            '--cases' => EnumScaffoldRenderer::formatCasesOption($cases),
+        ];
+        if (! empty($params['force'])) {
+            $args['--force'] = true;
+        }
+
+        $this->runArtisan('usim:enum', $args);
+
+        return [
+            'created' => true,
+            'kind' => 'enum',
+            'files' => [],
+            'message' => "Enum '{$name}' created.",
         ];
     }
 

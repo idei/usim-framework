@@ -120,3 +120,72 @@ test('/_usim/design/api/map/layout persists and reloads usim-map.yaml cleanly', 
         }
     }
 });
+
+test('usim:enum scaffolds a selection-ready BackedEnum and /_usim/design/api/map/scaffold + folders work end-to-end', function (): void {
+    config(['usim.design.overlay' => true]);
+    $fs = new Filesystem;
+    $suffix = 'T'.substr(md5((string) uniqid('', true)), 0, 8);
+    $folder = "TempDesign{$suffix}";
+    $enumDir = app_path("Enums/{$folder}");
+    $mapPath = base_path('usim-map.yaml');
+    $mapBackup = $fs->exists($mapPath) ? $fs->get($mapPath) : null;
+
+    try {
+        $this->artisan('usim:enum', [
+            'name' => "{$folder}/OrderStatus",
+            '--type' => 'string',
+            '--cases' => 'PENDING=pending:Pendiente,PAID=paid:Pagado',
+        ])->assertSuccessful();
+
+        $cliFile = "{$enumDir}/OrderStatus.php";
+        expect($fs->exists($cliFile))->toBeTrue();
+        $cliCode = $fs->get($cliFile);
+        expect($cliCode)->toContain("namespace App\\Enums\\{$folder};")
+            ->and($cliCode)->toContain('enum OrderStatus: string')
+            ->and($cliCode)->toContain("case PENDING = 'pending';")
+            ->and($cliCode)->toContain("self::PAID => 'Pagado',")
+            ->and($cliCode)->toContain('public static function options(): array');
+
+        // Persist folders via layout endpoint
+        $this->postJson('/_usim/design/api/map/layout', [
+            'viewport' => ['x' => 0, 'y' => 0, 'zoom' => 1.0],
+            'folders' => [$folder, 'Billing'],
+            'nodes' => [],
+            'edge_labels' => [],
+            'manual_edges' => [],
+            'manual_stores' => [],
+        ])->assertOk();
+
+        // Scaffold another Enum through the Design Map HTTP endpoint
+        $scafResp = $this->postJson('/_usim/design/api/map/scaffold', [
+            'kind' => 'enum',
+            'params' => [
+                'name' => "{$folder}/PriorityLevel",
+                'backing_type' => 'int',
+                'cases' => [
+                    ['name' => 'LOW', 'value' => '1', 'label' => 'Baja'],
+                    ['name' => 'HIGH', 'value' => '2', 'label' => 'Alta'],
+                ],
+            ],
+        ])->assertCreated();
+
+        $httpFile = "{$enumDir}/PriorityLevel.php";
+        expect($fs->exists($httpFile))->toBeTrue()
+            ->and($scafResp->json('kind'))->toBe('enum')
+            ->and($scafResp->json('graph.folders'))->toContain($folder, 'Billing');
+
+        $nodeIds = collect($scafResp->json('graph.nodes'))->pluck('id')->all();
+        expect($nodeIds)->toContain(
+            'enum:App\\Enums\\ArticleStatus',
+            "enum:App\\Enums\\{$folder}\\OrderStatus",
+            "enum:App\\Enums\\{$folder}\\PriorityLevel",
+        );
+    } finally {
+        $fs->deleteDirectory($enumDir);
+        if ($mapBackup === null) {
+            $fs->delete($mapPath);
+        } else {
+            $fs->put($mapPath, $mapBackup);
+        }
+    }
+});

@@ -15,7 +15,7 @@ class About extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
-    public const string VERSION = '5.4.2';
+    public const string VERSION = '5.4.3';
 
     private const int MAX_WIDTH = 640;
 

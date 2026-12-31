@@ -4,6 +4,19 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.4.3] - 2026-12-31
+
+### Added
+- **Selection-Ready Enum Scaffolding (`UsimEnumScaffoldCommand`, `EnumScaffoldRenderer`, `stubs/scaffolding/enum.php.stub`, `UsimConfig`)**:
+  - Added `php artisan usim:enum <Name> [--type=string|int] [--cases=...] [--package-stubs] [--force]` registered in `UsimServiceProvider` alongside `UsimConfig::$enumsNamespace` (`App\Enums`) and `UsimConfig::$enumsPath` (`app/Enums`).
+  - Generates PHP `BackedEnum` classes with `label(): string` and `public static function options(): array` returning `[['value' => ..., 'label' => ...], ...]` directly compatible with `Select::options()` and `usim:crud` `enum(...)` fields.
+- **Enums & Reusable Folders/Domains in Architecture Map (`/design`, `DesignMapScanner`, `DesignMapScaffolder`, `DesignMapStore`, `DesignMapController`, `DesignCodeLocator`, `design-map.{blade.php,js,css}`)**:
+  - Extended `DesignMapScanner` to parse PHP `Enum_` declarations under `app/Enums` (backing type, cases, methods, folder/group metadata; vendor enums excluded) and emit `uses_enum` edges from property/constructor types, PHP attributes (`#[CrudField(type: 'enum', ...)]`), `Rule::enum(...)`, `::options()`, and case fetches (`ArticleStatus::DRAFT`).
+  - Extended `DesignCodeLocator::parseFile()` to support `Enum_` nodes so double-clicking Enum cards, cases, or methods jumps straight to source lines.
+  - Added `kind: 'enum'` in `DesignMapScaffolder` and the **🏷 Enum** palette action with a dynamic **Cases & Select Labels** builder (auto-filling `UPPER_SNAKE` case names and `value`), plus `Enums` topbar filter, `🏷 N Enum` contract pills, conditional `🏷 Domain Enums` Vertical Slice panel, Inspector case list + usage hints, and one-click Enum insertion chips in the `CRUD` and `DTO` modals.
+  - Added normalized `folders` persistence in `usim-map.yaml` (`DesignMapStore` + `DesignMapController::saveLayout()`), a **Folders / Domains** sidebar panel (`+ New`, active-folder preselection, cleanup of empty declared folders), and a **Folder / Domain** selector + inline `+ New folder…` (StudlyCase normalization + similar-folder warnings) + live file/namespace preview across all artifact creation modals without creating empty directories in `app/`.
+  - Exported pure JS helpers on `window.UsimDesignMapGraph`: `normalizeFolderName`, `findSimilarFolder`, `collectAvailableFolders`, `composeArtifactName`, `buildArtifactPreview`, `slugifyEnumCase`, and `suggestEnumValue`.
+
 ## [5.4.2] - 2026-12-31
 
 ### Fixed

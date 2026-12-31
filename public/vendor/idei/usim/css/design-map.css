@@ -475,6 +475,7 @@ body.usim-dm-resizing {
 .usim-dm-group-frame.is-type-screen { border-color: rgba(59, 130, 246, 0.45); }
 .usim-dm-group-frame.is-type-request { border-color: rgba(245, 158, 11, 0.45); }
 .usim-dm-group-frame.is-type-dto { border-color: rgba(6, 182, 212, 0.45); }
+.usim-dm-group-frame.is-type-enum { border-color: rgba(99, 102, 241, 0.48); }
 .usim-dm-group-frame.is-type-service { border-color: rgba(34, 197, 94, 0.45); }
 .usim-dm-group-frame.is-type-provider { border-color: rgba(168, 85, 247, 0.45); }
 .usim-dm-group-frame.is-type-repository { border-color: rgba(236, 72, 153, 0.45); }
@@ -663,6 +664,7 @@ body.usim-dm-resizing {
 .usim-dm-node.is-type-screen { border-left-color: #3b82f6; }
 .usim-dm-node.is-type-request { border-left-color: #f59e0b; }
 .usim-dm-node.is-type-dto { border-left-color: #06b6d4; }
+.usim-dm-node.is-type-enum { border-left-color: #6366f1; }
 .usim-dm-node.is-type-service { border-left-color: #22c55e; }
 .usim-dm-node.is-type-provider { border-left-color: #a855f7; }
 .usim-dm-node.is-type-repository { border-left-color: #ec4899; }
@@ -1665,4 +1667,243 @@ html[data-theme="light"] .usim-dm-edge-group.is-dto-edge .usim-dm-edge-path {
 
 html[data-theme="light"] .usim-dm-edge-group.is-provider-edge .usim-dm-edge-path {
     stroke: #7e22ce;
+}
+
+/* ── Enums & Folders Manager ─────────────────────────────────────────────── */
+.usim-dm-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.usim-dm-section-header .usim-dm-section-title {
+    margin-bottom: 0;
+}
+
+.usim-dm-folders-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.usim-dm-folder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--dm-border);
+    background: var(--dm-bg-elevated, rgba(255, 255, 255, 0.03));
+    color: var(--dm-text);
+    font-size: 11px;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.usim-dm-folder-chip:hover {
+    border-color: rgba(59, 130, 246, 0.55);
+}
+
+.usim-dm-folder-chip.is-active {
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+}
+
+.usim-dm-folder-chip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usim-dm-folder-chip-count {
+    font-size: 10px;
+    opacity: 0.72;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+}
+
+.usim-dm-folder-chip-del {
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.65;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 11px;
+    line-height: 1;
+}
+
+.usim-dm-folder-chip-del:hover {
+    opacity: 1;
+    color: #f87171;
+}
+
+.usim-dm-folders-empty {
+    font-size: 11px;
+    color: var(--dm-muted);
+    line-height: 1.35;
+}
+
+.usim-dm-contract-pill.is-enum {
+    color: #a5b4fc;
+    border-color: rgba(99, 102, 241, 0.45);
+    background: rgba(99, 102, 241, 0.14);
+}
+
+.usim-dm-contracts-panel.is-kind-enum .usim-dm-contracts-rail-header {
+    color: #a5b4fc;
+}
+
+.usim-dm-edge-group.is-enum-edge .usim-dm-edge-path {
+    stroke: #818cf8;
+    stroke-dasharray: 4 3;
+}
+
+html[data-theme="light"] .usim-dm-folder-chip.is-active {
+    color: #1d4ed8;
+}
+
+html[data-theme="light"] .usim-dm-contract-pill.is-enum,
+html[data-theme="light"] .usim-dm-contracts-panel.is-kind-enum .usim-dm-contracts-rail-header {
+    color: #4338ca;
+}
+
+html[data-theme="light"] .usim-dm-edge-group.is-enum-edge .usim-dm-edge-path {
+    stroke: #4338ca;
+}
+
+.usim-dm-modal.is-wide {
+    width: min(560px, 94vw);
+}
+
+.usim-dm-field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.usim-dm-path-preview {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--dm-border);
+    background: rgba(15, 23, 42, 0.35);
+    color: var(--dm-muted);
+    margin-bottom: 10px;
+    word-break: break-all;
+}
+
+.usim-dm-path-preview strong {
+    color: var(--dm-text);
+    font-weight: 600;
+}
+
+html[data-theme="light"] .usim-dm-path-preview {
+    background: rgba(15, 23, 42, 0.04);
+}
+
+.usim-dm-folder-warn {
+    font-size: 11px;
+    color: #fbbf24;
+    margin-top: 4px;
+}
+
+html[data-theme="light"] .usim-dm-folder-warn {
+    color: #b45309;
+}
+
+.usim-dm-enum-cases-wrap {
+    margin-top: 8px;
+    margin-bottom: 10px;
+}
+
+.usim-dm-enum-cases-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.usim-dm-enum-cases-head label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--dm-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.usim-dm-enum-case-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.usim-dm-enum-case-cols,
+.usim-dm-enum-case-row {
+    display: grid;
+    grid-template-columns: 1fr 0.9fr 1.2fr 26px;
+    gap: 6px;
+    align-items: center;
+}
+
+.usim-dm-enum-case-cols {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--dm-muted);
+    margin-bottom: 4px;
+}
+
+.usim-dm-enum-case-row input {
+    width: 100%;
+    padding: 5px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--dm-border);
+    background: var(--dm-input-bg, rgba(15, 23, 42, 0.5));
+    color: var(--dm-text);
+    font-size: 12px;
+}
+
+html[data-theme="light"] .usim-dm-enum-case-row input {
+    background: #ffffff;
+}
+
+.usim-dm-enum-quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+}
+
+.usim-dm-enum-quick-label {
+    font-size: 11px;
+    color: var(--dm-muted);
+}
+
+.usim-dm-enum-quick-chip {
+    border: 1px solid rgba(99, 102, 241, 0.45);
+    background: rgba(99, 102, 241, 0.14);
+    color: #a5b4fc;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.usim-dm-enum-quick-chip:hover {
+    background: rgba(99, 102, 241, 0.28);
+}
+
+html[data-theme="light"] .usim-dm-enum-quick-chip {
+    color: #4338ca;
 }

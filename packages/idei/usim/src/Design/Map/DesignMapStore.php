@@ -56,6 +56,7 @@ final class DesignMapStore
      *     version: int,
      *     viewport: array{x: float, y: float, zoom: float},
      *     view: array{vendor_mode: string, group_by_folder: bool, show_testing: bool, spotlight: bool},
+     *     folders: list<string>,
      *     groups: array<string, array{collapsed?: bool, x?: float, y?: float}>,
      *     nodes: array<string, array{x: float, y: float}>,
      *     edge_labels: array<string, string>,
@@ -70,6 +71,7 @@ final class DesignMapStore
             'version' => 1,
             'viewport' => ['x' => 0.0, 'y' => 0.0, 'zoom' => 1.0],
             'view' => $this->defaultView(),
+            'folders' => [],
             'groups' => [],
             'nodes' => [],
             'edge_labels' => [],
@@ -95,6 +97,7 @@ final class DesignMapStore
 
         $viewport = $this->normalizeViewport($parsed['viewport'] ?? null);
         $view = $this->normalizeView($parsed['view'] ?? null);
+        $folders = $this->normalizeFolders($parsed['folders'] ?? null);
         $groups = $this->normalizeGroups($parsed['groups'] ?? null);
         $nodes = $this->normalizeNodes($parsed['nodes'] ?? null);
         $edgeLabels = $this->normalizeEdgeLabels($parsed['edge_labels'] ?? null);
@@ -106,6 +109,7 @@ final class DesignMapStore
             'version' => 1,
             'viewport' => $viewport,
             'view' => $view,
+            'folders' => $folders,
             'groups' => $groups,
             'nodes' => $nodes,
             'edge_labels' => $edgeLabels,
@@ -124,6 +128,7 @@ final class DesignMapStore
             'version' => 1,
             'viewport' => $this->normalizeViewport($payload['viewport'] ?? null),
             'view' => $this->normalizeView($payload['view'] ?? null),
+            'folders' => $this->normalizeFolders($payload['folders'] ?? null),
             'groups' => $this->normalizeGroups($payload['groups'] ?? null),
             'nodes' => $this->normalizeNodes($payload['nodes'] ?? null),
             'edge_labels' => $this->normalizeEdgeLabels($payload['edge_labels'] ?? null),
@@ -151,6 +156,7 @@ final class DesignMapStore
      *     version: int,
      *     viewport: array{x: float, y: float, zoom: float},
      *     view?: array{vendor_mode: string, group_by_folder: bool, show_testing: bool, spotlight: bool},
+     *     folders?: list<string>,
      *     groups?: array<string, array{collapsed?: bool, x?: float, y?: float}>,
      *     nodes: array<string, array{x: float, y: float}>,
      *     edge_labels: array<string, string>,
@@ -163,6 +169,7 @@ final class DesignMapStore
      *     edges: list<array<string, mixed>>,
      *     viewport: array{x: float, y: float, zoom: float},
      *     view: array{vendor_mode: string, group_by_folder: bool, show_testing: bool, spotlight: bool},
+     *     folders: list<string>,
      *     groups: array<string, array{collapsed?: bool, x?: float, y?: float}>,
      *     edge_ports: array<string, array{source_port?: string, target_port?: string}>,
      *     summary: array<string, int>,
@@ -272,6 +279,7 @@ final class DesignMapStore
             'edges' => $edges,
             'viewport' => $saved['viewport'],
             'view' => $saved['view'] ?? $this->defaultView(),
+            'folders' => $saved['folders'] ?? [],
             'groups' => $saved['groups'] ?? [],
             'edge_ports' => $edgePorts,
             'summary' => $summary,
@@ -314,6 +322,41 @@ final class DesignMapStore
             'show_testing' => array_key_exists('show_testing', $raw) ? (bool) $raw['show_testing'] : $defaults['show_testing'],
             'spotlight' => array_key_exists('spotlight', $raw) ? (bool) $raw['spotlight'] : $defaults['spotlight'],
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normalizeFolders(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $folders = [];
+        $seenLower = [];
+        foreach ($raw as $entry) {
+            if (! is_string($entry)) {
+                continue;
+            }
+            $clean = trim(str_replace('\\', '/', trim($entry)), '/');
+            if ($clean === '') {
+                continue;
+            }
+            if (preg_match('/^[A-Za-z][A-Za-z0-9_]*(\/[A-Za-z][A-Za-z0-9_]*)*$/', $clean) !== 1) {
+                continue;
+            }
+            $key = strtolower($clean);
+            if (isset($seenLower[$key])) {
+                continue;
+            }
+            $seenLower[$key] = true;
+            $folders[] = $clean;
+        }
+
+        sort($folders, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $folders;
     }
 
     /**

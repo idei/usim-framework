@@ -1141,3 +1141,74 @@ test('Issue #3: 2-row topbar keeps Save sticky, auto-saves Free changes, preserv
     await new Promise((resolve) => setTimeout(resolve, 820));
     assert.ok(savedPayloads.length > beforeCount, 'Debounced auto-save should persist Free viewport zoom changes');
 });
+
+test('UsimDesignMapGraph folder helpers normalize StudlyCase, detect similar folders, compose names, and preview paths', () => {
+    const G = loadGraphHelpers();
+
+    assert.equal(G.normalizeFolderName('sales/order-items'), 'Sales/OrderItems');
+    assert.equal(G.normalizeFolderName('  catalog \\ sub_dir '), 'Catalog/SubDir');
+    assert.equal(G.normalizeFolderName('../escape'), null);
+    assert.equal(G.normalizeFolderName('123bad'), null);
+    assert.equal(G.normalizeFolderName(''), '');
+
+    assert.deepEqual({ ...G.findSimilarFolder('order', ['Orders', 'Billing']) }, { kind: 'similar', match: 'Orders' });
+    assert.deepEqual({ ...G.findSimilarFolder('billing', ['Orders', 'Billing']) }, { kind: 'exact', match: 'Billing' });
+    assert.equal(G.findSimilarFolder('Catalog', ['Orders', 'Billing']), null);
+
+    const folders = JSON.parse(JSON.stringify(G.collectAvailableFolders(
+        [
+            { id: 's1', type: 'screen', origin: 'app', folder: 'Catalog', is_testing: false },
+            { id: 'e1', type: 'enum', origin: 'app', folder: 'Catalog', is_testing: false },
+            { id: 't1', type: 'screen', origin: 'app', folder: 'Testing', is_testing: true },
+            { id: 'v1', type: 'screen', origin: 'vendor', folder: 'Admin', is_testing: false },
+        ],
+        ['Billing', 'Catalog'],
+        { showTesting: false },
+    )));
+    assert.deepEqual(folders, [
+        { name: 'Billing', count: 0, declared: true },
+        { name: 'Catalog', count: 2, declared: true },
+    ]);
+
+    assert.equal(G.composeArtifactName('Catalog', 'ArticleStatus'), 'Catalog/ArticleStatus');
+    assert.equal(G.composeArtifactName('Catalog', 'Catalog/ArticleStatus'), 'Catalog/ArticleStatus');
+    assert.equal(G.composeArtifactName('', 'ArticleStatus'), 'ArticleStatus');
+
+    const enumPrev = G.buildArtifactPreview('enum', 'Editorial', 'ArticleStatus');
+    assert.equal(enumPrev.filePath, 'app/Enums/Editorial/ArticleStatus.php');
+    assert.equal(enumPrev.namespace, 'App\\Enums\\Editorial\\ArticleStatus');
+
+    const svcPrev = G.buildArtifactPreview('service', 'Billing', 'Invoice');
+    assert.equal(svcPrev.filePath, 'app/Services/Billing/InvoiceService.php');
+    assert.equal(svcPrev.namespace, 'App\\Services\\Billing\\InvoiceService');
+
+    assert.equal(G.slugifyEnumCase('En revisión'), 'EN_REVISION');
+    assert.equal(G.suggestEnumValue('EN_REVISION', 'string', 0), 'en_revision');
+    assert.equal(G.suggestEnumValue('HIGH', 'int', 2), '3');
+});
+
+test('UsimDesignMapGraph attaches Enums as auxiliary domain contracts in Layered metadata and Vertical Slice panels', () => {
+    const G = loadGraphHelpers();
+    const nodes = [
+        { id: 'scr:art', type: 'screen', origin: 'app', folder: 'Editorial', label: 'Articles', meta: {} },
+        { id: 'dto:art', type: 'dto', origin: 'app', folder: 'Editorial', label: 'ArticleDTO', meta: { properties: [{ name: 'status', type: 'ArticleStatus' }] } },
+        { id: 'enum:status', type: 'enum', origin: 'app', folder: 'Editorial', label: 'ArticleStatus', meta: { backing_type: 'string', cases: [{ name: 'DRAFT', value: 'draft' }, { name: 'PUBLISHED', value: 'published' }] } },
+        { id: 'svc:art', type: 'service', origin: 'app', folder: 'Editorial', label: 'ArticleService', meta: {} },
+    ];
+    const edges = [
+        { id: 'e1', from: 'scr:art', to: 'svc:art', kind: 'calls', label: 'calls' },
+        { id: 'e2', from: 'svc:art', to: 'dto:art', kind: 'uses_dto', label: 'uses DTO' },
+        { id: 'e3', from: 'dto:art', to: 'enum:status', kind: 'uses_enum', label: 'uses Enum' },
+    ];
+
+    const contracts = G.computeContractsMetadata(nodes, edges);
+    assert.deepEqual(Array.from(contracts.nodeContracts.get('dto:art').enums.map((e) => e.id)), ['enum:status']);
+
+    const slice = G.computeVerticalSliceLayout(nodes, edges, { kind: 'node', id: 'scr:art' }, { vendorMode: 'hidden' });
+    assert.equal(slice.sliceStats.dtos, 1);
+    assert.equal(slice.sliceStats.enums, 1);
+    assert.ok(slice.contractsPanels.some((p) => p.kind === 'enum'));
+    const enumCard = slice.displayNodes.find((n) => n.id === 'enum:status');
+    assert.ok(enumCard && enumCard.isSliceAuxCard);
+    assert.deepEqual(Array.from(enumCard.sliceCases), ["DRAFT = 'draft'", "PUBLISHED = 'published'"]);
+});

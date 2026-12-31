@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Idei\Usim\Design\DesignCodeLocator;
 use Idei\Usim\Design\Map\DesignMapScaffolder;
 use Idei\Usim\Design\Map\DesignMapScanner;
 use Idei\Usim\Design\Map\DesignMapStore;
@@ -613,5 +614,186 @@ test('DesignMapStore persists, normalizes, and merges edge_ports onto auto and m
             ->and($merged['edge_ports'])->toBe($loaded['edge_ports']);
     } finally {
         $fs->deleteDirectory($tmpDir);
+    }
+});
+
+test('DesignMapScanner discovers app Enums, cases, methods, and uses_enum edges while excluding vendor enums', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-enum-app-'.uniqid());
+    $tmpVendor = storage_path('framework/testing/design-map-enum-vendor-'.uniqid());
+
+    $fs->ensureDirectoryExists($tmpApp.'/Enums/Editorial');
+    $fs->ensureDirectoryExists($tmpApp.'/DTOs/Editorial');
+    $fs->ensureDirectoryExists($tmpApp.'/UI/Requests/Editorial');
+    $fs->ensureDirectoryExists($tmpApp.'/UI/Screens/Editorial');
+    $fs->ensureDirectoryExists($tmpVendor.'/Enums');
+
+    $fs->put($tmpApp.'/Enums/Editorial/ArticleStatus.php', <<<'PHP'
+<?php
+declare(strict_types=1);
+namespace App\Enums\Editorial;
+
+enum ArticleStatus: string
+{
+    case DRAFT = 'draft';
+    case PUBLISHED = 'published';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::DRAFT => 'Borrador',
+            self::PUBLISHED => 'Publicado',
+        };
+    }
+
+    public static function options(): array
+    {
+        return [];
+    }
+}
+PHP);
+
+    $fs->put($tmpVendor.'/Enums/Style.php', <<<'PHP'
+<?php
+namespace Idei\Usim\Enums;
+enum Style: string { case PRIMARY = 'primary'; }
+PHP);
+
+    $fs->put($tmpApp.'/DTOs/Editorial/ArticleDTO.php', <<<'PHP'
+<?php
+namespace App\DTOs\Editorial;
+use App\Enums\Editorial\ArticleStatus;
+use Idei\Usim\Attributes\Crud\CrudField;
+class ArticleDTO {
+    public function __construct(
+        #[CrudField(type: 'enum', enum: ArticleStatus::class)]
+        public ArticleStatus $status,
+    ) {}
+}
+PHP);
+
+    $fs->put($tmpApp.'/UI/Requests/Editorial/ArticleRequest.php', <<<'PHP'
+<?php
+namespace App\UI\Requests\Editorial;
+use App\Enums\Editorial\ArticleStatus;
+use Idei\Usim\Http\Requests\UIRequest;
+use Illuminate\Validation\Rule;
+class ArticleRequest extends UIRequest {
+    public function rules(): array {
+        return ['status' => ['required', Rule::enum(ArticleStatus::class)]];
+    }
+}
+PHP);
+
+    $fs->put($tmpApp.'/UI/Screens/Editorial/ArticleScreen.php', <<<'PHP'
+<?php
+namespace App\UI\Screens\Editorial;
+use App\Enums\Editorial\ArticleStatus;
+use Idei\Usim\Screen;
+class ArticleScreen extends Screen {
+    public function init(): void {
+        $opts = ArticleStatus::options();
+        $default = ArticleStatus::DRAFT;
+    }
+}
+PHP);
+
+    try {
+        $scanner = new DesignMapScanner($fs, $tmpApp, null, $tmpVendor);
+        $graph = $scanner->scan();
+        $nodes = collect($graph['nodes']);
+        $edges = collect($graph['edges']);
+
+        $enumNode = $nodes->firstWhere('id', 'enum:App\\Enums\\Editorial\\ArticleStatus');
+        expect($enumNode)->not->toBeNull()
+            ->and($enumNode['type'])->toBe('enum')
+            ->and($enumNode['folder'])->toBe('Editorial')
+            ->and($enumNode['group_id'])->toBe('group:app:enum:Editorial')
+            ->and($enumNode['subtitle'])->toBe('string · 2 case(s)')
+            ->and($enumNode['meta']['backing_type'])->toBe('string')
+            ->and(array_column($enumNode['meta']['cases'], 'name'))->toBe(['DRAFT', 'PUBLISHED'])
+            ->and(array_column($enumNode['meta']['cases'], 'value'))->toBe(['draft', 'published'])
+            ->and(array_column($enumNode['meta']['methods'], 'name'))->toContain('label', 'options');
+
+        expect($nodes->firstWhere('id', 'enum:Idei\\Usim\\Enums\\Style'))->toBeNull();
+
+        expect($edges->contains(fn ($e) => $e['from'] === 'dto:App\\DTOs\\Editorial\\ArticleDTO' && $e['to'] === 'enum:App\\Enums\\Editorial\\ArticleStatus' && $e['kind'] === 'uses_enum'))->toBeTrue();
+        expect($edges->contains(fn ($e) => $e['from'] === 'request:App\\UI\\Requests\\Editorial\\ArticleRequest' && $e['to'] === 'enum:App\\Enums\\Editorial\\ArticleStatus' && $e['kind'] === 'uses_enum'))->toBeTrue();
+        expect($edges->contains(fn ($e) => $e['from'] === 'screen:App\\UI\\Screens\\Editorial\\ArticleScreen' && $e['to'] === 'enum:App\\Enums\\Editorial\\ArticleStatus' && $e['kind'] === 'uses_enum'))->toBeTrue();
+    } finally {
+        $fs->deleteDirectory($tmpApp);
+        $fs->deleteDirectory($tmpVendor);
+    }
+});
+
+test('DesignMapScaffolder creates selection-ready string and int Enums and DesignMapStore persists folders', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-enum-scaf-'.uniqid());
+    $tmpMap = $tmpApp.'/usim-map.yaml';
+    $fs->ensureDirectoryExists($tmpApp);
+
+    try {
+        $scaffolder = new DesignMapScaffolder($fs, $tmpApp);
+
+        $strEnum = $scaffolder->create('enum', [
+            'name' => 'Editorial/ArticleStatus',
+            'backing_type' => 'string',
+            'cases' => [
+                ['name' => 'DRAFT', 'value' => 'draft', 'label' => 'Borrador'],
+                ['name' => 'REVIEW', 'value' => 'review', 'label' => 'En revisión'],
+            ],
+        ]);
+
+        $strPath = $tmpApp.'/Enums/Editorial/ArticleStatus.php';
+        expect($strEnum['created'])->toBeTrue()
+            ->and($fs->exists($strPath))->toBeTrue();
+
+        $code = $fs->get($strPath);
+        expect($code)->toContain('namespace App\\Enums\\Editorial;')
+            ->and($code)->toContain('enum ArticleStatus: string')
+            ->and($code)->toContain("case DRAFT = 'draft';")
+            ->and($code)->toContain("case REVIEW = 'review';")
+            ->and($code)->toContain("self::DRAFT => 'Borrador',")
+            ->and($code)->toContain("self::REVIEW => 'En revisión',")
+            ->and($code)->toContain('public static function options(): array');
+
+        $locator = new DesignCodeLocator($fs);
+        expect($locator->locateClass($strPath))->not->toBeNull()
+            ->and($locator->locateMethod($strPath, 'label'))->not->toBeNull()
+            ->and($locator->locateMethod($strPath, 'options'))->not->toBeNull();
+
+        $intEnum = $scaffolder->create('enum', [
+            'name' => 'Priority',
+            'backing_type' => 'int',
+            'cases' => 'LOW=1:Baja,HIGH=3:Alta',
+        ]);
+        $intCode = $fs->get($tmpApp.'/Enums/Priority.php');
+        expect($intEnum['created'])->toBeTrue()
+            ->and($intCode)->toContain('enum Priority: int')
+            ->and($intCode)->toContain('case LOW = 1;')
+            ->and($intCode)->toContain('case HIGH = 3;')
+            ->and($intCode)->toContain("self::LOW => 'Baja',");
+
+        expect(fn () => $scaffolder->create('enum', [
+            'name' => 'Priority',
+            'backing_type' => 'float',
+        ]))->toThrow(InvalidArgumentException::class);
+
+        $store = new DesignMapStore($fs, $tmpMap);
+        $store->save([
+            'viewport' => ['x' => 0, 'y' => 0, 'zoom' => 1],
+            'folders' => ['Sales/Orders', 'Catalog', 'catalog', '../Bad', 'Billing'],
+            'nodes' => [],
+            'edge_labels' => [],
+            'manual_edges' => [],
+            'manual_stores' => [],
+        ]);
+        $loaded = $store->load();
+        expect($loaded['folders'])->toBe(['Billing', 'Catalog', 'Sales/Orders']);
+
+        $merged = $store->mergeWithGraph(['nodes' => [], 'edges' => [], 'summary' => []], $loaded);
+        expect($merged['folders'])->toBe(['Billing', 'Catalog', 'Sales/Orders']);
+    } finally {
+        $fs->deleteDirectory($tmpApp);
     }
 });

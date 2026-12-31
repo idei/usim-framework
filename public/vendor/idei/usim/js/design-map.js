@@ -247,6 +247,7 @@
         screen: 60,
         request: 430,
         dto: 430,
+        enum: 430,
         service: 810,
         provider: 1180,
         repository: 1560,
@@ -256,6 +257,7 @@
         screen: 60,
         request: 400,
         dto: 400,
+        enum: 400,
         service: 740,
         provider: 1080,
         repository: 1420,
@@ -268,6 +270,191 @@
 
     function isVendorDto(node) {
         return Boolean(node && node.type === 'dto' && isVendorNode(node));
+    }
+
+    function isVendorEnum(node) {
+        return Boolean(node && node.type === 'enum' && isVendorNode(node));
+    }
+
+    function isAuxiliaryType(type) {
+        return type === 'dto' || type === 'enum' || type === 'provider';
+    }
+
+    function toStudlySegment(segment) {
+        const cleaned = String(segment || '').trim().replace(/[^A-Za-z0-9_\-\s]/g, '');
+        if (!cleaned) return '';
+        const parts = cleaned.split(/[\s\-_]+/).filter(Boolean);
+        return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
+    }
+
+    function normalizeFolderName(raw) {
+        const str = String(raw || '').trim().replace(/\\/g, '/');
+        if (!str) return '';
+        const rawSegments = str.split('/').map((s) => s.trim()).filter(Boolean);
+        if (rawSegments.length === 0) return '';
+        const normalized = [];
+        for (const seg of rawSegments) {
+            if (seg === '.' || seg === '..') return null;
+            const studly = toStudlySegment(seg);
+            if (!studly || !/^[A-Za-z][A-Za-z0-9_]*$/.test(studly)) {
+                return null;
+            }
+            normalized.push(studly);
+        }
+        return normalized.join('/');
+    }
+
+    function findSimilarFolder(candidate, existingFolders = []) {
+        const clean = normalizeFolderName(candidate);
+        if (!clean) return null;
+        const lower = clean.toLowerCase();
+        const stripPlural = (s) => (s.length > 3 && s.endsWith('s') ? s.slice(0, -1) : s);
+        const base = stripPlural(lower);
+
+        for (const existing of existingFolders) {
+            const exStr = typeof existing === 'string' ? existing : String(existing?.name || '');
+            if (!exStr) continue;
+            const exLower = exStr.toLowerCase();
+            if (exLower === lower) {
+                return { kind: 'exact', match: exStr };
+            }
+            if (stripPlural(exLower) === base) {
+                return { kind: 'similar', match: exStr };
+            }
+        }
+        return null;
+    }
+
+    function collectAvailableFolders(nodes = [], declaredFolders = [], options = {}) {
+        const showTesting = options?.showTesting !== undefined ? Boolean(options.showTesting) : false;
+        const map = new Map();
+
+        const upsert = (folder, { declared = false, inc = 0 } = {}) => {
+            const clean = String(folder || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+            if (!clean) return;
+            const key = clean.toLowerCase();
+            if (!map.has(key)) {
+                map.set(key, { name: clean, count: 0, declared: false });
+            }
+            const entry = map.get(key);
+            if (declared) entry.declared = true;
+            entry.count += inc;
+        };
+
+        (declaredFolders || []).forEach((f) => upsert(f, { declared: true }));
+
+        (nodes || []).forEach((n) => {
+            if (!n || isVendorNode(n)) return;
+            if (!showTesting && n.is_testing) return;
+            if (!n.folder) return;
+            upsert(n.folder, { inc: 1 });
+        });
+
+        return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    }
+
+    function composeArtifactName(folder, rawName) {
+        const cleanName = String(rawName || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        if (!cleanName) return '';
+        const cleanFolder = normalizeFolderName(folder);
+        if (!cleanFolder) return cleanName;
+        if (cleanName.toLowerCase().startsWith(`${cleanFolder.toLowerCase()}/`)) {
+            return cleanName;
+        }
+        return `${cleanFolder}/${cleanName}`;
+    }
+
+    function applyStudlySuffix(name, suffix) {
+        if (!suffix) return name;
+        if (name.toLowerCase().endsWith(suffix.toLowerCase())) {
+            return name.slice(0, -suffix.length) + suffix;
+        }
+        return `${name}${suffix}`;
+    }
+
+    function buildArtifactPreview(kind, folder, rawName, extra = {}) {
+        const composed = composeArtifactName(folder, rawName);
+        if (!composed) {
+            return { fullName: '', filePath: '', namespace: '' };
+        }
+        const rawSegments = composed.split('/').filter(Boolean);
+        const rawLeaf = rawSegments.pop() || '';
+        const dirSegments = rawSegments.map((s) => toStudlySegment(s) || s);
+        const leafStudly = toStudlySegment(rawLeaf) || rawLeaf;
+        const subDir = dirSegments.length > 0 ? `${dirSegments.join('/')}/` : '';
+        const subNs = dirSegments.length > 0 ? `\\${dirSegments.join('\\')}` : '';
+
+        if (kind === 'enum') {
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/Enums/${subDir}${leafStudly}.php`,
+                namespace: `App\\Enums${subNs}\\${leafStudly}`,
+            };
+        }
+        if (kind === 'dto') {
+            const cls = applyStudlySuffix(leafStudly, 'DTO');
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/DTOs/${subDir}${cls}.php`,
+                namespace: `App\\DTOs${subNs}\\${cls}`,
+            };
+        }
+        if (kind === 'request') {
+            const cls = applyStudlySuffix(leafStudly, 'Request');
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/UI/Requests/${subDir}${cls}.php`,
+                namespace: `App\\UI\\Requests${subNs}\\${cls}`,
+            };
+        }
+        if (kind === 'service') {
+            const cls = applyStudlySuffix(leafStudly, 'Service');
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/Services/${subDir}${cls}.php`,
+                namespace: `App\\Services${subNs}\\${cls}`,
+            };
+        }
+        if (kind === 'repository') {
+            const driver = String(extra?.driver || 'eloquent').toLowerCase();
+            const prefix = { eloquent: 'Eloquent', file: 'PhpFile', session: 'Session', memory: 'InMemory' }[driver] || 'Eloquent';
+            const cls = leafStudly.endsWith('Repository') ? leafStudly : `${prefix}${leafStudly}Repository`;
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/Repositories/${subDir}${cls}.php`,
+                namespace: `App\\Repositories${subNs}\\${cls}`,
+            };
+        }
+        if (kind === 'crud') {
+            return {
+                fullName: `${subDir}${leafStudly}`,
+                filePath: `app/UI/Screens/${subDir}${leafStudly}.php (+ DTO, Request, Service, Repo)`,
+                namespace: `App\\UI\\Screens${subNs}\\${leafStudly}`,
+            };
+        }
+        return {
+            fullName: `${subDir}${leafStudly}`,
+            filePath: `app/UI/Screens/${subDir}${leafStudly}.php`,
+            namespace: `App\\UI\\Screens${subNs}\\${leafStudly}`,
+        };
+    }
+
+    function slugifyEnumCase(input) {
+        const ascii = String(input || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .replace(/[^A-Za-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .toUpperCase();
+        return ascii;
+    }
+
+    function suggestEnumValue(caseName, backingType = 'string', index = 0) {
+        if (backingType === 'int') {
+            return String(index + 1);
+        }
+        return slugifyEnumCase(caseName).toLowerCase();
     }
 
     const SYNTHETIC_DATASTORE_ID_RE = /^datastore:(db:default|store:(files|session|memory))$/;
@@ -303,7 +490,7 @@
             edges.forEach((e) => {
                 if (e.from !== node.id && e.to !== node.id) return;
                 const other = byId.get(e.from === node.id ? e.to : e.from);
-                if (!other || other.type === 'provider' || other.type === 'dto' || other.type === 'datastore') return;
+                if (!other || isAuxiliaryType(other.type) || other.type === 'datastore') return;
                 if (!showTesting && other.is_testing) return;
                 hasAnyCaller = true;
                 if (!isVendorNode(other)) hasAppCaller = true;
@@ -318,7 +505,7 @@
 
     function isNodeHiddenByVendorMode(node, allNodes = [], allEdges = [], vendorMode = 'all', showTesting = true) {
         if (!node) return true;
-        if (isVendorDto(node)) return true;
+        if (isVendorDto(node) || isVendorEnum(node)) return true;
         if (!showTesting && node.is_testing) return true;
         if (vendorMode === 'hidden') {
             if (isVendorNode(node)) return true;
@@ -408,7 +595,7 @@
                 const a = byId.get(e.from);
                 const b = byId.get(e.to);
                 if (!a || !b) return;
-                if (isVendorDto(a) || isVendorDto(b)) return;
+                if (isVendorDto(a) || isVendorDto(b) || isVendorEnum(a) || isVendorEnum(b)) return;
                 if (!showTesting && (a.is_testing || b.is_testing)) return;
                 const aVendor = isVendorNode(a);
                 const bVendor = isVendorNode(b);
@@ -422,7 +609,7 @@
 
         const visibleNodes = allNodes.filter((n) => {
             if (!showTesting && n.is_testing) return false;
-            if (isVendorDto(n)) return false;
+            if (isVendorDto(n) || isVendorEnum(n)) return false;
             if (activeLayers && !activeLayers.has(n.type)) return false;
 
             if (vendorMode === 'hidden' && (isVendorNode(n) || isSyntheticVendorOnly(n, allNodes, allEdges, { showTesting }))) {
@@ -809,7 +996,7 @@
             const callers = (allEdges || [])
                 .filter((e) => e.to === node.id)
                 .map((e) => byId.get(e.from))
-                .filter((n) => n && n.type !== 'provider' && n.type !== 'dto' && n.type !== 'datastore');
+                .filter((n) => n && !isAuxiliaryType(n.type) && n.type !== 'datastore');
             const callerDomains = new Set();
             callers.forEach((c) => {
                 const folder = String(c.folder || '').trim().split('/')[0];
@@ -829,7 +1016,7 @@
                 const callers = (allEdges || [])
                     .filter((e) => e.to === node.id)
                     .map((e) => byId.get(e.from))
-                    .filter((n) => n && n.type !== 'provider' && n.type !== 'dto' && n.type !== 'repository');
+                    .filter((n) => n && !isAuxiliaryType(n.type) && n.type !== 'repository');
                 const callerDomains = new Set(callers.map((c) => getRawDomain(c)).filter((d) => !SHARED_DOMAINS.has(d)));
                 if (callerDomains.size === 1) {
                     return Array.from(callerDomains)[0];
@@ -851,7 +1038,7 @@
 
         const ensure = (id) => {
             if (!nodeContracts.has(id)) {
-                nodeContracts.set(id, { dtos: [], providers: [], _dtoIds: new Set(), _provIds: new Set() });
+                nodeContracts.set(id, { dtos: [], enums: [], providers: [], _dtoIds: new Set(), _enumIds: new Set(), _provIds: new Set() });
             }
             return nodeContracts.get(id);
         };
@@ -875,6 +1062,20 @@
                 }
             }
 
+            if (b.type === 'enum' && a.type !== 'enum') {
+                const entry = ensure(a.id);
+                if (!entry._enumIds.has(b.id)) {
+                    entry._enumIds.add(b.id);
+                    entry.enums.push(b);
+                }
+            } else if (a.type === 'enum' && b.type !== 'enum') {
+                const entry = ensure(b.id);
+                if (!entry._enumIds.has(a.id)) {
+                    entry._enumIds.add(a.id);
+                    entry.enums.push(a);
+                }
+            }
+
             if (a.type === 'provider' && b.type !== 'provider') {
                 const entry = ensure(b.id);
                 if (!entry._provIds.has(a.id)) {
@@ -894,15 +1095,16 @@
         const cleanContracts = new Map();
         nodeContracts.forEach((val, key) => {
             val.dtos.sort((x, y) => String(x.label).localeCompare(String(y.label)));
+            val.enums.sort((x, y) => String(x.label).localeCompare(String(y.label)));
             val.providers.sort((x, y) => String(x.label).localeCompare(String(y.label)));
-            cleanContracts.set(key, { dtos: val.dtos, providers: val.providers });
+            cleanContracts.set(key, { dtos: val.dtos, enums: val.enums, providers: val.providers });
         });
 
         const edgeSharedDtos = new Map();
         edges.forEach((e) => {
             const a = byId.get(e.from);
             const b = byId.get(e.to);
-            if (!a || !b || a.type === 'dto' || b.type === 'dto' || a.type === 'provider' || b.type === 'provider') return;
+            if (!a || !b || isAuxiliaryType(a.type) || isAuxiliaryType(b.type)) return;
             const cA = cleanContracts.get(a.id);
             const cB = cleanContracts.get(b.id);
             if (!cA || !cB || cA.dtos.length === 0 || cB.dtos.length === 0) return;
@@ -1054,7 +1256,7 @@
         const inputNodes = (nodes || []).filter((n) => {
             if (!n) return false;
             if (isNodeHiddenByVendorMode(n, allNodes, allEdges, vendorMode, showTesting)) return false;
-            if (n.type === 'dto' || n.type === 'provider') {
+            if (isAuxiliaryType(n.type)) {
                 return includeAuxiliaryLayers;
             }
             return execLayerSet.has(n.type);
@@ -1383,10 +1585,10 @@
             cursorY += laneHeight + laneGap;
         });
 
-        // Optional auxiliary rail (DTOs / Providers) if user explicitly enables them inside Layered view
+        // Optional auxiliary rail (DTOs / Enums / Providers) if enabled inside Layered view
         let contractsRail = null;
         if (includeAuxiliaryLayers) {
-            const auxNodes = (nodes || []).filter((n) => n && !isVendorDto(n) && (n.type === 'dto' || n.type === 'provider'));
+            const auxNodes = (nodes || []).filter((n) => n && !isVendorDto(n) && !isVendorEnum(n) && isAuxiliaryType(n.type));
             if (auxNodes.length > 0) {
                 const railY = cursorY + 24;
                 const railPadTop = 44;
@@ -1400,7 +1602,7 @@
                         y: Math.round(railY + railPadTop + r * (STRUCTURED_NODE_HEIGHT + 12)),
                         width: NODE_WIDTH,
                         height: STRUCTURED_NODE_HEIGHT,
-                        contracts: { dtos: [], providers: [] },
+                        contracts: { dtos: [], enums: [], providers: [] },
                     };
                     displayNodes.push(copy);
                     displayById.set(copy.id, copy);
@@ -1415,7 +1617,7 @@
                     y: railY,
                     width: totalWidth,
                     height: railH,
-                    title: 'Auxiliary Data Contracts (DTOs) & DI Wiring (Providers)',
+                    title: 'Auxiliary Data Contracts (DTOs), Enums & DI Wiring (Providers)',
                     count: auxNodes.length,
                 };
             }
@@ -1736,7 +1938,7 @@
                 const otherId = e.from === cur ? e.to : e.from;
                 const other = byId.get(otherId);
                 if (!other) return;
-                if (other.type === 'dto' || other.type === 'provider') return;
+                if (isAuxiliaryType(other.type)) return;
                 if ((e.kind === 'navigates' || e.kind === 'modal') && byId.get(e.from)?.type === 'screen' && byId.get(e.to)?.type === 'screen') {
                     return;
                 }
@@ -1759,7 +1961,7 @@
             }
         });
 
-        // Attach DTOs and Providers connected to any execution node in the slice
+        // Attach DTOs, Enums, and Providers connected to any execution node (and Enums used by attached DTOs)
         const auxIdSet = new Set();
         const auxEdges = [];
         execIds.forEach((eid) => {
@@ -1768,7 +1970,7 @@
                 const otherId = e.from === eid ? e.to : e.from;
                 const other = byId.get(otherId);
                 if (!other) return;
-                if (other.type === 'dto' || other.type === 'provider') {
+                if (isAuxiliaryType(other.type)) {
                     if (vendorMode === 'hidden' && other.type === 'provider') {
                         const targetExec = byId.get(eid);
                         if (!targetExec || targetExec.type === 'datastore') return;
@@ -1778,6 +1980,21 @@
                         seenEdgeIds.add(e.id);
                         auxEdges.push(e);
                     }
+                }
+            });
+        });
+        Array.from(auxIdSet).forEach((aid) => {
+            const auxNode = byId.get(aid);
+            if (!auxNode || auxNode.type !== 'dto') return;
+            edges.forEach((e) => {
+                if (e.from !== aid && e.to !== aid) return;
+                const otherId = e.from === aid ? e.to : e.from;
+                const other = byId.get(otherId);
+                if (!other || other.type !== 'enum') return;
+                auxIdSet.add(otherId);
+                if (!seenEdgeIds.has(e.id)) {
+                    seenEdgeIds.add(e.id);
+                    auxEdges.push(e);
                 }
             });
         });
@@ -1892,17 +2109,21 @@
             };
         });
 
-        // Separate Bottom Panels: DTOs (left) & Providers (right)
+        // Separate Bottom Panels: DTOs, Enums & Providers
         const dtoNodes = Array.from(auxIdSet)
             .map((id) => byId.get(id))
             .filter((n) => n && n.type === 'dto')
+            .sort((a, b) => String(a.label).localeCompare(String(b.label)));
+        const enumNodes = Array.from(auxIdSet)
+            .map((id) => byId.get(id))
+            .filter((n) => n && n.type === 'enum')
             .sort((a, b) => String(a.label).localeCompare(String(b.label)));
         const providerNodes = Array.from(auxIdSet)
             .map((id) => byId.get(id))
             .filter((n) => n && n.type === 'provider')
             .sort((a, b) => String(a.label).localeCompare(String(b.label)));
 
-        const auxNodes = [...dtoNodes, ...providerNodes];
+        const auxNodes = [...dtoNodes, ...enumNodes, ...providerNodes];
         const totalWidth = columns[columns.length - 1].x + columns[columns.length - 1].width - columns[0].x;
         const railX = columns[0].x;
         const auxChannelGap = auxEdges.length > 0 ? Math.min(92, 48 + Math.min(auxEdges.length, 6) * 8) : 36;
@@ -1912,6 +2133,7 @@
         const panelPadX = 16;
         const cardGap = 14;
         const SLICE_DTO_WIDTH = 270;
+        const SLICE_ENUM_WIDTH = 260;
         const SLICE_PROV_WIDTH = 290;
 
         const contractsPanels = [];
@@ -1929,7 +2151,7 @@
                     width: actualW,
                     height: cardH,
                     isSliceAuxCard: true,
-                    contracts: { dtos: [], providers: [] },
+                    contracts: { dtos: [], enums: [], providers: [] },
                     ...extras[idx],
                 };
                 displayNodes.push(copy);
@@ -1965,14 +2187,42 @@
             };
         };
 
+        const buildEnumExtra = (en) => {
+            const cases = (en.meta?.cases || []).map((c) => (
+                c.value !== null && c.value !== undefined
+                    ? `${c.name} = ${typeof c.value === 'string' ? `'${c.value}'` : c.value}`
+                    : c.name
+            ));
+            const userIds = [];
+            const userLabels = new Set();
+            auxEdges.forEach((e) => {
+                const otherId = e.from === en.id ? e.to : (e.to === en.id ? e.from : null);
+                if (!otherId) return;
+                const other = byId.get(otherId);
+                if (!other) return;
+                userIds.push(otherId);
+                userLabels.add(LAYER_SHORT_NAMES[other.type] || (other.type === 'dto' ? 'DTO' : other.type));
+            });
+            return {
+                sliceCases: cases,
+                sliceUsers: Array.from(userLabels),
+                sliceUserNodeIds: Array.from(new Set(userIds)),
+            };
+        };
+
         const buildProvExtra = (prov) => ({
             sliceBindings: getSliceBindingsForProvider(prov),
         });
 
         const dtoExtras = dtoNodes.map((n) => buildDtoExtra(n));
+        const enumExtras = enumNodes.map((n) => buildEnumExtra(n));
         const provExtras = providerNodes.map((n) => buildProvExtra(n));
         const dtoCardH = dtoExtras.reduce(
             (max, ex) => Math.max(max, computeSliceAuxCardHeight(ex.sliceFields.length, ex.sliceUsers.length > 0)),
+            128,
+        );
+        const enumCardH = enumExtras.reduce(
+            (max, ex) => Math.max(max, computeSliceAuxCardHeight(ex.sliceCases.length, ex.sliceUsers.length > 0)),
             128,
         );
         const provCardH = provExtras.reduce(
@@ -1980,56 +2230,64 @@
             128,
         );
 
-        if (dtoNodes.length > 0 && providerNodes.length > 0) {
+        const activePanelSpecs = [];
+        if (dtoNodes.length > 0) {
+            activePanelSpecs.push({
+                kind: 'dto',
+                title: '📦 Data Contracts (DTOs)',
+                subtitle: 'Shared data structures passed across layers',
+                nodes: dtoNodes,
+                extras: dtoExtras,
+                cardW: SLICE_DTO_WIDTH,
+                cardH: dtoCardH,
+            });
+        }
+        if (enumNodes.length > 0) {
+            activePanelSpecs.push({
+                kind: 'enum',
+                title: '🏷 Domain Enums',
+                subtitle: 'Selection-ready BackedEnums used in this slice',
+                nodes: enumNodes,
+                extras: enumExtras,
+                cardW: SLICE_ENUM_WIDTH,
+                cardH: enumCardH,
+            });
+        }
+        if (providerNodes.length > 0) {
+            activePanelSpecs.push({
+                kind: 'provider',
+                title: '🔌 Dependency Wiring (Providers)',
+                subtitle: 'Interface-to-implementation bindings for this slice',
+                nodes: providerNodes,
+                extras: provExtras,
+                cardW: SLICE_PROV_WIDTH,
+                cardH: provCardH,
+            });
+        }
+
+        if (activePanelSpecs.length > 0) {
             const panelGap = 20;
-            const leftW = Math.floor((totalWidth - panelGap) / 2);
-            const rightW = totalWidth - panelGap - leftW;
-            const dtoH = placePanelCards(dtoNodes, dtoExtras, railX, leftW, SLICE_DTO_WIDTH, dtoCardH);
-            const provH = placePanelCards(providerNodes, provExtras, railX + leftW + panelGap, rightW, SLICE_PROV_WIDTH, provCardH);
-            const panelH = Math.max(dtoH, provH);
-            contractsPanels.push({
-                kind: 'dto',
-                title: '📦 Data Contracts (DTOs)',
-                subtitle: 'Shared data structures passed across layers',
-                count: dtoNodes.length,
-                x: railX,
-                y: panelY,
-                width: leftW,
-                height: panelH,
+            const nPanels = activePanelSpecs.length;
+            const baseW = Math.floor((totalWidth - panelGap * (nPanels - 1)) / nPanels);
+            let maxPanelH = 0;
+            const placed = activePanelSpecs.map((spec, idx) => {
+                const px = railX + idx * (baseW + panelGap);
+                const pw = idx === nPanels - 1 ? (totalWidth - idx * (baseW + panelGap)) : baseW;
+                const h = placePanelCards(spec.nodes, spec.extras, px, pw, spec.cardW, spec.cardH);
+                maxPanelH = Math.max(maxPanelH, h);
+                return { spec, px, pw };
             });
-            contractsPanels.push({
-                kind: 'provider',
-                title: '🔌 Dependency Wiring (Providers)',
-                subtitle: 'Interface-to-implementation bindings for this slice',
-                count: providerNodes.length,
-                x: railX + leftW + panelGap,
-                y: panelY,
-                width: rightW,
-                height: panelH,
-            });
-        } else if (dtoNodes.length > 0) {
-            const dtoH = placePanelCards(dtoNodes, dtoExtras, railX, totalWidth, SLICE_DTO_WIDTH, dtoCardH);
-            contractsPanels.push({
-                kind: 'dto',
-                title: '📦 Data Contracts (DTOs)',
-                subtitle: 'Shared data structures passed across layers',
-                count: dtoNodes.length,
-                x: railX,
-                y: panelY,
-                width: totalWidth,
-                height: dtoH,
-            });
-        } else if (providerNodes.length > 0) {
-            const provH = placePanelCards(providerNodes, provExtras, railX, totalWidth, SLICE_PROV_WIDTH, provCardH);
-            contractsPanels.push({
-                kind: 'provider',
-                title: '🔌 Dependency Wiring (Providers)',
-                subtitle: 'Interface-to-implementation bindings for this slice',
-                count: providerNodes.length,
-                x: railX,
-                y: panelY,
-                width: totalWidth,
-                height: provH,
+            placed.forEach(({ spec, px, pw }) => {
+                contractsPanels.push({
+                    kind: spec.kind,
+                    title: spec.title,
+                    subtitle: spec.subtitle,
+                    count: spec.nodes.length,
+                    x: px,
+                    y: panelY,
+                    width: pw,
+                    height: maxPanelH,
+                });
             });
         }
 
@@ -2042,7 +2300,7 @@
                 y: panelY,
                 width: totalWidth,
                 height: maxH,
-                title: 'Slice Data Contracts (DTOs) & DI Wiring (Providers)',
+                title: 'Slice Data Contracts (DTOs), Enums & DI Wiring (Providers)',
                 count: auxNodes.length,
             };
         }
@@ -2055,8 +2313,9 @@
             const isSkip = isLayerSkipEdge(fromNode, toNode, e);
             if (isSkip) layerSkipEdgeIds.add(e.id);
             const isDtoEdge = fromNode?.type === 'dto' || toNode?.type === 'dto';
+            const isEnumEdge = fromNode?.type === 'enum' || toNode?.type === 'enum';
             const isProviderEdge = fromNode?.type === 'provider' || toNode?.type === 'provider';
-            const isAux = isDtoEdge || isProviderEdge;
+            const isAux = isDtoEdge || isEnumEdge || isProviderEdge;
             const skipRoute = skipRouteMap.get(e.id);
             const auxLaneY = isAux ? (topY + maxColHeight + 16 + ((auxLaneIdx++) % 6) * 10) : undefined;
             const sharedDtos = contracts.edgeSharedDtos.get(`${e.from}-->${e.to}`) || [];
@@ -2069,6 +2328,7 @@
                 isLayerSkip: isSkip,
                 isAuxiliaryEdge: isAux,
                 isDtoEdge,
+                isEnumEdge,
                 isProviderEdge,
                 bypassY: skipRoute?.bypassY,
                 gutterOffset: skipRoute?.gutterOffset || 0,
@@ -2092,6 +2352,7 @@
             sliceStats: {
                 executionNodes: execIds.size,
                 dtos: dtoNodes.length,
+                enums: enumNodes.length,
                 providers: providerNodes.length,
                 edges: uniqueSliceEdges.length,
             },
@@ -2210,6 +2471,13 @@
         computeLayeredMatrixLayout,
         computeUserFlowLayout,
         computeVerticalSliceLayout,
+        normalizeFolderName,
+        findSimilarFolder,
+        collectAvailableFolders,
+        composeArtifactName,
+        buildArtifactPreview,
+        slugifyEnumCase,
+        suggestEnumValue,
     };
 
     if (typeof document === 'undefined' || !globalScope.USIM_DESIGN_MAP_BOOT) {
@@ -2255,6 +2523,8 @@
         edgePorts: {},
         manualEdges: [],
         manualStores: [],
+        folders: [],
+        activeFolder: '',
         viewport: { x: 40, y: 40, zoom: 0.9 },
         freeViewport: null,
         view: {
@@ -2271,7 +2541,7 @@
         highlightLayerSkips: false,
         hoveredNodeId: null,
         groups: {},
-        activeLayers: new Set(['screen', 'request', 'dto', 'service', 'provider', 'repository', 'datastore']),
+        activeLayers: new Set(['screen', 'request', 'dto', 'enum', 'service', 'provider', 'repository', 'datastore']),
         search: '',
         selectedNodeId: null,
         selectedGroupId: null,
@@ -2311,6 +2581,8 @@
         saveBtn: document.getElementById('dm-save-btn'),
         toolSelect: document.getElementById('dm-tool-select'),
         toolConnect: document.getElementById('dm-tool-connect'),
+        foldersList: document.getElementById('dm-folders-list'),
+        newFolderBtn: document.getElementById('dm-new-folder-btn'),
         summary: document.getElementById('dm-summary'),
         stage: document.getElementById('dm-stage'),
         world: document.getElementById('dm-world'),
@@ -2541,6 +2813,7 @@
             };
         }
         state.groups = data.groups && typeof data.groups === 'object' ? { ...data.groups } : {};
+        state.folders = Array.isArray(data.folders) ? [...data.folders] : [];
 
         state.manualEdges = state.edges.filter((e) => e.manual).map((e) => ({
             id: e.id,
@@ -2589,6 +2862,7 @@
         }
 
         syncViewControls();
+        renderFoldersList();
         renderSummary(data.summary || {});
         applyViewportTransform();
         renderGraph();
@@ -2604,11 +2878,77 @@
         }
     }
 
+    function renderFoldersList() {
+        if (!el.foldersList) return;
+        const folders = collectAvailableFolders(state.nodes, state.folders, {
+            showTesting: state.view.show_testing,
+        });
+        el.foldersList.innerHTML = '';
+
+        if (folders.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'usim-dm-folders-empty';
+            empty.textContent = 'No folders yet. Click "+ New" to declare reusable modules/domains.';
+            el.foldersList.appendChild(empty);
+            return;
+        }
+
+        folders.forEach((f) => {
+            const chip = document.createElement('div');
+            chip.className = 'usim-dm-folder-chip';
+            if (state.activeFolder && state.activeFolder.toLowerCase() === f.name.toLowerCase()) {
+                chip.classList.add('is-active');
+            }
+            chip.title = state.activeFolder === f.name
+                ? `Active default folder (${f.name}). Click to clear.`
+                : `Click to preselect "${f.name}" when creating artifacts`;
+
+            const lbl = document.createElement('span');
+            lbl.className = 'usim-dm-folder-chip-label';
+            lbl.textContent = `📁 ${f.name}`;
+            chip.appendChild(lbl);
+
+            const cnt = document.createElement('span');
+            cnt.className = 'usim-dm-folder-chip-count';
+            cnt.textContent = String(f.count);
+            chip.appendChild(cnt);
+
+            chip.addEventListener('click', () => {
+                state.activeFolder = state.activeFolder === f.name ? '' : f.name;
+                renderFoldersList();
+                if (state.activeFolder) {
+                    showToast(`Default folder set to "${state.activeFolder}" for new artifacts.`, 'info', 2200);
+                }
+            });
+
+            if (f.declared && f.count === 0) {
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'usim-dm-folder-chip-del';
+                del.title = `Remove empty declared folder "${f.name}" from usim-map.yaml`;
+                del.textContent = '×';
+                del.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    state.folders = state.folders.filter((item) => item.toLowerCase() !== f.name.toLowerCase());
+                    if (state.activeFolder.toLowerCase() === f.name.toLowerCase()) {
+                        state.activeFolder = '';
+                    }
+                    markDirty();
+                    renderFoldersList();
+                });
+                chip.appendChild(del);
+            }
+
+            el.foldersList.appendChild(chip);
+        });
+    }
+
     function renderSummary(summary) {
         const rows = [
             ['Screens', summary.screen || 0],
             ['Requests', summary.request || 0],
             ['DTOs', summary.dto || 0],
+            ['Enums', summary.enum || 0],
             ['Services', summary.service || 0],
             ['Providers', summary.provider || 0],
             ['Repositories', summary.repository || 0],
@@ -2788,7 +3128,7 @@
         }
 
         const hoveredDisp = state.lastDisplay.displayNodes.find((n) => n.id === hoverNodeId);
-        if (state.perspective === 'slice' && hoveredDisp && (hoveredDisp.type === 'dto' || hoveredDisp.type === 'provider')) {
+        if (state.perspective === 'slice' && hoveredDisp && isAuxiliaryType(hoveredDisp.type)) {
             applyAuxLinkHighlight([hoverNodeId]);
         } else {
             clearAuxiliaryHighlights();
@@ -3185,7 +3525,14 @@
 
         let display;
         if (state.perspective === 'layered') {
-            const includeAux = Boolean(state.activeLayers.has('dto') && state.activeLayers.has('provider') && state.search.trim().length > 0);
+            const selectedNodeObj = state.nodes.find((n) => n.id === state.selectedNodeId);
+            const hasAuxFilter = state.activeLayers.has('dto') || state.activeLayers.has('enum') || state.activeLayers.has('provider');
+            const includeAux = Boolean(
+                hasAuxFilter && (
+                    state.search.trim().length > 0
+                    || (selectedNodeObj && isAuxiliaryType(selectedNodeObj.type))
+                ),
+            );
             display = computeLayeredMatrixLayout(filtered.nodes, filtered.edges, {
                 groupByFolder: state.view.group_by_folder,
                 groupState: state.groups,
@@ -3343,6 +3690,7 @@
             if (edge.isModalEdge || edge.kind === 'modal') g.classList.add('is-modal-edge');
             if (edge.isAuxiliaryEdge) g.classList.add('is-auxiliary-edge');
             if (edge.isDtoEdge) g.classList.add('is-dto-edge');
+            if (edge.isEnumEdge) g.classList.add('is-enum-edge');
             if (edge.isProviderEdge) g.classList.add('is-provider-edge');
             if (state.perspective === 'layered') {
                 if (edge.crossLane || edge.sameColumn) {
@@ -3538,6 +3886,34 @@
                         footer.textContent = `Used by: ${node.sliceUsers.join(' · ')}`;
                         card.appendChild(footer);
                     }
+                } else if (node.isSliceAuxCard && node.type === 'enum') {
+                    card.style.width = `${node.width}px`;
+                    card.style.height = `${node.height}px`;
+                    card.classList.add('is-slice-aux-card', 'is-slice-enum-card');
+                    const cases = Array.isArray(node.sliceCases) ? node.sliceCases : [];
+                    if (cases.length > 0) {
+                        const list = document.createElement('div');
+                        list.className = 'usim-dm-slice-aux-list';
+                        cases.slice(0, 4).forEach((c) => {
+                            const line = document.createElement('div');
+                            line.className = 'usim-dm-slice-aux-item';
+                            line.textContent = c;
+                            list.appendChild(line);
+                        });
+                        if (cases.length > 4) {
+                            const more = document.createElement('div');
+                            more.className = 'usim-dm-slice-aux-more';
+                            more.textContent = `+${cases.length - 4} more`;
+                            list.appendChild(more);
+                        }
+                        card.appendChild(list);
+                    }
+                    if (Array.isArray(node.sliceUsers) && node.sliceUsers.length > 0) {
+                        const footer = document.createElement('div');
+                        footer.className = 'usim-dm-slice-aux-footer';
+                        footer.textContent = `Used by: ${node.sliceUsers.join(' · ')}`;
+                        card.appendChild(footer);
+                    }
                 } else if (node.isSliceAuxCard && node.type === 'provider') {
                     card.style.width = `${node.width}px`;
                     card.style.height = `${node.height}px`;
@@ -3563,7 +3939,8 @@
                 }
 
                 const cInfo = node.contracts || display.contracts?.nodeContracts?.get(node.id);
-                if (state.perspective !== 'free' && cInfo && (cInfo.dtos.length > 0 || cInfo.providers.length > 0)) {
+                const cEnums = Array.isArray(cInfo?.enums) ? cInfo.enums : [];
+                if (state.perspective !== 'free' && cInfo && (cInfo.dtos.length > 0 || cEnums.length > 0 || cInfo.providers.length > 0)) {
                     const row = document.createElement('div');
                     row.className = 'usim-dm-node-contracts';
                     if (cInfo.dtos.length > 0) {
@@ -3585,6 +3962,33 @@
                             p.addEventListener('click', (ev) => {
                                 ev.stopPropagation();
                                 state.selectedNodeId = dtoIds[0];
+                                state.selectedGroupId = null;
+                                state.selectedEdgeId = null;
+                                renderGraph();
+                                renderInspector();
+                            });
+                        }
+                        row.appendChild(p);
+                    }
+                    if (cEnums.length > 0) {
+                        const p = document.createElement('span');
+                        p.className = 'usim-dm-contract-pill is-enum';
+                        p.textContent = `🏷 ${cEnums.length} Enum${cEnums.length === 1 ? '' : 's'}`;
+                        p.title = cEnums.map((en) => en.label).join(', ');
+                        if (state.perspective === 'slice') {
+                            p.style.cursor = 'pointer';
+                            const enumIds = cEnums.map((en) => en.id);
+                            p.addEventListener('pointerenter', (ev) => {
+                                ev.stopPropagation();
+                                applyAuxLinkHighlight(enumIds);
+                            });
+                            p.addEventListener('pointerleave', (ev) => {
+                                ev.stopPropagation();
+                                clearAuxiliaryHighlights();
+                            });
+                            p.addEventListener('click', (ev) => {
+                                ev.stopPropagation();
+                                state.selectedNodeId = enumIds[0];
                                 state.selectedGroupId = null;
                                 state.selectedEdgeId = null;
                                 renderGraph();
@@ -4377,6 +4781,57 @@
             sec.appendChild(list);
             el.inspectorBody.appendChild(sec);
         }
+        if (contractInfo && Array.isArray(contractInfo.enums) && contractInfo.enums.length > 0) {
+            const sec = createDetailSection(`Enums (${contractInfo.enums.length})`);
+            const list = document.createElement('div');
+            list.className = 'usim-dm-list';
+            contractInfo.enums.forEach((en) => {
+                const item = document.createElement('div');
+                item.className = 'usim-dm-list-item';
+                item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                item.firstChild.textContent = `🏷 ${en.label}`;
+                item.lastChild.textContent = en.subtitle || en.relative_file || '';
+                item.addEventListener('click', () => {
+                    state.selectedNodeId = en.id;
+                    state.selectedGroupId = null;
+                    renderGraph();
+                    renderInspector();
+                });
+                item.addEventListener('dblclick', () => {
+                    if (en.file) openCode({ file: en.file, line: en.line || 1 });
+                });
+                list.appendChild(item);
+            });
+            sec.appendChild(list);
+            el.inspectorBody.appendChild(sec);
+        }
+        if (node.type === 'enum' && Array.isArray(node.meta?.cases) && node.meta.cases.length > 0) {
+            const sec = createDetailSection(`Enum Cases (${node.meta.cases.length}) · dblclick → code`);
+            const list = document.createElement('div');
+            list.className = 'usim-dm-list';
+            node.meta.cases.forEach((c) => {
+                const item = document.createElement('div');
+                item.className = 'usim-dm-list-item';
+                item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                const valTxt = c.value !== null && c.value !== undefined
+                    ? ` = ${typeof c.value === 'string' ? `'${c.value}'` : c.value}`
+                    : '';
+                item.firstChild.textContent = `${c.name}${valTxt}`;
+                item.lastChild.textContent = `line ${c.line || 1}`;
+                item.addEventListener('dblclick', () => {
+                    if (node.file) openCode({ file: node.file, line: c.line || 1 });
+                });
+                list.appendChild(item);
+            });
+            sec.appendChild(list);
+            el.inspectorBody.appendChild(sec);
+
+            const hint = document.createElement('div');
+            hint.className = 'usim-dm-path-preview';
+            const relEnumRef = node.folder ? `${node.folder}/${node.label}` : node.label;
+            hint.innerHTML = `Select: <strong>${node.label}::options()</strong><br>CRUD field: <strong>status:enum(${relEnumRef})</strong>`;
+            el.inspectorBody.appendChild(hint);
+        }
         if (contractInfo && contractInfo.providers.length > 0) {
             const sec = createDetailSection(`DI Wiring / Providers (${contractInfo.providers.length})`);
             const list = document.createElement('div');
@@ -4538,6 +4993,7 @@
                     body: JSON.stringify({
                         viewport: viewportToSave,
                         view: state.view,
+                        folders: state.folders,
                         groups: state.groups,
                         nodes: positions,
                         edge_labels: state.edgeLabelOverrides,
@@ -4578,23 +5034,107 @@
         return activeSavePromise;
     }
 
+    function resolveInitialFolderForModal() {
+        if (state.activeFolder) return state.activeFolder;
+        if (state.selectedGroupId) {
+            const grp = state.lastDisplay.groups.find((g) => g.id === state.selectedGroupId);
+            if (grp && grp.folder && !isVendorNode(grp)) return grp.folder;
+        }
+        if (state.selectedNodeId) {
+            const node = state.nodes.find((n) => n.id === state.selectedNodeId);
+            if (node && node.folder && !isVendorNode(node)) return node.folder;
+        }
+        return '';
+    }
+
+    function ensureFolderDeclared(folderName) {
+        const clean = normalizeFolderName(folderName);
+        if (!clean) return '';
+        const exists = state.folders.some((f) => f.toLowerCase() === clean.toLowerCase());
+        if (!exists) {
+            state.folders.push(clean);
+            state.folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+            markDirty();
+            renderFoldersList();
+        }
+        return clean;
+    }
+
+    function escapeHtmlAttr(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
     function openScaffoldModal(kind) {
         state.activeScaffoldKind = kind;
         el.scaffoldFields.innerHTML = '';
+        const modalBox = el.scaffoldModal.querySelector('.usim-dm-modal');
+        if (modalBox) {
+            modalBox.classList.toggle('is-wide', kind === 'enum');
+        }
 
         const titles = {
+            folder: 'New Folder / Domain',
             screen: 'New Screen',
             crud: 'New Master-Detail CRUD',
             extend: 'Extend Feature (usim:extend)',
             dto: 'New DTO',
+            enum: 'New Enum (Select-ready)',
             request: 'New UIRequest',
             service: 'New Service',
             repository: 'New Repository',
             external_store: 'Add External / Legacy Data Store',
         };
         el.scaffoldTitle.textContent = titles[kind] || 'Create Artifact';
+        el.scaffoldSubmit.textContent = kind === 'folder' ? 'Add Folder' : 'Create';
 
-        if (kind === 'extend') {
+        const availableFolders = collectAvailableFolders(state.nodes, state.folders, {
+            showTesting: state.view.show_testing,
+        });
+
+        if (kind === 'folder') {
+            el.scaffoldFields.innerHTML = `
+                <div class="usim-dm-field">
+                    <label>Folder / Domain Name</label>
+                    <input type="text" data-f="folder_name" placeholder="Catalog or Sales/Orders">
+                    <div class="usim-dm-field-hint">Stored in <code>usim-map.yaml</code> so you can select it consistently across Screens, Enums, DTOs, Requests, Services, and Repositories without creating empty folders in <code>app/</code>.</div>
+                    <div class="usim-dm-folder-warn" id="dm-folder-warn" hidden></div>
+                </div>
+                <div class="usim-dm-path-preview" id="dm-folder-preview">Normalized folder: <strong>—</strong></div>
+            `;
+            const inputEl = el.scaffoldFields.querySelector('[data-f="folder_name"]');
+            const warnEl = el.scaffoldFields.querySelector('#dm-folder-warn');
+            const prevEl = el.scaffoldFields.querySelector('#dm-folder-preview');
+            const syncFolderPreview = () => {
+                const raw = inputEl.value;
+                if (!raw.trim()) {
+                    prevEl.innerHTML = 'Normalized folder: <strong>—</strong>';
+                    warnEl.hidden = true;
+                    return;
+                }
+                const norm = normalizeFolderName(raw);
+                if (!norm) {
+                    prevEl.innerHTML = 'Normalized folder: <strong>Invalid (use letters/digits, e.g. Catalog/Orders)</strong>';
+                    warnEl.hidden = true;
+                    return;
+                }
+                prevEl.innerHTML = `Normalized folder: <strong>${escapeHtmlAttr(norm)}</strong>`;
+                const sim = findSimilarFolder(norm, availableFolders);
+                if (sim) {
+                    warnEl.textContent = sim.kind === 'exact'
+                        ? `Folder "${sim.match}" already exists.`
+                        : `Similar folder "${sim.match}" already exists — make sure you want a separate one.`;
+                    warnEl.hidden = false;
+                } else {
+                    warnEl.hidden = true;
+                }
+            };
+            inputEl.addEventListener('input', syncFolderPreview);
+            syncFolderPreview();
+        } else if (kind === 'extend') {
             const targets = Array.isArray(boot.extendTargets) && boot.extendTargets.length > 0
                 ? boot.extendTargets
                 : [{ id: 'user', label: 'User Profile (1:1)', description: 'Decoupled user_profiles extension.', default_fields: 'document_number:string?,birth_date:date?,phone:tel?', supports_admin_crud: true, supports_onboarding: true }];
@@ -4659,7 +5199,53 @@
                 <label class="usim-dm-check"><input type="checkbox" data-f="offline" checked> Mark as offline / external</label>
             `;
         } else {
-            let html = '<div class="usim-dm-field"><label>Name</label><input type="text" data-f="name" placeholder="Catalog/Product"></div>';
+            const initialFolder = resolveInitialFolderForModal();
+            const placeholders = {
+                screen: 'ProductCatalog',
+                crud: 'Product',
+                dto: 'Product',
+                enum: 'ArticleStatus',
+                request: 'StoreProduct',
+                service: 'Product',
+                repository: 'Product',
+            };
+            const folderOpts = ['<option value="">(Root)</option>']
+                .concat(availableFolders.map((f) => `<option value="${escapeHtmlAttr(f.name)}">${escapeHtmlAttr(f.name)}</option>`))
+                .concat(['<option value="__new__">+ New folder…</option>'])
+                .join('');
+
+            let html = `
+                <div class="usim-dm-field-row">
+                    <div class="usim-dm-field">
+                        <label>Folder / Domain</label>
+                        <select data-f="folder">${folderOpts}</select>
+                    </div>
+                    <div class="usim-dm-field">
+                        <label>Name</label>
+                        <input type="text" data-f="name" placeholder="${placeholders[kind] || 'ArtifactName'}">
+                    </div>
+                </div>
+                <div class="usim-dm-field" id="dm-new-folder-inline-wrap" hidden>
+                    <label>New Folder Name (StudlyCase)</label>
+                    <input type="text" data-f="new_folder" placeholder="Catalog or Sales/Orders">
+                    <div class="usim-dm-folder-warn" id="dm-inline-folder-warn" hidden></div>
+                </div>
+                <div class="usim-dm-path-preview" id="dm-artifact-preview">Target: <strong>—</strong></div>
+            `;
+
+            const appEnums = state.nodes
+                .filter((n) => n && n.type === 'enum' && !isVendorNode(n))
+                .sort((a, b) => String(a.label).localeCompare(String(b.label)));
+            const enumChipsHtml = appEnums.length > 0
+                ? `<div class="usim-dm-enum-quick-chips" id="dm-enum-quick-chips">
+                    <span class="usim-dm-enum-quick-label">Insert Enum:</span>
+                    ${appEnums.map((en) => {
+                        const ref = en.folder ? `${en.folder}/${en.label}` : en.label;
+                        return `<button type="button" class="usim-dm-enum-quick-chip" data-enum-ref="${escapeHtmlAttr(ref)}" data-enum-short="${escapeHtmlAttr(en.label)}">🏷 ${escapeHtmlAttr(ref)}</button>`;
+                    }).join('')}
+                   </div>`
+                : '';
+
             if (kind === 'screen') {
                 html += `
                     <div class="usim-dm-field"><label>Preset</label><select data-f="type"><option value="basic">basic</option><option value="workspace">workspace</option><option value="modal">modal</option><option value="kiosk">kiosk</option></select></div>
@@ -4671,13 +5257,45 @@
                 html += `
                     <div class="usim-dm-field"><label>Eloquent Model (optional)</label><input type="text" data-f="model" placeholder="Product"></div>
                     <div class="usim-dm-field"><label>Stack driver (if no model)</label><select data-f="driver"><option value="json">json</option><option value="session">session</option><option value="memory">memory</option></select></div>
-                    <div class="usim-dm-field"><label>Fields</label><input type="text" data-f="fields" value="name:string:required"></div>
+                    <div class="usim-dm-field">
+                        <label>Fields</label>
+                        <input type="text" data-f="fields" value="name:string:required">
+                        ${enumChipsHtml}
+                    </div>
                     <div class="usim-dm-field"><label>List mode</label><select data-f="list"><option value="panel">panel</option><option value="grid">grid</option><option value="table">table</option></select></div>
                 `;
             } else if (kind === 'dto') {
                 html += `
-                    <div class="usim-dm-field"><label>Fields</label><input type="text" data-f="fields" value="id:int,name:string"></div>
+                    <div class="usim-dm-field">
+                        <label>Fields</label>
+                        <input type="text" data-f="fields" value="id:int,name:string">
+                        ${enumChipsHtml}
+                    </div>
                     <div class="usim-dm-field"><label>Model (optional)</label><input type="text" data-f="model" placeholder="Product"></div>
+                `;
+            } else if (kind === 'enum') {
+                html += `
+                    <div class="usim-dm-field">
+                        <label>Backing Type</label>
+                        <select data-f="backing_type">
+                            <option value="string">string (recommended for Select lists)</option>
+                            <option value="int">int</option>
+                        </select>
+                    </div>
+                    <div class="usim-dm-enum-cases-wrap">
+                        <div class="usim-dm-enum-cases-head">
+                            <label>Cases &amp; Select Labels</label>
+                            <button type="button" id="dm-enum-add-case" class="usim-dm-btn is-compact">+ Add Case</button>
+                        </div>
+                        <div class="usim-dm-enum-case-cols">
+                            <span>Case (CONST)</span>
+                            <span>Value</span>
+                            <span>Label (Select)</span>
+                            <span></span>
+                        </div>
+                        <div id="dm-enum-case-grid" class="usim-dm-enum-case-grid"></div>
+                        <div class="usim-dm-field-hint">Generates <code>label(): string</code> and <code>static options(): array</code> ready for <code>Select::options()</code> and <code>usim:crud</code> <code>enum(...)</code> fields.</div>
+                    </div>
                 `;
             } else if (kind === 'request') {
                 html += '<label class="usim-dm-check"><input type="checkbox" data-f="i18n"> Generate lang files</label>';
@@ -4688,10 +5306,187 @@
                 `;
             }
             el.scaffoldFields.innerHTML = html;
+
+            const folderSel = el.scaffoldFields.querySelector('[data-f="folder"]');
+            const newFolderWrap = el.scaffoldFields.querySelector('#dm-new-folder-inline-wrap');
+            const newFolderInput = el.scaffoldFields.querySelector('[data-f="new_folder"]');
+            const inlineWarn = el.scaffoldFields.querySelector('#dm-inline-folder-warn');
+            const nameInput = el.scaffoldFields.querySelector('[data-f="name"]');
+            const driverSel = el.scaffoldFields.querySelector('[data-f="driver"]');
+            const previewEl = el.scaffoldFields.querySelector('#dm-artifact-preview');
+
+            if (initialFolder && availableFolders.some((f) => f.name.toLowerCase() === initialFolder.toLowerCase())) {
+                const matched = availableFolders.find((f) => f.name.toLowerCase() === initialFolder.toLowerCase());
+                folderSel.value = matched.name;
+            }
+
+            const getEffectiveFolder = () => {
+                if (folderSel.value === '__new__') {
+                    return normalizeFolderName(newFolderInput.value) || '';
+                }
+                return folderSel.value || '';
+            };
+
+            const syncPreview = () => {
+                const isNew = folderSel.value === '__new__';
+                newFolderWrap.hidden = !isNew;
+                if (isNew && newFolderInput.value.trim()) {
+                    const norm = normalizeFolderName(newFolderInput.value);
+                    const sim = norm ? findSimilarFolder(norm, availableFolders) : null;
+                    if (!norm) {
+                        inlineWarn.textContent = 'Invalid folder name. Use letters/digits (e.g. Catalog or Sales/Orders).';
+                        inlineWarn.hidden = false;
+                    } else if (sim) {
+                        inlineWarn.textContent = sim.kind === 'exact'
+                            ? `Folder "${sim.match}" already exists — consider selecting it above.`
+                            : `Similar folder "${sim.match}" already exists.`;
+                        inlineWarn.hidden = false;
+                    } else {
+                        inlineWarn.hidden = true;
+                    }
+                } else {
+                    inlineWarn.hidden = true;
+                }
+
+                const prev = buildArtifactPreview(kind, getEffectiveFolder(), nameInput.value, {
+                    driver: driverSel?.value,
+                });
+                if (!prev.filePath) {
+                    previewEl.innerHTML = 'Target: <strong>—</strong>';
+                } else {
+                    previewEl.innerHTML = `File: <strong>${escapeHtmlAttr(prev.filePath)}</strong><br>Namespace: <strong>${escapeHtmlAttr(prev.namespace)}</strong>`;
+                }
+            };
+
+            folderSel.addEventListener('change', () => {
+                syncPreview();
+                if (folderSel.value === '__new__') {
+                    newFolderInput.focus();
+                }
+            });
+            newFolderInput.addEventListener('input', syncPreview);
+            nameInput.addEventListener('input', syncPreview);
+            driverSel?.addEventListener('change', syncPreview);
+            syncPreview();
+
+            // Quick Enum insertion chips for CRUD / DTO fields
+            el.scaffoldFields.querySelectorAll('[data-enum-ref]').forEach((chipBtn) => {
+                chipBtn.addEventListener('click', () => {
+                    const fieldsInput = el.scaffoldFields.querySelector('[data-f="fields"]');
+                    if (!fieldsInput) return;
+                    const ref = chipBtn.getAttribute('data-enum-ref') || '';
+                    const shortName = chipBtn.getAttribute('data-enum-short') || 'status';
+                    const fieldName = shortName
+                        .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+                        .toLowerCase();
+                    const token = `${fieldName}:enum(${ref})`;
+                    const cur = fieldsInput.value.trim();
+                    fieldsInput.value = cur ? `${cur},${token}` : token;
+                    fieldsInput.focus();
+                });
+            });
+
+            // Interactive Enum Cases builder
+            if (kind === 'enum') {
+                const grid = el.scaffoldFields.querySelector('#dm-enum-case-grid');
+                const addBtn = el.scaffoldFields.querySelector('#dm-enum-add-case');
+                const backingSel = el.scaffoldFields.querySelector('[data-f="backing_type"]');
+
+                const addCaseRow = (initial = { name: '', value: '', label: '' }) => {
+                    const row = document.createElement('div');
+                    row.className = 'usim-dm-enum-case-row';
+                    row.innerHTML = `
+                        <input type="text" data-case="name" placeholder="DRAFT" value="${escapeHtmlAttr(initial.name)}">
+                        <input type="text" data-case="value" placeholder="draft" value="${escapeHtmlAttr(initial.value)}">
+                        <input type="text" data-case="label" placeholder="Borrador" value="${escapeHtmlAttr(initial.label)}">
+                        <button type="button" class="usim-dm-btn is-compact is-ghost" title="Remove case">✕</button>
+                    `;
+                    const nameIn = row.querySelector('[data-case="name"]');
+                    const valIn = row.querySelector('[data-case="value"]');
+                    const lblIn = row.querySelector('[data-case="label"]');
+                    const rmBtn = row.querySelector('button');
+
+                    let valueDirty = Boolean(initial.value !== '');
+                    let nameDirty = Boolean(initial.name !== '');
+                    let labelDirty = Boolean(initial.label !== '');
+
+                    const rowIndex = () => Array.from(grid.children).indexOf(row);
+
+                    nameIn.addEventListener('input', () => {
+                        nameDirty = nameIn.value.trim() !== '';
+                        const upper = slugifyEnumCase(nameIn.value);
+                        if (!valueDirty && upper) {
+                            valIn.value = suggestEnumValue(upper, backingSel.value, Math.max(0, rowIndex()));
+                        }
+                        if (!labelDirty && upper) {
+                            lblIn.value = upper.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+                        }
+                    });
+                    valIn.addEventListener('input', () => {
+                        valueDirty = valIn.value.trim() !== '';
+                    });
+                    lblIn.addEventListener('input', () => {
+                        labelDirty = lblIn.value.trim() !== '';
+                        const upper = slugifyEnumCase(lblIn.value);
+                        if (!nameDirty && upper) {
+                            nameIn.value = upper;
+                        }
+                        if (!valueDirty && upper) {
+                            valIn.value = suggestEnumValue(upper, backingSel.value, Math.max(0, rowIndex()));
+                        }
+                    });
+                    rmBtn.addEventListener('click', () => {
+                        if (grid.children.length > 1) {
+                            row.remove();
+                        } else {
+                            nameIn.value = '';
+                            valIn.value = '';
+                            lblIn.value = '';
+                            nameDirty = false;
+                            valueDirty = false;
+                            labelDirty = false;
+                        }
+                    });
+
+                    row._syncBackingType = (newType, idx) => {
+                        if (newType === 'int') {
+                            valIn.placeholder = String(idx + 1);
+                            if (!/^-?\d+$/.test(valIn.value.trim())) {
+                                valIn.value = String(idx + 1);
+                            }
+                        } else {
+                            const upper = slugifyEnumCase(nameIn.value || lblIn.value);
+                            valIn.placeholder = upper ? upper.toLowerCase() : 'value';
+                            if (/^-?\d+$/.test(valIn.value.trim()) && upper) {
+                                valIn.value = upper.toLowerCase();
+                            }
+                        }
+                    };
+
+                    grid.appendChild(row);
+                    return row;
+                };
+
+                addCaseRow({ name: 'DRAFT', value: 'draft', label: 'Draft' });
+                addCaseRow({ name: 'ACTIVE', value: 'active', label: 'Active' });
+                addCaseRow({ name: 'ARCHIVED', value: 'archived', label: 'Archived' });
+
+                addBtn.addEventListener('click', () => {
+                    const row = addCaseRow({ name: '', value: '', label: '' });
+                    row.querySelector('[data-case="label"]')?.focus();
+                });
+
+                backingSel.addEventListener('change', () => {
+                    Array.from(grid.children).forEach((row, idx) => {
+                        row._syncBackingType?.(backingSel.value, idx);
+                    });
+                });
+            }
         }
 
         el.scaffoldModal.hidden = false;
-        el.scaffoldFields.querySelector('input:not([hidden]), select')?.focus();
+        const focusTarget = el.scaffoldFields.querySelector('input[data-f="name"], input[data-f="folder_name"], input[data-f="label"], select:not([hidden])');
+        focusTarget?.focus();
     }
 
     async function submitScaffold() {
@@ -4702,6 +5497,26 @@
             const key = input.getAttribute('data-f');
             params[key] = input.type === 'checkbox' ? input.checked : input.value.trim();
         });
+
+        if (kind === 'folder') {
+            const normalized = normalizeFolderName(params.folder_name || '');
+            if (!normalized) {
+                showToast('Please enter a valid folder name (e.g. Catalog or Sales/Orders).', 'error');
+                return;
+            }
+            const already = state.folders.some((f) => f.toLowerCase() === normalized.toLowerCase());
+            ensureFolderDeclared(normalized);
+            state.activeFolder = normalized;
+            renderFoldersList();
+            el.scaffoldModal.hidden = true;
+            showToast(
+                already
+                    ? `Selected existing folder "${normalized}".`
+                    : `Folder "${normalized}" added and set as active default.`,
+                'success',
+            );
+            return;
+        }
 
         if (kind === 'extend') {
             params.target = params.target_select === '__custom__' ? (params.custom_target || '') : (params.target_select || '');
@@ -4760,6 +5575,44 @@
             return;
         }
 
+        if (kind !== 'extend') {
+            let selectedFolder = params.folder || '';
+            if (selectedFolder === '__new__') {
+                const normalizedNew = normalizeFolderName(params.new_folder || '');
+                if (!normalizedNew) {
+                    showToast('Please enter a valid new folder name (StudlyCase, e.g. Catalog).', 'error');
+                    return;
+                }
+                selectedFolder = ensureFolderDeclared(normalizedNew);
+                state.activeFolder = selectedFolder;
+            }
+            if (!params.name) {
+                showToast('A name is required.', 'error');
+                return;
+            }
+            params.name = composeArtifactName(selectedFolder, params.name);
+            delete params.folder;
+            delete params.new_folder;
+        }
+
+        if (kind === 'enum') {
+            const caseRows = [];
+            el.scaffoldFields.querySelectorAll('.usim-dm-enum-case-row').forEach((row) => {
+                const cName = row.querySelector('[data-case="name"]')?.value.trim() || '';
+                const cVal = row.querySelector('[data-case="value"]')?.value.trim() || '';
+                const cLbl = row.querySelector('[data-case="label"]')?.value.trim() || '';
+                if (cName || cVal || cLbl) {
+                    caseRows.push({ name: cName, value: cVal, label: cLbl });
+                }
+            });
+            if (caseRows.length === 0) {
+                showToast('Add at least one enum case.', 'error');
+                return;
+            }
+            params.cases = caseRows;
+        }
+
+        const prevNodeIds = new Set(state.nodes.map((n) => n.id));
         el.scaffoldSubmit.disabled = true;
         try {
             await flushPendingSave();
@@ -4769,6 +5622,14 @@
             });
             el.scaffoldModal.hidden = true;
             applyGraphData(data.graph, true);
+            const createdNode = state.nodes.find((n) => !prevNodeIds.has(n.id) && !isVendorNode(n));
+            if (createdNode) {
+                state.selectedNodeId = createdNode.id;
+                state.selectedGroupId = null;
+                state.selectedEdgeId = null;
+                renderGraph();
+                renderInspector();
+            }
             showToast(data.message || `Created ${kind}.`, 'success');
         } catch (err) {
             showToast(err.message, 'error');
@@ -4963,6 +5824,7 @@
             ensureValidSliceTarget();
         }
         syncViewControls();
+        renderFoldersList();
         markDirty();
         renderGraph();
         renderInspector();
@@ -5029,6 +5891,7 @@
     el.saveBtn.addEventListener('click', () => saveMapLayout());
     el.toolSelect.addEventListener('click', () => setTool('select'));
     el.toolConnect.addEventListener('click', () => setTool('connect'));
+    el.newFolderBtn?.addEventListener('click', () => openScaffoldModal('folder'));
     document.querySelectorAll('[data-create]').forEach((btn) => {
         btn.addEventListener('click', () => openScaffoldModal(btn.getAttribute('data-create')));
     });
@@ -5044,7 +5907,9 @@
     el.scaffoldSubmit.addEventListener('click', () => submitScaffold());
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && state.tool === 'connect') {
+        if (e.key === 'Escape' && !el.scaffoldModal.hidden) {
+            el.scaffoldModal.hidden = true;
+        } else if (e.key === 'Escape' && state.tool === 'connect') {
             setTool('select');
         } else if (e.key === 'Escape' && (state.selectedNodeId || state.selectedGroupId || state.selectedEdgeId)) {
             state.selectedNodeId = null;

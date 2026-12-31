@@ -55,6 +55,7 @@ final class DesignMapController
         $payload = [
             'viewport' => $request->input('viewport', []),
             'view' => $request->input('view', []),
+            'folders' => $request->input('folders', []),
             'groups' => $request->input('groups', []),
             'nodes' => $request->input('nodes', []),
             'edge_labels' => $request->input('edge_labels', []),

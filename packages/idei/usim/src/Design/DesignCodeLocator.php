@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\ArrayItem;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\NodeFinder;
@@ -185,7 +186,7 @@ final class DesignCodeLocator
     }
 
     /**
-     * @return array{class: Class_, lines: list<string>}|null
+     * @return array{class: Class_|Enum_, lines: list<string>}|null
      */
     private function parseFile(string $phpPath): ?array
     {
@@ -209,7 +210,7 @@ final class DesignCodeLocator
         foreach ($stmts as $stmt) {
             $nodes = $stmt instanceof Namespace_ ? $stmt->stmts : [$stmt];
             foreach ($nodes as $node) {
-                if ($node instanceof Class_) {
+                if ($node instanceof Class_ || $node instanceof Enum_) {
                     $classNode = $node;
                     break 2;
                 }

@@ -29,6 +29,7 @@ use Idei\Usim\Console\Commands\Support\Screen\ScreenStubRenderer;
 use Idei\Usim\Console\Commands\UsimCrudScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimDesignCommand;
 use Idei\Usim\Console\Commands\UsimDtoScaffoldCommand;
+use Idei\Usim\Console\Commands\UsimEnumScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimExtendScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimFieldScaffoldCommand;
 use Idei\Usim\Console\Commands\UsimJobsScaffoldCommand;
@@ -596,6 +597,7 @@ class UsimServiceProvider extends ServiceProvider
             UsimScreenScaffoldCommand::class,
             UsimRequestScaffoldCommand::class,
             UsimDtoScaffoldCommand::class,
+            UsimEnumScaffoldCommand::class,
             UsimCrudScaffoldCommand::class,
             UsimFieldScaffoldCommand::class,
             UsimExtendScaffoldCommand::class,
