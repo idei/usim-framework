@@ -43,7 +43,7 @@ it('configures the laboratory showcase app in implicit single-unit mode with roo
         ->and(UsimConfig::devicesEnabled())->toBeFalse()
         ->and(UsimConfig::i18nManagementEnabled())->toBeFalse()
         ->and(UsimConfig::invitationsEnabled())->toBeFalse()
-        ->and(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'user'])
+        ->and(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'developer', 'user'])
         ->and(config('usim.default_registering_role'))->toBe('user')
         ->and(array_keys(config('usim.users', [])))->toBe(['root'])
         ->and(config('usim.users.root.username'))->not->toBeEmpty();
@@ -130,8 +130,8 @@ it('syncs only the implicit main unit, onboards directly to main with user role,
     app(RoleAndPermissionSyncService::class)->sync();
     app(LangSyncService::class)->sync();
 
-    // Role sync must only create configured roles (root, admin, user)
-    expect(Role::query()->pluck('name')->sort()->values()->all())->toBe(['admin', 'root', 'user']);
+    // Role sync must only create configured roles (root, admin, developer, user)
+    expect(Role::query()->pluck('name')->sort()->values()->all())->toBe(['admin', 'developer', 'root', 'user']);
 
     // Unit sync creates only the implicit system main unit (write translations to temp dir so repo lang/ is untouched)
     $tempLang = sys_get_temp_dir().'/usim_feature_gating_lang_'.uniqid();
@@ -228,19 +228,120 @@ it('allows promoting a user to admin while protecting root from modification or 
         ->and($member->fresh()->hasRole('user'))->toBeTrue();
     setPermissionsTeamId(null);
 
-    // Switching to the newly promoted admin: selecting Root hides Save/Delete and backend rejects mutation
+    // Switching to the newly promoted admin: root is hidden, inaccessible, and immutable
     $this->actingAs($member->fresh());
     $adminUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $adminListIds = array_column($adminUi->component('lst_items')->data()['items'] ?? [], 'id');
+    expect($adminListIds)->not->toContain($root->id)
+        ->and($adminListIds)->toContain($member->id);
+
     $adminUi->action('lst_items', 'item_selected', ['selected' => [$root->id]])->assertOk();
-    expect($adminUi->component('btn_delete')->data()['visible'] ?? true)->toBeFalse()
-        ->and($adminUi->component('btn_save')->data()['visible'] ?? true)->toBeFalse();
+    expect($adminUi->component('cnt_detail_form')->data()['visible'] ?? true)->toBeFalse()
+        ->and($adminUi->component('cnt_empty_state')->data()['visible'] ?? true)->toBeTrue();
 
     $service = app(\Idei\Usim\Services\Admin\UserMasterDetailService::class);
+    expect($service->list()->pluck('id')->all())->not->toContain($root->id)
+        ->and($service->findDetail($root->id))->toBeNull();
+
+    $deleteAsAdmin = $service->deleteWithResult($root->id);
+    $updateAsAdmin = $service->updateWithResult($root->id, new \Idei\Usim\DTOs\Admin\UserDetailDTO(
+        id: $root->id,
+        name: $root->name,
+        email: $root->email,
+        roles: ['user'],
+    ));
+    expect($deleteAsAdmin->isSuccess())->toBeFalse()
+        ->and($deleteAsAdmin->notFound)->toBeTrue()
+        ->and($updateAsAdmin->isSuccess())->toBeFalse()
+        ->and($updateAsAdmin->notFound)->toBeTrue();
+
+    // Acting as root itself: root cannot delete itself via UI, service, repository, or Eloquent model
+    $this->actingAs($root->fresh());
+    $rootUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $rootUi->action('lst_items', 'item_selected', ['selected' => [$root->id]])->assertOk();
+    expect($rootUi->component('btn_delete')->data()['visible'] ?? true)->toBeFalse()
+        ->and($rootUi->component('btn_save')->data()['visible'] ?? true)->toBeFalse();
+
+    $rootScreen = \Idei\Usim\Screen::make(UsersManager::class);
+    $rootScreen->render();
+    $rootScreen->onItemSelected(['selected' => [$root->id]]);
+    $rootScreen->getUiChanges()->reset();
+    $rootScreen->onRequestDelete();
+    expect($rootScreen->getUiChanges()->all())->not->toHaveKey('modal');
+
+    $userRepo = app(\Idei\Usim\Contracts\Repositories\UserRepositoryInterface::class);
     expect($service->deleteWithResult($root->id)->isSuccess())->toBeFalse()
-        ->and($service->updateWithResult($root->id, new \Idei\Usim\DTOs\Admin\UserDetailDTO(
-            id: $root->id,
-            name: $root->name,
-            email: $root->email,
-            roles: ['user'],
-        ))->isSuccess())->toBeFalse();
+        ->and($userRepo->delete($root->id))->toBeFalse()
+        ->and($root->fresh()->delete())->toBeFalse()
+        ->and($root->fresh())->not->toBeNull();
+});
+
+it('restricts assigning or revoking the developer role exclusively to root and blocks it in unit governance', function () {
+    /** @var TestCase $this */
+    app(RoleAndPermissionSyncService::class)->sync();
+    $root = $this->createRootUser();
+    $admin = \App\Models\User::factory()->create(['email' => 'admin.dev.guard@example.test', 'name' => 'Admin Guard']);
+    $target = \App\Models\User::factory()->create(['email' => 'target.dev.guard@example.test', 'name' => 'Target Guard']);
+    $mainUnit = UsimUnit::firstOrCreate(['slug' => 'main']);
+
+    $admin->usimUnits()->syncWithoutDetaching([$mainUnit->id]);
+    $target->usimUnits()->syncWithoutDetaching([$mainUnit->id]);
+    setPermissionsTeamId($mainUnit->id);
+    $admin->syncRoles(['admin']);
+    $target->syncRoles(['user']);
+    setPermissionsTeamId(null);
+
+    // 1. UnitGovernancePolicy treats developer as a reserved system role
+    expect((new \Idei\Usim\Services\Units\UnitGovernancePolicy)->isReservedSystemRole('developer'))->toBeTrue();
+
+    // 2. Root sees developer in UsersManager and can assign it to target
+    $this->actingAs($root);
+    $rootUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $rootUi->action('lst_items', 'item_selected', ['selected' => [$target->id]])->assertOk();
+    $rootOptions = array_column($rootUi->component('chk_roles')->data()['options'] ?? [], 'value');
+    expect($rootOptions)->toContain('developer');
+
+    $rootUi->action('btn_save', 'save_detail', ['chk_roles' => ['developer', 'user']])->assertOk();
+    setPermissionsTeamId($mainUnit->id);
+    expect($target->fresh()->hasRole('developer'))->toBeTrue()
+        ->and($target->fresh()->hasRole('user'))->toBeTrue();
+    setPermissionsTeamId(null);
+
+    // 3. Non-root admin does NOT see developer, cannot assign it via service, and preserves it when editing other roles
+    $this->actingAs($admin->fresh());
+    $adminUi = uiScenario($this, UsersManager::class, ['reset' => true]);
+    $adminUi->action('lst_items', 'item_selected', ['selected' => [$target->id]])->assertOk();
+    $adminOptions = array_column($adminUi->component('chk_roles')->data()['options'] ?? [], 'value');
+    expect($adminOptions)->not->toContain('developer')
+        ->and($adminOptions)->toContain('user');
+
+    $service = app(\Idei\Usim\Services\Admin\UserMasterDetailService::class);
+    $createAttempt = $service->createWithResult(new \Idei\Usim\DTOs\Admin\UserDetailDTO(
+        name: 'Sneaky Dev',
+        email: 'sneaky.dev@example.test',
+        password: 'Password123!',
+        passwordConfirmation: 'Password123!',
+        roles: ['developer'],
+    ));
+    $escalateSelf = $service->updateWithResult($admin->id, new \Idei\Usim\DTOs\Admin\UserDetailDTO(
+        id: $admin->id,
+        name: $admin->name,
+        email: $admin->email,
+        roles: ['admin', 'developer'],
+    ));
+    expect($createAttempt->isSuccess())->toBeFalse()
+        ->and($escalateSelf->isSuccess())->toBeFalse();
+
+    // Updating target's visible roles as non-root admin preserves target's hidden developer role
+    $preserveUpdate = $service->updateWithResult($target->id, new \Idei\Usim\DTOs\Admin\UserDetailDTO(
+        id: $target->id,
+        name: $target->name,
+        email: $target->email,
+        roles: ['user'],
+    ));
+    expect($preserveUpdate->isSuccess())->toBeTrue();
+    setPermissionsTeamId($mainUnit->id);
+    expect($target->fresh()->hasRole('developer'))->toBeTrue()
+        ->and($target->fresh()->hasRole('user'))->toBeTrue();
+    setPermissionsTeamId(null);
 });

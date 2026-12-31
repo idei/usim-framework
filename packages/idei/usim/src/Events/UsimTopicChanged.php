@@ -59,7 +59,19 @@ class UsimTopicChanged implements ShouldBroadcastNow
         }
 
         $broadcaster->channel($pattern, static function (mixed $actor, string $topic): bool {
-            return $actor !== null;
+            if ($actor === null) {
+                return false;
+            }
+
+            if (preg_match('/^user_([A-Za-z0-9-]+)_/', trim($topic), $matches) === 1) {
+                if (! is_object($actor) || ! method_exists($actor, 'getAuthIdentifier')) {
+                    return false;
+                }
+
+                return (string) $actor->getAuthIdentifier() === $matches[1];
+            }
+
+            return true;
         }, ['guards' => ['web', 'device']]);
     }
 

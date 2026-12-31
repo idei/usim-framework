@@ -5,6 +5,29 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.4.0] - 2026-12-31
+
+### Added
+- **Real-Time & Email Permission-Change Notifications (`UserPermissionsChanged`, `PermissionChangeNotifier`, `HandleUserPermissionsChanged`, `UserPermissionsChangedMail`, `StatusBar`, `SidebarMenu`)**:
+  - Added diff-verified domain event and listener dispatching versioned `Cache` notices, user-scoped `UsimTopicChanged` broadcasts (`user.{id}.permissions`, owner-authorized in `UsimTopicChanged::registerDefaultChannel()`), and queued/sync `UserPermissionsChangedMail` (`usim::emails.permissions-changed`, EN/ES) across `UserMasterDetailService`, `RoleMasterDetailService`, `UnitWorkspaceService`, and `UnitRoleManagementService`.
+  - Added `usim.notifications.permissions_changed.{realtime,email}` flags in `config/usim.php` and `packages/idei/usim/config/usim.php`.
+  - Added passive `tmr_permissions_sync` to `StatusBar` plus `onPermissionsUpdated` in `StatusBar` and `SidebarMenu` to refresh Spatie cache/actor permissions, toggle `btn_debug_logs` / `btn_debug_client_sim`, clear `debug_client_context` overrides on `debug` revocation, close unauthorized modals, redirect away from revoked screens to `homeScreen`, and rebuild `NavTree`.
+- **Built-In `developer` Role & Root-Only Privilege Guards (`config/usim.php`, `packages/idei/usim/config/usim.php`, `InstallPlan`, `install-studio.js`, `UnitGovernancePolicy`, `UserMasterDetailService`, `UsersManager`)**:
+  - Added default `developer` role (`priority: 3`, `home_screen: Home`, `permissions: ['home.access', 'debug']`) and restricted assigning/revoking `developer` and other privileged roles (`debug`, `manage.roles`, `admin.roles_manager.access`) exclusively to `root` (preserving hidden privileged roles during non-root edits).
+  - Marked `developer` as a reserved system role in `UnitGovernancePolicy` and added it to `BUILT_IN_HUMAN_ROLES` in `install-studio.js`.
+
+### Changed
+- **Showcase `admin` Role Alignment, Assets, Docs & Version (`v5.4.0`)**:
+  - Removed `admin.roles_manager.access` and `manage.roles` from the showcase `admin` role (`config/usim.php`, `lang/{en,es}/role.php`) to match the package blueprint, and synced the local dev database.
+  - Republished `public/vendor/idei/usim/{js,css}/components/split/index.*` and `public/vendor/idei/usim/js/install-studio.js`.
+  - Updated docs (`packages/idei/usim/README.md`, `GETTING_STARTED.md`, `WORKBENCH_AND_UNIFIED_LAYOUTS_AI_REFERENCE.md`, `usim_context_prompt.md`, `docs/TUTORIAL_CREAR_APP_CON_USIM.md`), bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.4.0`, and added/updated Pest & JS tests (`PermissionsChangedNotificationTest`, `AdminScreensSeparationAndPermissionsTest`, `FeatureGatingAndSingleUnitTest`, `UsersAndDevicesRepositoriesAndManagersTest`, `split-responsive.test.mjs`, `install-studio.test.mjs`).
+
+### Fixed
+- **Root User Isolation & Non-Deletable Protection**:
+  - Hid `root` from other users in `UsersManager` and `UnitWorkspaceService`, tracked `UserDetailDTO::$isRoot` / `$state_selected_is_root`, guarded `UsersManager::onRequestDelete()`, and blocked deleting `root` (even by `root`) across all 3 `UserRepositoryInterface` drivers and `InteractsWithUsim`'s `deleting` hook.
+- **Split Panel Local Collapse Handle Visibility**:
+  - Kept the divider/collapse button visible and clickable (`opacity: 0.85; pointer-events: auto;` when collapsed) on local user collapse even with `hide_divider_when_collapsed: true`, reserving full divider hiding for server-collapsed unused slots; prevented `0px` saved widths and allowed dragging open from a collapsed edge.
+
 ## [5.3.0] - 2026-12-30
 
 ### Added

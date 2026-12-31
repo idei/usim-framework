@@ -94,6 +94,7 @@ final class UnitGovernancePolicy
 
         return in_array($clean, [
             'root',
+            'developer',
             'guest',
             RegistrationOnboardingResolver::defaultRegisteringRole(),
         ], true);

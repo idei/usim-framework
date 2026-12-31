@@ -163,7 +163,7 @@ class PhpFileUserRepository implements UserRepositoryInterface
         $key = trim((string) $id);
         $existing = $map[$key] ?? $this->findByEmailInMap($map, $key);
 
-        if ($existing === null) {
+        if ($existing === null || $existing->isRoot()) {
             return false;
         }
 

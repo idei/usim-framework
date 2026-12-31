@@ -15,6 +15,7 @@ use Idei\Usim\DTOs\DetailMutationResult;
 use Idei\Usim\DTOs\ListItemDTO;
 use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\Enums\Style;
+use Idei\Usim\Services\Access\PermissionChangeNotifier;
 use Illuminate\Support\Collection;
 
 /**
@@ -30,9 +31,14 @@ class RoleMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     private readonly RoleRepositoryInterface $repository;
 
-    public function __construct(?RoleRepositoryInterface $repository = null)
-    {
+    private readonly ?PermissionChangeNotifier $explicitPermissionNotifier;
+
+    public function __construct(
+        ?RoleRepositoryInterface $repository = null,
+        ?PermissionChangeNotifier $permissionNotifier = null,
+    ) {
         $this->repository = $repository ?? app(RoleRepositoryInterface::class);
+        $this->explicitPermissionNotifier = $permissionNotifier;
     }
 
     /**
@@ -137,6 +143,7 @@ class RoleMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             return DetailMutationResult::notFound(t('screens.admin.roles_manager.messages.not_found'));
         }
 
+        $previousRole = $existing;
         $resolvedHome = $this->resolveUpdatedHomeScreen($existing, $dto->homeScreen);
         if ($resolvedHome !== $existing->homeScreen || $dto->priority !== $existing->priority) {
             $existing = $this->repository->upsert(new RoleRecord(
@@ -153,6 +160,14 @@ class RoleMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             $dto->permissionIds,
             $existing->guardName
         ) ?? $existing;
+
+        $this->resolvePermissionNotifier()->notifyRolePermissionsChanged(
+            previousRole: $previousRole,
+            updatedRole: $synced,
+            unitSlug: $synced->unitSlug,
+            unitName: null,
+            reason: 'role_permissions_updated',
+        );
 
         return DetailMutationResult::success(
             message: t('screens.admin.roles_manager.messages.updated'),
@@ -254,6 +269,22 @@ class RoleMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         ]));
 
         return str_contains($haystack, $term);
+    }
+
+    private function resolvePermissionNotifier(): PermissionChangeNotifier
+    {
+        if ($this->explicitPermissionNotifier !== null) {
+            return $this->explicitPermissionNotifier;
+        }
+
+        if (app()->bound(PermissionChangeNotifier::class)) {
+            $candidate = app(PermissionChangeNotifier::class);
+            if ($candidate instanceof PermissionChangeNotifier) {
+                return $candidate;
+            }
+        }
+
+        return new PermissionChangeNotifier;
     }
 
     protected function assertRoleDto(object $dto): RoleDetailDTO

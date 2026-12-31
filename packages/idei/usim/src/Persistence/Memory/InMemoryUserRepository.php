@@ -167,7 +167,7 @@ class InMemoryUserRepository implements UserRepositoryInterface
     public function delete(int|string $id): bool
     {
         $existing = $this->find($id);
-        if ($existing === null) {
+        if ($existing === null || $existing->isRoot()) {
             return false;
         }
 

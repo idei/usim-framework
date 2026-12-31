@@ -439,6 +439,29 @@ class SidebarMenu extends Screen
     }
 
     /**
+     * Rebuild navigation and unit switcher when the authenticated user's permissions change.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onPermissionsUpdated(array $params = []): void
+    {
+        $targetUserId = $params['user_id'] ?? null;
+        if ((is_int($targetUserId) || is_string($targetUserId)) && Auth::check() && (string) $targetUserId !== (string) Auth::id()) {
+            return;
+        }
+
+        $this->refreshSidebarUnitMenu();
+        $this->populateNavTree($this->main_menu);
+
+        $layout = $this->getLayout();
+        if ($layout !== null && $layout->getActiveScreen('left_panel') === $this->resolveSubmenuPanelClass()) {
+            $this->state_active_group = '';
+            $this->main_menu->activeGroup(null);
+            $this->closeSlot('left_panel');
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $params
      */
     public function onConfirmLogout(array $params): void

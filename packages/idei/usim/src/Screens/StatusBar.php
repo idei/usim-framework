@@ -6,11 +6,14 @@ use Idei\Usim\Components\Button;
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\MenuDropdown;
 use Idei\Usim\Components\NewLabel;
+use Idei\Usim\Components\Timer;
+use Idei\Usim\Contracts\Repositories\UserRepositoryInterface;
 use Idei\Usim\Enums\AlignItems;
 use Idei\Usim\Enums\JustifyContent;
 use Idei\Usim\Enums\LayoutType;
 use Idei\Usim\Enums\Visibility;
 use Idei\Usim\Events\UsimEvent;
+use Idei\Usim\Listeners\HandleUserPermissionsChanged;
 use Idei\Usim\Screen;
 use Idei\Usim\Screens\Concerns\HandlesPackageShellActions;
 use Idei\Usim\Screens\Debug\ClientSimulatorDialog;
@@ -21,7 +24,10 @@ use Idei\Usim\Support\UsimConfig;
 use Idei\Usim\UI;
 use Idei\Usim\ValueObjects\Size;
 use Idei\Usim\ValueObjects\Spacing;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Built-in VS Code-style Bottom Status Bar for `WorkbenchLayout`.
@@ -47,7 +53,11 @@ class StatusBar extends Screen
 
     protected Button $btn_debug_logs;
 
+    protected Timer $tmr_permissions_sync;
+
     protected ?Button $btn_reset = null;
+
+    protected string $state_last_permissions_version = '';
 
     protected function buildBaseUI(Container $container, ...$params): void
     {
@@ -169,9 +179,17 @@ class StatusBar extends Screen
             $right->add($resetBtn);
         }
 
+        $this->tmr_permissions_sync = UI::timer('tmr_permissions_sync')
+            ->action('permissions_sync')
+            ->interval(0)
+            ->repeat(false)
+            ->onFocus(5000);
+        $this->syncPermissionsSyncTimer(seedCurrentVersion: true);
+
         $container->add($left);
         $container->add($center);
         $container->add($right);
+        $container->add($this->tmr_permissions_sync);
     }
 
     protected function postLoadUI(): void
@@ -183,7 +201,41 @@ class StatusBar extends Screen
             $this->unit_menu->visible(false);
         }
 
+        $this->syncPermissionsSyncTimer(seedCurrentVersion: $this->state_last_permissions_version === '');
         $this->syncDebugLogsButton();
+    }
+
+    protected function syncPermissionsSyncTimer(bool $seedCurrentVersion = false): void
+    {
+        if (! isset($this->tmr_permissions_sync)) {
+            return;
+        }
+
+        if (! Auth::check() || ! UsimConfig::notifyPermissionsChangedRealtime()) {
+            $this->tmr_permissions_sync->topics([])->enabled(false);
+            $this->state_last_permissions_version = '';
+
+            return;
+        }
+
+        $authId = Auth::id();
+        if (! is_int($authId) && ! is_string($authId)) {
+            $this->tmr_permissions_sync->topics([])->enabled(false);
+            $this->state_last_permissions_version = '';
+
+            return;
+        }
+
+        $this->tmr_permissions_sync
+            ->topics([HandleUserPermissionsChanged::topicForUser($authId)])
+            ->enabled(true);
+
+        if ($seedCurrentVersion) {
+            $notice = Cache::get(HandleUserPermissionsChanged::noticeCacheKey($authId));
+            $this->state_last_permissions_version = is_array($notice) && isset($notice['version']) && is_string($notice['version'])
+                ? $notice['version']
+                : '';
+        }
     }
 
     protected function canAccessDebugLogs(): bool
@@ -301,6 +353,7 @@ class StatusBar extends Screen
             $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
         }
 
+        $this->syncPermissionsSyncTimer(seedCurrentVersion: true);
         $this->syncDebugLogsButton();
     }
 
@@ -312,6 +365,173 @@ class StatusBar extends Screen
         $this->unit_menu->clearItems();
         $this->unit_menu->visible(false);
         $this->lbl_status_message->text('');
+        $this->syncPermissionsSyncTimer(seedCurrentVersion: false);
         $this->syncDebugLogsButton();
+    }
+
+    /**
+     * Revalidate the authenticated user's permissions on Signal-then-Sync push or tab focus.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onPermissionsSync(array $params = []): void
+    {
+        if (! Auth::check()) {
+            $this->syncPermissionsSyncTimer(seedCurrentVersion: false);
+
+            return;
+        }
+
+        $authId = Auth::id();
+        if (! is_int($authId) && ! is_string($authId)) {
+            return;
+        }
+
+        $rawNotice = Cache::get(HandleUserPermissionsChanged::noticeCacheKey($authId));
+        /** @var array<string, mixed>|null $notice */
+        $notice = is_array($rawNotice) ? $rawNotice : null;
+        $isFocus = ($params['source'] ?? null) === 'focus';
+        $noticeVersion = $notice !== null && isset($notice['version']) && is_string($notice['version'])
+            ? $notice['version']
+            : '';
+
+        if ($isFocus && ($noticeVersion === '' || $noticeVersion === $this->state_last_permissions_version)) {
+            return;
+        }
+
+        if ($noticeVersion !== '') {
+            $this->state_last_permissions_version = $noticeVersion;
+        }
+
+        $this->applyPermissionsChange($notice, emitEvent: true);
+    }
+
+    /**
+     * React to same-request `permissions_updated` events emitted directly for the current user.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function onPermissionsUpdated(array $params = []): void
+    {
+        if (! Auth::check()) {
+            return;
+        }
+
+        $targetUserId = $params['user_id'] ?? null;
+        if ((is_int($targetUserId) || is_string($targetUserId)) && (string) $targetUserId !== (string) Auth::id()) {
+            return;
+        }
+
+        $version = is_string($params['version'] ?? null) ? $params['version'] : '';
+        if ($version !== '' && $version === $this->state_last_permissions_version) {
+            return;
+        }
+
+        if ($version !== '') {
+            $this->state_last_permissions_version = $version;
+        }
+
+        $rawNotice = $params['notice'] ?? null;
+        /** @var array<string, mixed>|null $notice */
+        $notice = is_array($rawNotice) ? $rawNotice : null;
+        $this->applyPermissionsChange($notice, emitEvent: false);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $notice
+     */
+    private function applyPermissionsChange(?array $notice, bool $emitEvent): void
+    {
+        $this->refreshAuthenticatedActorPermissions();
+
+        $this->populateUnitDropdown($this->unit_menu, $this->getAvailableOperationalUnits());
+        $this->syncDebugLogsButton();
+
+        if (! $this->canAccessDebugLogs()) {
+            $this->uiChanges()->add([
+                'debug_client_context' => [
+                    'mode' => 'clear',
+                    'notify_backend' => false,
+                ],
+            ]);
+        }
+
+        if ($emitEvent) {
+            event(new UsimEvent('permissions_updated', [
+                'user_id' => Auth::id(),
+                'version' => $this->state_last_permissions_version,
+                'notice' => $notice,
+            ]));
+        }
+
+        $activeModal = UIStateManager::getClientActiveModal();
+        $activeModalClass = is_array($activeModal) && isset($activeModal['modal_class']) && is_string($activeModal['modal_class'])
+            ? $activeModal['modal_class']
+            : null;
+        if ($activeModalClass !== null
+            && class_exists($activeModalClass)
+            && is_subclass_of($activeModalClass, Screen::class)
+            && ! ((bool) ($activeModalClass::checkAccess()['allowed'] ?? true))
+        ) {
+            $this->closeModal();
+        }
+
+        $currentScreen = UIStateManager::getClientCurrentScreenClass();
+        if (is_string($currentScreen)
+            && class_exists($currentScreen)
+            && is_subclass_of($currentScreen, Screen::class)
+            && ! ((bool) ($currentScreen::checkAccess()['allowed'] ?? true))
+        ) {
+            $user = Auth::user();
+            $activeUnit = UIStateManager::getActiveUnit() ?? 'main';
+            $homeScreen = ($user !== null ? $this->resolveHomeScreenForUnit($user, $activeUnit) : null)
+                ?? $this->resolveAppScreenClass('Home');
+
+            $this->toast(
+                $this->translateOrFallback(
+                    'screens.status_bar.permissions_revoked_redirect',
+                    'Access to the current screen was revoked. Redirected to your home screen.'
+                ),
+                'warning'
+            );
+
+            if ($homeScreen !== null && $homeScreen !== $currentScreen) {
+                $this->showInto($homeScreen, force: true, updateBrowserUrl: true);
+            }
+
+            return;
+        }
+
+        $message = $notice !== null
+            ? HandleUserPermissionsChanged::buildToastMessage($notice)
+            : $this->translateOrFallback('screens.status_bar.permissions_updated', 'Your permissions have been updated.');
+
+        $this->toast($message, 'info');
+    }
+
+    private function refreshAuthenticatedActorPermissions(): void
+    {
+        if (app()->bound(PermissionRegistrar::class)) {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        }
+
+        $authId = Auth::id();
+        if (is_int($authId) || is_string($authId)) {
+            if (app()->bound(UserRepositoryInterface::class)) {
+                $fresh = app(UserRepositoryInterface::class)->findAuthenticatable($authId);
+                if ($fresh !== null) {
+                    Auth::setUser($fresh);
+
+                    return;
+                }
+            }
+        }
+
+        $user = Auth::user();
+        if ($user instanceof Model) {
+            $user->refresh();
+            $user->unsetRelation('roles');
+            $user->unsetRelation('permissions');
+        }
     }
 }

@@ -208,6 +208,22 @@ final class UsimConfig
         return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
     }
 
+    /**
+     * Whether affected users receive real-time UI notifications when their roles or permissions change.
+     */
+    public static function notifyPermissionsChangedRealtime(): bool
+    {
+        return (bool) config('usim.notifications.permissions_changed.realtime', true);
+    }
+
+    /**
+     * Whether affected users receive email notifications when their roles or permissions change.
+     */
+    public static function notifyPermissionsChangedEmail(): bool
+    {
+        return (bool) config('usim.notifications.permissions_changed.email', true);
+    }
+
     private static function parseUnitsPolicy(mixed $raw): UnitsPolicyConfig
     {
         if ($raw === false || $raw === null) {

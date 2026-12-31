@@ -69,6 +69,7 @@ function makeUserRepositoryDriver(string $driver): array
         $perms = new InMemoryPermissionRepository;
         $perms->ensure('admin.users_manager.access', 'web');
         $roles = new InMemoryRoleRepository($perms, [
+            new RoleRecord(name: 'root', guardName: 'web'),
             new RoleRecord(name: 'admin', guardName: 'web', permissionNames: ['admin.users_manager.access']),
             new RoleRecord(name: 'member', guardName: 'web'),
         ]);
@@ -84,6 +85,7 @@ function makeUserRepositoryDriver(string $driver): array
         $perms = new PhpFilePermissionRepository($tempDir, seedFromConfigWhenMissing: false);
         $perms->ensure('admin.users_manager.access', 'web');
         $roles = new PhpFileRoleRepository($perms, $tempDir, seedFromConfigWhenMissing: false);
+        $roles->upsert(new RoleRecord(name: 'root', guardName: 'web'));
         $roles->upsert(new RoleRecord(name: 'admin', guardName: 'web', permissionNames: ['admin.users_manager.access']));
         $roles->upsert(new RoleRecord(name: 'member', guardName: 'web'));
 
@@ -97,6 +99,7 @@ function makeUserRepositoryDriver(string $driver): array
 
     Permission::findOrCreate('admin.users_manager.access', 'web');
     $roles = new EloquentRoleRepository;
+    $roles->upsert(new RoleRecord(name: 'root', guardName: 'web'));
     $roles->upsert(new RoleRecord(name: 'admin', guardName: 'web', permissionNames: ['admin.users_manager.access']));
     $roles->upsert(new RoleRecord(name: 'member', guardName: 'web'));
 
@@ -260,6 +263,18 @@ it('satisfies UserRepositoryInterface identically across memory, file, and eloqu
         expect($repo->delete($bob->identifier()))->toBeTrue()
             ->and($repo->find($bob->identifier()))->toBeNull()
             ->and($repo->delete('missing-id-99999'))->toBeFalse();
+
+        // Root users cannot be deleted in any repository driver
+        $root = $repo->upsert(new UserRecord(
+            name: 'Root Protected',
+            email: 'root.protected@example.test',
+            passwordHash: $hash,
+            unitRoles: ['main' => ['root']],
+            globalRoles: ['root'],
+        ));
+        expect($root->isRoot())->toBeTrue()
+            ->and($repo->delete($root->identifier()))->toBeFalse()
+            ->and($repo->find($root->identifier()))->not->toBeNull();
     } finally {
         ($ctx['cleanup'])();
     }

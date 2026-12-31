@@ -10,7 +10,7 @@ test('applies all 4 archetype presets cleanly and generates accurate CLI command
     assert.equal(simple.registration_approval, false);
     assert.equal(simple.devices_enabled, false);
     assert.equal(simple.username_enabled, false);
-    assert.deepEqual(Object.keys(simple.roles), ['root', 'admin', 'user']);
+    assert.deepEqual(Object.keys(simple.roles), ['root', 'admin', 'developer', 'user']);
     assert.match(Model.buildCliCommand(simple), /--user-mode=none --without-approval --without-devices/);
 
     const collab = Model.applyPreset(simple, 'collaborative');
@@ -82,6 +82,8 @@ test('supports palette actions: custom actor, custom IoT device, custom use case
     // Built-in roles cannot be deleted; custom roles can
     plan = Model.removeCustomRole(plan, 'root');
     assert.ok(plan.roles.root);
+    plan = Model.removeCustomRole(plan, 'developer');
+    assert.ok(plan.roles.developer);
 
     plan = Model.removeCustomRole(plan, 'editor');
     assert.equal(plan.roles.editor, undefined);

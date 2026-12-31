@@ -249,15 +249,25 @@ return [
         ],
         'admin' => [
             'default_translations' => [
-                'en' => ['display_name' => 'Administrator', 'description' => 'Manages application users, roles, and permissions.'],
-                'es' => ['display_name' => 'Administrador', 'description' => 'Gestiona usuarios, roles y permisos de la aplicación.'],
+                'en' => ['display_name' => 'Administrator', 'description' => 'Manages application users.'],
+                'es' => ['display_name' => 'Administrador', 'description' => 'Gestiona los usuarios de la aplicación.'],
             ],
             'priority' => 2,
             'home_screen' => UsersManager::class,
             'permissions' => [
                 'admin.users_manager.access',
-                'admin.roles_manager.access',
-                'manage.roles',
+            ],
+        ],
+        'developer' => [
+            'default_translations' => [
+                'en' => ['display_name' => 'Developer', 'description' => 'User with access to development and debugging tools.'],
+                'es' => ['display_name' => 'Programador', 'description' => 'Usuario con acceso a herramientas de desarrollo y depuración.'],
+            ],
+            'priority' => 3,
+            'home_screen' => Home::class,
+            'permissions' => [
+                'home.access',
+                'debug',
             ],
         ],
         'user' => [
@@ -265,7 +275,7 @@ return [
                 'en' => ['display_name' => 'User', 'description' => 'Standard authenticated user with access to application features.'],
                 'es' => ['display_name' => 'Usuario', 'description' => 'Usuario autenticado estándar con acceso a las funciones de la aplicación.'],
             ],
-            'priority' => 3,
+            'priority' => 4,
             'home_screen' => Home::class,
             'permissions' => [
                 'home.access',
@@ -514,6 +524,20 @@ return [
         'queue' => (bool) env('USIM_MAIL_QUEUE', false),
         'queue_name' => env('USIM_MAIL_QUEUE_NAME', 'emails'),
         'connection' => env('USIM_MAIL_QUEUE_CONNECTION', null),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
+     | Permission-Change Notifications (Real-Time + Email)
+     |--------------------------------------------------------------------------
+     | Controls whether affected users receive instant Signal-then-Sync UI
+     | notifications and/or email notices when their roles or permissions change.
+     */
+    'notifications' => [
+        'permissions_changed' => [
+            'realtime' => (bool) env('USIM_NOTIFY_PERMISSIONS_REALTIME', true),
+            'email' => (bool) env('USIM_NOTIFY_PERMISSIONS_EMAIL', true),
+        ],
     ],
 
     /*

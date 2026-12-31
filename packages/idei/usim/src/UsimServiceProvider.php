@@ -71,11 +71,14 @@ use Idei\Usim\Contracts\UsimTranslatorInterface;
 use Idei\Usim\Design\DesignHistoryManager;
 use Idei\Usim\Design\DesignSessionManager;
 use Idei\Usim\DTOs\ClientContext;
+use Idei\Usim\Events\UserPermissionsChanged;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Events\UsimTopicChanged;
 use Idei\Usim\Jobs\CleanTemporaryUploadsJob;
 use Idei\Usim\Layout\AbstractLayout;
+use Idei\Usim\Listeners\HandleUserPermissionsChanged;
 use Idei\Usim\Listeners\UsimEventDispatcher;
+use Idei\Usim\Services\Access\PermissionChangeNotifier;
 use Idei\Usim\Support\ClientContextHolder;
 use Idei\Usim\Support\Translation\TranslationResolver;
 use Idei\Usim\Models\UsimDevice;
@@ -384,6 +387,13 @@ class UsimServiceProvider extends ServiceProvider
             );
         });
 
+        $this->app->scoped(PermissionChangeNotifier::class, static function ($app): PermissionChangeNotifier {
+            return new PermissionChangeNotifier(
+                users: $app->make(UserRepositoryInterface::class),
+                units: $app->make(UnitRepositoryInterface::class),
+            );
+        });
+
         $this->app->scoped(TranslationService::class, function ($app) {
             return new TranslationService(
                 $app->make(TranslationKeyManager::class),
@@ -644,6 +654,7 @@ class UsimServiceProvider extends ServiceProvider
 
         // Registrar Evento del Sistema
         $events->listen(UsimEvent::class, UsimEventDispatcher::class);
+        $events->listen(UserPermissionsChanged::class, HandleUserPermissionsChanged::class);
 
         // Listener para resetear estado request-scoped en Octane/RoadRunner
         // Nota: no invocar setLocale() aqui — este listener puede ejecutarse antes de

@@ -79,7 +79,7 @@ Supported properties on a `Split` node:
 - `collapse_target`: `'first'` | `'second'`
 - `collapse_size`: size when collapsed (e.g., `'52px'` for VS Code Activity Bar, `'0px'` for hidden right panel)
 - `collapsed_panel`: `'first'` | `'second'` | `null` (initial collapsed state)
-- `hide_divider_when_collapsed`: `bool` (hides divider completely when collapsed, e.g. for `0px` right panel)
+- `hide_divider_when_collapsed`: `bool` (hides divider completely when collapsed by the server for unused slots while keeping it visible for local user collapse/restore)
 - `first` / `second`: pane definitions (each may be a `Container` slot, a nested `grid:`, or a nested `component: split`). Each child is automatically tagged with `data-split-pane="first"` or `"second"` for deterministic DOM routing in `split/index.js`.
 - **Divider UX (`split/index.js` & `split/index.css`):** Dividers render as subtle `1px` inset hairline channels with centered three-dot handles (`.ui-split-dot`) instead of solid bars and arrow buttons. Handles start hidden, fade in (`0.2s`) on global `window` mouse movement, and fade out (`0.35s`) after 2 seconds of inactivity (remaining visible on hover, drag, or `:focus-visible`). `UsimSplitComponent::destroy()` cleans up the shared listener, timer, and observers.
 

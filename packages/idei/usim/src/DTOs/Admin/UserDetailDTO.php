@@ -34,5 +34,6 @@ final readonly class UserDetailDTO
         public bool $sendResetEmail = false,
         public ?string $username = null,
         public array $profile = [],
+        public bool $isRoot = false,
     ) {}
 }

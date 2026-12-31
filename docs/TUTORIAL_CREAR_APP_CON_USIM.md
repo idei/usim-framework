@@ -236,7 +236,6 @@ return [
                 'publish_post.access',
                 'posts.delete',
                 'admin.users_manager.access',
-                'manage.roles',
                 'create.users',
                 'remove.users',
             ],

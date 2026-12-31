@@ -89,6 +89,8 @@ class UsersManager extends MasterDetailScreen
 
     protected string $state_last_invitation_code = '';
 
+    protected bool $state_selected_is_root = false;
+
     protected UserMasterDetailService $service;
 
     protected UserInvitationServiceInterface $invitationService;
@@ -131,6 +133,7 @@ class UsersManager extends MasterDetailScreen
         $this->state_active_unit_id = $dto->activeUnitId;
         $this->state_editing_lobby_user = $dto->isInLobby;
         $this->state_last_invitation_code = '';
+        $this->state_selected_is_root = $dto->isRoot || in_array('root', $dto->roles, true);
 
         $usernameConfig = UsimConfig::identity()->username;
         $this->cnt_identity_row
@@ -184,6 +187,7 @@ class UsersManager extends MasterDetailScreen
         $this->state_active_unit_id = null;
         $this->state_editing_lobby_user = false;
         $this->state_last_invitation_code = '';
+        $this->state_selected_is_root = false;
 
         $this->cnt_identity_row->visible(false);
         $this->cnt_profile_image->visible(false);
@@ -246,12 +250,15 @@ class UsersManager extends MasterDetailScreen
         if ($this->state_detail_mode === 'editing' && $this->state_selected_id !== null) {
             $authId = Auth::id();
             $isSelf = $authId !== null && (string) $authId === (string) $this->state_selected_id;
-            $isRootTarget = $dto instanceof UserDetailDTO && in_array('root', $dto->roles, true);
+            $isRootTarget = $dto instanceof UserDetailDTO
+                ? ($dto->isRoot || in_array('root', $dto->roles, true))
+                : $this->state_selected_is_root;
             $this->btn_delete->visible(! $isSelf && ! $isRootTarget);
             $this->btn_save->visible(! $isRootTarget);
         }
 
         if ($this->state_detail_mode === 'empty') {
+            $this->state_selected_is_root = false;
             $this->lbl_lobby_banner->visible(false);
             if (isset($this->cnt_extended_profile)) {
                 $this->cnt_extended_profile->visible(false);
@@ -358,6 +365,25 @@ class UsersManager extends MasterDetailScreen
         );
     }
 
+    public function onRequestDelete(): void
+    {
+        if ($this->state_selected_id === null || $this->state_selected_is_root) {
+            return;
+        }
+
+        $authId = Auth::id();
+        if ($authId !== null && (string) $authId === (string) $this->state_selected_id) {
+            return;
+        }
+
+        $dto = $this->service->findDetail($this->state_selected_id);
+        if (! $dto instanceof UserDetailDTO || $dto->isRoot || in_array('root', $dto->roles, true)) {
+            return;
+        }
+
+        parent::onRequestDelete();
+    }
+
     public function onConfirmDelete(): void
     {
         $this->closeModal();
@@ -437,6 +463,14 @@ class UsersManager extends MasterDetailScreen
         if ($roles === []) {
             $this->chk_roles->errorMessage(t('validation.required', ['attribute' => $this->t('.fields.roles.label')]));
             $this->toast($this->t('.messages.validation_error'), 'error');
+
+            return;
+        }
+
+        if ($this->service->containsForbiddenRoleForCurrentActor($roles)) {
+            $message = 'Only root users can assign privileged roles.';
+            $this->chk_roles->errorMessage($message);
+            $this->toast($message, 'error');
 
             return;
         }

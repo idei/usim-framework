@@ -4,6 +4,23 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.4.0] - 2026-12-31
+
+### Added
+- **Real-Time & Email Permission-Change Notifications (`UserPermissionsChanged`, `PermissionChangeNotifier`, `HandleUserPermissionsChanged`, `UserPermissionsChangedMail`, `StatusBar`, `SidebarMenu`)**:
+  - Added domain event `UserPermissionsChanged` and `PermissionChangeNotifier` emitting diff-verified notifications whenever effective access changes in `UserMasterDetailService`, `RoleMasterDetailService`, `UnitWorkspaceService`, and `UnitRoleManagementService` (configurable via `usim.notifications.permissions_changed.{realtime,email}` / `USIM_NOTIFY_PERMISSIONS_REALTIME` / `USIM_NOTIFY_PERMISSIONS_EMAIL`).
+  - Added `HandleUserPermissionsChanged` storing short-lived per-user versioned notices in `Cache`, broadcasting `UsimTopicChanged` on `user.{id}.permissions` (strictly authorized to the matching user in `UsimTopicChanged::registerDefaultChannel()`), and dispatching vendor-first `UserPermissionsChangedMail` (`usim::emails.permissions-changed`, EN/ES) via `UsimMailable::dispatchTo()`.
+  - Added passive `tmr_permissions_sync` (`interval(0)`, `onFocus(5000)`, topic `user.{id}.permissions`) to `StatusBar` plus `onPermissionsUpdated` in `StatusBar` and `SidebarMenu`: refreshes Spatie permission cache and actor state, syncs `unit_menu`, `btn_debug_logs`, and `btn_debug_client_sim`, clears active `debug_client_context` overrides and closes unauthorized modals (e.g. `LogViewerDialog` / `ClientSimulatorDialog`) when `debug` or modal access is lost, redirects away from revoked screens to `homeScreen` with a warning toast, and rebuilds `SidebarMenu` `NavTree`.
+- **Built-In `developer` Role & Root-Only Privilege Guards (`config/usim.php`, `InstallPlan`, `install-studio.js`, `UserMasterDetailService`, `UsersManager`, `UnitGovernancePolicy`)**:
+  - Added default `developer` role (`priority: 3`, `home_screen: Home`, `permissions: ['home.access', 'debug']`) across blueprint config, `InstallPlan`, and `install-studio.js`.
+  - Restricted assigning or revoking `developer` (and any role carrying `debug`, `manage.roles`, or `admin.roles_manager.access`) exclusively to `root` in `UserMasterDetailService` and `UsersManager` (preserving hidden privileged roles when non-root admins edit a user's regular roles), and marked `developer` as a reserved system role in `UnitGovernancePolicy`.
+
+### Fixed
+- **Root User Isolation & Non-Deletable Protection (`UserDetailDTO`, `UserMasterDetailService`, `UsersManager`, `UnitWorkspaceService`, `EloquentUserRepository`, `PhpFileUserRepository`, `InMemoryUserRepository`, `InteractsWithUsim`)**:
+  - Hid `root` users from `UsersManager` lists/details/mutations and `UnitWorkspaceService` member lists/actions for all other users, tracked `UserDetailDTO::$isRoot` / `$state_selected_is_root` across operational unit switches, guarded `UsersManager::onRequestDelete()`, and blocked deleting `root` even by `root` itself across all 3 `UserRepositoryInterface` drivers and Eloquent's `deleting` hook in `InteractsWithUsim`.
+- **Split Panel Local Collapse Handle Visibility (`resources/assets/js/components/split/index.js`, `resources/assets/css/components/split/index.css`)**:
+  - Updated `UsimSplitComponent._syncDividerVisibility()` to hide the divider with `hide_divider_when_collapsed: true` only when the server collapsed an unused slot (`_isServerCollapsed()`), keeping the divider and collapse button visible (`opacity: 0.85; pointer-events: auto;` when `data-state="collapsed"`) when collapsed locally by the user, preventing `0px` saved widths in `_toggleCollapsed()`, and restoring collapsed panels on drag in `_startDrag()`.
+
 ## [5.3.0] - 2026-12-30
 
 ### Added

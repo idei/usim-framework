@@ -226,6 +226,15 @@ final readonly class InstallPlan
                 'home_screen' => 'Idei\\Usim\\Screens\\Admin\\UsersManager',
                 'permissions' => $adminPermissions,
             ],
+            'developer' => [
+                'default_translations' => [
+                    'en' => ['display_name' => 'Developer', 'description' => 'User with access to development and debugging tools.'],
+                    'es' => ['display_name' => 'Programador', 'description' => 'Usuario con acceso a herramientas de desarrollo y depuración.'],
+                ],
+                'priority' => 3,
+                'home_screen' => 'App\\UI\\Screens\\Home',
+                'permissions' => ['home.access', 'debug'],
+            ],
         ];
 
         if ($i18nManagementEnabled) {
@@ -234,7 +243,7 @@ final readonly class InstallPlan
                     'en' => ['display_name' => 'Translator', 'description' => 'User responsible for managing translations.'],
                     'es' => ['display_name' => 'Traductor', 'description' => 'Usuario responsable de gestionar las traducciones.'],
                 ],
-                'priority' => 3,
+                'priority' => 4,
                 'home_screen' => 'Idei\\Usim\\Screens\\Admin\\TranslateManager',
                 'permissions' => [
                     'admin.translate_manager.access',
@@ -259,7 +268,7 @@ final readonly class InstallPlan
                     'en' => ['display_name' => 'Member', 'description' => 'User with access to specific features.'],
                     'es' => ['display_name' => 'Miembro', 'description' => 'Usuario con acceso a funciones específicas.'],
                 ],
-            'priority' => 4,
+            'priority' => 5,
             'home_screen' => 'App\\UI\\Screens\\Home',
             'permissions' => $standardPermissions,
         ];

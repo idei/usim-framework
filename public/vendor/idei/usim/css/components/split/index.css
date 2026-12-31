@@ -326,6 +326,11 @@
     transition: opacity 0.2s ease, background-color 0.2s ease;
 }
 
+.ui-split-divider > .ui-split-collapse-button[data-state="collapsed"] {
+    opacity: 0.85;
+    pointer-events: auto;
+}
+
 .ui-split-collapse-button:hover,
 .ui-split-collapse-button:focus-visible {
     background: var(--split-collapse-hover-bg);

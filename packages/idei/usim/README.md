@@ -69,6 +69,14 @@ A **Server-Driven UI** framework for Laravel. Define your entire user interface 
 
 ---
 
+## What Is New in v5.4
+
+- **Real-Time & Email Permission-Change Notifications:** `UserPermissionsChanged` + `PermissionChangeNotifier` + `HandleUserPermissionsChanged` emit diff-verified updates across `UserMasterDetailService`, `RoleMasterDetailService`, `UnitWorkspaceService`, and `UnitRoleManagementService`. Delivers versioned cache notices, owner-authorized `UsimTopicChanged` broadcasts (`user.{id}.permissions`), and vendor-first `UserPermissionsChangedMail` (`usim::emails.permissions-changed`, EN/ES) controlled by `USIM_NOTIFY_PERMISSIONS_REALTIME` and `USIM_NOTIFY_PERMISSIONS_EMAIL`. `StatusBar` (`tmr_permissions_sync`) and `SidebarMenu` update live—toggling `btn_debug_logs` / `btn_debug_client_sim`, clearing `debug_client_context` overrides, closing unauthorized modals, redirecting revoked active screens to `homeScreen`, and rebuilding `NavTree`.
+- **Built-In `developer` Role & Root Protection:** Added the default `developer` role (`['home.access', 'debug']`) across blueprint config, `InstallPlan`, and `install-studio.js`, restricted its assignment/revocation (and any role with `debug`/`manage.roles`/`admin.roles_manager.access`) strictly to `root`, and blocked it in `UnitGovernancePolicy`. Isolated `root` users from non-root visibility/access and blocked `root` deletion across all 3 `UserRepositoryInterface` drivers and `InteractsWithUsim`.
+- **Split Local Collapse Handle Fix:** `hide_divider_when_collapsed: true` now hides the divider only for server-collapsed unused slots, keeping the restore handle visible and clickable when collapsed locally by the user.
+
+---
+
 ## What Is New in v5.2
 
 - **Two-Axis `ClientContext` (`X-USIM-Client-Context`) & Safe Mobile Orientation Switching:** Clients report discrete Material 3 `width_class` + `height_class`, `orientation`, `input_mode`, `locale`, IANA `timezone`, and passive `capabilities.hardware` via `ClientContext` (readonly PHP 8.5 DTO, Octane-safe). Screens access `$this->clientContext()`, `$this->isCompactWidth()`, `$this->isCompactHeight()`, `$this->isPortrait()`, `$this->isLandscape()`, `$this->isTouch()`, `$this->clientTimezone()`, and `$this->hasHardware(...)`. Opt-in screens (`protected static array $responsiveContextDimensions`) rebuild lazily via `_client_context` while preserving `state_*`, active modals, and unsaved form values, paired with a virtual-keyboard-safe web orientation observer.

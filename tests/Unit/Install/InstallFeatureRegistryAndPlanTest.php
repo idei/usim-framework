@@ -80,7 +80,7 @@ it('derives clean single-unit defaults without visible groups, approval, devices
         ->and($plan->usernameEnabled)->toBeFalse()
         ->and($plan->invitationsEnabled)->toBeFalse()
         ->and(array_keys($plan->unitStructure()))->toBe(['main'])
-        ->and(array_keys($plan->roles))->toBe(['root', 'admin', 'user'])
+        ->and(array_keys($plan->roles))->toBe(['root', 'admin', 'developer', 'user'])
         ->and($plan->roles['root']['permissions'])->not->toContain('admin.units_manager.access', 'admin.languages_manager.access')
         ->and($plan->roles['admin']['permissions'])->not->toContain('admin.admin_device_pairing.access', 'device.edit_device.access');
 });
@@ -131,7 +131,7 @@ it('computes smart username and unit-structure defaults across institutional and
     expect($instDirect->registrationMode())->toBe('direct')
         ->and(array_keys($instDirect->unitStructure()))->toBe(['main', 'general'])
         ->and($instDirect->roles)->not->toHaveKey('registered')
-        ->and($instDirect->roles)->toHaveKeys(['root', 'admin', 'translator', 'member', 'smart_tv', 'sensor']);
+        ->and($instDirect->roles)->toHaveKeys(['root', 'admin', 'developer', 'translator', 'member', 'smart_tv', 'sensor']);
 });
 
 it('parses custom roles and permissions and roundtrips through toArray/fromArray', function (): void {

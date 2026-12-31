@@ -362,12 +362,24 @@ return [
                 'device.link.access',
             ],
         ],
+        'developer' => [
+            'default_translations' => [
+                'en' => ['display_name' => 'Developer', 'description' => 'User with access to development and debugging tools.'],
+                'es' => ['display_name' => 'Programador', 'description' => 'Usuario con acceso a herramientas de desarrollo y depuración.'],
+            ],
+            'priority' => 3,
+            'home_screen' => Home::class,
+            'permissions' => [
+                'home.access',
+                'debug',
+            ],
+        ],
         'translator' => [
             'default_translations' => [
                 'en' => ['display_name' => 'Translator', 'description' => 'User responsible for managing translations.'],
                 'es' => ['display_name' => 'Traductor', 'description' => 'Usuario responsable de gestionar las traducciones.'],
             ],
-            'priority' => 3,
+            'priority' => 4,
             'home_screen' => TranslateManager::class,
             'permissions' => [
                 'admin.translate_manager.access',
@@ -380,7 +392,7 @@ return [
                 'en' => ['display_name' => 'Member', 'description' => 'User with access to specific features.'],
                 'es' => ['display_name' => 'Miembro', 'description' => 'Usuario con acceso a funciones específicas.'],
             ],
-            'priority' => 4,
+            'priority' => 5,
             'home_screen' => Home::class,
             'permissions' => ['home.access'],
         ],
@@ -662,6 +674,20 @@ return [
         'queue' => (bool) env('USIM_MAIL_QUEUE', false),
         'queue_name' => env('USIM_MAIL_QUEUE_NAME', 'emails'),
         'connection' => env('USIM_MAIL_QUEUE_CONNECTION', null),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
+     | Permission-Change Notifications (Real-Time + Email)
+     |--------------------------------------------------------------------------
+     | Controls whether affected users receive instant Signal-then-Sync UI
+     | notifications and/or email notices when their roles or permissions change.
+     */
+    'notifications' => [
+        'permissions_changed' => [
+            'realtime' => (bool) env('USIM_NOTIFY_PERMISSIONS_REALTIME', true),
+            'email' => (bool) env('USIM_NOTIFY_PERMISSIONS_EMAIL', true),
+        ],
     ],
 
     /*

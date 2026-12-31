@@ -32,6 +32,17 @@ trait InteractsWithUsim
     use HasApiTokens;
     use HasRoles;
 
+    public static function bootInteractsWithUsim(): void
+    {
+        static::deleting(static function (object $model): bool {
+            if (method_exists($model, 'isRoot') && $model->isRoot()) {
+                return false;
+            }
+
+            return true;
+        });
+    }
+
     public function initializeInteractsWithUsim(): void
     {
         $this->mergeFillable([

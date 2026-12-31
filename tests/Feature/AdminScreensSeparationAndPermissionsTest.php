@@ -34,7 +34,40 @@ it('configures separate permissions for root and admin roles in package blueprin
         ->toContain('admin.users_manager.access')
         ->not->toContain('admin.roles_manager.access');
 
-    expect(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'user']);
+    expect(array_keys(config('usim.roles', [])))->toBe(['root', 'admin', 'developer', 'user']);
+
+    expect(config('usim.roles.developer.permissions', []))
+        ->toBe(['home.access', 'debug'])
+        ->not->toContain('admin.roles_manager.access')
+        ->not->toContain('admin.users_manager.access');
+
+    expect(config('usim.roles.root.permissions', []))
+        ->toContain('admin.users_manager.access')
+        ->toContain('admin.roles_manager.access')
+        ->toContain('manage.roles');
+
+    expect(config('usim.roles.admin.permissions', []))
+        ->toContain('admin.users_manager.access')
+        ->not->toContain('admin.roles_manager.access')
+        ->not->toContain('manage.roles');
+});
+
+it('denies RolesManager access to admin role while allowing root', function () {
+    app(\Idei\Usim\Support\RoleAndPermissionSyncService::class)->sync();
+
+    $root = $this->createRootUser();
+    $admin = \App\Models\User::factory()->create(['email' => 'admin.no.roles@example.test']);
+    $mainUnit = \Idei\Usim\Models\UsimUnit::firstOrCreate(['slug' => 'main']);
+    $admin->usimUnits()->syncWithoutDetaching([$mainUnit->id]);
+    setPermissionsTeamId($mainUnit->id);
+    $admin->syncRoles(['admin']);
+    setPermissionsTeamId(null);
+
+    $this->actingAs($admin->fresh());
+    expect(RolesManager::checkAccess()['allowed'])->toBeFalse();
+
+    $this->actingAs($root->fresh());
+    expect(RolesManager::checkAccess()['allowed'])->toBeTrue();
 });
 
 it('uses separated i18n namespaces for users, devices, and roles managers', function () {

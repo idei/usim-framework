@@ -399,6 +399,14 @@ class UsimSplitComponent extends UIComponent {
     }
 
     _startDrag(event) {
+        if (this.config.collapsed_panel === 'first' || this.config.collapsed_panel === 'second') {
+            this.config.collapsed_panel = null;
+            this.firstPaneEl.classList.remove('is-collapsed');
+            this.secondPaneEl.classList.remove('is-collapsed');
+            this._updateCollapseButtonIcon();
+            this._syncDividerVisibility();
+        }
+
         const orientation = this._normalizeOrientation(this.config.split_orientation);
         const rect = this.element.getBoundingClientRect();
 
@@ -479,8 +487,11 @@ class UsimSplitComponent extends UIComponent {
             const rawTotal = orientation === 'horizontal' ? rect.width : rect.height;
             const dividerPx = this._sizeToPx(this.config.splitter_size || '8px', rawTotal);
             const totalPx = Math.max(rawTotal - dividerPx, 0);
-            this.lastExpandedSize = `${Math.max(0, totalPx - currentFirstPx)}px`;
-        } else {
+            const currentSecondPx = Math.max(0, totalPx - currentFirstPx);
+            if (currentSecondPx > 0) {
+                this.lastExpandedSize = `${currentSecondPx}px`;
+            }
+        } else if (currentFirstPx > 0) {
             this.lastExpandedSize = `${currentFirstPx}px`;
         }
         this.config.collapsed_panel = this._normalizeCollapseTarget(this.config.collapse_target);
@@ -735,15 +746,9 @@ class UsimSplitComponent extends UIComponent {
             return;
         }
         const hideWhenCollapsed = this.config.hide_divider_when_collapsed === true;
-        if (this._compactMode === 'drawer') {
-            // In mobile drawer mode, hide toggle only when the SERVER collapsed the slot (unused panel).
-            // When locally collapsed by the user / item selection, keep the edge toggle visible so they can reopen the list.
-            this.dividerEl.classList.toggle('is-hidden', hideWhenCollapsed && this._isServerCollapsed());
-            return;
-        }
-
-        const isCollapsed = this.config.collapsed_panel === 'first' || this.config.collapsed_panel === 'second';
-        this.dividerEl.classList.toggle('is-hidden', hideWhenCollapsed && isCollapsed);
+        // Hide the divider only when the server collapsed an unused slot.
+        // When locally collapsed by the user (handle click or drawer selection), keep it visible so the panel can be restored.
+        this.dividerEl.classList.toggle('is-hidden', hideWhenCollapsed && this._isServerCollapsed());
     }
 
     _updateCollapseButtonIcon() {

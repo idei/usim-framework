@@ -134,7 +134,7 @@ it('resolves CLI flags for single-unit mode with custom roles/permissions and pa
             ->and($parsed['i18n']['management_enabled'])->toBeFalse()
             ->and($parsed['invitations']['enabled'])->toBeFalse()
             ->and($parsed['default_registering_role'])->toBe('user')
-            ->and(array_keys($parsed['roles']))->toBe(['root', 'admin', 'user', 'editor'])
+            ->and(array_keys($parsed['roles']))->toBe(['root', 'admin', 'developer', 'user', 'editor'])
             ->and($parsed['permissions'])->toHaveKeys(['manage.roles', 'reports.export', 'articles.edit'])
             ->and(config('permission.teams'))->toBeTrue();
 

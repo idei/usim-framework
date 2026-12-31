@@ -2,7 +2,7 @@
 (function (root) {
     'use strict';
 
-    const BUILT_IN_HUMAN_ROLES = new Set(['root', 'admin', 'translator', 'user', 'member', 'registered']);
+    const BUILT_IN_HUMAN_ROLES = new Set(['root', 'admin', 'developer', 'translator', 'user', 'member', 'registered']);
     const BUILT_IN_DEVICE_ROLES = new Set(['smart_tv', 'sensor']);
     const MAPPED_PERMISSIONS = new Set([
         'home.access',
@@ -82,12 +82,18 @@
                 home_screen: 'Idei\\Usim\\Screens\\Admin\\UsersManager',
                 permissions: adminPerms,
             },
+            developer: {
+                default_translations: { en: { display_name: 'Developer' }, es: { display_name: 'Programador' } },
+                priority: 3,
+                home_screen: 'App\\UI\\Screens\\Home',
+                permissions: ['home.access', 'debug'],
+            },
         };
 
         if (plan.i18n_management_enabled) {
             roles.translator = {
                 default_translations: { en: { display_name: 'Translator' }, es: { display_name: 'Traductor' } },
-                priority: 3,
+                priority: 4,
                 home_screen: 'Idei\\Usim\\Screens\\Admin\\TranslateManager',
                 permissions: ['admin.translate_manager.access', 'admin.languages_manager.access', 'admin.edit_translation_dialog.access'],
             };
@@ -101,7 +107,7 @@
             default_translations: stdRole === 'user'
                 ? { en: { display_name: 'User' }, es: { display_name: 'Usuario' } }
                 : { en: { display_name: 'Member' }, es: { display_name: 'Miembro' } },
-            priority: 4,
+            priority: 5,
             home_screen: 'App\\UI\\Screens\\Home',
             permissions: stdPerms,
         };

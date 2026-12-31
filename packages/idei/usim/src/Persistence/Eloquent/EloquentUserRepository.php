@@ -317,7 +317,7 @@ class EloquentUserRepository implements UserRepositoryInterface
     public function delete(int|string $id): bool
     {
         $model = $this->findModel($id);
-        if ($model === null) {
+        if ($model === null || $this->toRecord($model)->isRoot()) {
             return false;
         }
 

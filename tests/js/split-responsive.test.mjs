@@ -159,3 +159,45 @@ test('Split: non-collapsible horizontal Split stacks vertically on narrow viewpo
     assert.equal(split.firstPaneEl.style.minWidth, '');
     assert.equal(split.secondPaneEl.style.minWidth, '');
 });
+
+test('Split: keeps divider visible on local collapse and hides it only when server collapses', () => {
+    const dom = createDomEnvironment(1280);
+    const split = dom.window.USIM_COMPONENTS.create('split', 4, {
+        split_orientation: 'horizontal',
+        split_size: '320px',
+        min_first_size: '180px',
+        min_second_size: '320px',
+        collapsible: true,
+        collapse_target: 'first',
+        collapsed_panel: null,
+        hide_divider_when_collapsed: true,
+    });
+
+    const el = split.render();
+    mockElementWidth(el, 1200);
+    mockElementWidth(split.firstPaneEl, 320);
+    dom.window.document.body.appendChild(el);
+    split._applyConfig();
+
+    assert.equal(split.dividerEl.classList.contains('is-hidden'), false);
+    assert.equal(split.collapseButtonEl.dataset.state, 'expanded');
+
+    // Local click collapses panel while keeping divider and restore handle visible
+    split.collapseButtonEl.click();
+    assert.equal(split.firstPaneEl.classList.contains('is-collapsed'), true);
+    assert.equal(split.firstPaneEl.style.flex, '0 0 0px');
+    assert.equal(split.dividerEl.classList.contains('is-hidden'), false);
+    assert.equal(split.collapseButtonEl.dataset.state, 'collapsed');
+
+    // Clicking handle again restores the panel to its expanded width
+    split.collapseButtonEl.click();
+    assert.equal(split.firstPaneEl.classList.contains('is-collapsed'), false);
+    assert.equal(split.firstPaneEl.style.flex, '0 0 320px');
+    assert.equal(split.dividerEl.classList.contains('is-hidden'), false);
+    assert.equal(split.collapseButtonEl.dataset.state, 'expanded');
+
+    // Server-initiated collapse still hides the divider completely
+    split.update({ collapsed_panel: 'first' });
+    assert.equal(split.firstPaneEl.classList.contains('is-collapsed'), true);
+    assert.equal(split.dividerEl.classList.contains('is-hidden'), true);
+});

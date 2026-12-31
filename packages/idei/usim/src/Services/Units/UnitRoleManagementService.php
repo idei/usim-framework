@@ -13,6 +13,7 @@ use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\DTOs\Units\UnitOperationResult;
+use Idei\Usim\Services\Access\PermissionChangeNotifier;
 use Idei\Usim\Support\UsimConfig;
 
 /**
@@ -32,18 +33,22 @@ class UnitRoleManagementService
 
     private readonly UnitGovernancePolicy $policy;
 
+    private readonly ?PermissionChangeNotifier $explicitPermissionNotifier;
+
     public function __construct(
         ?UnitRepositoryInterface $units = null,
         ?RoleRepositoryInterface $roles = null,
         ?PermissionRepositoryInterface $permissions = null,
         ?UserRepositoryInterface $users = null,
         ?UnitGovernancePolicy $policy = null,
+        ?PermissionChangeNotifier $permissionNotifier = null,
     ) {
         $this->units = $units ?? app(UnitRepositoryInterface::class);
         $this->roles = $roles ?? app(RoleRepositoryInterface::class);
         $this->permissions = $permissions ?? app(PermissionRepositoryInterface::class);
         $this->users = $users ?? app(UserRepositoryInterface::class);
         $this->policy = $policy ?? new UnitGovernancePolicy;
+        $this->explicitPermissionNotifier = $permissionNotifier;
     }
 
     /**
@@ -148,6 +153,9 @@ class UnitRoleManagementService
             $this->permissions->ensure($permName, 'web');
         }
 
+        $existingRole = ($unit->id !== null ? $this->roles->findByNameForUnit($cleanName, $unit->id, 'web', fallbackToGlobal: false) : null)
+            ?? $this->roles->findByNameForUnit($cleanName, $unit->slug, 'web', fallbackToGlobal: false);
+
         $upserted = $this->roles->upsert(new RoleRecord(
             name: $cleanName,
             guardName: 'web',
@@ -158,7 +166,17 @@ class UnitRoleManagementService
             unitSlug: $unit->slug,
         ));
 
-        $this->roles->syncPermissions($upserted->identifier(), $allowedPerms, 'web');
+        $synced = $this->roles->syncPermissions($upserted->identifier(), $allowedPerms, 'web') ?? $upserted;
+
+        if ($existingRole !== null) {
+            $this->resolvePermissionNotifier()->notifyRolePermissionsChanged(
+                previousRole: $existingRole,
+                updatedRole: $synced,
+                unitSlug: $unit->slug,
+                unitName: $unit->resolvedDisplayName(),
+                reason: 'unit_role_permissions_updated',
+            );
+        }
 
         return UnitOperationResult::success(
             message: $this->msg('role_saved', 'Unit role saved successfully.'),
@@ -181,8 +199,21 @@ class UnitRoleManagementService
             return UnitOperationResult::failed($this->msg('role_not_found', 'Custom unit role not found.'));
         }
 
+        $affectedMembers = array_values(array_filter(
+            $this->users->membersOfUnit($unit->slug),
+            static fn ($member): bool => $member->hasRole($cleanName),
+        ));
+
         $this->detachRoleFromUnitMembers($unit->slug, $cleanName);
         $this->roles->delete($existing->identifier(), 'web');
+
+        $this->resolvePermissionNotifier()->notifyUnitRoleDeleted(
+            unitSlug: $unit->slug,
+            unitName: $unit->resolvedDisplayName(),
+            deletedRoleName: $cleanName,
+            affectedMembers: $affectedMembers,
+            fallbackRole: $this->policy->defaultMemberRoleName(),
+        );
 
         return UnitOperationResult::success(
             message: $this->msg('role_deleted', 'Unit role deleted.'),
@@ -280,6 +311,22 @@ class UnitRoleManagementService
             username: $user->username,
             unitJoinedAt: $user->unitJoinedAt,
         );
+    }
+
+    private function resolvePermissionNotifier(): PermissionChangeNotifier
+    {
+        if ($this->explicitPermissionNotifier !== null) {
+            return $this->explicitPermissionNotifier;
+        }
+
+        if (app()->bound(PermissionChangeNotifier::class)) {
+            $candidate = app(PermissionChangeNotifier::class);
+            if ($candidate instanceof PermissionChangeNotifier) {
+                return $candidate;
+            }
+        }
+
+        return new PermissionChangeNotifier($this->users, $this->units);
     }
 
     private function msg(string $suffix, string $fallback): string

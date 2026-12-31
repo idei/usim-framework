@@ -111,10 +111,15 @@ Ideal para portales públicos, SaaS B2C o demos donde `root` queda reservado a i
     'admin' => [
         'priority' => 2,
         'home_screen' => \Idei\Usim\Screens\Admin\UsersManager::class,
-        'permissions' => ['admin.users_manager.access', 'admin.roles_manager.access', 'manage.roles'],
+        'permissions' => ['admin.users_manager.access'],
+    ],
+    'developer' => [
+        'priority' => 3,
+        'home_screen' => \App\UI\Screens\Home::class,
+        'permissions' => ['home.access', 'debug'],
     ],
     'user' => [
-        'priority' => 3,
+        'priority' => 4,
         'home_screen' => \App\UI\Screens\Home::class,
         'permissions' => ['home.access'],
     ],
@@ -413,9 +418,9 @@ php artisan usim:sync
 
 ### Actualización automática y Tiempo Real (*Vendor-First*)
 
-- **Correos transaccionales en cola (`v4.5.0+`)**: los códigos OTP (`EmailVerificationCodeMail`), alertas de cambio de email (`EmailChangedNoticeMail`) y enlaces de recuperación (`ResetPasswordNotification`) pueden enviarse en segundo plano activando `USIM_MAIL_QUEUE=true` y `USIM_MAIL_QUEUE_NAME=emails` en `.env` junto a un worker (`php artisan queue:work --queue=emails,default --tries=3`), preservando automáticamente el idioma activo del usuario.
+- **Correos transaccionales en cola (`v4.5.0+`)**: los códigos OTP (`EmailVerificationCodeMail`), alertas de cambio de email (`EmailChangedNoticeMail`), avisos de cambio de permisos (`UserPermissionsChangedMail`, controlable vía `USIM_NOTIFY_PERMISSIONS_EMAIL`) y enlaces de recuperación (`ResetPasswordNotification`) pueden enviarse en segundo plano activando `USIM_MAIL_QUEUE=true` y `USIM_MAIL_QUEUE_NAME=emails` en `.env` junto a un worker (`php artisan queue:work --queue=emails,default --tries=3`), preservando automáticamente el idioma activo del usuario.
 - **Sin infraestructura extra:** Los CRUDs generados con `usim:crud` sincronizan automáticamente otras pantallas abiertas en la misma pestaña (`UsimEvent('topic_changed')`) y en pestañas hermanas del navegador (`BroadcastChannel('usim:topics')`), revalidan al recuperar foco (`on_focus: true`) y protegen formularios en edición (`editing`) frente a refrescos automáticos.
-- **Tiempo real multiusuario opcional (Laravel Reverb):** Si deseas push instantáneo entre usuarios distintos, instala `laravel/reverb` (si no viene ya en tu plantilla `usim-project`) y activa `USIM_BROADCASTING_ENABLED=true` + `BROADCAST_CONNECTION=reverb` en `.env`. `UsimServiceProvider` registra automáticamente `/broadcasting/auth` y autoriza `usim.topics.{topic}` sin requerir archivos extra en `routes/` ni `config/`. Consulta [LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md).
+- **Tiempo real multiusuario opcional (Laravel Reverb):** Si deseas push instantáneo entre usuarios distintos (incluyendo cambios de permisos en vivo en `StatusBar`/`SidebarMenu`, controlable vía `USIM_NOTIFY_PERMISSIONS_REALTIME`), instala `laravel/reverb` (si no viene ya en tu plantilla `usim-project`) y activa `USIM_BROADCASTING_ENABLED=true` + `BROADCAST_CONNECTION=reverb` en `.env`. `UsimServiceProvider` registra automáticamente `/broadcasting/auth` y autoriza `usim.topics.{topic}` (restringiendo los canales `user_{id}_*` exclusivamente al usuario dueño) sin requerir archivos extra en `routes/` ni `config/`. Consulta [LIVE_REFRESH_AND_REALTIME_GUIDE.md](LIVE_REFRESH_AND_REALTIME_GUIDE.md).
 
 ---
 

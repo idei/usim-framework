@@ -18,12 +18,14 @@ use Idei\Usim\Contracts\UserDetailExtensionInterface;
 use Idei\Usim\DTOs\Admin\UserDetailDTO;
 use Idei\Usim\DTOs\DetailMutationResult;
 use Idei\Usim\DTOs\ListItemDTO;
+use Idei\Usim\DTOs\Persistence\RoleRecord;
 use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\DTOs\RegisterData;
 use Idei\Usim\Enums\Style;
 use Idei\Usim\Events\UsimEvent;
 use Idei\Usim\Models\UsimUnit;
+use Idei\Usim\Services\Access\PermissionChangeNotifier;
 use Idei\Usim\Services\Auth\RepositoryRegisterAction;
 use Idei\Usim\Services\Auth\UsernameNormalizer;
 use Idei\Usim\Support\UIStateManager;
@@ -49,6 +51,12 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     private const EXCLUDED_MEMBERSHIP_SLUGS = ['lobby', 'main'];
 
+    /** @var list<string> */
+    private const array ROOT_ONLY_ROLES = ['root', 'developer'];
+
+    /** @var list<string> */
+    private const array ROOT_ONLY_PERMISSIONS = ['debug', 'manage.roles', 'admin.roles_manager.access'];
+
     private readonly UserRepositoryInterface $users;
 
     private readonly UnitRepositoryInterface $units;
@@ -61,6 +69,8 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
     private readonly ?UserDetailExtensionInterface $explicitDetailExtension;
 
+    private readonly ?PermissionChangeNotifier $explicitPermissionNotifier;
+
     public function __construct(
         ?UserRepositoryInterface $users = null,
         ?UnitRepositoryInterface $units = null,
@@ -68,6 +78,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         ?UnitContextResolverInterface $unitContextResolver = null,
         ?RegisterActionInterface $registerService = null,
         ?UserDetailExtensionInterface $detailExtension = null,
+        ?PermissionChangeNotifier $permissionNotifier = null,
     ) {
         $this->users = $users ?? app(UserRepositoryInterface::class);
         $this->units = $units ?? app(UnitRepositoryInterface::class);
@@ -75,6 +86,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         $this->unitContextResolver = $unitContextResolver ?? app(UnitContextResolverInterface::class);
         $this->explicitRegisterAction = $registerService;
         $this->explicitDetailExtension = $detailExtension;
+        $this->explicitPermissionNotifier = $permissionNotifier;
     }
 
     /**
@@ -118,6 +130,9 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
         $items = [];
         foreach ($records as $user) {
+            if (! $this->canCurrentUserAccessRecord($user)) {
+                continue;
+            }
             $items[] = $this->toListItem($user, $hasOperationalUnits);
         }
 
@@ -131,8 +146,11 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         }
 
         $record = $this->users->find($id);
+        if ($record === null || ! $this->canCurrentUserAccessRecord($record)) {
+            return null;
+        }
 
-        return $record !== null ? $this->toDetailDto($record) : null;
+        return $this->toDetailDto($record);
     }
 
     public function createDetail(object $dto): UserDetailDTO
@@ -153,6 +171,11 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     public function createWithResult(UserDetailDTO $dto): DetailMutationResult
     {
         $roles = $dto->roles !== [] ? $dto->roles : $this->defaultCreateRoles();
+        if ($this->containsForbiddenRoleForCurrentActor($roles)) {
+            $message = 'Only root users can assign privileged roles.';
+
+            return DetailMutationResult::failed($message, ['roles' => [$message]]);
+        }
         $activeUnit = $this->resolveActiveUnit();
         $unitSlug = ($activeUnit !== null && $activeUnit->slug !== 'lobby')
             ? (string) $activeUnit->slug
@@ -203,7 +226,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     public function updateWithResult(int|string $id, UserDetailDTO $dto): DetailMutationResult
     {
         $existing = $this->users->find($id);
-        if ($existing === null) {
+        if ($existing === null || ! $this->canCurrentUserAccessRecord($existing)) {
             return DetailMutationResult::notFound(t('screens.admin.users_manager.messages.not_found'));
         }
 
@@ -212,7 +235,55 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         }
 
         $targetUnitSlug = $this->resolveUpdateTargetUnitSlug($existing, $dto);
-        $errors = $this->validateUpdate($existing, $dto, $targetUnitSlug);
+        $previousRoles = $targetUnitSlug !== null
+            ? $existing->rolesForUnit($targetUnitSlug)
+            : $existing->globalRoles;
+
+        $effectiveRoles = $dto->roles;
+        if (! $this->isCurrentActorRoot()) {
+            foreach ($dto->roles as $requestedRole) {
+                $trimmedRole = trim($requestedRole);
+                if ($trimmedRole !== '' && ! in_array($trimmedRole, $previousRoles, true) && $this->isRootOnlyRole($trimmedRole)) {
+                    $message = 'Only root users can assign privileged roles.';
+
+                    return DetailMutationResult::failed($message, ['roles' => [$message]]);
+                }
+            }
+
+            $preserved = [];
+            foreach ($previousRoles as $prevRole) {
+                if ($this->isRootOnlyRole($prevRole) && ! in_array($prevRole, $effectiveRoles, true)) {
+                    $preserved[] = $prevRole;
+                }
+            }
+            if ($preserved !== []) {
+                $effectiveRoles = array_values(array_unique(array_merge($effectiveRoles, $preserved)));
+            }
+        }
+
+        $effectiveDto = $effectiveRoles === $dto->roles
+            ? $dto
+            : new UserDetailDTO(
+                id: $dto->id,
+                profileImage: $dto->profileImage,
+                name: $dto->name,
+                email: $dto->email,
+                password: $dto->password,
+                passwordConfirmation: $dto->passwordConfirmation,
+                roles: $effectiveRoles,
+                isInLobby: $dto->isInLobby,
+                hasOperationalUnits: $dto->hasOperationalUnits,
+                activeUnitId: $dto->activeUnitId,
+                activeUnitSlug: $dto->activeUnitSlug,
+                activeUnitName: $dto->activeUnitName,
+                unitsWithRoles: $dto->unitsWithRoles,
+                sendResetEmail: $dto->sendResetEmail,
+                username: $dto->username,
+                profile: $dto->profile,
+                isRoot: $dto->isRoot,
+            );
+
+        $errors = $this->validateUpdate($existing, $effectiveDto, $targetUnitSlug);
         if ($errors !== []) {
             $firstField = array_key_first($errors);
             $firstMessage = $errors[$firstField][0] ?? t('screens.admin.users_manager.messages.validation_error');
@@ -220,18 +291,18 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             return DetailMutationResult::failed($firstMessage, $errors);
         }
 
-        $nextUnitRoles = $this->computeNextUnitRoles($existing, $dto->roles, $targetUnitSlug);
-        $nextGlobalRoles = $this->computeNextGlobalRoles($nextUnitRoles, $dto->roles);
+        $nextUnitRoles = $this->computeNextUnitRoles($existing, $effectiveDto->roles, $targetUnitSlug);
+        $nextGlobalRoles = $this->computeNextGlobalRoles($nextUnitRoles, $effectiveDto->roles);
         $verifiedAt = $existing->emailVerifiedAt;
-        $nextUsername = UsimConfig::identity()->username->enabled && $dto->username !== null
-            ? UsernameNormalizer::normalize($dto->username)
+        $nextUsername = UsimConfig::identity()->username->enabled && $effectiveDto->username !== null
+            ? UsernameNormalizer::normalize($effectiveDto->username)
             : $existing->username;
 
         $saved = $this->users->upsert(new UserRecord(
-            name: trim($dto->name),
-            email: trim($dto->email),
+            name: trim($effectiveDto->name),
+            email: trim($effectiveDto->email),
             passwordHash: $existing->passwordHash,
-            profileImage: $this->normalizeOptionalString($dto->profileImage),
+            profileImage: $this->normalizeOptionalString($effectiveDto->profileImage),
             emailVerifiedAt: $verifiedAt,
             termsAcceptedAt: $existing->termsAcceptedAt,
             unitRoles: $nextUnitRoles,
@@ -242,7 +313,18 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             unitJoinedAt: $existing->unitJoinedAt,
         ));
 
-        $this->dispatchPostUpdateSideEffects($saved, $dto);
+        $currentRoles = $targetUnitSlug !== null
+            ? $saved->rolesForUnit($targetUnitSlug)
+            : $saved->globalRoles;
+
+        $this->dispatchPostUpdateSideEffects($saved, $effectiveDto);
+        $this->resolvePermissionNotifier()->notifyUserRolesChanged(
+            user: $saved,
+            previousRoles: $previousRoles,
+            currentRoles: $currentRoles,
+            reason: 'user_roles_updated',
+            unitSlug: $targetUnitSlug,
+        );
 
         return DetailMutationResult::success(
             message: t('screens.admin.users_manager.messages.updated'),
@@ -261,7 +343,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
     public function deleteWithResult(int|string $id): DetailMutationResult
     {
         $existing = $this->users->find($id);
-        if ($existing === null) {
+        if ($existing === null || ! $this->canCurrentUserAccessRecord($existing)) {
             return DetailMutationResult::notFound(t('screens.admin.users_manager.messages.not_found'));
         }
 
@@ -292,6 +374,9 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
 
         foreach ($this->roles->all('web') as $role) {
             if ($role->isSystemRole($excludedRegisteringRole)) {
+                continue;
+            }
+            if (! $this->isCurrentActorRoot() && $this->isRootOnlyRole($role)) {
                 continue;
             }
             $options[] = [
@@ -451,6 +536,7 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
             unitsWithRoles: $user->unitRoles,
             username: $user->username,
             profile: $profile,
+            isRoot: $user->isRoot(),
         );
     }
 
@@ -683,11 +769,85 @@ class UserMasterDetailService implements CreatableDetail, DeletableDetail, Detai
         }
     }
 
+    public function isCurrentActorRoot(): bool
+    {
+        $user = Auth::user();
+
+        return is_object($user) && method_exists($user, 'isRoot') && (bool) $user->isRoot();
+    }
+
+    public function isRootOnlyRole(RoleRecord|string $role): bool
+    {
+        $roleName = $role instanceof RoleRecord ? $role->name : trim($role);
+        if (in_array($roleName, self::ROOT_ONLY_ROLES, true)) {
+            return true;
+        }
+
+        $record = $role instanceof RoleRecord
+            ? $role
+            : ($roleName !== '' ? $this->roles->findByName($roleName, 'web') : null);
+
+        if ($record === null) {
+            return false;
+        }
+
+        foreach ($record->permissionNames as $permission) {
+            if (in_array($permission, self::ROOT_ONLY_PERMISSIONS, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    public function containsForbiddenRoleForCurrentActor(array $roles): bool
+    {
+        if ($this->isCurrentActorRoot()) {
+            return false;
+        }
+
+        foreach ($roles as $role) {
+            if ($this->isRootOnlyRole($role)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function canCurrentUserAccessRecord(UserRecord $user): bool
+    {
+        if (! $user->isRoot()) {
+            return true;
+        }
+
+        return $this->isAuthenticatedUser($user);
+    }
+
     private function isAuthenticatedUser(UserRecord $user): bool
     {
         $authId = Auth::id();
 
         return $authId !== null && (string) $authId === (string) $user->identifier();
+    }
+
+    private function resolvePermissionNotifier(): PermissionChangeNotifier
+    {
+        if ($this->explicitPermissionNotifier !== null) {
+            return $this->explicitPermissionNotifier;
+        }
+
+        if (app()->bound(PermissionChangeNotifier::class)) {
+            $candidate = app(PermissionChangeNotifier::class);
+            if ($candidate instanceof PermissionChangeNotifier) {
+                return $candidate;
+            }
+        }
+
+        return new PermissionChangeNotifier($this->users, $this->units);
     }
 
     private function resolveDetailExtension(): ?UserDetailExtensionInterface

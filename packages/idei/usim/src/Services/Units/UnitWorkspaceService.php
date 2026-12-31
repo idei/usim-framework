@@ -13,6 +13,7 @@ use Idei\Usim\DTOs\Persistence\UnitRecord;
 use Idei\Usim\DTOs\Persistence\UserRecord;
 use Idei\Usim\DTOs\Units\UnitOperationResult;
 use Idei\Usim\DTOs\Units\UnitWorkspaceSummaryDTO;
+use Idei\Usim\Services\Access\PermissionChangeNotifier;
 use Idei\Usim\Support\Config\UnitMembershipPolicy;
 use Idei\Usim\Support\UsimConfig;
 use Illuminate\Support\Str;
@@ -36,6 +37,8 @@ class UnitWorkspaceService
 
     private readonly UnitGovernancePolicy $policy;
 
+    private readonly ?PermissionChangeNotifier $explicitPermissionNotifier;
+
     public function __construct(
         ?UnitRepositoryInterface $units = null,
         ?UserRepositoryInterface $users = null,
@@ -43,12 +46,14 @@ class UnitWorkspaceService
         ?UnitInvitationRepositoryInterface $invitationRepo = null,
         ?UnitInvitationService $invitationService = null,
         ?UnitGovernancePolicy $policy = null,
+        ?PermissionChangeNotifier $permissionNotifier = null,
     ) {
         $this->units = $units ?? app(UnitRepositoryInterface::class);
         $this->users = $users ?? app(UserRepositoryInterface::class);
         $this->roles = $roles ?? app(RoleRepositoryInterface::class);
         $this->invitationRepo = $invitationRepo ?? app(UnitInvitationRepositoryInterface::class);
         $this->policy = $policy ?? new UnitGovernancePolicy;
+        $this->explicitPermissionNotifier = $permissionNotifier;
         $this->invitationService = $invitationService ?? new UnitInvitationService(
             $this->invitationRepo,
             $this->units,
@@ -102,7 +107,13 @@ class UnitWorkspaceService
             return [];
         }
 
-        return $this->users->membersOfUnit($unitSlug, $search);
+        $actorId = trim((string) $freshActor->identifier());
+
+        return array_values(array_filter(
+            $this->users->membersOfUnit($unitSlug, $search),
+            static fn (UnitMemberRecord $member): bool => ! $member->user->isRoot()
+                || trim((string) $member->user->identifier()) === $actorId,
+        ));
     }
 
     /**
@@ -244,7 +255,16 @@ class UnitWorkspaceService
 
         $nextRoles = $target->unitRoles;
         $nextRoles[$unit->slug] = $cleanRoles;
-        $this->users->upsert($this->withUpdatedUnitRoles($target, $nextRoles));
+        $savedTarget = $this->users->upsert($this->withUpdatedUnitRoles($target, $nextRoles));
+
+        $this->resolvePermissionNotifier()->notifyUserRolesChanged(
+            user: $savedTarget,
+            previousRoles: [],
+            currentRoles: $cleanRoles,
+            reason: 'unit_member_added',
+            unitSlug: $unit->slug,
+            unitName: $unit->resolvedDisplayName(),
+        );
 
         return UnitOperationResult::success(
             message: $this->msg('member_added', 'Member added to unit.'),
@@ -267,7 +287,7 @@ class UnitWorkspaceService
         }
 
         $member = $this->users->find($memberUserId);
-        if ($member === null || ! $this->policy->isMember($member, $unit->slug)) {
+        if ($member === null || $member->isRoot() || ! $this->policy->isMember($member, $unit->slug)) {
             return UnitOperationResult::failed($this->msg('member_not_found', 'Member not found in this unit.'));
         }
 
@@ -295,9 +315,19 @@ class UnitWorkspaceService
             }
         }
 
+        $previousRoles = $member->rolesForUnit($unit->slug);
         $nextRoles = $member->unitRoles;
         $nextRoles[$unit->slug] = $cleanRoles;
-        $this->users->upsert($this->withUpdatedUnitRoles($member, $nextRoles));
+        $savedMember = $this->users->upsert($this->withUpdatedUnitRoles($member, $nextRoles));
+
+        $this->resolvePermissionNotifier()->notifyUserRolesChanged(
+            user: $savedMember,
+            previousRoles: $previousRoles,
+            currentRoles: $cleanRoles,
+            reason: 'unit_member_roles_updated',
+            unitSlug: $unit->slug,
+            unitName: $unit->resolvedDisplayName(),
+        );
 
         return UnitOperationResult::success(
             message: $this->msg('roles_updated', 'Member roles updated.'),
@@ -317,13 +347,23 @@ class UnitWorkspaceService
         }
 
         $member = $this->users->find($memberUserId);
-        if ($member === null || ! $this->policy->isMember($member, $unit->slug)) {
+        if ($member === null || $member->isRoot() || ! $this->policy->isMember($member, $unit->slug)) {
             return UnitOperationResult::failed($this->msg('member_not_found', 'Member not found in this unit.'));
         }
 
+        $previousRoles = $member->rolesForUnit($unit->slug);
         $nextRoles = $member->unitRoles;
         unset($nextRoles[$unit->slug]);
-        $this->users->upsert($this->withUpdatedUnitRoles($member, $nextRoles));
+        $savedMember = $this->users->upsert($this->withUpdatedUnitRoles($member, $nextRoles));
+
+        $this->resolvePermissionNotifier()->notifyUserRolesChanged(
+            user: $savedMember,
+            previousRoles: $previousRoles,
+            currentRoles: [],
+            reason: 'unit_member_removed',
+            unitSlug: $unit->slug,
+            unitName: $unit->resolvedDisplayName(),
+        );
 
         return UnitOperationResult::success(
             message: $this->msg('member_removed', 'Member removed from unit.'),
@@ -571,6 +611,22 @@ class UnitWorkspaceService
         }
 
         return $candidate;
+    }
+
+    private function resolvePermissionNotifier(): PermissionChangeNotifier
+    {
+        if ($this->explicitPermissionNotifier !== null) {
+            return $this->explicitPermissionNotifier;
+        }
+
+        if (app()->bound(PermissionChangeNotifier::class)) {
+            $candidate = app(PermissionChangeNotifier::class);
+            if ($candidate instanceof PermissionChangeNotifier) {
+                return $candidate;
+            }
+        }
+
+        return new PermissionChangeNotifier($this->users, $this->units);
     }
 
     private function sanitizeIcon(?string $icon): string
