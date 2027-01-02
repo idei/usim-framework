@@ -57,9 +57,11 @@ jobs:
           set -euo pipefail
           while IFS= read -r file; do
             # 1) Vacía líneas con placeholders de bloque completos (igual que BaseScaffoldCommand::renderStubContent)
-            # 2) Reemplaza placeholders inline por un identificador simple sin contrabarras
+            # 2) Reemplaza placeholders de tipo escalar de enum ({{ backingType }}) por `string`
+            # 3) Reemplaza el resto de placeholders inline por un identificador simple sin contrabarras
             sed -E \
               -e 's/^[[:space:]]*\{\{[[:space:]]*[a-zA-Z0-9_]+[[:space:]]*\}\}[[:space:]]*$//' \
+              -e 's/\{\{[[:space:]]*backingType[[:space:]]*\}\}/string/g' \
               -e 's/\{\{[[:space:]]*[^}]+[[:space:]]*\}\}/StubPlaceholderTest/g' \
               "$file" > /tmp/usim-lint.php
             if ! output=$(php -l /tmp/usim-lint.php 2>&1); then
