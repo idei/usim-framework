@@ -18,7 +18,7 @@
                 <span id="is-mode-pill" class="usim-is-pill {{ $mode === 'day2' ? 'is-day2' : 'is-install' }}">
                     {{ $mode === 'day2' ? 'Day-2 Config' : 'Day-0 Setup' }}
                 </span>
-                <a href="/design" class="usim-is-btn is-ghost" title="Back to Architecture Map">🗺 Architecture Map</a>
+                <a href="/design" id="is-map-link" class="usim-is-btn is-ghost" title="Back to Architecture Map" {{ $mode === 'day2' ? '' : 'hidden' }}>🗺 Architecture Map</a>
             </div>
 
             <div class="usim-is-topbar-group">

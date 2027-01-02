@@ -4,6 +4,13 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.5.1] - 2027-01-02
+
+### Fixed
+- **Day-0 Architecture Map Assets & Web Installer Navigation (`DesignMapController::asset()`, `routes/design.php`, `design-map.blade.php`, `install-studio.{blade.php,js}`)**:
+  - Added `/_usim/design/assets/{file}` streaming `ui-theme-tokens.css`, `ui-components.css`, `design-map.css`, and `design-map.js` directly from the package so `/design` never breaks with 404 assets on Day-0 before `vendor:publish --tag=usim-assets`.
+  - Hid the `🗺 Architecture Map` topbar link (`#is-map-link`) in `/_usim/install` while in `Day-0 Setup` mode and revealed it automatically once installation transitions to `Day-2 Config`.
+
 ## [5.5.0] - 2027-01-02
 
 ### Added

@@ -1,1 +1,1 @@
-@include('about.about', ['version' => $version ?? '5.5.0'])
+@include('about.about', ['version' => $version ?? '5.5.1'])

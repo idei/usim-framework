@@ -854,6 +854,7 @@
         const pill = el('is-mode-pill');
         const applyBtn = el('is-apply-btn');
         const fullInstallBtn = el('is-run-install-btn');
+        const mapLink = el('is-map-link');
         if (pill) {
             pill.textContent = state.mode === 'day2' ? 'Day-2 Config' : 'Day-0 Setup';
             pill.className = `usim-is-pill ${state.mode === 'day2' ? 'is-day2' : 'is-install'}`;
@@ -863,6 +864,9 @@
         }
         if (fullInstallBtn) {
             fullInstallBtn.hidden = state.mode !== 'day2';
+        }
+        if (mapLink) {
+            mapLink.hidden = state.mode !== 'day2';
         }
     }
 

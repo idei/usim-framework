@@ -19,6 +19,9 @@ Route::middleware(['web', EnsureLocalDesignSession::class])
     ->name('usim.design.')
     ->group(function (): void {
         Route::get('/', [DesignStudioController::class, 'show'])->name('show');
+        Route::get('/assets/{file}', [DesignMapController::class, 'asset'])
+            ->where('file', '[A-Za-z0-9._-]+')
+            ->name('asset');
         Route::get('/api/screens', [DesignStudioController::class, 'screens'])->name('api.screens');
         Route::post('/api/screens', [DesignStudioController::class, 'createScreen'])->name('api.screens.create');
         Route::post('/api/extend-screen', [DesignStudioController::class, 'extendScreen'])->name('api.extend-screen');

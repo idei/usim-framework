@@ -7,14 +7,19 @@
     <meta name="csrf-token" content="{{ $csrfToken }}">
     <title>USIM Architecture Map</title>
     @php
+        $usimDesignAssetBase = rtrim((string) ($assetBase ?? url('/_usim/design/assets')), '/');
         $usimAssetVersion = static function (string $relativePath): int {
-            $absolutePath = public_path($relativePath);
-            return file_exists($absolutePath) ? (int) filemtime($absolutePath) : time();
+            $packagePath = dirname(__DIR__, 2).'/resources/assets/'.ltrim($relativePath, '/');
+            if (file_exists($packagePath)) {
+                return (int) filemtime($packagePath);
+            }
+            $publicPath = public_path('vendor/idei/usim/'.ltrim($relativePath, '/'));
+            return file_exists($publicPath) ? (int) filemtime($publicPath) : time();
         };
     @endphp
-    <link rel="stylesheet" href="{{ asset('vendor/idei/usim/css/ui-theme-tokens.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/ui-theme-tokens.css') }}">
-    <link rel="stylesheet" href="{{ asset('vendor/idei/usim/css/ui-components.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/ui-components.css') }}">
-    <link rel="stylesheet" href="{{ asset('vendor/idei/usim/css/design-map.css') }}?v={{ $usimAssetVersion('vendor/idei/usim/css/design-map.css') }}">
+    <link rel="stylesheet" href="{{ $usimDesignAssetBase }}/ui-theme-tokens.css?v={{ $usimAssetVersion('css/ui-theme-tokens.css') }}">
+    <link rel="stylesheet" href="{{ $usimDesignAssetBase }}/ui-components.css?v={{ $usimAssetVersion('css/ui-components.css') }}">
+    <link rel="stylesheet" href="{{ $usimDesignAssetBase }}/design-map.css?v={{ $usimAssetVersion('css/design-map.css') }}">
 </head>
 
 <body class="usim-dm-body">
@@ -214,7 +219,7 @@
             extendTargets: @json($extendTargets ?? []),
         };
     </script>
-    <script src="{{ asset('vendor/idei/usim/js/design-map.js') }}?v={{ $usimAssetVersion('vendor/idei/usim/js/design-map.js') }}"></script>
+    <script src="{{ $usimDesignAssetBase }}/design-map.js?v={{ $usimAssetVersion('js/design-map.js') }}"></script>
 </body>
 
 </html>

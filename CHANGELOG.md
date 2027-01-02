@@ -5,6 +5,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.5.1] - 2027-01-02
+
+### Fixed
+- **Day-0 Architecture Map Assets & Web Installer Navigation (`DesignMapController::asset()`, `routes/design.php`, `design-map.blade.php`, `install-studio.{blade.php,js}`)**:
+  - Streamed `/design` CSS/JS assets directly from the package via `/_usim/design/assets/{file}` (`ui-theme-tokens.css`, `ui-components.css`, `design-map.css`, `design-map.js`) so Architecture Map renders styled and interactive even on Day-0 before `vendor:publish --tag=usim-assets` runs.
+  - Hid the `🗺 Architecture Map` topbar button (`#is-map-link`) in `/_usim/install` during `Day-0 Setup` and revealed it automatically once installation completes (`Day-2 Config`).
+
+### Changed
+- **Assets, Version Badges & Tests (`v5.5.1`)**:
+  - Synced `public/vendor/idei/usim/js/install-studio.js`, bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.5.1`, and added Pest regression coverage in `UsimDesignMapTest`.
+
 ## [5.5.0] - 2027-01-02
 
 ### Added

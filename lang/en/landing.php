@@ -48,7 +48,7 @@ return [
         'cta_commands' => 'Browse commands',
         'cta_github' => 'View on GitHub',
         'stats' => [
-            'version_value' => 'v5.5.0',
+            'version_value' => 'v5.5.1',
             'version_label' => 'PHP 8.5.x · Laravel 13+',
             'ports_value' => '10 Ports',
             'ports_label' => 'eloquent · file · memory',
@@ -485,7 +485,7 @@ return [
     // Footer
     'footer' => [
         'copy' => 'UI Services Implementation Model · Instituto de Informática (IDEI), FCEFyN - UNSJ · GNU AGPLv3 + Commercial License.',
-        'version_badge' => 'v5.5.0',
+        'version_badge' => 'v5.5.1',
         'links' => [
             'open_app' => 'Open app',
             'arch_map' => 'Architecture Map',

@@ -55,7 +55,7 @@ it('home screen fragment contains expected landing sections', function () {
 
     expect($html)->toContain('class="wf"')
         ->toContain('class="wf-hero"')
-        ->toContain('v5.5.0')
+        ->toContain('v5.5.1')
         ->toContain('id="architecture"')
         ->toContain('id="design-tools"')
         ->toContain('id="commands"')
@@ -67,7 +67,7 @@ it('home screen fragment contains expected landing sections', function () {
     $ui->assertNoIssues();
 });
 
-it('about screen renders v5.5.0 and Instituto de Informatica in both es and en locales', function () {
+it('about screen renders v5.5.1 and Instituto de Informatica in both es and en locales', function () {
     $originalLocale = app()->getLocale();
 
     try {
@@ -80,7 +80,7 @@ it('about screen renders v5.5.0 and Instituto de Informatica in both es and en l
             $html = is_string($lblMessage['html'] ?? null) ? $lblMessage['html'] : '';
 
             expect($html)
-                ->toContain('v5.5.0')
+                ->toContain('v5.5.1')
                 ->toContain('Instituto de Informática')
                 ->toContain('IDEI');
 

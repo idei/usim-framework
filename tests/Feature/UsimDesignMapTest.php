@@ -189,3 +189,31 @@ test('usim:enum scaffolds a selection-ready BackedEnum and /_usim/design/api/map
         }
     }
 });
+
+test('/design streams its own CSS/JS assets on Day-0 and /_usim/install hides Architecture Map link until Day-2', function (): void {
+    config(['usim.design.overlay' => true]);
+
+    $this->get('/design')
+        ->assertOk()
+        ->assertSee('/_usim/design/assets/design-map.css', false)
+        ->assertSee('/_usim/design/assets/design-map.js', false);
+
+    $this->get('/_usim/design/assets/design-map.css')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/css; charset=utf-8');
+
+    $this->get('/_usim/design/assets/design-map.js')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/javascript; charset=utf-8');
+
+    $this->get('/_usim/design/assets/secret.php')->assertNotFound();
+
+    // Day-0 install mode hides Architecture Map link; Day-2 mode exposes it
+    $day0Html = $this->get('/_usim/install?mode=install')->assertOk()->getContent();
+    expect($day0Html)->toContain('id="is-map-link"')
+        ->and($day0Html)->toMatch('/id="is-map-link"[^>]*\bhidden\b/');
+
+    $day2Html = $this->get('/_usim/install?mode=day2')->assertOk()->getContent();
+    expect($day2Html)->toContain('id="is-map-link"')
+        ->and($day2Html)->not->toMatch('/id="is-map-link"[^>]*\bhidden\b/');
+});

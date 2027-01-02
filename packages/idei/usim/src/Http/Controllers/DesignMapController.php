@@ -16,12 +16,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Local-only HTTP controller powering the interactive USIM Architecture Map (`/design`).
+ *
+ * Streams its own CSS/JS assets directly from the package so `/design` renders cleanly
+ * even on Day-0 before `vendor:publish --tag=usim-assets` has run.
  */
 final class DesignMapController
 {
+    /** @var array<string, array{path: string, mime: string}> */
+    private const ALLOWED_ASSETS = [
+        'ui-theme-tokens.css' => ['path' => 'css/ui-theme-tokens.css', 'mime' => 'text/css; charset=utf-8'],
+        'ui-components.css' => ['path' => 'css/ui-components.css', 'mime' => 'text/css; charset=utf-8'],
+        'design-map.css' => ['path' => 'css/design-map.css', 'mime' => 'text/css; charset=utf-8'],
+        'design-map.js' => ['path' => 'js/design-map.js', 'mime' => 'application/javascript; charset=utf-8'],
+    ];
     public function __construct(
         private readonly DesignMapScanner $scanner,
         private readonly DesignMapStore $store,
@@ -36,8 +47,27 @@ final class DesignMapController
         return view('usim::design-map', [
             'apiBase' => url('/_usim/design/api/map'),
             'studioUrl' => url('/_usim/design'),
+            'assetBase' => url('/_usim/design/assets'),
             'csrfToken' => csrf_token(),
             'extendTargets' => $this->scaffolder->availableExtendTargets(),
+        ]);
+    }
+
+    public function asset(string $file): Response
+    {
+        $meta = self::ALLOWED_ASSETS[$file] ?? null;
+        if ($meta === null) {
+            abort(404);
+        }
+
+        $absolutePath = dirname(__DIR__, 3).'/resources/assets/'.$meta['path'];
+        if (! is_file($absolutePath)) {
+            abort(404);
+        }
+
+        return response((string) file_get_contents($absolutePath), 200, [
+            'Content-Type' => $meta['mime'],
+            'Cache-Control' => 'no-cache',
         ]);
     }
 
