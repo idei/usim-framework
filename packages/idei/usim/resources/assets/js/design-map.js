@@ -426,9 +426,13 @@
             };
         }
         if (kind === 'crud') {
+            const driver = String(extra?.driver || '').toLowerCase();
+            const suffix = driver === 'eloquent'
+                ? ' (+ Model, Migration, Seeder, DTO, Request, Service, Repo)'
+                : ' (+ DTO, Request, Service, Repo)';
             return {
                 fullName: `${subDir}${leafStudly}`,
-                filePath: `app/UI/Screens/${subDir}${leafStudly}.php (+ DTO, Request, Service, Repo)`,
+                filePath: `app/UI/Screens/${subDir}${leafStudly}.php${suffix}`,
                 namespace: `App\\UI\\Screens${subNs}\\${leafStudly}`,
             };
         }
@@ -455,6 +459,257 @@
             return String(index + 1);
         }
         return slugifyEnumCase(caseName).toLowerCase();
+    }
+
+    const CRUD_FIELD_TYPE_GROUPS = [
+        {
+            label: 'Text & Contact',
+            options: [
+                { value: 'string', label: 'string — Short text' },
+                { value: 'text', label: 'text — Multiline textarea' },
+                { value: 'richtext', label: 'richtext — WYSIWYG HTML' },
+                { value: 'email', label: 'email — Email address' },
+                { value: 'password', label: 'password — Password' },
+                { value: 'url', label: 'url — Website URL' },
+                { value: 'tel', label: 'tel — Phone number' },
+                { value: 'color', label: 'color — Color picker' },
+            ],
+        },
+        {
+            label: 'Numbers & Logic',
+            options: [
+                { value: 'int', label: 'int — Integer' },
+                { value: 'float', label: 'float — Decimal' },
+                { value: 'bool', label: 'bool — Checkbox' },
+            ],
+        },
+        {
+            label: 'Date & Time',
+            options: [
+                { value: 'date', label: 'date — Date (YYYY-MM-DD)' },
+                { value: 'datetime', label: 'datetime — Date & Time' },
+                { value: 'time', label: 'time — Time (HH:MM)' },
+            ],
+        },
+        {
+            label: 'Media & Labels',
+            options: [
+                { value: 'image', label: 'image — Image / Uploader' },
+                { value: 'badge', label: 'badge — Read-only badge' },
+                { value: 'pill', label: 'pill — Read-only pill' },
+            ],
+        },
+        {
+            label: 'Domain & Relations',
+            options: [
+                { value: 'enum', label: 'enum — BackedEnum Select' },
+                { value: 'one', label: '1:N — BelongsTo Relation' },
+                { value: 'many', label: 'M:N — BelongsToMany Relation' },
+            ],
+        },
+    ];
+
+    const CRUD_IMAGE_ASPECT_PRESETS = [
+        { value: '', label: 'Free' },
+        { value: '1:1', label: '1:1' },
+        { value: '16:9', label: '16:9' },
+        { value: '4:3', label: '4:3' },
+        { value: '3:2', label: '3:2' },
+        { value: '9:16', label: '9:16' },
+        { value: '__custom__', label: 'Custom…' },
+    ];
+
+    const CRUD_PATTERN_PRESETS = [
+        { value: '', label: 'None' },
+        { value: '^[A-Z0-9-]+$', label: 'SKU / Code (A-Z, 0-9, -)' },
+        { value: '^[a-z0-9-]+$', label: 'Slug (a-z, 0-9, -)' },
+        { value: '^[A-Za-zÀ-ÿ\\s]+$', label: 'Letters & spaces' },
+        { value: '^[0-9]+$', label: 'Digits only' },
+        { value: '__custom__', label: 'Custom regex…' },
+    ];
+
+    function getCrudFieldTypeCapabilities(type) {
+        const t = String(type || 'string').toLowerCase();
+        const isStringInput = ['string', 'email', 'password', 'url', 'tel'].includes(t);
+        const supportsNullable = t !== 'bool' && t !== 'many';
+        const supportsDbIndex = !['image', 'badge', 'pill', 'many', 'bool', 'text', 'richtext'].includes(t);
+        const supportsAspect = t === 'image';
+        const supportsEnum = t === 'enum';
+        const supportsRelation = t === 'one' || t === 'many';
+        const hasAnyOptions = isStringInput || supportsDbIndex || supportsAspect || supportsEnum || supportsRelation;
+        const autoOpenOptions = supportsAspect || supportsEnum || supportsRelation;
+
+        return {
+            isStringInput,
+            supportsLength: isStringInput,
+            supportsPattern: isStringInput,
+            supportsNullable,
+            supportsDbIndex,
+            supportsAspect,
+            supportsEnum,
+            supportsRelation,
+            hasAnyOptions,
+            autoOpenOptions,
+        };
+    }
+
+    function suggestFieldTypeFromName(rawName) {
+        const snake = String(rawName || '')
+            .trim()
+            .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+            .toLowerCase();
+        if (!snake) return null;
+        if (['image', 'photo', 'avatar', 'thumbnail', 'cover', 'picture', 'logo'].some((k) => snake === k || snake.endsWith(`_${k}`))) {
+            return 'image';
+        }
+        if (snake === 'email' || snake.endsWith('_email')) return 'email';
+        if (snake === 'password' || snake.endsWith('_password')) return 'password';
+        if (['website', 'url', 'homepage'].includes(snake) || snake.endsWith('_url')) return 'url';
+        if (['phone', 'tel', 'mobile', 'telephone'].includes(snake) || snake.endsWith('_phone')) return 'tel';
+        if (['color', 'hex_color', 'accent_color'].includes(snake) || snake.endsWith('_color')) return 'color';
+        if (['description', 'notes', 'summary', 'bio', 'details'].includes(snake)) return 'text';
+        if (['content', 'body'].includes(snake)) return 'richtext';
+        if (snake.endsWith('_at') || snake === 'starts_at' || snake === 'ends_at') return 'datetime';
+        if (snake.endsWith('_date') || snake === 'birth_date' || snake === 'published_at') return 'date';
+        if (['active', 'enabled', 'published', 'featured', 'is_active'].includes(snake)) return 'bool';
+        if (['price', 'amount', 'total', 'cost', 'budget', 'rate'].includes(snake)) return 'float';
+        if (['stock', 'quantity', 'qty', 'count', 'age', 'order', 'position'].includes(snake)) return 'int';
+        return null;
+    }
+
+    function suggestRelationFieldName(targetRef, relationType = 'one') {
+        const clean = String(targetRef || '').trim().replace(/\\/g, '/');
+        if (!clean) return '';
+        const leaf = clean.split('/').pop() || '';
+        const stripped = leaf.replace(/(LookupService|MasterDetailService|Service)$/i, '') || leaf;
+        const camel = stripped.charAt(0).toLowerCase() + stripped.slice(1);
+        if (!camel) return '';
+        return relationType === 'many' ? `${camel}Ids` : `${camel}Id`;
+    }
+
+    function serializeCrudFieldRow(row) {
+        const name = String(row?.name || '').trim();
+        const type = String(row?.type || 'string').trim().toLowerCase();
+        const caps = getCrudFieldTypeCapabilities(type);
+
+        if (!name) {
+            return { token: '', error: 'Field name is required.' };
+        }
+        if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
+            return { token: '', error: `Invalid field name "${name}". Use a valid PHP identifier (letters, digits, underscores).` };
+        }
+        if (name.toLowerCase() === 'this') {
+            return { token: '', error: 'Reserved field name "this" cannot be used.' };
+        }
+
+        let typeExpr = type;
+        const modifiers = [];
+
+        if (caps.supportsAspect) {
+            const aspect = String(row?.aspect || '').trim();
+            if (aspect) {
+                const match = aspect.match(/^(\d+)\s*:\s*(\d+)$/);
+                if (!match) {
+                    return { token: '', error: `Field "${name}": invalid image aspect "${aspect}". Use W:H (e.g. 16:9).` };
+                }
+                const w = Number(match[1]);
+                const h = Number(match[2]);
+                if (w < 1 || w > 100 || h < 1 || h > 100) {
+                    return { token: '', error: `Field "${name}": image aspect dimensions must be between 1 and 100.` };
+                }
+                typeExpr = `image(${w}:${h})`;
+            }
+        } else if (caps.supportsEnum) {
+            const enumRef = String(row?.enumRef || '').trim();
+            if (!enumRef) {
+                return { token: '', error: `Field "${name}": select an Enum class.` };
+            }
+            typeExpr = `enum(${enumRef})`;
+        } else if (caps.supportsRelation) {
+            const target = String(row?.relationTarget || '').trim();
+            if (!target) {
+                return { token: '', error: `Field "${name}": select a related Model or Service.` };
+            }
+            typeExpr = `${type}(${target})`;
+        } else if (caps.supportsLength) {
+            const maxRaw = String(row?.maxLength ?? '').trim();
+            const minRaw = String(row?.minLength ?? '').trim();
+            let maxVal = null;
+            let minVal = null;
+
+            if (maxRaw !== '') {
+                if (!/^\d+$/.test(maxRaw) || Number(maxRaw) < 1 || Number(maxRaw) > 65535) {
+                    return { token: '', error: `Field "${name}": max length must be between 1 and 65535.` };
+                }
+                maxVal = Number(maxRaw);
+                typeExpr = `${type}(${maxVal})`;
+            }
+            if (minRaw !== '') {
+                if (!/^\d+$/.test(minRaw) || Number(minRaw) < 1 || Number(minRaw) > 65535) {
+                    return { token: '', error: `Field "${name}": min length must be between 1 and 65535.` };
+                }
+                minVal = Number(minRaw);
+                if (maxVal !== null && minVal > maxVal) {
+                    return { token: '', error: `Field "${name}": min length (${minVal}) cannot exceed max length (${maxVal}).` };
+                }
+                modifiers.push(`min(${minVal})`);
+            }
+            const pattern = String(row?.pattern || '').trim();
+            if (pattern !== '') {
+                try {
+                    new RegExp(pattern, 'u');
+                } catch (_err) {
+                    return { token: '', error: `Field "${name}": invalid regular expression "${pattern}".` };
+                }
+                modifiers.push(`pattern(${pattern})`);
+            }
+        }
+
+        if (caps.supportsDbIndex) {
+            if (row?.unique) modifiers.push('unique');
+            if (row?.index) modifiers.push('index');
+        }
+
+        let expr = `${name}:${typeExpr}`;
+        if (modifiers.length > 0) {
+            expr += `:${modifiers.join(':')}`;
+        }
+        if (caps.supportsNullable && row?.nullable) {
+            expr += '?';
+        }
+
+        return { token: expr, error: null };
+    }
+
+    function serializeCrudFieldsSpec(rows = []) {
+        const tokens = [];
+        const errors = [];
+        const seen = new Set();
+
+        (rows || []).forEach((row) => {
+            const name = String(row?.name || '').trim();
+            const isEmptyRow = !name && !row?.enumRef && !row?.relationTarget;
+            if (isEmptyRow) return;
+
+            const key = name.toLowerCase();
+            if (name && seen.has(key)) {
+                errors.push(`Duplicate field name "${name}".`);
+                return;
+            }
+            if (name) seen.add(key);
+
+            const { token, error } = serializeCrudFieldRow(row);
+            if (error) {
+                errors.push(error);
+            } else if (token) {
+                tokens.push(token);
+            }
+        });
+
+        return {
+            spec: tokens.join(','),
+            errors,
+        };
     }
 
     const SYNTHETIC_DATASTORE_ID_RE = /^datastore:(db:default|store:(files|session|memory))$/;
@@ -2448,6 +2703,495 @@
         });
     }
 
+    function umlVisibilitySymbol(vis) {
+        if (vis === 'private') return '-';
+        if (vis === 'protected') return '#';
+        return '+';
+    }
+
+    function formatUmlAttributes(node) {
+        if (node.type === 'enum') {
+            const cases = Array.isArray(node.meta?.cases) ? node.meta.cases : [];
+            return cases.map((c) => {
+                const val = c.value !== null && c.value !== undefined ? ` = ${typeof c.value === 'string' ? `'${c.value}'` : c.value}` : '';
+                return `+ ${c.name}${val}`;
+            });
+        }
+        const props = Array.isArray(node.meta?.properties) ? node.meta.properties : [];
+        if (node.type === 'model') {
+            const fillable = Array.isArray(node.meta?.fillable) ? node.meta.fillable : [];
+            const casts = node.meta?.casts && typeof node.meta.casts === 'object' ? node.meta.casts : {};
+            const lines = [];
+            if (fillable.length > 0) {
+                fillable.forEach((col) => {
+                    const c = casts[col] ? `: ${casts[col]}` : '';
+                    lines.push(`+ ${col}${c}`);
+                });
+            } else {
+                props.forEach((p) => {
+                    const sym = umlVisibilitySymbol(p.visibility);
+                    lines.push(`${sym} $${p.name}${p.type ? `: ${p.type}` : ''}`);
+                });
+            }
+            return lines;
+        }
+        return props.map((p) => {
+            const sym = umlVisibilitySymbol(p.visibility);
+            return `${sym} $${p.name}${p.type ? `: ${p.type}` : ''}`;
+        });
+    }
+
+    function formatUmlMethods(node) {
+        const methods = Array.isArray(node.meta?.methods) ? node.meta.methods : [];
+        return methods.map((m) => {
+            const sym = umlVisibilitySymbol(m.visibility);
+            const params = m.params ? String(m.params) : '';
+            const ret = m.return_type ? `: ${m.return_type}` : '';
+            return `${sym} ${m.name}(${params})${ret}`;
+        });
+    }
+
+    function computeClassDiagramLayout(nodes, edges, models = [], options = {}) {
+        const search = String(options?.search || '').trim().toLowerCase();
+        const showTesting = Boolean(options?.showTesting);
+        const vendorMode = options?.vendorMode || 'hidden';
+
+        const CLASS_TYPE_ORDER = {
+            screen: 0,
+            request: 1,
+            dto: 2,
+            enum: 3,
+            service: 4,
+            repository: 5,
+            model: 6,
+            provider: 7,
+        };
+
+        const STEREOTYPE_MAP = {
+            screen: '«screen»',
+            request: '«request»',
+            dto: '«dto»',
+            enum: '«enum»',
+            service: '«service»',
+            repository: '«repository»',
+            model: '«model»',
+            provider: '«provider»',
+        };
+
+        const classNodes = [];
+        const nodeIdByFqcn = new Map();
+        const seenIds = new Set();
+
+        (nodes || []).forEach((n) => {
+            if (!n || n.type === 'datastore') return;
+            if (isNodeHiddenByVendorMode(n, nodes, edges, vendorMode, showTesting)) return;
+            if (!showTesting && n.is_testing) return;
+            if (seenIds.has(n.id)) return;
+            seenIds.add(n.id);
+            const cloned = { ...n };
+            classNodes.push(cloned);
+            if (n.meta?.fqcn) nodeIdByFqcn.set(String(n.meta.fqcn).replace(/^\\+/, ''), n.id);
+        });
+
+        // Include Eloquent Models as first-class UML classes
+        (models || []).forEach((m) => {
+            if (!m || !m.fqcn) return;
+            const id = `model:${m.fqcn}`;
+            if (seenIds.has(id)) return;
+            seenIds.add(id);
+            const modelNode = {
+                id,
+                type: 'model',
+                label: m.name || m.fqcn.split('\\').pop(),
+                subtitle: m.table ? `table: ${m.table}` : '',
+                file: m.file || '',
+                relative_file: m.relative_file || `app/Models/${m.ref}.php`,
+                line: m.line || 1,
+                origin: 'app',
+                folder: m.folder || '',
+                is_testing: false,
+                meta: {
+                    fqcn: m.fqcn,
+                    origin: 'app',
+                    table: m.table,
+                    extends: m.extends || 'Illuminate\\Database\\Eloquent\\Model',
+                    implements: Array.isArray(m.implements) ? m.implements : [],
+                    fillable: Array.isArray(m.fillable) ? m.fillable : [],
+                    casts: m.casts && typeof m.casts === 'object' ? m.casts : {},
+                    properties: Array.isArray(m.properties) ? m.properties : [],
+                    methods: Array.isArray(m.methods) ? m.methods : [],
+                    relations: Array.isArray(m.relations) ? m.relations : [],
+                },
+            };
+            classNodes.push(modelNode);
+            nodeIdByFqcn.set(String(m.fqcn).replace(/^\\+/, ''), id);
+        });
+
+        // Search filter
+        const visibleNodes = search
+            ? classNodes.filter((n) => {
+                const hay = [
+                    n.label,
+                    n.type,
+                    n.folder,
+                    n.subtitle,
+                    n.meta?.fqcn,
+                    ...(Array.isArray(n.meta?.properties) ? n.meta.properties.map((p) => p.name) : []),
+                    ...(Array.isArray(n.meta?.methods) ? n.meta.methods.map((m) => m.name) : []),
+                ].join(' ').toLowerCase();
+                return hay.includes(search);
+            })
+            : classNodes;
+
+        const visibleIds = new Set(visibleNodes.map((n) => n.id));
+
+        // Build UML class edges (architecture edges + Eloquent model relations + repo->model associations)
+        const umlEdgesById = new Map();
+        const addUmlEdge = (from, to, kind, label, extra = {}) => {
+            if (!from || !to || from === to || !visibleIds.has(from) || !visibleIds.has(to)) return;
+            const id = `uml:${from}-->${to}:${kind}:${label}`;
+            if (umlEdgesById.has(id)) return;
+            const isExtends = kind === 'extends';
+            const isImplements = kind === 'implements';
+            const isDependency = ['uses_dto', 'uses_enum', 'uses_request', 'validates', 'dependency'].includes(kind);
+            umlEdgesById.set(id, {
+                id,
+                from,
+                to,
+                kind,
+                label,
+                isUmlEdge: true,
+                isUmlExtends: isExtends,
+                isUmlImplements: isImplements,
+                isUmlDependency: isDependency,
+                ...extra,
+            });
+        };
+
+        (edges || []).forEach((e) => {
+            if (!visibleIds.has(e.from) || !visibleIds.has(e.to)) return;
+            if (e.kind === 'navigates' || e.kind === 'modal') return;
+            addUmlEdge(e.from, e.to, e.kind || 'association', e.label || e.kind || 'uses');
+        });
+
+        // Model <-> Model UML relations
+        visibleNodes.forEach((n) => {
+            if (n.type !== 'model') return;
+            const rels = Array.isArray(n.meta?.relations) ? n.meta.relations : [];
+            rels.forEach((rel) => {
+                const targetFqcn = String(rel.target_fqcn || '').replace(/^\\+/, '');
+                const targetId = nodeIdByFqcn.get(targetFqcn);
+                if (!targetId) return;
+                const mult = rel.kind === 'belongs_to'
+                    ? 'N..1'
+                    : rel.kind === 'belongs_to_many'
+                        ? 'N..M'
+                        : rel.kind === 'has_one'
+                            ? '1..1'
+                            : '1..N';
+                addUmlEdge(n.id, targetId, 'association', `${rel.method} (${mult})`);
+            });
+
+            // Link Repositories that reference this model name
+            const modelShort = n.label;
+            visibleNodes.forEach((other) => {
+                if (other.type === 'repository' && other.label.toLowerCase().includes(modelShort.toLowerCase())) {
+                    addUmlEdge(other.id, n.id, 'association', 'maps');
+                }
+            });
+        });
+
+        // Group into domain lanes & arrange in non-overlapping grid per lane
+        const CARD_W = 264;
+        const COL_GAP = 56;
+        const ROW_GAP = 36;
+        const LANE_HEADER_W = 176;
+        const LANE_PAD_X = 24;
+        const LANE_PAD_Y = 20;
+        const LANE_GAP = 28;
+        const MAX_COLS = 4;
+
+        const domainMap = new Map();
+        visibleNodes.forEach((n) => {
+            const topDomain = n.folder ? String(n.folder).split('/')[0] : 'Core';
+            if (!domainMap.has(topDomain)) domainMap.set(topDomain, []);
+            domainMap.get(topDomain).push(n);
+        });
+
+        const sortedDomains = Array.from(domainMap.keys()).sort((a, b) => {
+            if (a === 'Core') return -1;
+            if (b === 'Core') return 1;
+            return a.localeCompare(b);
+        });
+
+        const displayNodes = [];
+        const lanes = [];
+        let cursorY = 40;
+        let maxWorldX = LANE_HEADER_W + LANE_PAD_X * 2 + CARD_W;
+
+        sortedDomains.forEach((domain, laneIdx) => {
+            const members = domainMap.get(domain).sort((a, b) => {
+                const oa = CLASS_TYPE_ORDER[a.type] ?? 99;
+                const ob = CLASS_TYPE_ORDER[b.type] ?? 99;
+                if (oa !== ob) return oa - ob;
+                return String(a.label).localeCompare(String(b.label));
+            });
+
+            const colsInLane = Math.min(MAX_COLS, Math.max(1, members.length));
+            const rowsCount = Math.ceil(members.length / colsInLane);
+            const rowHeights = [];
+            const prepared = members.map((n) => {
+                const attrs = formatUmlAttributes(n);
+                const methods = formatUmlMethods(n);
+                const visibleAttrs = Math.min(6, attrs.length) + (attrs.length > 6 ? 1 : 0);
+                const visibleMethods = Math.min(6, methods.length) + (methods.length > 6 ? 1 : 0);
+                const headerH = 54 + (n.meta?.extends ? 14 : 0);
+                const attrsH = Math.max(26, 12 + visibleAttrs * 17);
+                const methodsH = Math.max(26, 12 + visibleMethods * 17);
+                const height = Math.max(118, headerH + attrsH + methodsH + 10);
+                return {
+                    ...n,
+                    isUmlClassCard: true,
+                    umlStereotype: STEREOTYPE_MAP[n.type] || `«${n.type}»`,
+                    umlExtends: n.meta?.extends ? String(n.meta.extends).split('\\').pop() : null,
+                    umlAttrs: attrs,
+                    umlMethods: methods,
+                    width: CARD_W,
+                    height,
+                };
+            });
+
+            for (let r = 0; r < rowsCount; r++) {
+                let maxH = 120;
+                for (let c = 0; c < colsInLane; c++) {
+                    const item = prepared[r * colsInLane + c];
+                    if (item && item.height > maxH) maxH = item.height;
+                }
+                rowHeights.push(maxH);
+            }
+
+            let yOffset = cursorY + LANE_PAD_Y;
+            for (let r = 0; r < rowsCount; r++) {
+                for (let c = 0; c < colsInLane; c++) {
+                    const item = prepared[r * colsInLane + c];
+                    if (!item) continue;
+                    const x = LANE_HEADER_W + LANE_PAD_X + c * (CARD_W + COL_GAP);
+                    item.x = x;
+                    item.y = yOffset;
+                    maxWorldX = Math.max(maxWorldX, x + CARD_W + LANE_PAD_X);
+                    displayNodes.push(item);
+                }
+                yOffset += rowHeights[r] + ROW_GAP;
+            }
+
+            const laneHeight = Math.max(150, (yOffset - ROW_GAP + LANE_PAD_Y) - cursorY);
+            lanes.push({
+                key: domain,
+                label: domain,
+                index: laneIdx,
+                x: 20,
+                y: cursorY,
+                width: 0,
+                height: laneHeight,
+                nodeCount: members.length,
+                vendorOnly: members.every((m) => isVendorNode(m)),
+                isShared: false,
+                collapsed: false,
+            });
+            cursorY += laneHeight + LANE_GAP;
+        });
+
+        const totalWidth = Math.max(720, maxWorldX - 20);
+        lanes.forEach((l) => {
+            l.width = totalWidth;
+        });
+
+        return {
+            displayNodes,
+            displayEdges: Array.from(umlEdgesById.values()),
+            groups: [],
+            lanes,
+            columns: [],
+            contractsRail: null,
+            contractsPanels: [],
+            contracts: null,
+            layerSkipEdgeIds: new Set(),
+        };
+    }
+
+    function computeDataModelLayout(dataModel, options = {}) {
+        const rawTables = Array.isArray(dataModel?.tables) ? dataModel.tables : [];
+        const rawRelations = Array.isArray(dataModel?.relations) ? dataModel.relations : [];
+        const search = String(options?.search || '').trim().toLowerCase();
+        const showSystemTables = Boolean(options?.showSystemTables);
+        const vendorMode = options?.vendorMode || 'hidden';
+
+        let tables = rawTables.filter((t) => {
+            if (!t) return false;
+            if (t.is_system && !showSystemTables) return false;
+            if (vendorMode === 'hidden' && t.origin === 'vendor') return false;
+            return true;
+        });
+
+        if (search) {
+            tables = tables.filter((t) => {
+                const hay = [
+                    t.table,
+                    t.model_name,
+                    t.folder,
+                    ...(Array.isArray(t.columns) ? t.columns.map((c) => `${c.name} ${c.type}`) : []),
+                ].join(' ').toLowerCase();
+                return hay.includes(search);
+            });
+        }
+
+        const visibleIds = new Set(tables.map((t) => t.id));
+        const visibleRelations = rawRelations
+            .filter((r) => r && visibleIds.has(r.from) && visibleIds.has(r.to))
+            .map((r) => ({
+                ...r,
+                isErdEdge: true,
+                isErdManyToMany: r.kind === 'many_to_many',
+                label: `${r.cardinality_from || 'N'}:${r.cardinality_to || '1'} · ${r.label || ''}`.trim(),
+            }));
+
+        // Rank parent tables (higher in-degree) earlier inside each domain lane
+        const inDegree = new Map();
+        visibleRelations.forEach((r) => {
+            inDegree.set(r.to, (inDegree.get(r.to) || 0) + 1);
+        });
+
+        const CARD_W = 276;
+        const COL_GAP = 68;
+        const ROW_GAP = 40;
+        const LANE_HEADER_W = 176;
+        const LANE_PAD_X = 24;
+        const LANE_PAD_Y = 20;
+        const LANE_GAP = 28;
+        const MAX_COLS = 4;
+
+        const domainMap = new Map();
+        tables.forEach((t) => {
+            const laneKey = t.is_system
+                ? 'System Tables'
+                : (t.folder ? String(t.folder).split('/')[0] : 'Core');
+            if (!domainMap.has(laneKey)) domainMap.set(laneKey, []);
+            domainMap.get(laneKey).push(t);
+        });
+
+        const sortedDomains = Array.from(domainMap.keys()).sort((a, b) => {
+            if (a === 'System Tables') return 1;
+            if (b === 'System Tables') return -1;
+            if (a === 'Core') return -1;
+            if (b === 'Core') return 1;
+            return a.localeCompare(b);
+        });
+
+        const displayNodes = [];
+        const lanes = [];
+        let cursorY = 40;
+        let maxWorldX = LANE_HEADER_W + LANE_PAD_X * 2 + CARD_W;
+
+        sortedDomains.forEach((domain, laneIdx) => {
+            const members = domainMap.get(domain).sort((a, b) => {
+                if (a.is_pivot !== b.is_pivot) return a.is_pivot ? 1 : -1;
+                const degDiff = (inDegree.get(b.id) || 0) - (inDegree.get(a.id) || 0);
+                if (degDiff !== 0) return degDiff;
+                return String(a.table).localeCompare(String(b.table));
+            });
+
+            const colsInLane = Math.min(MAX_COLS, Math.max(1, members.length));
+            const rowsCount = Math.ceil(members.length / colsInLane);
+            const prepared = members.map((t) => {
+                const cols = Array.isArray(t.columns) ? t.columns : [];
+                const visibleCols = Math.min(12, cols.length) + (cols.length > 12 ? 1 : 0);
+                const height = Math.max(96, 52 + visibleCols * 20 + 12);
+                return {
+                    id: t.id,
+                    type: 'table',
+                    label: t.table,
+                    subtitle: t.model_name ? `Model: ${t.model_name}` : (t.is_pivot ? 'Pivot table' : 'Database table'),
+                    file: t.file || '',
+                    relative_file: t.relative_file || `db:${t.table}`,
+                    line: t.line || 1,
+                    origin: t.origin || 'app',
+                    folder: t.folder || '',
+                    isErdTableCard: true,
+                    erdTable: t,
+                    width: CARD_W,
+                    height,
+                    meta: {
+                        fqcn: t.model_fqcn || t.table,
+                        table: t.table,
+                        model_name: t.model_name,
+                        connection: t.connection,
+                        migrated: t.migrated,
+                        is_pivot: t.is_pivot,
+                        is_system: t.is_system,
+                        columns: cols,
+                    },
+                };
+            });
+
+            const rowHeights = [];
+            for (let r = 0; r < rowsCount; r++) {
+                let maxH = 100;
+                for (let c = 0; c < colsInLane; c++) {
+                    const item = prepared[r * colsInLane + c];
+                    if (item && item.height > maxH) maxH = item.height;
+                }
+                rowHeights.push(maxH);
+            }
+
+            let yOffset = cursorY + LANE_PAD_Y;
+            for (let r = 0; r < rowsCount; r++) {
+                for (let c = 0; c < colsInLane; c++) {
+                    const item = prepared[r * colsInLane + c];
+                    if (!item) continue;
+                    const x = LANE_HEADER_W + LANE_PAD_X + c * (CARD_W + COL_GAP);
+                    item.x = x;
+                    item.y = yOffset;
+                    maxWorldX = Math.max(maxWorldX, x + CARD_W + LANE_PAD_X);
+                    displayNodes.push(item);
+                }
+                yOffset += rowHeights[r] + ROW_GAP;
+            }
+
+            const laneHeight = Math.max(140, (yOffset - ROW_GAP + LANE_PAD_Y) - cursorY);
+            lanes.push({
+                key: domain,
+                label: domain,
+                index: laneIdx,
+                x: 20,
+                y: cursorY,
+                width: 0,
+                height: laneHeight,
+                nodeCount: members.length,
+                vendorOnly: false,
+                isShared: domain === 'System Tables',
+                collapsed: false,
+            });
+            cursorY += laneHeight + LANE_GAP;
+        });
+
+        const totalWidth = Math.max(720, maxWorldX - 20);
+        lanes.forEach((l) => {
+            l.width = totalWidth;
+        });
+
+        return {
+            displayNodes,
+            displayEdges: visibleRelations,
+            groups: [],
+            lanes,
+            columns: [],
+            contractsRail: null,
+            contractsPanels: [],
+            contracts: null,
+            layerSkipEdgeIds: new Set(),
+        };
+    }
+
     globalScope.UsimDesignMapGraph = {
         LAYER_DEFINITIONS,
         GRID_SIZE,
@@ -2471,6 +3215,8 @@
         computeLayeredMatrixLayout,
         computeUserFlowLayout,
         computeVerticalSliceLayout,
+        computeClassDiagramLayout,
+        computeDataModelLayout,
         normalizeFolderName,
         findSimilarFolder,
         collectAvailableFolders,
@@ -2478,6 +3224,14 @@
         buildArtifactPreview,
         slugifyEnumCase,
         suggestEnumValue,
+        CRUD_FIELD_TYPE_GROUPS,
+        CRUD_IMAGE_ASPECT_PRESETS,
+        CRUD_PATTERN_PRESETS,
+        getCrudFieldTypeCapabilities,
+        suggestFieldTypeFromName,
+        suggestRelationFieldName,
+        serializeCrudFieldRow,
+        serializeCrudFieldsSpec,
     };
 
     if (typeof document === 'undefined' || !globalScope.USIM_DESIGN_MAP_BOOT) {
@@ -2491,7 +3245,7 @@
     function readStoredPerspective() {
         try {
             const val = globalScope.localStorage?.getItem('usim_dm_perspective');
-            if (['layered', 'flow', 'slice', 'free'].includes(val)) return val;
+            if (['layered', 'flow', 'slice', 'classes', 'data_model', 'free'].includes(val)) return val;
         } catch (_err) { /* ignore */ }
         return 'layered';
     }
@@ -2519,6 +3273,9 @@
     const state = {
         nodes: [],
         edges: [],
+        models: [],
+        dataModel: { tables: [], relations: [] },
+        showSystemTables: false,
         edgeLabelOverrides: {},
         edgePorts: {},
         manualEdges: [],
@@ -2802,6 +3559,13 @@
     function applyGraphData(data, preserveViewport = false) {
         state.nodes = Array.isArray(data.nodes) ? data.nodes : [];
         state.edges = Array.isArray(data.edges) ? data.edges : [];
+        state.models = Array.isArray(data.models) ? data.models : [];
+        state.dataModel = data.data_model && typeof data.data_model === 'object'
+            ? {
+                tables: Array.isArray(data.data_model.tables) ? data.data_model.tables : [],
+                relations: Array.isArray(data.data_model.relations) ? data.data_model.relations : [],
+            }
+            : { tables: [], relations: [] };
         state.hasSavedMap = Boolean(data.has_saved_map);
 
         if (data.view && typeof data.view === 'object') {
@@ -3317,6 +4081,37 @@
             dItem.className = 'usim-dm-legend-item';
             dItem.innerHTML = '<span class="usim-dm-legend-line is-modal"></span> modal';
             el.archBar.append(mItem, dItem);
+        } else if (state.perspective === 'classes') {
+            const extItem = document.createElement('span');
+            extItem.className = 'usim-dm-legend-item';
+            extItem.innerHTML = '<span class="usim-dm-legend-line is-upstream"></span> extends';
+            const assocItem = document.createElement('span');
+            assocItem.className = 'usim-dm-legend-item';
+            assocItem.innerHTML = '<span class="usim-dm-legend-line is-downstream"></span> association';
+            const depItem = document.createElement('span');
+            depItem.className = 'usim-dm-legend-item';
+            depItem.innerHTML = '<span class="usim-dm-legend-line is-dashed"></span> dependency';
+            el.archBar.append(extItem, assocItem, depItem);
+        } else if (state.perspective === 'data_model') {
+            const fkItem = document.createElement('span');
+            fkItem.className = 'usim-dm-legend-item';
+            fkItem.innerHTML = '<span class="usim-dm-legend-line is-erd"></span> 1:N / 1:1 FK';
+            const mnItem = document.createElement('span');
+            mnItem.className = 'usim-dm-legend-item';
+            mnItem.innerHTML = '<span class="usim-dm-legend-line is-modal"></span> N:M pivot';
+            const sysBtn = document.createElement('button');
+            sysBtn.type = 'button';
+            sysBtn.id = 'dm-toggle-system-tables';
+            sysBtn.className = 'usim-dm-filter';
+            sysBtn.classList.toggle('is-active', Boolean(state.showSystemTables));
+            sysBtn.textContent = '⚙ System Tables';
+            sysBtn.title = 'Show/hide Laravel internal tables (migrations, cache, jobs, sessions)';
+            sysBtn.addEventListener('click', () => {
+                state.showSystemTables = !state.showSystemTables;
+                renderGraph();
+                fitToView();
+            });
+            el.archBar.append(fkItem, mnItem, sysBtn);
         } else {
             const uItem = document.createElement('span');
             uItem.className = 'usim-dm-legend-item';
@@ -3552,6 +4347,18 @@
                 vendorMode: state.view.vendor_mode,
                 showTesting: state.view.show_testing,
             });
+        } else if (state.perspective === 'classes') {
+            display = computeClassDiagramLayout(state.nodes, state.edges, state.models, {
+                search: state.search,
+                vendorMode: state.view.vendor_mode,
+                showTesting: state.view.show_testing,
+            });
+        } else if (state.perspective === 'data_model') {
+            display = computeDataModelLayout(state.dataModel, {
+                search: state.search,
+                vendorMode: state.view.vendor_mode,
+                showSystemTables: state.showSystemTables,
+            });
         } else {
             const freeDisplay = buildDisplayGraph(filtered.nodes, filtered.edges, {
                 groupByFolder: state.view.group_by_folder,
@@ -3692,6 +4499,11 @@
             if (edge.isDtoEdge) g.classList.add('is-dto-edge');
             if (edge.isEnumEdge) g.classList.add('is-enum-edge');
             if (edge.isProviderEdge) g.classList.add('is-provider-edge');
+            if (edge.isUmlExtends) g.classList.add('is-uml-extends');
+            if (edge.isUmlImplements) g.classList.add('is-uml-implements');
+            if (edge.isUmlDependency) g.classList.add('is-uml-dependency');
+            if (edge.isErdEdge) g.classList.add('is-erd-edge');
+            if (edge.isErdManyToMany) g.classList.add('is-erd-mn-edge');
             if (state.perspective === 'layered') {
                 if (edge.crossLane || edge.sameColumn) {
                     g.classList.add('is-ambient');
@@ -3858,7 +4670,167 @@
                 card.querySelector('.usim-dm-node-title').textContent = node.label;
                 card.querySelector('.usim-dm-node-sub').textContent = node.subtitle || '';
 
-                if (node.isSliceAuxCard && node.type === 'dto') {
+                if (node.isUmlClassCard) {
+                    card.style.width = `${node.width}px`;
+                    card.style.minHeight = `${node.height}px`;
+                    card.classList.add('is-uml-class-card');
+                    card.innerHTML = '';
+
+                    const header = document.createElement('div');
+                    header.className = 'usim-dm-uml-header';
+                    const stereo = document.createElement('div');
+                    stereo.className = 'usim-dm-uml-stereo';
+                    stereo.textContent = node.umlStereotype || `«${node.type}»`;
+                    const titleEl = document.createElement('div');
+                    titleEl.className = 'usim-dm-uml-name';
+                    titleEl.textContent = node.label;
+                    header.append(stereo, titleEl);
+                    if (node.umlExtends) {
+                        const ext = document.createElement('div');
+                        ext.className = 'usim-dm-uml-extends';
+                        ext.textContent = `extends ${node.umlExtends}`;
+                        header.appendChild(ext);
+                    }
+                    card.appendChild(header);
+
+                    const attrBox = document.createElement('div');
+                    attrBox.className = 'usim-dm-uml-section';
+                    const attrs = Array.isArray(node.umlAttrs) ? node.umlAttrs : [];
+                    if (attrs.length === 0) {
+                        const emptyA = document.createElement('div');
+                        emptyA.className = 'usim-dm-uml-empty';
+                        emptyA.textContent = '—';
+                        attrBox.appendChild(emptyA);
+                    } else {
+                        attrs.slice(0, 6).forEach((lineTxt) => {
+                            const rowEl = document.createElement('div');
+                            rowEl.className = 'usim-dm-uml-member';
+                            rowEl.textContent = lineTxt;
+                            rowEl.title = lineTxt;
+                            attrBox.appendChild(rowEl);
+                        });
+                        if (attrs.length > 6) {
+                            const moreA = document.createElement('div');
+                            moreA.className = 'usim-dm-uml-more';
+                            moreA.textContent = `+${attrs.length - 6} more attributes`;
+                            attrBox.appendChild(moreA);
+                        }
+                    }
+                    card.appendChild(attrBox);
+
+                    const methBox = document.createElement('div');
+                    methBox.className = 'usim-dm-uml-section';
+                    const methods = Array.isArray(node.umlMethods) ? node.umlMethods : [];
+                    if (methods.length === 0) {
+                        const emptyM = document.createElement('div');
+                        emptyM.className = 'usim-dm-uml-empty';
+                        emptyM.textContent = '—';
+                        methBox.appendChild(emptyM);
+                    } else {
+                        methods.slice(0, 6).forEach((lineTxt) => {
+                            const rowEl = document.createElement('div');
+                            rowEl.className = 'usim-dm-uml-member';
+                            rowEl.textContent = lineTxt;
+                            rowEl.title = lineTxt;
+                            methBox.appendChild(rowEl);
+                        });
+                        if (methods.length > 6) {
+                            const moreM = document.createElement('div');
+                            moreM.className = 'usim-dm-uml-more';
+                            moreM.textContent = `+${methods.length - 6} more methods`;
+                            methBox.appendChild(moreM);
+                        }
+                    }
+                    card.appendChild(methBox);
+                } else if (node.isErdTableCard) {
+                    const tbl = node.erdTable || node.meta || {};
+                    card.style.width = `${node.width}px`;
+                    card.style.minHeight = `${node.height}px`;
+                    card.classList.add('is-erd-table-card');
+                    if (tbl.is_pivot) card.classList.add('is-erd-pivot');
+                    if (tbl.migrated === false) card.classList.add('is-erd-unmigrated');
+                    if (tbl.is_system) card.classList.add('is-erd-system');
+                    card.innerHTML = '';
+
+                    const header = document.createElement('div');
+                    header.className = 'usim-dm-erd-header';
+                    const nameWrap = document.createElement('div');
+                    nameWrap.className = 'usim-dm-erd-title';
+                    nameWrap.textContent = `🗄 ${node.label}`;
+                    const badges = document.createElement('div');
+                    badges.className = 'usim-dm-erd-badges';
+                    if (tbl.model_name) {
+                        const mp = document.createElement('span');
+                        mp.className = 'usim-dm-erd-badge is-model';
+                        mp.textContent = tbl.model_name;
+                        badges.appendChild(mp);
+                    }
+                    if (tbl.is_pivot) {
+                        const pp = document.createElement('span');
+                        pp.className = 'usim-dm-erd-badge is-pivot';
+                        pp.textContent = 'pivot';
+                        badges.appendChild(pp);
+                    }
+                    if (tbl.migrated === false) {
+                        const up = document.createElement('span');
+                        up.className = 'usim-dm-erd-badge is-warn';
+                        up.textContent = 'unmigrated';
+                        badges.appendChild(up);
+                    }
+                    header.append(nameWrap, badges);
+                    card.appendChild(header);
+
+                    const colsBox = document.createElement('div');
+                    colsBox.className = 'usim-dm-erd-cols';
+                    const cols = Array.isArray(tbl.columns) ? tbl.columns : [];
+                    cols.slice(0, 12).forEach((col) => {
+                        const row = document.createElement('div');
+                        row.className = 'usim-dm-erd-col-row';
+                        if (col.pk) row.classList.add('is-pk');
+                        if (col.fk) row.classList.add('is-fk');
+
+                        const left = document.createElement('span');
+                        left.className = 'usim-dm-erd-col-left';
+                        if (col.pk) {
+                            const b = document.createElement('span');
+                            b.className = 'usim-dm-erd-key is-pk';
+                            b.textContent = 'PK';
+                            left.appendChild(b);
+                        } else if (col.fk) {
+                            const b = document.createElement('span');
+                            b.className = 'usim-dm-erd-key is-fk';
+                            b.textContent = 'FK';
+                            left.appendChild(b);
+                        } else if (col.unique) {
+                            const b = document.createElement('span');
+                            b.className = 'usim-dm-erd-key is-uq';
+                            b.textContent = 'UQ';
+                            left.appendChild(b);
+                        } else if (col.index) {
+                            const b = document.createElement('span');
+                            b.className = 'usim-dm-erd-key is-idx';
+                            b.textContent = 'IX';
+                            left.appendChild(b);
+                        }
+                        const colName = document.createElement('span');
+                        colName.className = 'usim-dm-erd-col-name';
+                        colName.textContent = col.name;
+                        left.appendChild(colName);
+
+                        const typeSpan = document.createElement('span');
+                        typeSpan.className = 'usim-dm-erd-col-type';
+                        typeSpan.textContent = `${col.type}${col.nullable ? '?' : ''}`;
+                        row.append(left, typeSpan);
+                        colsBox.appendChild(row);
+                    });
+                    if (cols.length > 12) {
+                        const moreC = document.createElement('div');
+                        moreC.className = 'usim-dm-uml-more';
+                        moreC.textContent = `+${cols.length - 12} more columns`;
+                        colsBox.appendChild(moreC);
+                    }
+                    card.appendChild(colsBox);
+                } else if (node.isSliceAuxCard && node.type === 'dto') {
                     card.style.width = `${node.width}px`;
                     card.style.height = `${node.height}px`;
                     card.classList.add('is-slice-aux-card', 'is-slice-dto-card');
@@ -4660,10 +5632,88 @@
             return;
         }
 
-        const node = state.nodes.find((n) => n.id === state.selectedNodeId);
+        const node = state.nodes.find((n) => n.id === state.selectedNodeId)
+            || state.lastDisplay.displayNodes.find((n) => n.id === state.selectedNodeId);
         if (!node) {
             el.inspectorBadge.textContent = '';
             el.inspectorBody.innerHTML = '<div class="usim-dm-empty">Click any node, package, or edge to inspect details. Double-click a Screen to open the Designer, a package header to collapse/expand, or any Service/method to jump to code.</div>';
+            return;
+        }
+
+        // Dedicated ERD Table Inspector
+        if (node.type === 'table') {
+            const tbl = node.erdTable || node.meta || {};
+            el.inspectorBadge.textContent = tbl.is_pivot ? 'pivot table' : (tbl.is_system ? 'system table' : 'table');
+
+            const head = document.createElement('div');
+            head.className = 'usim-dm-detail-block';
+            head.innerHTML = '<div class="usim-dm-detail-title"></div><div class="usim-dm-detail-path"></div>';
+            head.querySelector('.usim-dm-detail-title').textContent = `🗄 ${node.label}`;
+            head.querySelector('.usim-dm-detail-path').textContent = [
+                tbl.model_fqcn ? `Model: ${tbl.model_fqcn}` : 'No Eloquent Model',
+                tbl.migrated === false ? 'Unmigrated (from Model AST)' : `Connection: ${tbl.connection || 'default'}`,
+            ].join(' · ');
+
+            if (node.file) {
+                const acts = document.createElement('div');
+                acts.className = 'usim-dm-actions';
+                const btnOpen = document.createElement('button');
+                btnOpen.type = 'button';
+                btnOpen.className = 'usim-dm-btn is-primary';
+                btnOpen.textContent = '↗ Open Model';
+                btnOpen.addEventListener('click', () => openCode({ file: node.file, line: node.line || 1 }));
+                acts.appendChild(btnOpen);
+                head.appendChild(acts);
+            }
+            el.inspectorBody.appendChild(head);
+
+            const cols = Array.isArray(tbl.columns) ? tbl.columns : [];
+            const colSec = createDetailSection(`Columns (${cols.length})`);
+            const colList = document.createElement('div');
+            colList.className = 'usim-dm-list';
+            cols.forEach((col) => {
+                const item = document.createElement('div');
+                item.className = 'usim-dm-list-item';
+                const flags = [
+                    col.pk ? 'PK' : null,
+                    col.fk ? `FK → ${col.fk_table || '?'}` : null,
+                    col.unique ? 'UNIQUE' : null,
+                    col.index ? 'INDEX' : null,
+                    col.nullable ? 'NULL' : 'NOT NULL',
+                    col.cast ? `cast:${col.cast}` : null,
+                ].filter(Boolean).join(' · ');
+                item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                item.firstChild.textContent = `${col.name}: ${col.type}`;
+                item.lastChild.textContent = flags;
+                colList.appendChild(item);
+            });
+            colSec.appendChild(colList);
+            el.inspectorBody.appendChild(colSec);
+
+            const rels = (state.lastDisplay.displayEdges || []).filter((e) => e.from === node.id || e.to === node.id);
+            if (rels.length > 0) {
+                const relSec = createDetailSection(`Relations (${rels.length})`);
+                const relList = document.createElement('div');
+                relList.className = 'usim-dm-list';
+                rels.forEach((r) => {
+                    const otherId = r.from === node.id ? r.to : r.from;
+                    const otherName = otherId.replace(/^table:/, '');
+                    const dir = r.from === node.id ? '→' : '←';
+                    const item = document.createElement('div');
+                    item.className = 'usim-dm-list-item';
+                    item.innerHTML = '<div></div><div class="usim-dm-list-sub"></div>';
+                    item.firstChild.textContent = `${dir} ${otherName}`;
+                    item.lastChild.textContent = `${r.label}${r.on_delete ? ` · onDelete: ${r.on_delete}` : ''}`;
+                    item.addEventListener('click', () => {
+                        state.selectedNodeId = otherId;
+                        renderGraph();
+                        renderInspector();
+                    });
+                    relList.appendChild(item);
+                });
+                relSec.appendChild(relList);
+                el.inspectorBody.appendChild(relSec);
+            }
             return;
         }
 
@@ -5068,12 +6118,575 @@
             .replace(/>/g, '&gt;');
     }
 
+    function wireCrudFieldBuilder({
+        appEnums = [],
+        appModels = [],
+        appServices = [],
+        folderSel,
+        newFolderInput,
+        nameInput,
+        driverSel,
+        getEffectiveFolder,
+    }) {
+        const builderEl = el.scaffoldFields.querySelector('#dm-crud-fields-builder');
+        const rowsWrap = el.scaffoldFields.querySelector('#dm-crud-field-rows');
+        const addBtn = el.scaffoldFields.querySelector('#dm-crud-add-field');
+        const toggleRawBtn = el.scaffoldFields.querySelector('#dm-crud-toggle-raw');
+        const visualWrap = el.scaffoldFields.querySelector('#dm-crud-visual-wrap');
+        const rawWrap = el.scaffoldFields.querySelector('#dm-crud-raw-wrap');
+        const rawInput = el.scaffoldFields.querySelector('[data-f="fields_raw"]');
+        const countBadge = el.scaffoldFields.querySelector('#dm-crud-field-count');
+        const dslPreview = el.scaffoldFields.querySelector('#dm-crud-dsl-preview');
+        const errBanner = el.scaffoldFields.querySelector('#dm-crud-fb-error');
+        const modelInput = el.scaffoldFields.querySelector('[data-f="model"]');
+        const domainWarn = el.scaffoldFields.querySelector('#dm-crud-domain-req-warn');
+
+        if (!builderEl || !rowsWrap) return;
+        builderEl.dataset.mode = 'visual';
+
+        const typeSelectOptionsHtml = CRUD_FIELD_TYPE_GROUPS.map(
+            (group) => `<optgroup label="${escapeHtmlAttr(group.label)}">${group.options
+                .map((opt) => `<option value="${escapeHtmlAttr(opt.value)}">${escapeHtmlAttr(opt.label)}</option>`)
+                .join('')}</optgroup>`,
+        ).join('');
+
+        const enumOptions = appEnums.map((en) => {
+            const ref = en.folder ? `${en.folder}/${en.label}` : en.label;
+            const caseList = Array.isArray(en.meta?.cases)
+                ? en.meta.cases.slice(0, 3).map((c) => c.name).join(', ')
+                : '';
+            return {
+                value: ref,
+                label: caseList ? `${ref} (${caseList})` : ref,
+                short: en.label,
+            };
+        });
+        enumOptions.push({
+            value: 'Idei\\Usim\\Enums\\Style',
+            label: 'Idei\\Usim\\Enums\\Style (built-in)',
+            short: 'Style',
+        });
+
+        const modelOptions = appModels.map((m) => ({
+            value: m.service_ref || m.ref,
+            modelRef: m.ref,
+            label: m.service_ref
+                ? `${m.ref} (${m.table}) — via ${m.service_ref}`
+                : `${m.ref} (${m.table}) — auto LookupService`,
+        }));
+        const matchedServiceRefs = new Set(appModels.map((m) => String(m.service_ref || '').toLowerCase()).filter(Boolean));
+        const standaloneServices = appServices
+            .map((s) => {
+                const ref = s.folder ? `${s.folder}/${s.label}` : s.label;
+                return { value: ref, label: ref };
+            })
+            .filter((s) => !matchedServiceRefs.has(s.value.toLowerCase()));
+
+        const buildEnumOptionsHtml = (selectedValue) => {
+            const opts = ['<option value="">Select Enum…</option>'];
+            const knownValues = new Set();
+            enumOptions.forEach((en) => {
+                knownValues.add(en.value);
+                opts.push(`<option value="${escapeHtmlAttr(en.value)}">${escapeHtmlAttr(en.label)}</option>`);
+            });
+            opts.push('<option value="__custom__">Custom Enum FQCN…</option>');
+            const isCustom = Boolean(selectedValue && !knownValues.has(selectedValue));
+            return { html: opts.join(''), isCustom };
+        };
+
+        const buildRelationOptionsHtml = (selectedValue) => {
+            const opts = ['<option value="">Select related Model / Service…</option>'];
+            const knownValues = new Set();
+            if (modelOptions.length > 0) {
+                opts.push(`<optgroup label="Eloquent Models">${modelOptions.map((m) => {
+                    knownValues.add(m.value);
+                    return `<option value="${escapeHtmlAttr(m.value)}">${escapeHtmlAttr(m.label)}</option>`;
+                }).join('')}</optgroup>`);
+            }
+            if (standaloneServices.length > 0) {
+                opts.push(`<optgroup label="Application Services">${standaloneServices.map((s) => {
+                    knownValues.add(s.value);
+                    return `<option value="${escapeHtmlAttr(s.value)}">${escapeHtmlAttr(s.label)}</option>`;
+                }).join('')}</optgroup>`);
+            }
+            opts.push('<option value="__custom__">Custom Model / Service…</option>');
+            const isCustom = Boolean(selectedValue && !knownValues.has(selectedValue));
+            return { html: opts.join(''), isCustom };
+        };
+
+        const syncDomainRequirement = () => {
+            const hasExistingModel = Boolean(modelInput?.value.trim());
+            if (driverSel) {
+                driverSel.disabled = hasExistingModel;
+            }
+            const effectiveFolder = getEffectiveFolder();
+            const hasSlashInName = String(nameInput?.value || '').includes('/');
+            if (domainWarn) {
+                if (!hasExistingModel && !effectiveFolder && !hasSlashInName) {
+                    domainWarn.textContent = 'Folder / Domain is required for new stacks (--with-stack). Select or create one above.';
+                    domainWarn.hidden = false;
+                } else {
+                    domainWarn.hidden = true;
+                }
+            }
+        };
+
+        const readAllRowStates = () => Array.from(rowsWrap.children).map((item) => item._getState());
+
+        const syncDslPreview = () => {
+            const states = readAllRowStates();
+            const result = serializeCrudFieldsSpec(states);
+            const nonEmptyCount = states.filter((s) => String(s.name || '').trim() !== '').length;
+            if (countBadge) countBadge.textContent = String(nonEmptyCount);
+            if (dslPreview) dslPreview.textContent = result.spec || '—';
+            if (rawInput && builderEl.dataset.mode === 'visual') {
+                rawInput.value = result.spec;
+            }
+            if (errBanner) {
+                if (result.errors.length > 0) {
+                    errBanner.textContent = result.errors[0];
+                    errBanner.hidden = false;
+                } else {
+                    errBanner.hidden = true;
+                }
+            }
+            return result;
+        };
+
+        builderEl._collectResult = () => syncDslPreview();
+
+        const buildSummaryPillsHtml = (st) => {
+            const caps = getCrudFieldTypeCapabilities(st.type);
+            const pills = [];
+            if (caps.supportsAspect) {
+                pills.push(`<span class="usim-dm-fb-pill">${escapeHtmlAttr(st.aspect || 'Free')}</span>`);
+            }
+            if (caps.supportsEnum) {
+                if (st.enumRef) {
+                    const short = st.enumRef.split(/[\\/]/).pop();
+                    pills.push(`<span class="usim-dm-fb-pill">🏷 ${escapeHtmlAttr(short)}</span>`);
+                } else {
+                    pills.push('<span class="usim-dm-fb-pill is-warn">Pick Enum</span>');
+                }
+            }
+            if (caps.supportsRelation) {
+                if (st.relationTarget) {
+                    const short = st.relationTarget.split(/[\\/]/).pop();
+                    pills.push(`<span class="usim-dm-fb-pill">→ ${escapeHtmlAttr(short)}</span>`);
+                } else {
+                    pills.push('<span class="usim-dm-fb-pill is-warn">Pick Model</span>');
+                }
+            }
+            if (caps.supportsLength) {
+                if (st.minLength || st.maxLength) {
+                    const minTxt = st.minLength ? String(st.minLength) : '0';
+                    const maxTxt = st.maxLength ? String(st.maxLength) : '∞';
+                    pills.push(`<span class="usim-dm-fb-pill">${escapeHtmlAttr(minTxt)}..${escapeHtmlAttr(maxTxt)}</span>`);
+                }
+                if (st.pattern) {
+                    pills.push('<span class="usim-dm-fb-pill">regex</span>');
+                }
+            }
+            if (caps.supportsDbIndex) {
+                if (st.unique) pills.push('<span class="usim-dm-fb-pill">unique</span>');
+                if (st.index) pills.push('<span class="usim-dm-fb-pill">index</span>');
+            }
+            return pills.join('');
+        };
+
+        const addFieldRow = (initial = {}) => {
+            const rowState = {
+                name: String(initial.name || ''),
+                type: String(initial.type || 'string'),
+                nullable: Boolean(initial.nullable),
+                maxLength: initial.maxLength != null ? String(initial.maxLength) : '',
+                minLength: initial.minLength != null ? String(initial.minLength) : '',
+                pattern: String(initial.pattern || ''),
+                unique: Boolean(initial.unique),
+                index: Boolean(initial.index),
+                aspect: String(initial.aspect || ''),
+                enumRef: String(initial.enumRef || ''),
+                relationTarget: String(initial.relationTarget || ''),
+            };
+
+            let typeManuallyChosen = Boolean(initial.name && initial.type);
+            let nameManuallyEdited = Boolean(initial.name);
+            let drawerOpen = Boolean(initial.openDrawer);
+
+            const item = document.createElement('div');
+            item.className = 'usim-dm-fb-item';
+            item.innerHTML = `
+                <div class="usim-dm-fb-row-main">
+                    <div class="usim-dm-fb-order">
+                        <button type="button" data-fb-act="up" title="Move up">▲</button>
+                        <button type="button" data-fb-act="down" title="Move down">▼</button>
+                    </div>
+                    <input type="text" data-fb="name" placeholder="fieldName" value="${escapeHtmlAttr(rowState.name)}">
+                    <select data-fb="type">${typeSelectOptionsHtml}</select>
+                    <div class="usim-dm-fb-null-cell">
+                        <input type="checkbox" data-fb="nullable" title="Nullable (?)">
+                    </div>
+                    <div class="usim-dm-fb-opts-cell">
+                        <div class="usim-dm-fb-summary" data-fb-summary></div>
+                        <button type="button" class="usim-dm-btn is-compact is-ghost usim-dm-fb-opt-btn" data-fb-act="options" title="Configure type options">⚙</button>
+                    </div>
+                    <button type="button" class="usim-dm-btn is-compact is-ghost" data-fb-act="remove" title="Remove field">✕</button>
+                </div>
+                <div class="usim-dm-fb-drawer" data-fb-drawer hidden></div>
+            `;
+
+            const nameEl = item.querySelector('[data-fb="name"]');
+            const typeEl = item.querySelector('[data-fb="type"]');
+            const nullEl = item.querySelector('[data-fb="nullable"]');
+            const summaryEl = item.querySelector('[data-fb-summary]');
+            const optBtn = item.querySelector('[data-fb-act="options"]');
+            const drawerEl = item.querySelector('[data-fb-drawer]');
+
+            typeEl.value = rowState.type;
+            nullEl.checked = rowState.nullable;
+
+            const refreshRowMeta = () => {
+                const caps = getCrudFieldTypeCapabilities(rowState.type);
+                nullEl.disabled = !caps.supportsNullable;
+                if (!caps.supportsNullable) {
+                    rowState.nullable = false;
+                    nullEl.checked = false;
+                }
+                optBtn.hidden = !caps.hasAnyOptions;
+                optBtn.classList.toggle('is-active', drawerOpen);
+                drawerEl.hidden = !drawerOpen || !caps.hasAnyOptions;
+                summaryEl.innerHTML = buildSummaryPillsHtml(rowState);
+
+                const check = serializeCrudFieldRow(rowState);
+                const isBlank = !rowState.name && !rowState.enumRef && !rowState.relationTarget;
+                item.classList.toggle('is-invalid', !isBlank && Boolean(check.error));
+                syncDslPreview();
+            };
+
+            const renderDrawer = () => {
+                const caps = getCrudFieldTypeCapabilities(rowState.type);
+                drawerEl.innerHTML = '';
+                if (!caps.hasAnyOptions) return;
+
+                if (caps.supportsAspect) {
+                    const isPreset = CRUD_IMAGE_ASPECT_PRESETS.some((p) => p.value === rowState.aspect && p.value !== '__custom__');
+                    const activePreset = isPreset ? rowState.aspect : '__custom__';
+                    const chipsHtml = CRUD_IMAGE_ASPECT_PRESETS.map(
+                        (p) => `<button type="button" class="usim-dm-fb-aspect-chip ${activePreset === p.value ? 'is-active' : ''}" data-aspect-preset="${escapeHtmlAttr(p.value)}">${escapeHtmlAttr(p.label)}</button>`,
+                    ).join('');
+
+                    drawerEl.innerHTML = `
+                        <div class="usim-dm-fb-opt-field">
+                            <label>Image Aspect Ratio (Cropper)</label>
+                            <div class="usim-dm-fb-aspect-chips">${chipsHtml}</div>
+                        </div>
+                        <div class="usim-dm-fb-opt-field" data-fb-custom-aspect ${activePreset === '__custom__' ? '' : 'hidden'}>
+                            <label>Custom Aspect (W:H)</label>
+                            <input type="text" data-fb-opt="aspect_custom" placeholder="e.g. 21:9" value="${escapeHtmlAttr(isPreset ? '' : rowState.aspect)}">
+                        </div>
+                    `;
+
+                    const customWrap = drawerEl.querySelector('[data-fb-custom-aspect]');
+                    const customInput = drawerEl.querySelector('[data-fb-opt="aspect_custom"]');
+                    drawerEl.querySelectorAll('[data-aspect-preset]').forEach((chip) => {
+                        chip.addEventListener('click', () => {
+                            const val = chip.getAttribute('data-aspect-preset') || '';
+                            drawerEl.querySelectorAll('[data-aspect-preset]').forEach((c) => c.classList.toggle('is-active', c === chip));
+                            if (val === '__custom__') {
+                                customWrap.hidden = false;
+                                rowState.aspect = customInput.value.trim();
+                                customInput.focus();
+                            } else {
+                                customWrap.hidden = true;
+                                rowState.aspect = val;
+                            }
+                            refreshRowMeta();
+                        });
+                    });
+                    customInput?.addEventListener('input', () => {
+                        rowState.aspect = customInput.value.trim();
+                        refreshRowMeta();
+                    });
+                } else if (caps.supportsEnum) {
+                    const { html: enumOptsHtml, isCustom } = buildEnumOptionsHtml(rowState.enumRef);
+                    drawerEl.innerHTML = `
+                        <div class="usim-dm-fb-opt-grid">
+                            <div class="usim-dm-fb-opt-field">
+                                <label>BackedEnum Class</label>
+                                <select data-fb-opt="enum_select">${enumOptsHtml}</select>
+                            </div>
+                            <div class="usim-dm-fb-opt-field" data-fb-custom-enum ${isCustom ? '' : 'hidden'}>
+                                <label>Custom Enum Class</label>
+                                <input type="text" data-fb-opt="enum_custom" placeholder="Editorial/ArticleStatus" value="${escapeHtmlAttr(isCustom ? rowState.enumRef : '')}">
+                            </div>
+                        </div>
+                        <div class="usim-dm-fb-inline-checks">
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="unique" ${rowState.unique ? 'checked' : ''}> Unique</label>
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="index" ${rowState.index ? 'checked' : ''}> Index</label>
+                        </div>
+                    `;
+                    const enumSel = drawerEl.querySelector('[data-fb-opt="enum_select"]');
+                    const customWrap = drawerEl.querySelector('[data-fb-custom-enum]');
+                    const customInput = drawerEl.querySelector('[data-fb-opt="enum_custom"]');
+                    enumSel.value = isCustom ? '__custom__' : rowState.enumRef;
+                    enumSel.addEventListener('change', () => {
+                        if (enumSel.value === '__custom__') {
+                            customWrap.hidden = false;
+                            rowState.enumRef = customInput.value.trim();
+                            customInput.focus();
+                        } else {
+                            customWrap.hidden = true;
+                            rowState.enumRef = enumSel.value;
+                            if (!nameManuallyEdited && rowState.enumRef) {
+                                const short = rowState.enumRef.split(/[\\/]/).pop() || '';
+                                const suggested = short ? short.charAt(0).toLowerCase() + short.slice(1) : '';
+                                if (suggested) {
+                                    rowState.name = suggested;
+                                    nameEl.value = suggested;
+                                }
+                            }
+                        }
+                        refreshRowMeta();
+                    });
+                    customInput?.addEventListener('input', () => {
+                        rowState.enumRef = customInput.value.trim();
+                        refreshRowMeta();
+                    });
+                } else if (caps.supportsRelation) {
+                    const { html: relOptsHtml, isCustom } = buildRelationOptionsHtml(rowState.relationTarget);
+                    const relTitle = rowState.type === 'many' ? 'Target Model / Service (M:N BelongsToMany)' : 'Target Model / Service (1:N BelongsTo)';
+                    drawerEl.innerHTML = `
+                        <div class="usim-dm-fb-opt-grid">
+                            <div class="usim-dm-fb-opt-field">
+                                <label>${relTitle}</label>
+                                <select data-fb-opt="rel_select">${relOptsHtml}</select>
+                            </div>
+                            <div class="usim-dm-fb-opt-field" data-fb-custom-rel ${isCustom ? '' : 'hidden'}>
+                                <label>Custom Model / Service</label>
+                                <input type="text" data-fb-opt="rel_custom" placeholder="Catalog/Category or Catalog/CategoryService" value="${escapeHtmlAttr(isCustom ? rowState.relationTarget : '')}">
+                            </div>
+                        </div>
+                        ${caps.supportsDbIndex ? `<div class="usim-dm-fb-inline-checks">
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="unique" ${rowState.unique ? 'checked' : ''}> Unique (1:1)</label>
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="index" ${rowState.index ? 'checked' : ''}> Index</label>
+                        </div>` : ''}
+                    `;
+                    const relSel = drawerEl.querySelector('[data-fb-opt="rel_select"]');
+                    const customWrap = drawerEl.querySelector('[data-fb-custom-rel]');
+                    const customInput = drawerEl.querySelector('[data-fb-opt="rel_custom"]');
+                    relSel.value = isCustom ? '__custom__' : rowState.relationTarget;
+                    relSel.addEventListener('change', () => {
+                        if (relSel.value === '__custom__') {
+                            customWrap.hidden = false;
+                            rowState.relationTarget = customInput.value.trim();
+                            customInput.focus();
+                        } else {
+                            customWrap.hidden = true;
+                            rowState.relationTarget = relSel.value;
+                            if (!nameManuallyEdited && rowState.relationTarget) {
+                                const suggested = suggestRelationFieldName(rowState.relationTarget, rowState.type);
+                                if (suggested) {
+                                    rowState.name = suggested;
+                                    nameEl.value = suggested;
+                                }
+                            }
+                        }
+                        refreshRowMeta();
+                    });
+                    customInput?.addEventListener('input', () => {
+                        rowState.relationTarget = customInput.value.trim();
+                        refreshRowMeta();
+                    });
+                } else if (caps.supportsLength) {
+                    const isPresetPat = CRUD_PATTERN_PRESETS.some((p) => p.value === rowState.pattern && p.value !== '__custom__');
+                    const patSelectVal = isPresetPat ? rowState.pattern : '__custom__';
+                    const patOptsHtml = CRUD_PATTERN_PRESETS.map(
+                        (p) => `<option value="${escapeHtmlAttr(p.value)}">${escapeHtmlAttr(p.label)}</option>`,
+                    ).join('');
+
+                    drawerEl.innerHTML = `
+                        <div class="usim-dm-fb-opt-grid">
+                            <div class="usim-dm-fb-opt-field">
+                                <label>Min Length</label>
+                                <input type="number" min="1" max="65535" data-fb-opt="minLength" placeholder="Optional" value="${escapeHtmlAttr(rowState.minLength)}">
+                            </div>
+                            <div class="usim-dm-fb-opt-field">
+                                <label>Max Length</label>
+                                <input type="number" min="1" max="65535" data-fb-opt="maxLength" placeholder="255" value="${escapeHtmlAttr(rowState.maxLength)}">
+                            </div>
+                            <div class="usim-dm-fb-opt-field">
+                                <label>Pattern (Regex)</label>
+                                <select data-fb-opt="pattern_preset">${patOptsHtml}</select>
+                            </div>
+                        </div>
+                        <div class="usim-dm-fb-opt-field" data-fb-custom-pat ${patSelectVal === '__custom__' ? '' : 'hidden'}>
+                            <label>Custom Regex Pattern (without / delimiters)</label>
+                            <input type="text" data-fb-opt="pattern_custom" placeholder="e.g. ^[A-Z]{2,4}-[0-9]{4}$" value="${escapeHtmlAttr(isPresetPat ? '' : rowState.pattern)}">
+                        </div>
+                        <div class="usim-dm-fb-inline-checks">
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="unique" ${rowState.unique ? 'checked' : ''}> Unique (DB constraint)</label>
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="index" ${rowState.index ? 'checked' : ''}> Index (DB index)</label>
+                        </div>
+                    `;
+                    const minIn = drawerEl.querySelector('[data-fb-opt="minLength"]');
+                    const maxIn = drawerEl.querySelector('[data-fb-opt="maxLength"]');
+                    const patSel = drawerEl.querySelector('[data-fb-opt="pattern_preset"]');
+                    const patCustomWrap = drawerEl.querySelector('[data-fb-custom-pat]');
+                    const patCustomIn = drawerEl.querySelector('[data-fb-opt="pattern_custom"]');
+                    patSel.value = patSelectVal;
+
+                    minIn.addEventListener('input', () => {
+                        rowState.minLength = minIn.value.trim();
+                        refreshRowMeta();
+                    });
+                    maxIn.addEventListener('input', () => {
+                        rowState.maxLength = maxIn.value.trim();
+                        refreshRowMeta();
+                    });
+                    patSel.addEventListener('change', () => {
+                        if (patSel.value === '__custom__') {
+                            patCustomWrap.hidden = false;
+                            rowState.pattern = patCustomIn.value.trim();
+                            patCustomIn.focus();
+                        } else {
+                            patCustomWrap.hidden = true;
+                            rowState.pattern = patSel.value;
+                        }
+                        refreshRowMeta();
+                    });
+                    patCustomIn?.addEventListener('input', () => {
+                        rowState.pattern = patCustomIn.value.trim();
+                        refreshRowMeta();
+                    });
+                } else if (caps.supportsDbIndex) {
+                    drawerEl.innerHTML = `
+                        <div class="usim-dm-fb-inline-checks">
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="unique" ${rowState.unique ? 'checked' : ''}> Unique (DB constraint)</label>
+                            <label class="usim-dm-check"><input type="checkbox" data-fb-opt="index" ${rowState.index ? 'checked' : ''}> Index (DB index)</label>
+                        </div>
+                    `;
+                }
+
+                const uniqChk = drawerEl.querySelector('[data-fb-opt="unique"]');
+                const idxChk = drawerEl.querySelector('[data-fb-opt="index"]');
+                uniqChk?.addEventListener('change', () => {
+                    rowState.unique = uniqChk.checked;
+                    refreshRowMeta();
+                });
+                idxChk?.addEventListener('change', () => {
+                    rowState.index = idxChk.checked;
+                    refreshRowMeta();
+                });
+            };
+
+            nameEl.addEventListener('input', () => {
+                rowState.name = nameEl.value.trim();
+                nameManuallyEdited = rowState.name !== '';
+                if (!typeManuallyChosen && rowState.name) {
+                    const guessed = suggestFieldTypeFromName(rowState.name);
+                    if (guessed && guessed !== rowState.type) {
+                        rowState.type = guessed;
+                        typeEl.value = guessed;
+                        const caps = getCrudFieldTypeCapabilities(guessed);
+                        if (caps.autoOpenOptions) drawerOpen = true;
+                        renderDrawer();
+                    }
+                }
+                refreshRowMeta();
+            });
+
+            typeEl.addEventListener('change', () => {
+                typeManuallyChosen = true;
+                rowState.type = typeEl.value;
+                const caps = getCrudFieldTypeCapabilities(rowState.type);
+                if (caps.autoOpenOptions) {
+                    drawerOpen = true;
+                }
+                renderDrawer();
+                refreshRowMeta();
+            });
+
+            nullEl.addEventListener('change', () => {
+                rowState.nullable = nullEl.checked;
+                refreshRowMeta();
+            });
+
+            optBtn.addEventListener('click', () => {
+                drawerOpen = !drawerOpen;
+                if (drawerOpen && drawerEl.children.length === 0) {
+                    renderDrawer();
+                }
+                refreshRowMeta();
+            });
+
+            item.querySelector('[data-fb-act="up"]')?.addEventListener('click', () => {
+                if (item.previousElementSibling) {
+                    rowsWrap.insertBefore(item, item.previousElementSibling);
+                    syncDslPreview();
+                }
+            });
+            item.querySelector('[data-fb-act="down"]')?.addEventListener('click', () => {
+                if (item.nextElementSibling) {
+                    rowsWrap.insertBefore(item.nextElementSibling, item);
+                    syncDslPreview();
+                }
+            });
+            item.querySelector('[data-fb-act="remove"]')?.addEventListener('click', () => {
+                item.remove();
+                syncDslPreview();
+            });
+
+            item._getState = () => ({ ...rowState });
+
+            renderDrawer();
+            rowsWrap.appendChild(item);
+            refreshRowMeta();
+            return item;
+        };
+
+        // Starter fields matching CLI defaults
+        addFieldRow({ name: 'name', type: 'string' });
+        addFieldRow({ name: 'description', type: 'text', nullable: true });
+        addFieldRow({ name: 'active', type: 'bool' });
+
+        addBtn?.addEventListener('click', () => {
+            const added = addFieldRow({ name: '', type: 'string' });
+            added.querySelector('[data-fb="name"]')?.focus();
+        });
+
+        toggleRawBtn?.addEventListener('click', () => {
+            const toRaw = builderEl.dataset.mode !== 'raw';
+            if (toRaw) {
+                const res = syncDslPreview();
+                if (rawInput) rawInput.value = res.spec;
+                builderEl.dataset.mode = 'raw';
+                visualWrap.hidden = true;
+                rawWrap.hidden = false;
+                toggleRawBtn.textContent = 'Visual Builder';
+                rawInput?.focus();
+            } else {
+                builderEl.dataset.mode = 'visual';
+                visualWrap.hidden = false;
+                rawWrap.hidden = true;
+                toggleRawBtn.textContent = 'Raw DSL';
+                syncDslPreview();
+            }
+        });
+
+        folderSel?.addEventListener('change', syncDomainRequirement);
+        newFolderInput?.addEventListener('input', syncDomainRequirement);
+        nameInput?.addEventListener('input', syncDomainRequirement);
+        modelInput?.addEventListener('input', syncDomainRequirement);
+        syncDomainRequirement();
+    }
+
     function openScaffoldModal(kind) {
         state.activeScaffoldKind = kind;
         el.scaffoldFields.innerHTML = '';
         const modalBox = el.scaffoldModal.querySelector('.usim-dm-modal');
         if (modalBox) {
             modalBox.classList.toggle('is-wide', kind === 'enum');
+            modalBox.classList.toggle('is-extra-wide', kind === 'crud');
         }
 
         const titles = {
@@ -5254,15 +6867,69 @@
                     <label class="usim-dm-check"><input type="checkbox" data-f="i18n" checked> Generate EN/ES lang files</label>
                 `;
             } else if (kind === 'crud') {
+                const existingModels = Array.isArray(state.models) ? state.models : [];
+                const existingModelDatalist = existingModels.length > 0
+                    ? `<datalist id="dm-crud-existing-models">${existingModels.map((m) => `<option value="${escapeHtmlAttr(m.ref)}">${escapeHtmlAttr(m.ref)} (${escapeHtmlAttr(m.table)})</option>`).join('')}</datalist>`
+                    : '';
+
                 html += `
-                    <div class="usim-dm-field"><label>Eloquent Model (optional)</label><input type="text" data-f="model" placeholder="Product"></div>
-                    <div class="usim-dm-field"><label>Stack driver (if no model)</label><select data-f="driver"><option value="json">json</option><option value="session">session</option><option value="memory">memory</option></select></div>
-                    <div class="usim-dm-field">
-                        <label>Fields</label>
-                        <input type="text" data-f="fields" value="name:string:required">
-                        ${enumChipsHtml}
+                    <div class="usim-dm-crud-config-grid">
+                        <div class="usim-dm-field">
+                            <label>Stack Driver</label>
+                            <select data-f="driver">
+                                <option value="eloquent">eloquent (Model + Migration + Seeder)</option>
+                                <option value="json">json (Mock flat file)</option>
+                                <option value="session">session (Mock session)</option>
+                                <option value="memory">memory (Mock in-memory)</option>
+                            </select>
+                        </div>
+                        <div class="usim-dm-field">
+                            <label>List Presentation</label>
+                            <select data-f="list">
+                                <option value="panel">panel (Sidebar ItemList)</option>
+                                <option value="grid">grid (CardGrid + drill-down)</option>
+                                <option value="table">table (Table + drill-down)</option>
+                            </select>
+                        </div>
+                        <div class="usim-dm-field">
+                            <label>Existing Model (optional)</label>
+                            <input type="text" data-f="model" list="dm-crud-existing-models" placeholder="Leave empty for new stack">
+                            ${existingModelDatalist}
+                        </div>
                     </div>
-                    <div class="usim-dm-field"><label>List mode</label><select data-f="list"><option value="panel">panel</option><option value="grid">grid</option><option value="table">table</option></select></div>
+                    <div class="usim-dm-folder-warn" id="dm-crud-domain-req-warn" hidden></div>
+                    <div class="usim-dm-field-builder" id="dm-crud-fields-builder">
+                        <div class="usim-dm-fb-head">
+                            <div class="usim-dm-fb-head-left">
+                                <label>Fields</label>
+                                <span class="usim-dm-fb-count" id="dm-crud-field-count">0</span>
+                            </div>
+                            <div class="usim-dm-fb-head-actions">
+                                <button type="button" id="dm-crud-toggle-raw" class="usim-dm-btn is-compact is-ghost" title="Switch between visual field builder and raw CLI DSL">Raw DSL</button>
+                                <button type="button" id="dm-crud-add-field" class="usim-dm-btn is-compact">+ Add Field</button>
+                            </div>
+                        </div>
+                        <div id="dm-crud-visual-wrap">
+                            <div class="usim-dm-fb-cols">
+                                <span></span>
+                                <span>Field Name</span>
+                                <span>Type</span>
+                                <span>Nullable</span>
+                                <span>Options</span>
+                                <span></span>
+                            </div>
+                            <div class="usim-dm-fb-rows" id="dm-crud-field-rows"></div>
+                            <div class="usim-dm-fb-dsl-bar">
+                                <span class="usim-dm-fb-dsl-label">CLI DSL</span>
+                                <code id="dm-crud-dsl-preview">—</code>
+                            </div>
+                            <div class="usim-dm-folder-warn" id="dm-crud-fb-error" hidden></div>
+                        </div>
+                        <div id="dm-crud-raw-wrap" hidden>
+                            <input type="text" data-f="fields_raw" placeholder="cover:image(16:9)?,sku:string(40):min(3):unique,name:string,active:bool">
+                            <div class="usim-dm-field-hint">Advanced CLI syntax: <code>name:string(120):min(3):pattern(^[A-Z0-9-]+$):unique</code>, <code>cover:image(16:9)?</code>, <code>status:enum(MyEnum)</code>, <code>categoryId:one(Catalog/Category)</code>.</div>
+                        </div>
+                    </div>
                 `;
             } else if (kind === 'dto') {
                 html += `
@@ -5369,7 +7036,7 @@
             driverSel?.addEventListener('change', syncPreview);
             syncPreview();
 
-            // Quick Enum insertion chips for CRUD / DTO fields
+            // Quick Enum insertion chips for DTO fields
             el.scaffoldFields.querySelectorAll('[data-enum-ref]').forEach((chipBtn) => {
                 chipBtn.addEventListener('click', () => {
                     const fieldsInput = el.scaffoldFields.querySelector('[data-f="fields"]');
@@ -5385,6 +7052,22 @@
                     fieldsInput.focus();
                 });
             });
+
+            // Interactive CRUD Visual Field List Builder
+            if (kind === 'crud') {
+                wireCrudFieldBuilder({
+                    appEnums,
+                    appModels: Array.isArray(state.models) ? state.models : [],
+                    appServices: state.nodes
+                        .filter((n) => n && n.type === 'service' && !isVendorNode(n) && !n.is_testing)
+                        .sort((a, b) => String(a.label).localeCompare(String(b.label))),
+                    folderSel,
+                    newFolderInput,
+                    nameInput,
+                    driverSel,
+                    getEffectiveFolder,
+                });
+            }
 
             // Interactive Enum Cases builder
             if (kind === 'enum') {
@@ -5595,6 +7278,34 @@
             delete params.new_folder;
         }
 
+        if (kind === 'crud') {
+            const hasModel = Boolean(params.model);
+            const hasDomain = params.name.includes('/');
+            if (!hasModel && !hasDomain) {
+                showToast('Please select or create a Folder / Domain when scaffolding a new CRUD stack.', 'error');
+                el.scaffoldFields.querySelector('[data-f="folder"]')?.focus();
+                return;
+            }
+
+            const builderEl = el.scaffoldFields.querySelector('#dm-crud-fields-builder');
+            const isRawMode = builderEl?.dataset.mode === 'raw';
+            if (isRawMode) {
+                params.fields = String(params.fields_raw || '').trim();
+            } else if (typeof builderEl?._collectResult === 'function') {
+                const collected = builderEl._collectResult();
+                if (collected.errors.length > 0) {
+                    showToast(collected.errors[0], 'error');
+                    return;
+                }
+                if (!hasModel && !collected.spec) {
+                    showToast('Add at least one field to scaffold the CRUD stack.', 'error');
+                    return;
+                }
+                params.fields = collected.spec;
+            }
+            delete params.fields_raw;
+        }
+
         if (kind === 'enum') {
             const caseRows = [];
             el.scaffoldFields.querySelectorAll('.usim-dm-enum-case-row').forEach((row) => {
@@ -5762,7 +7473,12 @@
         const btn = e.target.closest('[data-perspective]');
         if (!btn) return;
         const next = btn.getAttribute('data-perspective');
-        if (!['layered', 'flow', 'slice', 'free'].includes(next)) return;
+        if (!['layered', 'flow', 'slice', 'classes', 'data_model', 'free'].includes(next)) return;
+        if (next === 'data_model' || state.perspective === 'data_model') {
+            state.selectedNodeId = null;
+            state.selectedEdgeId = null;
+            state.selectedGroupId = null;
+        }
         state.perspective = next;
         writeStoredPerspective(next);
         if (next === 'slice') {

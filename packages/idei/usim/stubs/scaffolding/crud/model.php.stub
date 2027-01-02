@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * USIM Customizable CRUD Stub: Eloquent Model
+ */
+
+namespace {{ namespace }};
+
+{{ imports }}
+use Illuminate\Database\Eloquent\Model;
+
+class {{ class }} extends Model
+{
+    protected $table = '{{ table }}';
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        {{ fillable_body }}
+    ];
+    {{ casts_method }}
+    {{ relations_body }}
+}

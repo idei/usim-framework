@@ -4,6 +4,26 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [5.5.0] - 2027-01-02
+
+### Added
+- **Full Eloquent Stack Scaffolding from Scratch (`UsimCrudScaffoldCommand`, `EloquentStackRenderer`, `stubs/scaffolding/crud/{model,migration,seeder}.php.stub`)**:
+  - Added `--with-stack=eloquent` to `php artisan usim:crud` to generate an Eloquent `Model` (`$table`, `$fillable`, `casts()`, `BelongsTo`/`BelongsToMany` methods), Laravel `Migration` (with column lengths, `nullable()`, `unique()`, `index()`, `foreignId()->constrained()`, and automatic pivot tables for `many(...)`), idempotent generic `Seeder` (`updateOrCreate`/`firstOrCreate`, FK resolution, `syncWithoutDetaching`), `DTO`, `RepositoryInterface`, `Eloquent*Repository`, `Service`, and UI layer in one command.
+  - Added `app_path('Models')`, `database_path()`, `database_path('migrations')`, and `database_path('seeders')` to `ScaffoldHistoryManager::protectedRootDirectories()` so `--undo` cleans generated Eloquent artifacts and empty domain subdirectories safely.
+- **Domain Parameter & `usim-map.yaml` Sync (`CrudDomainResolver`, `DesignMapStore::ensureFolder()`, `DesignMapStore::removeFolder()`, `ScaffoldHistoryManager`)**:
+  - Added `--domain=` to `usim:crud` (StudlyCase normalization, equivalent to `<Domain>/<Screen>` prefix, conflict checking, singular/plural similarity warnings, mandatory for `--with-stack`), auto-registering new domains in `usim-map.yaml` (`folders:`) and reverting auto-registered domains on `--undo` (skipping `Testing/*`).
+  - Added interactive domain selector in the `usim:crud` wizard and updated `CrudCommandLineSpec`, `ScaffoldCommandLineBuilder`, and `ScaffoldHelpBuilder`.
+- **Extended `--fields` DSL (`FieldSpecificationParser`, `CrudFieldDescriptor`, `InputWidget`, `BelongsToWidget`)**:
+  - Added `:min(N)` and `:pattern(...)` modifiers (supporting regex quantifiers `{m,n}` and grouping `(A|B)` inside `pattern(...)`), emitting `minlength`, `maxlength`, and `pattern` in `.layout.yaml` and array `regex:/.../u` validation rules in `UIRequest`.
+  - Allowed `one(...)` and `many(...)` to reference Eloquent Model classes directly (e.g. `one(User)`, `many(Catalog/Tag)`), reusing an existing `Service` or auto-generating a `*LookupService` under `--with-stack=eloquent`.
+- **Visual CRUD Field List Builder in Architecture Map (`/design`, `DesignMapScaffolder`, `design-map.{js,css}`)**:
+  - Built an interactive row-based **Field List Builder** in the **Master-Detail CRUD** modal (supporting all stack drivers: `eloquent`, `json`, `session`, `memory`) with grouped types, row reordering, smart type/name inference, contextual option drawers (`image` aspect chips, `string` min/max/regex presets + `Unique`/`Index`, `BackedEnum` picker, `1:N`/`M:N` Model & Service picker), live CLI DSL preview, and `Raw DSL` toggle.
+  - Exported pure JS helpers on `window.UsimDesignMapGraph`: `CRUD_FIELD_TYPE_GROUPS`, `CRUD_IMAGE_ASPECT_PRESETS`, `CRUD_PATTERN_PRESETS`, `getCrudFieldTypeCapabilities`, `suggestFieldTypeFromName`, `suggestRelationFieldName`, `serializeCrudFieldRow`, and `serializeCrudFieldsSpec`.
+- **UML Class Diagram (`Classes`) & Relational Data Model (`Data Model` / ERD) Views (`/design`, `DesignDataModelExtractor`, `DesignMapScanner`, `DesignMapStore`, `design-map.{blade.php,js,css}`)**:
+  - Added `DesignDataModelExtractor` to merge live DB schema introspection (`Schema::getColumns`, `getIndexes`, `getForeignKeys`) with Eloquent Model AST metadata (`$fillable`, `casts()`, relations) into `data_model` (`tables` + `relations`, including `is_pivot`, `is_system`, and `migrated` status).
+  - Extended `DesignMapScanner` to extract property visibility (`public`/`protected`/`private`), full Eloquent Model metadata (`models` catalog), and `data_model` exposed via `/_usim/design/api/map`.
+  - Added **`Classes`** (`computeClassDiagramLayout`) and **`Data Model`** (`computeDataModelLayout`) perspectives to the `/design` view switcher with 3-compartment UML class boxes (including Eloquent Models), UML inheritance/association/dependency edges, ERD table cards (`PK`/`FK`/`UQ`/`IX` badges), cardinality edge labels (`N:1`, `1:1`, `N:M`), `⚙ System Tables` toggle, and a dedicated ERD Table Inspector with **`↗ Open Model`** jump.
+
 ## [5.4.3] - 2026-12-31
 
 ### Added

@@ -151,7 +151,81 @@ final class DesignMapStore
     }
 
     /**
-     * @param  array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>, summary: array<string, int>}  $scanned
+     * Register a reusable folder/domain in `usim-map.yaml` if it is not already present.
+     *
+     * Returns `true` when the folder was newly added and persisted, `false` if already present or invalid.
+     */
+    public function ensureFolder(string $folder): bool
+    {
+        $normalized = self::normalizeFolder($folder);
+        if ($normalized === null) {
+            return false;
+        }
+
+        $saved = $this->load();
+        foreach ($saved['folders'] as $existing) {
+            if (strtolower($existing) === strtolower($normalized)) {
+                return false;
+            }
+        }
+
+        $saved['folders'][] = $normalized;
+        $this->save($saved);
+
+        return true;
+    }
+
+    /**
+     * Remove a declared folder/domain from `usim-map.yaml` if present.
+     */
+    public function removeFolder(string $folder): bool
+    {
+        $normalized = self::normalizeFolder($folder);
+        if ($normalized === null || ! $this->filesystem->exists($this->resolvePath())) {
+            return false;
+        }
+
+        $saved = $this->load();
+        $filtered = array_values(array_filter(
+            $saved['folders'],
+            static fn (string $existing): bool => strtolower($existing) !== strtolower($normalized),
+        ));
+
+        if (count($filtered) === count($saved['folders'])) {
+            return false;
+        }
+
+        $saved['folders'] = $filtered;
+        $this->save($saved);
+
+        return true;
+    }
+
+    /**
+     * Normalize a single folder/domain path into canonical slash-separated StudlyCase segments.
+     */
+    public static function normalizeFolder(string $raw): ?string
+    {
+        $clean = trim(str_replace('\\', '/', trim($raw)), '/');
+        if ($clean === '') {
+            return null;
+        }
+
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_]*(\/[A-Za-z][A-Za-z0-9_]*)*$/', $clean) !== 1) {
+            return null;
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @param  array{
+     *     nodes: list<array<string, mixed>>,
+     *     edges: list<array<string, mixed>>,
+     *     models?: list<array<string, mixed>>,
+     *     data_model?: array{tables: list<array<string, mixed>>, relations: list<array<string, mixed>>},
+     *     summary: array<string, int>
+     * }  $scanned
      * @param  array{
      *     version: int,
      *     viewport: array{x: float, y: float, zoom: float},
@@ -167,6 +241,8 @@ final class DesignMapStore
      * @return array{
      *     nodes: list<array<string, mixed>>,
      *     edges: list<array<string, mixed>>,
+     *     models: list<array<string, mixed>>,
+     *     data_model: array{tables: list<array<string, mixed>>, relations: list<array<string, mixed>>},
      *     viewport: array{x: float, y: float, zoom: float},
      *     view: array{vendor_mode: string, group_by_folder: bool, show_testing: bool, spotlight: bool},
      *     folders: list<string>,
@@ -277,6 +353,8 @@ final class DesignMapStore
         return [
             'nodes' => $nodes,
             'edges' => $edges,
+            'models' => $scanned['models'] ?? [],
+            'data_model' => $scanned['data_model'] ?? ['tables' => [], 'relations' => []],
             'viewport' => $saved['viewport'],
             'view' => $saved['view'] ?? $this->defaultView(),
             'folders' => $saved['folders'] ?? [],

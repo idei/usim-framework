@@ -84,14 +84,44 @@ final class InputWidget extends AbstractCrudWidget
         ];
     }
 
+    public function buildRequestRuleExpression(CrudFieldDescriptor $field): array
+    {
+        if ($field->pattern === null || trim($field->pattern) === '') {
+            return parent::buildRequestRuleExpression($field);
+        }
+
+        $parts = array_values(array_filter(
+            explode('|', $field->validationRules),
+            static fn (string $rule): bool => $rule !== '',
+        ));
+        $delimited = '/'.str_replace('/', '\/', $field->pattern).'/u';
+        $parts[] = "regex:{$delimited}";
+
+        $exported = array_map(
+            static fn (string $rule): string => var_export($rule, true),
+            $parts,
+        );
+
+        return [
+            'rule' => '['.implode(', ', $exported).']',
+            'imports' => [],
+        ];
+    }
+
     public function buildYamlBlock(CrudFieldDescriptor $field, bool $forceReadOnly): string
     {
         $isReadOnly = $forceReadOnly || $field->readonly;
         $required = (! $field->nullable && ! $isReadOnly) ? 'true' : 'false';
         $readonly = $isReadOnly ? ', readonly: true' : '';
+        $minLength = $field->minLength !== null ? ", minlength: {$field->minLength}" : '';
         $maxLength = $field->maxLength !== null ? ", maxlength: {$field->maxLength}" : '';
+        $pattern = '';
+        if ($field->pattern !== null && trim($field->pattern) !== '') {
+            $yamlEscaped = str_replace("'", "''", $field->pattern);
+            $pattern = ", pattern: '{$yamlEscaped}'";
+        }
 
-        return "- {$field->componentName}: { span: {$field->span}, type: {$this->htmlInputType}, required: {$required}, width: full{$maxLength}{$readonly} }";
+        return "- {$field->componentName}: { span: {$field->span}, type: {$this->htmlInputType}, required: {$required}, width: full{$minLength}{$maxLength}{$pattern}{$readonly} }";
     }
 
     public function buildSampleSeedValueExpr(CrudFieldDescriptor $field, int $index): string

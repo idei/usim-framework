@@ -140,12 +140,15 @@ final class DesignMapScanner
         private readonly ?string $appDir = null,
         private readonly ?DesignScreenCatalog $screenCatalog = null,
         private readonly ?string $vendorDir = null,
+        private readonly DesignDataModelExtractor $dataModelExtractor = new DesignDataModelExtractor,
     ) {}
 
     /**
      * @return array{
      *     nodes: list<array<string, mixed>>,
      *     edges: list<array<string, mixed>>,
+     *     models: list<array<string, mixed>>,
+     *     data_model: array{tables: list<array<string, mixed>>, relations: list<array<string, mixed>>},
      *     summary: array<string, int>
      * }
      */
@@ -154,7 +157,13 @@ final class DesignMapScanner
         $this->parsedExtendsMap = [];
         $baseDir = rtrim($this->appDir ?? app_path(), '/\\');
         if (! $this->filesystem->isDirectory($baseDir)) {
-            return ['nodes' => [], 'edges' => [], 'summary' => []];
+            return [
+                'nodes' => [],
+                'edges' => [],
+                'models' => [],
+                'data_model' => ['tables' => [], 'relations' => []],
+                'summary' => [],
+            ];
         }
 
         $parsedClasses = $this->parseAllClasses($baseDir, 'app');
@@ -180,7 +189,7 @@ final class DesignMapScanner
         $interfaceToNodeId = [];
         /** @var array<string, string> $fqcnToNodeId */
         $fqcnToNodeId = [];
-        /** @var array<string, array{table: string, connection: string, model: string, file: string, line: int}> $modelsByFqcn */
+        /** @var array<string, array{table: string, connection: string, model: string, file: string, relative_file: string, line: int, origin: string, relative_path: string, folder: string, extends: ?string, implements: list<string>, fillable: list<string>, casts: array<string, string>, properties: list<array{name: string, type: ?string, visibility: string, line: int}>, methods: list<array{name: string, visibility: string, params: string, return_type: ?string, line: int}>, relations: list<array{kind: string, method: string, target_fqcn: ?string, arg1: ?string, line: int}>}> $modelsByFqcn */
         $modelsByFqcn = [];
         /** @var array<string, array{fqcn: string, short_name: string, file: string, relative_file: string, line: int, origin: string, bindings: list<array{abstract: string, concrete: string, line: int}>}> $providers */
         $providers = [];
@@ -210,13 +219,37 @@ final class DesignMapScanner
                 $table = $this->extractStringPropertyDefault($cls['properties'], 'table')
                     ?? Str::snake(Str::pluralStudly($cls['short_name']));
                 $conn = $this->extractStringPropertyDefault($cls['properties'], 'connection') ?? 'default';
+                $modelSub = str_starts_with(str_replace('\\', '/', $relPath), 'Models/')
+                    ? substr(str_replace('\\', '/', $relPath), strlen('Models/'))
+                    : str_replace('\\', '/', $relPath);
+                $modelDir = dirname($modelSub);
+                $modelFolder = ($modelDir === '.' || $modelDir === '/' || $modelDir === '') ? '' : trim($modelDir, '/');
 
                 $modelsByFqcn[$fqcn] = [
                     'table' => $table,
                     'connection' => $conn,
                     'model' => $cls['short_name'],
                     'file' => $cls['file'],
+                    'relative_file' => $cls['relative_file'],
                     'line' => $cls['line'],
+                    'origin' => $origin,
+                    'relative_path' => $relPath,
+                    'folder' => $modelFolder,
+                    'extends' => $cls['extends'],
+                    'implements' => $cls['implements'],
+                    'fillable' => $cls['fillable'],
+                    'casts' => $cls['casts'],
+                    'properties' => array_map(
+                        static fn (array $p): array => [
+                            'name' => $p['name'],
+                            'type' => $p['type'],
+                            'visibility' => $p['visibility'],
+                            'line' => $p['line'],
+                        ],
+                        $cls['properties'],
+                    ),
+                    'methods' => $cls['methods'],
+                    'relations' => $cls['eloquent_relations'],
                 ];
 
                 if ($origin === 'app') {
@@ -312,6 +345,7 @@ final class DesignMapScanner
                     static fn (array $p): array => [
                         'name' => $p['name'],
                         'type' => $p['type'],
+                        'visibility' => $p['visibility'],
                         'line' => $p['line'],
                     ],
                     $cls['properties'],
@@ -908,11 +942,97 @@ final class DesignMapScanner
         $summary['testing'] = $testingCount;
         $summary['edges'] = count($edgesById);
 
+        $appModels = $this->buildAppModelsCatalog($modelsByFqcn, $nodesById);
+        $dataModel = $this->dataModelExtractor->extract($modelsByFqcn, introspectLiveDb: $this->appDir === null);
+
         return [
             'nodes' => $nodes,
             'edges' => array_values($edgesById),
+            'models' => $appModels,
+            'data_model' => $dataModel,
             'summary' => $summary,
         ];
+    }
+
+    /**
+     * Build a sorted catalog of application Eloquent Models for the Architecture Map CRUD relation picker
+     * and UML Class Diagram view.
+     *
+     * @param  array<string, array{table: string, connection: string, model: string, file: string, relative_file: string, line: int, origin: string, relative_path: string, folder: string, extends: ?string, implements: list<string>, fillable: list<string>, casts: array<string, string>, properties: list<array{name: string, type: ?string, visibility: string, line: int}>, methods: list<array{name: string, visibility: string, params: string, return_type: ?string, line: int}>, relations: list<array{kind: string, method: string, target_fqcn: ?string, arg1: ?string, line: int}>}>  $modelsByFqcn
+     * @param  array<string, array<string, mixed>>  $nodesById
+     * @return list<array<string, mixed>>
+     */
+    private function buildAppModelsCatalog(array $modelsByFqcn, array $nodesById): array
+    {
+        /** @var array<string, string> $servicesByLowerRef */
+        $servicesByLowerRef = [];
+        foreach ($nodesById as $node) {
+            if (($node['type'] ?? null) !== 'service' || ($node['origin'] ?? 'app') !== 'app') {
+                continue;
+            }
+            $label = is_string($node['label'] ?? null) ? $node['label'] : '';
+            $folder = is_string($node['folder'] ?? null) ? $node['folder'] : '';
+            if ($label === '' || $this->isTestingFolder($folder)) {
+                continue;
+            }
+            $ref = $folder !== '' ? "{$folder}/{$label}" : $label;
+            $servicesByLowerRef[strtolower($ref)] = $ref;
+            $servicesByLowerRef[strtolower($label)] ??= $ref;
+        }
+
+        $catalog = [];
+        foreach ($modelsByFqcn as $fqcn => $info) {
+            if ($info['origin'] !== 'app') {
+                continue;
+            }
+
+            $folder = $info['folder'];
+            if ($this->isTestingFolder($folder)) {
+                continue;
+            }
+
+            $short = $info['model'];
+            $ref = $folder !== '' ? "{$folder}/{$short}" : $short;
+
+            $serviceCandidates = array_filter([
+                $folder !== '' ? "{$folder}/{$short}Service" : null,
+                "{$short}Service",
+                $folder !== '' ? "{$folder}/{$short}LookupService" : null,
+                "{$short}LookupService",
+            ]);
+
+            $matchedService = null;
+            foreach ($serviceCandidates as $candidate) {
+                $key = strtolower($candidate);
+                if (isset($servicesByLowerRef[$key])) {
+                    $matchedService = $servicesByLowerRef[$key];
+                    break;
+                }
+            }
+
+            $catalog[] = [
+                'fqcn' => $fqcn,
+                'name' => $short,
+                'folder' => $folder,
+                'ref' => $ref,
+                'table' => $info['table'],
+                'service_ref' => $matchedService,
+                'file' => $info['file'],
+                'relative_file' => $info['relative_file'],
+                'line' => $info['line'],
+                'extends' => $info['extends'],
+                'implements' => $info['implements'],
+                'fillable' => $info['fillable'],
+                'casts' => $info['casts'],
+                'properties' => $info['properties'],
+                'methods' => $info['methods'],
+                'relations' => $info['relations'],
+            ];
+        }
+
+        usort($catalog, static fn (array $a, array $b): int => strnatcasecmp((string) $a['ref'], (string) $b['ref']));
+
+        return $catalog;
     }
 
     /**
@@ -949,8 +1069,11 @@ final class DesignMapScanner
      *     extends: ?string,
      *     implements: list<string>,
      *     constructor_deps: list<string>,
-     *     properties: list<array{name: string, type: ?string, line: int, default_string: ?string}>,
+     *     properties: list<array{name: string, type: ?string, visibility: string, line: int, default_string: ?string}>,
      *     methods: list<array{name: string, visibility: string, params: string, return_type: ?string, line: int}>,
+     *     fillable: list<string>,
+     *     casts: array<string, string>,
+     *     eloquent_relations: list<array{kind: string, method: string, target_fqcn: ?string, arg1: ?string, line: int}>,
      *     referenced_classes: list<string>,
      *     navigation_targets: list<array{fqcn: string, kind: string}>,
      *     bindings: list<array{abstract: string, concrete: string, line: int}>,
@@ -1087,6 +1210,9 @@ final class DesignMapScanner
                             'constructor_deps' => [],
                             'properties' => [],
                             'methods' => $methods,
+                            'fillable' => [],
+                            'casts' => [],
+                            'eloquent_relations' => [],
                             'referenced_classes' => [],
                             'navigation_targets' => [],
                             'bindings' => [],
@@ -1121,6 +1247,9 @@ final class DesignMapScanner
                     $constructorDeps = [];
                     $properties = [];
                     $methods = [];
+                    $fillable = [];
+                    $casts = [];
+                    $eloquentRelations = [];
                     $ruleKeys = [];
                     $bindings = [];
                     $referencedClasses = [];
@@ -1148,11 +1277,30 @@ final class DesignMapScanner
                                     $referencedClasses[] = $this->resolveName($attrCc->class, $importMap, $namespace);
                                 }
                             }
+                            $propVisibility = $member->isPublic() ? 'public' : ($member->isProtected() ? 'protected' : 'private');
                             foreach ($member->props as $prop) {
+                                $propName = $prop->name->toString();
                                 $defaultString = $prop->default instanceof String_ ? $prop->default->value : null;
+                                if ($propName === 'fillable' && $prop->default instanceof Array_) {
+                                    foreach ($prop->default->items as $arrItem) {
+                                        if ($arrItem instanceof ArrayItem && $arrItem->value instanceof String_) {
+                                            $fillable[] = $arrItem->value->value;
+                                        }
+                                    }
+                                } elseif ($propName === 'casts' && $prop->default instanceof Array_) {
+                                    foreach ($prop->default->items as $arrItem) {
+                                        if ($arrItem instanceof ArrayItem && $arrItem->key instanceof String_) {
+                                            $castVal = $this->extractCastValue($arrItem->value, $importMap, $namespace);
+                                            if ($castVal !== null) {
+                                                $casts[$arrItem->key->value] = $castVal;
+                                            }
+                                        }
+                                    }
+                                }
                                 $properties[] = [
-                                    'name' => $prop->name->toString(),
+                                    'name' => $propName,
                                     'type' => $typeStr,
+                                    'visibility' => $propVisibility,
                                     'line' => $member->getStartLine(),
                                     'default_string' => $defaultString,
                                 ];
@@ -1170,9 +1318,13 @@ final class DesignMapScanner
                                         }
                                     }
                                     if ($param->flags !== 0 && $param->var instanceof Node\Expr\Variable && is_string($param->var->name)) {
+                                        $paramVisibility = ($param->flags & Class_::MODIFIER_PRIVATE) !== 0
+                                            ? 'private'
+                                            : (($param->flags & Class_::MODIFIER_PROTECTED) !== 0 ? 'protected' : 'public');
                                         $properties[] = [
                                             'name' => $param->var->name,
                                             'type' => $this->formatType($param->type, $importMap, $namespace),
+                                            'visibility' => $paramVisibility,
                                             'line' => $param->getStartLine(),
                                             'default_string' => null,
                                         ];
@@ -1198,15 +1350,42 @@ final class DesignMapScanner
                                         $ruleKeys[] = $item->key->value;
                                     }
                                 }
+                            } elseif (strtolower($methodName) === 'casts') {
+                                foreach ($nodeFinder->findInstanceOf($member->stmts, ArrayItem::class) as $item) {
+                                    if ($item->key instanceof String_) {
+                                        $castVal = $this->extractCastValue($item->value, $importMap, $namespace);
+                                        if ($castVal !== null) {
+                                            $casts[$item->key->value] = $castVal;
+                                        }
+                                    }
+                                }
                             }
 
-                            // ServiceProvider bindings
+                            // ServiceProvider bindings & Eloquent relations
                             foreach ($nodeFinder->findInstanceOf($member->stmts, MethodCall::class) as $call) {
                                 if (! $call->name instanceof Identifier) {
                                     continue;
                                 }
                                 $callName = $call->name->toString();
-                                if (in_array($callName, ['bind', 'bindIf', 'singleton', 'scoped', 'alias'], true) && count($call->args) >= 2) {
+                                if (in_array($callName, ['belongsTo', 'hasMany', 'hasOne', 'belongsToMany'], true) && count($call->args) >= 1) {
+                                    $targetRel = $this->extractClassConstFqcn($call->args[0], $importMap, $namespace);
+                                    $arg1 = (isset($call->args[1]) && $call->args[1] instanceof Arg && $call->args[1]->value instanceof String_)
+                                        ? $call->args[1]->value->value
+                                        : null;
+                                    $relKind = match ($callName) {
+                                        'belongsTo' => 'belongs_to',
+                                        'hasMany' => 'has_many',
+                                        'hasOne' => 'has_one',
+                                        default => 'belongs_to_many',
+                                    };
+                                    $eloquentRelations[] = [
+                                        'kind' => $relKind,
+                                        'method' => $methodName,
+                                        'target_fqcn' => $targetRel,
+                                        'arg1' => $arg1,
+                                        'line' => $member->getStartLine(),
+                                    ];
+                                } elseif (in_array($callName, ['bind', 'bindIf', 'singleton', 'scoped', 'alias'], true) && count($call->args) >= 2) {
                                     $abs = $this->extractClassConstFqcn($call->args[0], $importMap, $namespace);
                                     $con = $this->extractClassConstFqcn($call->args[1], $importMap, $namespace);
                                     if ($abs !== null && $con !== null) {
@@ -1303,6 +1482,9 @@ final class DesignMapScanner
                         'constructor_deps' => array_values(array_unique($constructorDeps)),
                         'properties' => $properties,
                         'methods' => $methods,
+                        'fillable' => array_values(array_unique($fillable)),
+                        'casts' => $casts,
+                        'eloquent_relations' => $eloquentRelations,
                         'referenced_classes' => array_values(array_unique($referencedClasses)),
                         'navigation_targets' => $navigationTargets,
                         'bindings' => $bindings,
@@ -1648,6 +1830,21 @@ final class DesignMapScanner
         }
 
         return implode(', ', array_filter($parts));
+    }
+
+    /**
+     * @param  array<string, string>  $importMap
+     */
+    private function extractCastValue(mixed $expr, array $importMap, string $namespace): ?string
+    {
+        if ($expr instanceof String_) {
+            return $expr->value;
+        }
+        if ($expr instanceof ClassConstFetch && $expr->class instanceof Name && $expr->name instanceof Identifier && $expr->name->toString() === 'class') {
+            return class_basename($this->resolveName($expr->class, $importMap, $namespace));
+        }
+
+        return null;
     }
 
     /**

@@ -107,7 +107,18 @@ Always pass `--no-interaction` in automated/agentic workflows:
 php artisan usim:dto Catalog/Product --no-interaction
 php artisan usim:dto --model=Product --fields="body:richtext" --except="legacy_code" --no-interaction
 
-# 2. Scaffold full Clean-Architecture Eloquent stack from an existing Eloquent Model:
+# 2. Scaffold a brand-new Clean-Architecture Eloquent stack from scratch
+#    (Model + Migration [+ pivot tables] + idempotent Seeder + DTO + Contract + EloquentRepo + Service + UI):
+#    Note: a domain is REQUIRED for --with-stack (either --domain=<Domain> or <Domain>/<ScreenName>) and auto-registered in usim-map.yaml.
+php artisan usim:crud ProductManager \
+  --domain=Catalog \
+  --with-stack=eloquent \
+  --fields="sku:string(40):unique,name:string,price:float,publishedAt:date?,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),active:bool" \
+  --visibility=authenticated \
+  --discover \
+  --no-interaction
+
+# 2b. Scaffold full Clean-Architecture Eloquent stack from an existing Eloquent Model:
 #    (DTO + RepositoryInterface + EloquentRepository + Service + auto-generated LookupServices + UI)
 php artisan usim:crud Editorial/ArticleManager \
   --model=Article \

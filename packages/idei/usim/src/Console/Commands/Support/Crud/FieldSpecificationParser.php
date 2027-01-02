@@ -145,13 +145,16 @@ final class FieldSpecificationParser
         $segments = [];
         $current = '';
         $depth = 0;
+        $inPatternBlock = false;
         $length = strlen($spec);
 
         for ($i = 0; $i < $length; $i++) {
             $char = $spec[$i];
 
             if ($char === '(') {
-                if ($depth > 0) {
+                if ($depth === 0) {
+                    $inPatternBlock = (bool) preg_match('/:\s*pattern\s*$/i', $current);
+                } elseif (! $inPatternBlock) {
                     throw new InvalidArgumentException(
                         "Nested parentheses are not allowed in --fields specification near [{$spec}]."
                     );
@@ -164,6 +167,9 @@ final class FieldSpecificationParser
                     );
                 }
                 $depth--;
+                if ($depth === 0) {
+                    $inPatternBlock = false;
+                }
             } elseif ($char === ',' && $depth === 0) {
                 $trimmed = trim($current);
                 if ($trimmed === '') {
@@ -201,6 +207,8 @@ final class FieldSpecificationParser
     private const SUPPORTED_MODIFIERS = [
         'unique',
         'index',
+        'min',
+        'pattern',
     ];
 
     /**
@@ -230,6 +238,8 @@ final class FieldSpecificationParser
         $modifierNullable = false;
         $unique = false;
         $index = false;
+        $minLength = null;
+        $pattern = null;
         $seenModifiers = [];
         $modifierCount = count($rawModifiers);
 
@@ -252,24 +262,56 @@ final class FieldSpecificationParser
                 $modifierNullable = true;
             }
 
-            $cleanMod = strtolower($trimmedMod);
-            if (! in_array($cleanMod, self::SUPPORTED_MODIFIERS, true)) {
+            $modName = strtolower($trimmedMod);
+            $modArg = null;
+            if (preg_match('/^([a-zA-Z_]+)\s*\((.*)\)$/s', $trimmedMod, $modMatches) === 1) {
+                $modName = strtolower($modMatches[1]);
+                $modArg = trim($modMatches[2]);
+            }
+
+            if (! in_array($modName, self::SUPPORTED_MODIFIERS, true)) {
                 throw new InvalidArgumentException(
                     "Unsupported field modifier [{$trimmedMod}] in [{$segment}] (unexpected extra ':'; supported modifiers: ".implode(', ', self::SUPPORTED_MODIFIERS).').'
                 );
             }
 
-            if (isset($seenModifiers[$cleanMod])) {
+            if (isset($seenModifiers[$modName])) {
                 throw new InvalidArgumentException(
-                    "Duplicate field modifier [{$cleanMod}] in [{$segment}] (unexpected extra ':')."
+                    "Duplicate field modifier [{$modName}] in [{$segment}] (unexpected extra ':')."
                 );
             }
-            $seenModifiers[$cleanMod] = true;
+            $seenModifiers[$modName] = true;
 
-            if ($cleanMod === 'unique') {
+            if ($modName === 'unique') {
+                if ($modArg !== null) {
+                    throw new InvalidArgumentException("Modifier [unique] does not accept parameters in [{$segment}].");
+                }
                 $unique = true;
-            } elseif ($cleanMod === 'index') {
+            } elseif ($modName === 'index') {
+                if ($modArg !== null) {
+                    throw new InvalidArgumentException("Modifier [index] does not accept parameters in [{$segment}].");
+                }
                 $index = true;
+            } elseif ($modName === 'min') {
+                if ($modArg === null || ! ctype_digit($modArg) || (int) $modArg < 1 || (int) $modArg > 65535) {
+                    throw new InvalidArgumentException(
+                        "Invalid min length [".($modArg ?? '')."] for field [{$rawName}]. Expected a positive integer between 1 and 65535 (e.g. min(3))."
+                    );
+                }
+                $minLength = (int) $modArg;
+            } elseif ($modName === 'pattern') {
+                if ($modArg === null || $modArg === '') {
+                    throw new InvalidArgumentException(
+                        "Missing regex expression inside pattern(...) for field [{$rawName}]."
+                    );
+                }
+                $delimited = '/'.str_replace('/', '\/', $modArg).'/u';
+                if (@preg_match($delimited, '') === false) {
+                    throw new InvalidArgumentException(
+                        "Invalid regex pattern [{$modArg}] for field [{$rawName}]."
+                    );
+                }
+                $pattern = $modArg;
             }
         }
 
@@ -288,8 +330,29 @@ final class FieldSpecificationParser
             ? $this->parseParameterizedDescriptor($rawName, $snake, $cleanType, $nullable, $defaultServicesNamespace)
             : $this->parseScalarDescriptor($rawName, $snake, strtolower($cleanType), $nullable, $defaultServicesNamespace);
 
-        if ($unique || $index) {
-            return $descriptor->withModifiers(unique: $unique, index: $index);
+        if ($minLength !== null && $descriptor->maxLength !== null && $minLength > $descriptor->maxLength) {
+            throw new InvalidArgumentException(
+                "Invalid length bounds for field [{$rawName}]: min({$minLength}) cannot exceed max({$descriptor->maxLength})."
+            );
+        }
+
+        if ($unique || $index || $minLength !== null || $pattern !== null) {
+            $rules = $descriptor->validationRules;
+            if ($minLength !== null) {
+                if (preg_match('/\bmin:\d+\b/', $rules) === 1) {
+                    $rules = (string) preg_replace('/\bmin:\d+\b/', "min:{$minLength}", $rules, 1);
+                } else {
+                    $rules .= "|min:{$minLength}";
+                }
+            }
+
+            return $descriptor->withModifiers(
+                minLength: $minLength,
+                pattern: $pattern,
+                unique: $unique,
+                index: $index,
+                validationRules: $rules,
+            );
         }
 
         return $descriptor;

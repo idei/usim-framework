@@ -47,6 +47,7 @@ final class ScaffoldCommandLineBuilder
             commandName: 'usim:crud',
             argument: $spec->name,
             options: [
+                'domain' => $spec->domainOption,
                 'model' => $spec->modelOption,
                 'service' => $spec->serviceOption,
                 'with-stack' => $spec->stackDriver,

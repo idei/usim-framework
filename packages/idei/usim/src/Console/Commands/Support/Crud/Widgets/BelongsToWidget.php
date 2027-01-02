@@ -7,6 +7,7 @@ namespace Idei\Usim\Console\Commands\Support\Crud\Widgets;
 use Idei\Usim\Attributes\Crud\BelongsTo;
 use Idei\Usim\Components\Select;
 use Idei\Usim\Console\Commands\Support\Crud\CrudFieldDescriptor;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 
 /**
@@ -133,6 +134,10 @@ final class BelongsToWidget extends AbstractCrudWidget
         }
 
         $normalized = str_replace('/', '\\', $trimmed);
+        if (class_exists($normalized) && is_subclass_of($normalized, Model::class)) {
+            return self::resolveServiceForModelClass($normalized, $defaultNamespace);
+        }
+
         if (class_exists($normalized) || interface_exists($normalized)) {
             return $normalized;
         }
@@ -142,8 +147,45 @@ final class BelongsToWidget extends AbstractCrudWidget
             return $prefixed;
         }
 
+        $modelCandidate = 'App\\Models\\'.$normalized;
+        if (class_exists($modelCandidate) && is_subclass_of($modelCandidate, Model::class)) {
+            return self::resolveServiceForModelClass($modelCandidate, $defaultNamespace);
+        }
+
         return str_starts_with($normalized, 'App\\') || str_starts_with($normalized, 'Idei\\') || str_starts_with($normalized, 'Tests\\')
             ? $normalized
             : $prefixed;
+    }
+
+    /**
+     * Resolve an existing `Listable` Service or planned `*LookupService` for an Eloquent Model class.
+     *
+     * @param  class-string<Model>  $modelFqcn
+     */
+    private static function resolveServiceForModelClass(string $modelFqcn, string $defaultNamespace): string
+    {
+        $baseNs = rtrim($defaultNamespace, '\\');
+        $relative = str_starts_with($modelFqcn, 'App\\Models\\')
+            ? substr($modelFqcn, strlen('App\\Models\\'))
+            : class_basename($modelFqcn);
+
+        $parts = explode('\\', $relative);
+        $short = (string) array_pop($parts);
+        $subNs = $parts !== [] ? implode('\\', $parts).'\\' : '';
+
+        $candidates = array_values(array_unique([
+            "{$baseNs}\\{$subNs}{$short}Service",
+            "{$baseNs}\\{$short}Service",
+            "{$baseNs}\\{$subNs}{$short}LookupService",
+            "{$baseNs}\\{$short}LookupService",
+        ]));
+
+        foreach ($candidates as $candidate) {
+            if (class_exists($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return "{$baseNs}\\{$subNs}{$short}LookupService";
     }
 }

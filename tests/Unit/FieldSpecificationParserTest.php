@@ -200,7 +200,45 @@ dataset('invalid_field_lengths_and_modifiers', [
     'duplicate modifier' => ['cuil:string(13):unique:unique', 'Duplicate field modifier'],
     'empty modifier' => ['cuil:string(13):', 'Empty field modifier'],
     'nullable in non-final modifier' => ['cuil:string(13):unique?:index', 'Invalid nullable syntax'],
+    'min exceeding max' => ['sku:string(5):min(10)', 'cannot exceed max(5)'],
+    'zero min length' => ['sku:string:min(0)', 'Invalid min length'],
+    'empty pattern' => ['sku:string:pattern()', 'Missing regex expression'],
+    'invalid regex pattern' => ['sku:string:pattern([unclosed)', 'Invalid regex pattern'],
 ]);
+
+it('parses min and pattern modifiers (including quantifiers and grouping) and emits YAML and array Request rules', function (): void {
+    $parser = new FieldSpecificationParser;
+    $registry = $parser->registry();
+
+    $fields = $parser->parse('sku:string(20):min(3):pattern(^(SKU|PRD)-[0-9]{2,5}$):unique,slug:string(40):min(2):pattern(^[a-z0-9-]+$):index?');
+    $byProp = [];
+    foreach ($fields as $field) {
+        $byProp[$field->property] = $field;
+    }
+
+    expect($byProp['sku']->minLength)->toBe(3)
+        ->and($byProp['sku']->maxLength)->toBe(20)
+        ->and($byProp['sku']->pattern)->toBe('^(SKU|PRD)-[0-9]{2,5}$')
+        ->and($byProp['sku']->unique)->toBeTrue()
+        ->and($byProp['sku']->validationRules)->toBe('required|string|max:20|min:3');
+
+    expect($byProp['slug']->minLength)->toBe(2)
+        ->and($byProp['slug']->nullable)->toBeTrue()
+        ->and($byProp['slug']->index)->toBeTrue();
+
+    $widget = $registry->get($byProp['sku']->widget);
+    expect($widget->buildYamlBlock($byProp['sku'], forceReadOnly: false))
+        ->toContain('minlength: 3')
+        ->toContain('maxlength: 20')
+        ->toContain("pattern: '^(SKU|PRD)-[0-9]{2,5}$'");
+
+    $ruleExpr = $widget->buildRequestRuleExpression($byProp['sku']);
+    expect($ruleExpr['rule'])
+        ->toContain("'required'")
+        ->toContain("'min:3'")
+        ->toContain("'max:20'")
+        ->toContain("'regex:/^(SKU|PRD)-[0-9]{2,5}$/u'");
+});
 
 it('rejects invalid length and constraint modifiers', function (string $spec, string $expectedMessage): void {
     $parser = new FieldSpecificationParser;

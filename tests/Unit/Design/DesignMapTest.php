@@ -797,3 +797,94 @@ test('DesignMapScaffolder creates selection-ready string and int Enums and Desig
         $fs->deleteDirectory($tmpApp);
     }
 });
+
+test('DesignMapScanner extracts rich Model class metadata and relational Data Model (ERD) tables, FKs, and pivot relations', function (): void {
+    $fs = new Filesystem;
+    $tmpApp = storage_path('framework/testing/design-map-erd-'.uniqid());
+    $fs->ensureDirectoryExists($tmpApp.'/Models/Catalog');
+    $fs->ensureDirectoryExists($tmpApp.'/Services/Catalog');
+
+    $fs->put($tmpApp.'/Models/Catalog/Category.php', <<<'PHP'
+<?php
+namespace App\Models\Catalog;
+use Illuminate\Database\Eloquent\Model;
+class Category extends Model {
+    protected $table = 'categories';
+    protected $fillable = ['code', 'name', 'active'];
+    protected function casts(): array { return ['active' => 'boolean']; }
+}
+PHP);
+
+    $fs->put($tmpApp.'/Models/Catalog/Tag.php', <<<'PHP'
+<?php
+namespace App\Models\Catalog;
+use Illuminate\Database\Eloquent\Model;
+class Tag extends Model {
+    protected $table = 'tags';
+    protected $fillable = ['slug', 'name'];
+}
+PHP);
+
+    $fs->put($tmpApp.'/Models/Catalog/Product.php', <<<'PHP'
+<?php
+namespace App\Models\Catalog;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+class Product extends Model {
+    protected $table = 'products';
+    protected $fillable = ['sku', 'name', 'price', 'category_id'];
+    protected function casts(): array { return ['price' => 'float']; }
+    public function category(): BelongsTo { return $this->belongsTo(Category::class, 'category_id'); }
+    public function tags(): BelongsToMany { return $this->belongsToMany(Tag::class, 'product_tag'); }
+}
+PHP);
+
+    $fs->put($tmpApp.'/Services/Catalog/CategoryService.php', <<<'PHP'
+<?php
+namespace App\Services\Catalog;
+class CategoryService {
+    private string $secret = '';
+    public function list(): array { return []; }
+}
+PHP);
+
+    try {
+        $scanner = new DesignMapScanner($fs, $tmpApp);
+        $graph = $scanner->scan();
+
+        // Rich model catalog for UML Class Diagram & CRUD relation picker
+        $models = collect($graph['models']);
+        $catModel = $models->firstWhere('ref', 'Catalog/Category');
+        $prodModel = $models->firstWhere('ref', 'Catalog/Product');
+        expect($catModel)->not->toBeNull()
+            ->and($catModel['service_ref'])->toBe('Catalog/CategoryService')
+            ->and($prodModel['fillable'])->toContain('sku', 'category_id')
+            ->and($prodModel['casts'])->toBe(['price' => 'float'])
+            ->and($prodModel['relations'])->toHaveCount(2);
+
+        // Property visibility extracted for UML Class Diagram
+        $catSvcNode = collect($graph['nodes'])->firstWhere('id', 'service:App\\Services\\Catalog\\CategoryService');
+        expect($catSvcNode['meta']['properties'][0]['visibility'] ?? null)->toBe('private');
+
+        // Data Model (ERD) tables + pivot + relations
+        $tables = collect($graph['data_model']['tables']);
+        $rels = collect($graph['data_model']['relations']);
+        expect($tables->pluck('table')->all())->toContain('categories', 'products', 'tags', 'product_tag');
+
+        $pivot = $tables->firstWhere('table', 'product_tag');
+        expect($pivot['is_pivot'])->toBeTrue();
+
+        $fkRel = $rels->firstWhere('from', 'table:products');
+        expect($fkRel)->not->toBeNull()
+            ->and($rels->contains(fn (array $r): bool => $r['from'] === 'table:products' && $r['to'] === 'table:categories' && $r['kind'] === 'many_to_one'))->toBeTrue()
+            ->and($rels->contains(fn (array $r): bool => $r['kind'] === 'many_to_many' && $r['pivot_table'] === 'product_tag'))->toBeTrue();
+    } finally {
+        $fs->deleteDirectory($tmpApp);
+    }
+
+    // Real app scan also populates live DB tables (including users)
+    $realGraph = (new DesignMapScanner)->scan();
+    $realTables = collect($realGraph['data_model']['tables']);
+    expect($realTables->firstWhere('table', 'users'))->not->toBeNull();
+});

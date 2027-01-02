@@ -5,6 +5,23 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 For detailed package-level history (`idei/usim`), see [packages/idei/usim/CHANGELOG.md](packages/idei/usim/CHANGELOG.md).
 
+## [5.5.0] - 2027-01-02
+
+### Added
+- **Full Eloquent Stack Scaffolding from Scratch & Domain Enforcement (`php artisan usim:crud --with-stack=eloquent --domain=...`, `EloquentStackRenderer`, `CrudDomainResolver`, `stubs/scaffolding/crud/{model,migration,seeder}.php.stub`)**:
+  - Added `--with-stack=eloquent` to `php artisan usim:crud` to generate an entire Clean-Architecture persistence stack directly from `--fields`: Eloquent `Model` (`$table`, `$fillable`, `casts()`, typed `BelongsTo`/`BelongsToMany` methods), Laravel `Migration` (lengths, nullability, `unique()`, `index()`, `foreignId()->constrained()`, and automatic M:N pivot tables with ordered `down()`), idempotent generic `Seeder` (`updateOrCreate`/`firstOrCreate` with FK resolution and `syncWithoutDetaching`), `DTO`, `RepositoryInterface`, `Eloquent*Repository`, `Service`, and full UI/i18n/test layer—all safely reversible via `--undo` (protecting `app/Models`, `database/migrations`, and `database/seeders` roots).
+  - Added `--domain=` (normalized to StudlyCase, equivalent to `<Domain>/<Screen>` prefix, mandatory for `--with-stack` stacks with conflict detection and singular/plural typo warnings) synchronized bidirectionally with `usim-map.yaml` (`folders:`) via `DesignMapStore::ensureFolder()` / `removeFolder()`, plus interactive domain picker in the `usim:crud` wizard.
+  - Extended `--fields` DSL (`FieldSpecificationParser`, `CrudFieldDescriptor`, `InputWidget`, `BelongsToWidget`) with `:min(N)` and `:pattern(...)` modifiers (emitting `minlength`, `maxlength`, and `pattern` in `.layout.yaml` and array `regex:/.../u` validation rules in `UIRequest`), plus direct Eloquent Model references in `one(User)` / `many(Catalog/Tag)` with automatic `*LookupService` generation when no `Listable` Service exists yet.
+- **Visual CRUD Field List Builder in Architecture Map (`/design`, `DesignMapScaffolder`, `design-map.{js,css}`)**:
+  - Replaced the plain text `Fields` input in `/design`'s **Master-Detail CRUD** modal with an interactive row-based **Field List Builder** (available across all stack drivers `eloquent`, `json`, `session`, `memory`) featuring grouped field types, row reordering, smart type/name auto-suggestions, `Nullable` toggling, live CLI DSL preview (+ `Raw DSL` toggle), and type-aware option drawers: image aspect presets (`Free`, `1:1`, `16:9`, `4:3`, `3:2`, `9:16`, custom `W:H`), `string` min/max length + regex presets (`SKU`, `Slug`, letters, digits, custom) + `Unique`/`Index`, `BackedEnum` picker (`app/Enums`), and `1:N`/`M:N` Eloquent Model & Service picker.
+- **UML Class Diagram (`Classes`) & Relational Data Model (`Data Model` / ERD) Perspectives in Architecture Map (`/design`, `DesignDataModelExtractor`, `DesignMapScanner`, `DesignMapStore`, `design-map.{blade.php,js,css}`)**:
+  - Added **`Classes`** perspective (`computeClassDiagramLayout`) rendering 3-compartment UML class boxes (stereotype + inheritance header, attributes/enum cases with `+`/`#`/`-` visibility, and typed methods) including Eloquent Models (`«model»`) grouped by domain with UML inheritance (`extends`), association (`N..1`, `N..M`, `calls`, `maps`), and dependency edges.
+  - Added **`Data Model`** perspective (`computeDataModelLayout` + `DesignDataModelExtractor`) combining live DB schema introspection (`Schema::getColumns`, `getIndexes`, `getForeignKeys`) with Eloquent Model AST fallback (unmigrated models & pivot tables) to render ERD table cards (`PK`/`FK`/`UQ`/`IX` badges, SQL types, cardinality labels `N:1`/`1:1`/`N:M`), a `⚙ System Tables` toggle, and a dedicated ERD Table Inspector with direct **`↗ Open Model`** code jump.
+
+### Changed
+- **Assets, Documentation & Version Badges (`v5.5.0`)**:
+  - Synced `public/vendor/idei/usim/{js,css}/design-map.*`, updated human and AI documentation (`packages/idei/usim/README.md`, `MASTER_DETAIL_CRUD_GUIDE.md`, `MASTER_DETAIL_CRUD_AI_REFERENCE.md`, `USIM_ARCHITECTURE_MAP_GUIDE.md`, `USIM_ARCHITECTURE_MAP_AI_REFERENCE.md`, `usim_context_prompt.md`), bumped showcase version badges (`About`, bilingual landing, `HomeMenuScreenTest`) to `v5.5.0`, and added Pest & Node JS tests (`UsimCrudEloquentStackAndDomainTest`, `FieldSpecificationParserTest`, `DesignMapTest`, `design-map.test.mjs`).
+
 ## [5.4.3] - 2026-12-31
 
 ### Added

@@ -181,10 +181,15 @@ final class DesignMapScaffolder
 
         $model = is_string($params['model'] ?? null) ? trim($params['model']) : '';
         $driver = is_string($params['driver'] ?? null) ? strtolower(trim($params['driver'])) : '';
+        $domain = is_string($params['domain'] ?? null) ? trim($params['domain']) : '';
         $fields = is_string($params['fields'] ?? null) ? trim($params['fields']) : '';
         $listMode = is_string($params['list'] ?? null) && trim($params['list']) !== '' ? strtolower(trim($params['list'])) : 'panel';
 
         $args['--list'] = $listMode;
+
+        if ($domain !== '') {
+            $args['--domain'] = $domain;
+        }
 
         if ($model !== '') {
             $args['--model'] = $model;
@@ -192,8 +197,8 @@ final class DesignMapScaffolder
                 $args['--fields'] = $fields;
             }
         } else {
-            $args['--with-stack'] = in_array($driver, ['json', 'session', 'memory'], true) ? $driver : 'json';
-            $args['--fields'] = $fields !== '' ? $fields : 'name:string:required';
+            $args['--with-stack'] = in_array($driver, ['eloquent', 'json', 'session', 'memory'], true) ? $driver : 'eloquent';
+            $args['--fields'] = $fields !== '' ? $fields : 'name:string,description:text?,active:bool';
         }
 
         if (! empty($params['force'])) {

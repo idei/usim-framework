@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * USIM Customizable CRUD Stub: Generic Eloquent Seeder
+ */
+
+namespace {{ namespace }};
+
+{{ imports }}
+use Illuminate\Database\Seeder;
+
+class {{ class }} extends Seeder
+{
+    public function run(): void
+    {
+        {{ pre_seed_body }}
+        $records = [
+            {{ records_body }}
+        ];
+
+        foreach ($records as $record) {
+            {{ upsert_body }}
+        }
+    }
+}

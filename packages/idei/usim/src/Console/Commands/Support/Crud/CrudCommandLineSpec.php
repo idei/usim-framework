@@ -11,6 +11,7 @@ readonly class CrudCommandLineSpec
 {
     public function __construct(
         public string $name,
+        public ?string $domainOption = null,
         public ?string $modelOption = null,
         public ?string $serviceOption = null,
         public ?string $stackDriver = null,

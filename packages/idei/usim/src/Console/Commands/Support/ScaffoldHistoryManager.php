@@ -28,6 +28,7 @@ use Illuminate\Filesystem\Filesystem;
  *     screen: string,
  *     created_at: string,
  *     discovered: bool,
+ *     registered_domain?: ?string,
  *     files: list<FileRecord>
  * }
  * @phpstan-type RevertResult array{
@@ -72,20 +73,24 @@ class ScaffoldHistoryManager
      *
      * @param  list<FileRecord>  $files
      */
-    public function record(string $screen, array $files, bool $discovered): void
+    public function record(string $screen, array $files, bool $discovered, ?string $registeredDomain = null): void
     {
         if ($files === []) {
             return;
         }
 
         $stack = $this->readStack();
-        $stack[] = [
+        $entry = [
             'id' => uniqid($this->entryIdPrefix, true),
             'screen' => $screen,
             'created_at' => date(DATE_ATOM),
             'discovered' => $discovered,
             'files' => array_values($files),
         ];
+        if ($registeredDomain !== null && trim($registeredDomain) !== '') {
+            $entry['registered_domain'] = trim($registeredDomain);
+        }
+        $stack[] = $entry;
 
         if (count($stack) > self::MAX_ENTRIES) {
             $stack = array_slice($stack, -self::MAX_ENTRIES);
@@ -332,10 +337,14 @@ class ScaffoldHistoryManager
             app_path('UI/Screens'),
             app_path('UI/Requests'),
             app_path('DTOs'),
+            app_path('Models'),
             app_path('Contracts'),
             app_path('Contracts/Repositories'),
             app_path('Repositories'),
             app_path('Services'),
+            database_path(),
+            database_path('migrations'),
+            database_path('seeders'),
             $baseLang,
             $baseLang.'/es',
             $baseLang.'/en',
@@ -398,13 +407,19 @@ class ScaffoldHistoryManager
             }
         }
 
-        return [
+        $entry = [
             'id' => is_string($item['id'] ?? null) ? $item['id'] : uniqid($this->entryIdPrefix, true),
             'screen' => $item['screen'],
             'created_at' => is_string($item['created_at'] ?? null) ? $item['created_at'] : '',
             'discovered' => (bool) ($item['discovered'] ?? false),
             'files' => $files,
         ];
+
+        if (is_string($item['registered_domain'] ?? null) && trim($item['registered_domain']) !== '') {
+            $entry['registered_domain'] = trim($item['registered_domain']);
+        }
+
+        return $entry;
     }
 
     /**

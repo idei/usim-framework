@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * USIM Customizable CRUD Stub: Eloquent Table Migration
+ */
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('{{ table }}', function (Blueprint $table): void {
+            $table->id();
+            {{ columns_body }}
+            $table->timestamps();
+        });
+        {{ pivot_up_body }}
+    }
+
+    public function down(): void
+    {
+        {{ pivot_down_body }}
+        Schema::dropIfExists('{{ table }}');
+    }
+};

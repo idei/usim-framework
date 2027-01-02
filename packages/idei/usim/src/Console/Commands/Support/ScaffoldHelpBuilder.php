@@ -52,6 +52,13 @@ HELP;
     {
         return <<<'HELP'
 <comment>Examples:</comment>
+  <info>Full Clean-Architecture Eloquent stack from scratch (creates Model + Migration + Seeder + DTO + Repo + Service + UI):</info>
+    php artisan usim:crud ProductManager \
+      --domain=Catalog \
+      --with-stack=eloquent \
+      --fields="sku:string(50):unique,name:string,price:float,active:bool,notes:text?" \
+      --discover
+
   <info>Full Clean-Architecture CRUD from an existing Eloquent Model (screen name auto-inferred):</info>
     php artisan usim:crud --model=Product --discover
     php artisan usim:crud Editorial/ArticleManager \
@@ -63,7 +70,7 @@ HELP;
   <info>Master-Detail CRUD from an existing DTO-based Service:</info>
     php artisan usim:crud Catalog/ProductManager --service=Catalog/ProductService --discover
 
-  <info>Rapid prototyping with mock stack (json, session, memory) & rich widgets:</info>
+  <info>Rapid prototyping with mock stack (json, session, memory) & rich widgets (domain required via --domain or prefix):</info>
     php artisan usim:crud Catalog/ProductManager \
       --with-stack=json \
       --fields="cover:image,sku:string,name:string,price:float,active:bool,categoryId:one(Catalog/CategoryService)" \

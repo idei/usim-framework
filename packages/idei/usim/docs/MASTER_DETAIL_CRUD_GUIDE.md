@@ -281,7 +281,45 @@ php artisan usim:crud Editorial/ArticleManager --service=Editorial/ArticleServic
 
 ---
 
-### Ejemplo 5: Generación directa desde un Modelo Eloquent (`--model=`)
+### Ejemplo 5: Stack Eloquent Completo desde Cero (`--with-stack=eloquent` + `--domain=`)
+
+Además de los stacks rápidos (`json`, `session`, `memory`) y la introspección de un modelo existente (`--model=`), puedes generar el **stack Eloquent completo desde cero** en un solo comando: crea automáticamente el **Modelo Eloquent**, la **Migración** (incluyendo FKs `constrained()` para `one(...)` y tablas pivote para `many(...)`), un **Seeder genérico idempotente** (`updateOrCreate` / `firstOrCreate`), el `DTO`, `RepositoryInterface`, `Eloquent*Repository`, `Service`, `Screen`, `.layout.yaml`, `UIRequest`, traducciones `i18n` y test en Pest:
+
+```bash
+# 1. Categorías y Etiquetas dentro del dominio Catalog (auto-registrado en usim-map.yaml)
+php artisan usim:crud CategoryManager \
+  --domain=Catalog \
+  --with-stack=eloquent \
+  --fields="code:string(32):unique,name:string,active:bool"
+
+php artisan usim:crud TagManager \
+  --domain=Catalog \
+  --with-stack=eloquent \
+  --fields="slug:string(40):unique,name:string"
+
+# 2. Productos con 1:N (BelongsTo) + M:N (BelongsToMany + tabla pivote product_tag)
+php artisan usim:crud ProductManager \
+  --domain=Catalog \
+  --with-stack=eloquent \
+  --fields="sku:string(40):unique,name:string,price:float,publishedAt:date?,categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/TagService),notes:text?,active:bool" \
+  --discover
+
+# 3. Migrar y poblar con los seeders generados (100% idempotentes)
+php artisan migrate
+php artisan db:seed --class="Database\\Seeders\\Catalog\\CategorySeeder"
+php artisan db:seed --class="Database\\Seeders\\Catalog\\TagSeeder"
+php artisan db:seed --class="Database\\Seeders\\Catalog\\ProductSeeder"
+```
+
+**Reglas de `--domain=` (sincronizado con los `Folders / Domains` del Architecture Map `/design`):**
+* **Obligatorio en `--with-stack`:** todo stack nuevo (`eloquent`, `json`, `session`, `memory`) debe definir un dominio, ya sea mediante `--domain=Catalog` o prefijando el nombre (`Catalog/ProductManager`).
+* **Alineación Vertical Slice 1:1:** genera `App\Models\Catalog\Product`, `Database\Seeders\Catalog\ProductSeeder`, `App\DTOs\Catalog\ProductDTO`, `App\Services\Catalog\ProductService`, `App\Repositories\Catalog\EloquentProductRepository` y `App\UI\Screens\Catalog\ProductManager` bajo el mismo dominio.
+* **Auto-registro y anti-typos:** normaliza a `StudlyCase`, advierte si existe un dominio muy similar (`Order` vs `Orders`) y registra automáticamente el nuevo dominio en `usim-map.yaml` (`folders:`).
+* **Reversión limpia:** `php artisan usim:crud --undo` también elimina el Modelo, la Migración y el Seeder generados.
+
+---
+
+### Ejemplo 5b: Generación directa desde un Modelo Eloquent existente (`--model=`)
 
 Si ya tienes tus modelos Eloquent (con migraciones, `$casts` / `BackedEnum` y relaciones `BelongsTo` / `BelongsToMany`), puedes generar **toda la arquitectura limpia** (`DTO` + `RepositoryInterface` + `Eloquent*Repository` + `Service` + `LookupService`s automáticos + `Screen` + `.layout.yaml` + `UIRequest` + i18n + test) en un solo comando, **sin acoplar la Screen a Eloquent**:
 
@@ -438,7 +476,7 @@ A partir de ese momento, tanto `usim:dto` como `usim:crud` (por `--fields="budge
 | `categoryId:one(Catalog/CategoryService)` | `belongsTo(...)`, `belongs_to(...)` | `int\|string\|null = null` | `Select` (`sel_*`, `#[BelongsTo]`) | Sí (`required\|string` / `nullable\|string`) |
 | `tagIds:many(Catalog/TagService)` | `belongsToMany(...)`, `belongs_to_many(...)` | `array = []` | `ItemList` múltiple (`lst_*`, `#[BelongsToMany]`) | Sí (`sometimes\|array`) |
 
-> **Validación estricta del DSL:** `FieldSpecificationParser` rechaza tipos desconocidos o con typos (ej. `flaot`), nombres de propiedades PHP inválidos o duplicados, comas vacías/finales, paréntesis desbalanceados, `bool?`, `many(...)?` y sintaxis `?tipo` en lugar de `tipo?`.
+> **Validación estricta y modificadores del DSL:** `FieldSpecificationParser` soporta longitudes (`string(40)`), longitud mínima (`:min(3)`), expresiones regulares (`:pattern(^[A-Z0-9-]+$)`), restricciones SQL (`:unique`, `:index`) y referencias directas a modelos Eloquent en `one(User)` / `many(Catalog/Tag)` (auto-generando `*LookupService` si el modelo aún no tiene `Service` `Listable`). Rechaza tipos desconocidos o con typos (ej. `flaot`), nombres de propiedades PHP inválidos o duplicados, comas vacías/finales, paréntesis desbalanceados, `bool?`, `many(...)?` y sintaxis `?tipo` en lugar de `tipo?`.
 >
 > **Tip — `Uploader` compacto en línea (`minimized: true`, v2.30.0):** En formularios donde el avatar o imagen conviene alineado junto a otros inputs sin ocupar espacio vertical extra, agrega `minimized: true` en el `.layout.yaml` (o `->minimized()` en PHP). El componente muestra un botón miniatura de `42px` de alto que abre el dropzone completo en un overlay JS independiente del protocolo de modales de USIM:
 > ```yaml
@@ -493,12 +531,13 @@ php artisan usim:dto [name]
   --package-stubs     # Ignorar overrides en stubs/usim/ y usar los stubs internos del paquete
   --force             # Sobrescribir si el archivo ya existe
 
-# Scaffolding de pantalla Master-Detail CRUD (Eloquent, Service existente o stack mock)
+# Scaffolding de pantalla Master-Detail CRUD (Stack Eloquent nuevo, Modelo existente, Service o stack mock)
 php artisan usim:crud [name]
-  --model=            # Modelo Eloquent (genera DTO + RepositoryInterface + EloquentRepo + Service + LookupServices + UI)
+  --domain=           # Dominio / paquete UML (ej. Catalog o Sales/B2b; auto-registrado en usim-map.yaml; obligatorio en --with-stack salvo prefijo Domain/Screen)
+  --model=            # Modelo Eloquent existente (genera DTO + RepositoryInterface + EloquentRepo + Service + LookupServices + UI)
   --service=          # Clase del Service existente (FQCN o relativa a App\Services)
-  --with-stack=       # Genera DTO + RepositoryInterface + MockRepo + Service (json, session, memory)
-  --fields=           # Campos del DTO (--with-stack) u overrides parciales de widgets (--model)
+  --with-stack=       # Genera stack completo desde --fields: eloquent (Model+Migration+Seeder+Repo), json, session o memory
+  --fields=           # Campos del DTO (--with-stack, soporta string(N), :unique, :index) u overrides parciales (--model)
   --list-fields=      # Campos exactos (y orden) visibles en el listado (panel, grid o table); los demás siguen en el detalle
   --except=           # Columnas/campos del modelo a excluir al usar --model
   --list=panel        # Modo de lista maestra: panel (left_panel ItemList), grid (main CardGrid) o table (main Table) + drill-down

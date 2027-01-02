@@ -1104,10 +1104,10 @@ it('shows the equivalent non-interactive command in interactive mode with --show
         ->expectsQuestion('Screen name (e.g. Catalog/ProductManager)', 'Testing/CrudTemp/WizardItemManager')
         ->expectsChoice(
             'How should this Master-Detail screen connect to data?',
-            'Scaffold a new DTO + Mock Repository + Service stack',
-            ['Use an existing Service', 'Scaffold a new DTO + Mock Repository + Service stack'],
+            'Scaffold a new DTO + Repository + Service stack',
+            ['Use an existing Service', 'Scaffold a new DTO + Repository + Service stack'],
         )
-        ->expectsChoice('Select mock persistence driver for the Repository', 'json', ['json', 'session', 'memory'])
+        ->expectsChoice('Select persistence driver for the Repository', 'json', ['eloquent', 'json', 'session', 'memory'])
         ->expectsQuestion('DTO fields (comma-separated, e.g. sku:string,name:string,price:float,active:bool)', 'sku:string,name:string,active:bool')
         ->expectsChoice('Master list presentation?', 'table', ['panel', 'grid', 'table'])
         ->expectsChoice('Screen visibility?', 'public', ['public', 'authenticated', 'guest'])

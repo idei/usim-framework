@@ -42,12 +42,16 @@ final readonly class CrudFieldDescriptor
         public ?bool $inList = null,
         public array $extra = [],
         public ?int $maxLength = null,
+        public ?int $minLength = null,
+        public ?string $pattern = null,
         public bool $unique = false,
         public bool $index = false,
     ) {}
 
     public function withModifiers(
         ?int $maxLength = null,
+        ?int $minLength = null,
+        ?string $pattern = null,
         bool $unique = false,
         bool $index = false,
         ?string $validationRules = null,
@@ -79,6 +83,8 @@ final readonly class CrudFieldDescriptor
             inList: $this->inList,
             extra: $this->extra,
             maxLength: $maxLength ?? $this->maxLength,
+            minLength: $minLength ?? $this->minLength,
+            pattern: $pattern ?? $this->pattern,
             unique: $unique || $this->unique,
             index: $index || $this->index,
         );

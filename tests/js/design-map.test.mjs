@@ -1182,6 +1182,13 @@ test('UsimDesignMapGraph folder helpers normalize StudlyCase, detect similar fol
     assert.equal(svcPrev.filePath, 'app/Services/Billing/InvoiceService.php');
     assert.equal(svcPrev.namespace, 'App\\Services\\Billing\\InvoiceService');
 
+    const crudEloqPrev = G.buildArtifactPreview('crud', 'Catalog', 'ProductManager', { driver: 'eloquent' });
+    assert.equal(
+        crudEloqPrev.filePath,
+        'app/UI/Screens/Catalog/ProductManager.php (+ Model, Migration, Seeder, DTO, Request, Service, Repo)'
+    );
+    assert.equal(crudEloqPrev.namespace, 'App\\UI\\Screens\\Catalog\\ProductManager');
+
     assert.equal(G.slugifyEnumCase('En revisión'), 'EN_REVISION');
     assert.equal(G.suggestEnumValue('EN_REVISION', 'string', 0), 'en_revision');
     assert.equal(G.suggestEnumValue('HIGH', 'int', 2), '3');
@@ -1211,4 +1218,323 @@ test('UsimDesignMapGraph attaches Enums as auxiliary domain contracts in Layered
     const enumCard = slice.displayNodes.find((n) => n.id === 'enum:status');
     assert.ok(enumCard && enumCard.isSliceAuxCard);
     assert.deepEqual(Array.from(enumCard.sliceCases), ["DRAFT = 'draft'", "PUBLISHED = 'published'"]);
+});
+
+test('UsimDesignMapGraph CRUD visual field builder helpers serialize image aspects, string bounds/pattern, enums, and relations', () => {
+    const G = loadGraphHelpers();
+
+    assert.equal(G.getCrudFieldTypeCapabilities('image').supportsAspect, true);
+    assert.equal(G.getCrudFieldTypeCapabilities('image').supportsLength, false);
+    assert.equal(G.getCrudFieldTypeCapabilities('string').supportsLength, true);
+    assert.equal(G.getCrudFieldTypeCapabilities('string').supportsPattern, true);
+    assert.equal(G.getCrudFieldTypeCapabilities('bool').supportsNullable, false);
+    assert.equal(G.getCrudFieldTypeCapabilities('many').supportsNullable, false);
+
+    assert.equal(G.suggestFieldTypeFromName('cover'), 'image');
+    assert.equal(G.suggestFieldTypeFromName('contactEmail'), 'email');
+    assert.equal(G.suggestFieldTypeFromName('price'), 'float');
+    assert.equal(G.suggestRelationFieldName('Catalog/CategoryService', 'one'), 'categoryId');
+    assert.equal(G.suggestRelationFieldName('Catalog/Tag', 'many'), 'tagIds');
+
+    const serialized = G.serializeCrudFieldsSpec([
+        { name: 'cover', type: 'image', aspect: '16:9', nullable: true },
+        { name: 'avatar', type: 'image', aspect: '1:1', nullable: true },
+        { name: 'sku', type: 'string', minLength: '3', maxLength: '40', pattern: '^[A-Z0-9-]+$', unique: true },
+        { name: 'status', type: 'enum', enumRef: 'Editorial/ArticleStatus' },
+        { name: 'categoryId', type: 'one', relationTarget: 'Catalog/CategoryService' },
+        { name: 'tagIds', type: 'many', relationTarget: 'Catalog/Tag' },
+        { name: 'active', type: 'bool', nullable: true },
+    ]);
+
+    assert.deepEqual(Array.from(serialized.errors), []);
+    assert.equal(
+        serialized.spec,
+        'cover:image(16:9)?,avatar:image(1:1)?,sku:string(40):min(3):pattern(^[A-Z0-9-]+$):unique,status:enum(Editorial/ArticleStatus),categoryId:one(Catalog/CategoryService),tagIds:many(Catalog/Tag),active:bool',
+    );
+
+    const invalid = G.serializeCrudFieldsSpec([
+        { name: 'sku', type: 'string', minLength: '20', maxLength: '10' },
+        { name: 'tone', type: 'enum', enumRef: '' },
+        { name: 'ownerId', type: 'one', relationTarget: '' },
+    ]);
+    assert.equal(invalid.errors.length, 3);
+    assert.ok(invalid.errors[0].includes('cannot exceed max length'));
+});
+
+test('DesignMap CRUD modal visual field builder wires contextual options for image, string, enum, and relations in DOM', async () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode"><button data-perspective="layered"></button></div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <button data-create="crud"></button>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden><div class="usim-dm-modal">
+            <h3 id="dm-scaffold-title"></h3>
+            <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+            <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        </div></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes: [
+                { id: 'enum:ArticleStatus', type: 'enum', origin: 'app', folder: 'Editorial', label: 'ArticleStatus', meta: { cases: [{ name: 'DRAFT', value: 'draft' }] } },
+            ],
+            edges: [],
+            models: [
+                { fqcn: 'App\\Models\\User', name: 'User', folder: '', ref: 'User', table: 'users', service_ref: null },
+                { fqcn: 'App\\Models\\Catalog\\Category', name: 'Category', folder: 'Catalog', ref: 'Catalog/Category', table: 'categories', service_ref: 'Catalog/CategoryService' },
+            ],
+            folders: ['Catalog'],
+            summary: {},
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'hidden', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Open CRUD modal
+    doc.querySelector('[data-create="crud"]').click();
+    assert.equal(doc.getElementById('dm-scaffold-modal').hidden, false);
+    assert.ok(doc.querySelector('.usim-dm-modal').classList.contains('is-extra-wide'));
+
+    // Add a new field row for "cover" -> auto-suggests image & opens aspect chips
+    doc.getElementById('dm-crud-add-field').click();
+    const rows = () => Array.from(doc.querySelectorAll('#dm-crud-field-rows .usim-dm-fb-item'));
+    const coverRow = rows()[rows().length - 1];
+    const coverName = coverRow.querySelector('[data-fb="name"]');
+    coverName.value = 'cover';
+    coverName.dispatchEvent(new win.Event('input', { bubbles: true }));
+    assert.equal(coverRow.querySelector('[data-fb="type"]').value, 'image');
+    coverRow.querySelector('[data-aspect-preset="16:9"]').click();
+
+    // Add an enum row and select Editorial/ArticleStatus
+    doc.getElementById('dm-crud-add-field').click();
+    const enumRow = rows()[rows().length - 1];
+    const enumType = enumRow.querySelector('[data-fb="type"]');
+    enumType.value = 'enum';
+    enumType.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const enumSel = enumRow.querySelector('[data-fb-opt="enum_select"]');
+    enumSel.value = 'Editorial/ArticleStatus';
+    enumSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    assert.equal(enumRow.querySelector('[data-fb="name"]').value, 'articleStatus');
+
+    // Add a 1:N relation row and select User model
+    doc.getElementById('dm-crud-add-field').click();
+    const relRow = rows()[rows().length - 1];
+    const relType = relRow.querySelector('[data-fb="type"]');
+    relType.value = 'one';
+    relType.dispatchEvent(new win.Event('change', { bubbles: true }));
+    const relSel = relRow.querySelector('[data-fb-opt="rel_select"]');
+    relSel.value = 'User';
+    relSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    assert.equal(relRow.querySelector('[data-fb="name"]').value, 'userId');
+
+    const dsl = doc.getElementById('dm-crud-dsl-preview').textContent;
+    assert.ok(dsl.includes('cover:image(16:9)'), `Expected cover:image(16:9) in ${dsl}`);
+    assert.ok(dsl.includes('articleStatus:enum(Editorial/ArticleStatus)'), `Expected enum in ${dsl}`);
+    assert.ok(dsl.includes('userId:one(User)'), `Expected 1:N User relation in ${dsl}`);
+});
+
+test('UsimDesignMapGraph computes UML Class Diagram and ERD Data Model layouts cleanly', () => {
+    const G = loadGraphHelpers();
+
+    const nodes = [
+        {
+            id: 'service:App\\Services\\Catalog\\ProductService',
+            type: 'service',
+            origin: 'app',
+            folder: 'Catalog',
+            label: 'ProductService',
+            meta: {
+                fqcn: 'App\\Services\\Catalog\\ProductService',
+                properties: [{ name: 'repository', type: 'ProductRepositoryInterface', visibility: 'protected' }],
+                methods: [{ name: 'list', visibility: 'public', params: '$search', return_type: 'Collection' }],
+            },
+        },
+        {
+            id: 'dto:App\\DTOs\\Catalog\\ProductDTO',
+            type: 'dto',
+            origin: 'app',
+            folder: 'Catalog',
+            label: 'ProductDTO',
+            meta: {
+                fqcn: 'App\\DTOs\\Catalog\\ProductDTO',
+                properties: [{ name: 'sku', type: 'string', visibility: 'public' }],
+                methods: [],
+            },
+        },
+    ];
+    const edges = [
+        { id: 'e1', from: 'service:App\\Services\\Catalog\\ProductService', to: 'dto:App\\DTOs\\Catalog\\ProductDTO', kind: 'uses_dto', label: 'uses DTO' },
+    ];
+    const models = [
+        {
+            fqcn: 'App\\Models\\Catalog\\Category',
+            name: 'Category',
+            folder: 'Catalog',
+            ref: 'Catalog/Category',
+            table: 'categories',
+            fillable: ['name'],
+            casts: {},
+            properties: [],
+            methods: [],
+            relations: [],
+        },
+        {
+            fqcn: 'App\\Models\\Catalog\\Product',
+            name: 'Product',
+            folder: 'Catalog',
+            ref: 'Catalog/Product',
+            table: 'products',
+            fillable: ['sku', 'name', 'category_id'],
+            casts: { price: 'float' },
+            properties: [],
+            methods: [{ name: 'category', visibility: 'public', params: '', return_type: 'BelongsTo' }],
+            relations: [{ kind: 'belongs_to', method: 'category', target_fqcn: 'App\\Models\\Catalog\\Category', arg1: 'category_id', line: 20 }],
+        },
+    ];
+
+    const cls = G.computeClassDiagramLayout(nodes, edges, models, { vendorMode: 'hidden', showTesting: false });
+    assert.equal(cls.displayNodes.length, 4);
+    const prodCard = cls.displayNodes.find((n) => n.id === 'model:App\\Models\\Catalog\\Product');
+    assert.ok(prodCard && prodCard.isUmlClassCard && prodCard.umlStereotype === '«model»');
+    assert.ok(prodCard.umlAttrs.includes('+ sku'));
+    assert.ok(cls.displayEdges.some((e) => e.from === prodCard.id && e.to === 'model:App\\Models\\Catalog\\Category' && e.label.includes('N..1')));
+
+    const erd = G.computeDataModelLayout({
+        tables: [
+            { id: 'table:categories', table: 'categories', model_name: 'Category', folder: 'Catalog', origin: 'app', migrated: true, is_pivot: false, is_system: false, columns: [{ name: 'id', type: 'bigint', pk: true, fk: false, nullable: false }] },
+            { id: 'table:products', table: 'products', model_name: 'Product', folder: 'Catalog', origin: 'app', migrated: true, is_pivot: false, is_system: false, columns: [{ name: 'id', type: 'bigint', pk: true, fk: false, nullable: false }, { name: 'category_id', type: 'bigint', pk: false, fk: true, fk_table: 'categories', nullable: false }] },
+            { id: 'table:migrations', table: 'migrations', model_name: null, folder: '', origin: 'system', migrated: true, is_pivot: false, is_system: true, columns: [{ name: 'id', type: 'int', pk: true, fk: false, nullable: false }] },
+        ],
+        relations: [
+            { id: 'erd:products-->categories:category_id', from: 'table:products', to: 'table:categories', kind: 'many_to_one', cardinality_from: 'N', cardinality_to: '1', label: 'category_id → id' },
+        ],
+    }, { vendorMode: 'hidden', showSystemTables: false });
+
+    assert.equal(erd.displayNodes.length, 2, 'System tables should be hidden by default');
+    assert.equal(erd.displayEdges.length, 1);
+    assert.ok(erd.displayEdges[0].label.includes('N:1'));
+
+    const erdWithSystem = G.computeDataModelLayout({
+        tables: [
+            { id: 'table:products', table: 'products', model_name: 'Product', folder: 'Catalog', origin: 'app', migrated: true, is_pivot: false, is_system: false, columns: [] },
+            { id: 'table:migrations', table: 'migrations', model_name: null, folder: '', origin: 'system', migrated: true, is_pivot: false, is_system: true, columns: [] },
+        ],
+        relations: [],
+    }, { vendorMode: 'hidden', showSystemTables: true });
+    assert.equal(erdWithSystem.displayNodes.length, 2);
+});
+
+test('DesignMap switches to Classes and Data Model perspectives in DOM and inspects ERD tables', async () => {
+    const html = `<!DOCTYPE html><html><head></head><body>
+        <input id="dm-search"><span id="dm-dirty-badge" hidden></span>
+        <div id="dm-perspective-mode">
+            <button data-perspective="layered"></button>
+            <button data-perspective="classes"></button>
+            <button data-perspective="data_model"></button>
+        </div>
+        <div id="dm-filters"></div><div id="dm-vendor-mode"></div>
+        <button id="dm-toggle-folders"></button><button id="dm-collapse-all"></button><button id="dm-expand-all"></button>
+        <button id="dm-toggle-testing"></button><button id="dm-toggle-spotlight"></button>
+        <button id="dm-zoom-out"></button><button id="dm-zoom-in"></button><span id="dm-zoom-label"></span>
+        <button id="dm-fit-btn"></button><button id="dm-autolayout-btn"></button><button id="dm-theme-toggle"></button>
+        <button id="dm-refresh-btn"></button><button id="dm-save-btn"></button>
+        <button id="dm-tool-select"></button><button id="dm-tool-connect"></button>
+        <div id="dm-summary"></div>
+        <main id="dm-stage"><div id="dm-slice-banner" hidden></div><div id="dm-world">
+            <div id="dm-backdrop-layer"></div><div id="dm-groups-layer"></div>
+            <svg id="dm-edges-svg"><defs></defs></svg>
+            <div id="dm-nodes-layer"></div>
+        </div><div id="dm-arch-bar"></div><div id="dm-hint-bar" hidden></div></main>
+        <span id="dm-inspector-badge"></span><div id="dm-inspector-body"></div>
+        <div id="dm-designer-modal" hidden></div><button id="dm-designer-back"></button>
+        <span id="dm-designer-title"></span><a id="dm-designer-live-link"></a><iframe id="dm-designer-frame"></iframe>
+        <div id="dm-scaffold-modal" hidden></div><h3 id="dm-scaffold-title"></h3>
+        <button id="dm-scaffold-close"></button><button id="dm-scaffold-cancel"></button>
+        <button id="dm-scaffold-submit"></button><div id="dm-scaffold-fields"></div>
+        <div id="dm-toast" hidden></div>
+    </body></html>`;
+
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/design' });
+    const win = dom.window;
+    const doc = win.document;
+    win.USIM_DESIGN_MAP_BOOT = { apiBase: '/api/map', studioUrl: '/studio', csrfToken: 't', extendTargets: [] };
+    win.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+            nodes: [
+                { id: 'dto:P', type: 'dto', origin: 'app', folder: 'Catalog', label: 'ProductDTO', meta: { fqcn: 'App\\DTOs\\Catalog\\ProductDTO', properties: [{ name: 'name', type: 'string', visibility: 'public' }], methods: [] } },
+            ],
+            edges: [],
+            models: [
+                { fqcn: 'App\\Models\\Catalog\\Product', name: 'Product', folder: 'Catalog', ref: 'Catalog/Product', table: 'products', fillable: ['name'], casts: {}, properties: [], methods: [], relations: [] },
+            ],
+            data_model: {
+                tables: [
+                    { id: 'table:products', table: 'products', model_fqcn: 'App\\Models\\Catalog\\Product', model_name: 'Product', folder: 'Catalog', origin: 'app', migrated: true, is_pivot: false, is_system: false, columns: [{ name: 'id', type: 'bigint', pk: true, fk: false, nullable: false }, { name: 'name', type: 'varchar', pk: false, fk: false, unique: true, nullable: false }] },
+                ],
+                relations: [],
+            },
+            summary: {},
+            has_saved_map: true,
+            viewport: { x: 0, y: 0, zoom: 1 },
+            view: { vendor_mode: 'hidden', group_by_folder: true, show_testing: false, spotlight: true },
+            groups: {},
+        }),
+    });
+    const stage = doc.getElementById('dm-stage');
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1200, height: 800 });
+
+    const code = fs.readFileSync(path.resolve('packages/idei/usim/resources/assets/js/design-map.js'), 'utf8');
+    const script = doc.createElement('script');
+    script.textContent = code;
+    doc.head.appendChild(script);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // Switch to Classes view
+    doc.querySelector('[data-perspective="classes"]').click();
+    assert.equal(doc.querySelectorAll('.usim-dm-node.is-uml-class-card').length, 2);
+
+    // Switch to Data Model view & inspect products table
+    doc.querySelector('[data-perspective="data_model"]').click();
+    const tblCard = doc.querySelector('.usim-dm-node.is-erd-table-card[data-node-id="table:products"]');
+    assert.ok(tblCard, 'ERD table card should render');
+    assert.ok(tblCard.textContent.includes('PK'));
+    assert.ok(doc.getElementById('dm-toggle-system-tables'));
+
+    tblCard.dispatchEvent(new win.MouseEvent('click', { bubbles: true, button: 0 }));
+    assert.equal(doc.getElementById('dm-inspector-badge').textContent, 'table');
+    assert.ok(doc.getElementById('dm-inspector-body').textContent.includes('name: varchar'));
 });

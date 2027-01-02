@@ -30,6 +30,8 @@
                         <button type="button" class="usim-dm-seg-btn is-active" data-perspective="layered" title="5-layer architecture matrix grouped by feature swimlanes">Layered</button>
                         <button type="button" class="usim-dm-seg-btn" data-perspective="flow" title="Screen-to-screen navigation and modals">User Flow</button>
                         <button type="button" class="usim-dm-seg-btn" data-perspective="slice" title="Isolated end-to-end vertical slice for one screen or feature">Slice</button>
+                        <button type="button" class="usim-dm-seg-btn" data-perspective="classes" title="UML Class Diagram with stereotypes, attributes, methods, inheritance &amp; associations">Classes</button>
+                        <button type="button" class="usim-dm-seg-btn" data-perspective="data_model" title="Relational Data Model (ERD) with tables, PK/FK columns &amp; cardinality">Data Model</button>
                         <button type="button" class="usim-dm-seg-btn" data-perspective="free" title="Manual 2D canvas using saved usim-map.yaml positions">Free</button>
                     </div>
                 </div>
@@ -148,6 +150,12 @@
                             </marker>
                             <marker id="dm-arrow-modal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"></path>
+                            </marker>
+                            <marker id="dm-arrow-uml-hollow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                                <path d="M 1 1 L 11 6 L 1 11 z" fill="var(--ui-surface, #161b22)" stroke="#10b981" stroke-width="1.6"></path>
+                            </marker>
+                            <marker id="dm-arrow-erd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4"></path>
                             </marker>
                         </defs>
                     </svg>
